@@ -529,7 +529,7 @@ func (a *API) startDesktopManager(h webserver.TailscaleHealth) *ShareError {
 	}
 	deps := desktop.Deps{
 		Bind: addr, MediaPort: port, NewSource: newSource, SourceConfig: screencap.DefaultConfig(),
-		ConfigDir: a.engine.configDir, Notify: notifyDesktop,
+		ConfigDir: a.engine.configDir, Version: BuildVersion, Notify: notifyDesktop,
 	}
 	a.wireGuestDeps(&deps)
 	if desktopTestDeps != nil {

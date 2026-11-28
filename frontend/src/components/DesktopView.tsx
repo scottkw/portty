@@ -42,6 +42,7 @@ import {
 } from '../lib/desktopClient'
 import { HINT_KEY, LINE_PX, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
 import { FIT, MIN_ZOOM, actualSizeScale, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
+import { reloadIfHostUpgraded } from '../lib/hostVersion'
 import { isPhone, usePhone } from '../lib/phoneQuery'
 import { PASTE_NOTICES as HOME_PASTE_WORDS, type HomeClipboard } from '../lib/controlMode'
 import { UserRefused } from './UserRefused'
@@ -223,6 +224,9 @@ export const CLIP_SLOW_MS = 400
 export const ZOOM_STEP = 1.25
 /** A pinch's wheel deltaY to a zoom factor: exp(-deltaY * rate). */
 const PINCH_RATE = 0.01
+/** Shown the first time a page load zooms above Fit, so panning is findable. */
+export const PAN_HINT = 'Option-scroll to move around (or drag in View Only)'
+let panHintShown = false
 
 // Notice copy is 20-UI-SPEC Surface C word for word. Every string is fixed here; the wire only picks one.
 /** "Ctrl+Option+Cmd+Return" as the screen reader hears it: "Control, Option, Command and Return". */
@@ -763,7 +767,9 @@ export function DesktopView({
         setCanClipboard(r.clipboard)
         setCanControl(true)
       }),
-      client.on('caps', ({ audio, unlock }) => {
+      client.on('caps', ({ audio, unlock, version }) => {
+        // The app's Desktop tab ships with the app; only a browser page can be left behind by an upgrade.
+        if (!embedded) reloadIfHostUpgraded(version)
         setHasAudio(audio)
         setHasUnlock(unlock && !guest)
       }),
@@ -916,7 +922,8 @@ export function DesktopView({
     // The user choosing View Only while the keyboard was captured gives it back with a word.
     if (!active && capturedRef.current) typingStays()
     ctl.setControl(active)
-  }, [active, typingStays])
+    // canControl too: the controller is made in control on the first rights, which leaves active false in View Only.
+  }, [active, canControl, typingStays])
 
   useEffect(() => {
     inputCtl.current?.setPaused(inputPaused)
@@ -1245,8 +1252,10 @@ export function DesktopView({
   }, [picture])
 
   // Desktop-browser zoom. A pinch (wheel with ctrlKey, Chrome and Safari) zooms around the pointer and never reaches
-  // the Mac. While zoomed, a scroll pans in View Only; in Control a plain scroll still scrolls the Mac and Option+scroll
-  // pans. Capture phase, so it runs before desktopInput's wheel listener on the same stage and can stop it.
+  // the Mac. While zoomed, a scroll or a drag pans in View Only; in Control a plain scroll still scrolls the Mac and
+  // Option+scroll pans. Capture phase, so it runs before desktopInput's wheel listener on the same stage and can stop it.
+  // No Space-drag in Control: Space goes to the Mac on keydown, and holding it back to tell a tap from a drag would
+  // reorder fast typing and break holding Space on the Mac.
   const zoomOn = picture && !phoneMode
   const activeRef = useRef(active)
   activeRef.current = active
@@ -1266,9 +1275,44 @@ export function DesktopView({
       e.preventDefault()
       e.stopImmediatePropagation()
     }
+    let drag: { id: number; x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      if (activeRef.current || e.button !== 0 || zoomRef.current.scale <= MIN_ZOOM) return
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      try {
+        stage.setPointerCapture?.(e.pointerId)
+      } catch {
+        // A synthetic or already-released pointer: the drag still follows moves over the stage.
+      }
+      e.preventDefault()
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return
+      applyZoom(panBy(zoomRef.current, drag.x - e.clientX, drag.y - e.clientY, stage.clientWidth, stage.clientHeight))
+      drag.x = e.clientX
+      drag.y = e.clientY
+    }
+    const onUp = (e: PointerEvent) => {
+      if (drag?.id === e.pointerId) drag = null
+    }
     stage.addEventListener('wheel', onWheel, { capture: true, passive: false })
-    return () => stage.removeEventListener('wheel', onWheel, { capture: true })
+    stage.addEventListener('pointerdown', onDown)
+    stage.addEventListener('pointermove', onMove)
+    stage.addEventListener('pointerup', onUp)
+    stage.addEventListener('pointercancel', onUp)
+    return () => {
+      stage.removeEventListener('wheel', onWheel, { capture: true })
+      stage.removeEventListener('pointerdown', onDown)
+      stage.removeEventListener('pointermove', onMove)
+      stage.removeEventListener('pointerup', onUp)
+      stage.removeEventListener('pointercancel', onUp)
+    }
   }, [zoomOn, applyZoom])
+  useEffect(() => {
+    if (zoom.scale <= MIN_ZOOM || panHintShown) return
+    panHintShown = true
+    pushNotice({ Icon: InformationCircleIcon, text: PAN_HINT, dwell: 5000 })
+  }, [zoom.scale, pushNotice])
 
   // Cmd+ / Cmd- / Cmd+0 zoom only when not controlling: in Control the stage's input forwards them to the Mac.
   // Only while focus is in this view or nowhere, so a terminal tab beside a hidden Desktop tab keeps its keys.
@@ -1375,7 +1419,13 @@ export function DesktopView({
       className={`desktop-view${barAllowed ? ' desktop-view--bar' : ''}${embedded ? ' desktop-view--embedded' : ''}${phoneMode ? ' desktop-view--phone' : ''}`}
     >
       <div
-        className={active && !inputPaused ? 'desktop-stage desktop-stage--live' : 'desktop-stage'}
+        className={
+          active && !inputPaused
+            ? 'desktop-stage desktop-stage--live'
+            : zoomOn && zoom.scale > MIN_ZOOM && !active
+              ? 'desktop-stage desktop-stage--pan'
+              : 'desktop-stage'
+        }
         ref={stageRef}
         onKeyDown={(e) => {
           if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) blockedInput()

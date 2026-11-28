@@ -27,12 +27,15 @@ import (
 // Policy constants. They are tuning points, not settings: there is no
 // user-facing quality control.
 const (
-	ceilingBps = 8_000_000 // the most the encoder is ever asked for; also where every estimate starts
+	ceilingBps = 8_000_000 // the ceiling up to ceilingPixels (ceilingFor); also where every estimate starts
 	floorBps   = 500_000   // the least; a viewer that cannot hold it is slow
 	ladderBps  = 2_000_000 // below this the ladder lowers the frame rate, then the size
 	downRatio  = 0.85      // lower the target when the minimum estimate falls under this share of it
 	upRatio    = 1.2       // raise it only while the minimum stays over this multiple of it
 	raiseBy    = 1.10      // each raise is about 10 percent
+
+	ceilingPixels = 2560 * 1600 // the picture ceilingBps was tuned for; a larger one gets a proportional ceiling
+	maxCeilingBps = 16_000_000  // the most the encoder is ever asked for (3840 x 2160 and up)
 
 	upHold     = 5 * time.Second  // the minimum must stay over upRatio this long before the first raise
 	raiseEvery = 2 * time.Second  // then one raise per this
@@ -54,7 +57,18 @@ const (
 // ladderEdges are the long edges of the picture by size step. Ladder position 0
 // is full quality and position 1 only halves the frame rate, so both are size
 // step 0; positions 2 and 3 are steps 1 and 2.
-var ladderEdges = [...]int{2560, 1920, 1280}
+// Step 0 is the capture cap (screencap.DefaultMaxLongEdge), so a display up to
+// 3840 px wide streams at its native size.
+var ladderEdges = [...]int{screencap.DefaultMaxLongEdge, 1920, 1280}
+
+// ceilingFor is the bitrate ceiling for a native picture size: ceilingBps up to
+// ceilingPixels, then the same bits per pixel, so text on an ultrawide stays as
+// sharp as on a 2560 x 1600 display, never above maxCeilingBps. GCC's own cap
+// stays ceilingBps (peer.go): its estimate limits the target only while it cuts
+// or the viewer loses heavily (decideLocked), and then a cut is wanted anyway.
+func ceilingFor(w, h int) int {
+	return min(maxCeilingBps, max(ceilingBps, ceilingBps*w*h/ceilingPixels))
+}
 
 // resStep is the size step (the index into ladderEdges) of a ladder position.
 func resStep(level int) int { return max(level-1, 0) }
@@ -157,9 +171,10 @@ type ladderState struct {
 }
 
 type policyInput struct {
-	Now  time.Time
-	Min  int // the lowest estimate among the viewers that count
-	Prev ladderState
+	Now     time.Time
+	Min     int // the lowest estimate among the viewers that count
+	Ceiling int // ceilingFor the native picture
+	Prev    ladderState
 }
 
 type policyOutput struct{ Next ladderState }
@@ -178,12 +193,12 @@ type policyOutput struct{ Next ladderState }
 // of keyframes (a size step makes one).
 func decide(in policyInput) policyOutput {
 	s, now := in.Prev, in.Now
-	m := min(max(in.Min, floorBps), ceilingBps)
+	m := min(max(in.Min, floorBps), in.Ceiling)
 
 	// An estimate at the ceiling is GCC saying "as much as you like" (it is capped
 	// there), so it counts as room even when the target is within 120 percent of
 	// it: otherwise the target would settle near ceiling/1.2 and never arrive.
-	room := float64(m) > upRatio*float64(s.Target) || (m == ceilingBps && s.Target < ceilingBps)
+	room := float64(m) > upRatio*float64(s.Target) || (m == in.Ceiling && s.Target < in.Ceiling)
 	switch {
 	case float64(m) < downRatio*float64(s.Target):
 		s.Target, s.AboveSince = m, time.Time{}
@@ -341,23 +356,24 @@ type qualityController struct {
 	appliedStep int       // the resolution step the capture is at
 	retryAt     time.Time // no frame-rate or size retry before this after a failure
 
-	// baseW, baseH is the picture size at step 0 (the native size under the 2560
-	// cap); a surface change gives a new one.
+	// baseW, baseH is the picture size at step 0 (the native size under the
+	// capture cap); a surface change gives a new one. ceil is ceilingFor it.
 	baseW, baseH int
+	ceil         int
 
 	lastPLI    time.Time // the last keyframe a PLI or FIR asked for
 	pliPending bool      // a deferred keyframe is already scheduled
 }
 
 func newQualityController(m *Manager) *qualityController {
-	return &qualityController{m: m, tickEvery: qualityTick, viewers: make(map[ViewerID]*qViewer)}
+	return &qualityController{m: m, tickEvery: qualityTick, viewers: make(map[ViewerID]*qViewer), ceil: ceilingBps}
 }
 
 // register starts counting viewer v's estimate.
 func (q *qualityController) register(v *viewer, bwe *viewerBWE) {
 	now := q.m.d.Now()
 	q.mu.Lock()
-	q.viewers[v.ID] = &qViewer{ws: v.ws, bwe: bwe, joined: now, sentBps: ceilingBps, markAt: now, held: ceilingBps}
+	q.viewers[v.ID] = &qViewer{ws: v.ws, bwe: bwe, joined: now, sentBps: q.ceil, markAt: now, held: q.ceil}
 	q.mu.Unlock()
 }
 
@@ -388,7 +404,7 @@ func (q *qualityController) start(ctx context.Context, src screencap.Source) {
 	q.mu.Lock()
 	q.src, q.state, q.fullFPS = src, ladderState{Target: ceilingBps}, full
 	q.appliedBps, q.appliedFPS, q.appliedStep, q.retryAt = 0, full, 0, time.Time{}
-	q.baseW, q.baseH = 0, 0
+	q.baseW, q.baseH, q.ceil = 0, 0, ceilingBps
 	q.still = stillMachine{}
 	q.cancel, q.done = cancel, make(chan struct{})
 	done := q.done
@@ -469,12 +485,12 @@ func (q *qualityController) stepStill(now time.Time, src screencap.Source) {
 	}
 	ready, asleep := q.m.anyReady(), q.m.isAsleep()
 	q.mu.Lock()
-	act, target := q.still.step(now, ready, asleep), q.state.Target
+	act, target, ceil := q.still.step(now, ready, asleep), q.state.Target, q.ceil
 	q.mu.Unlock()
 	var err error
 	switch act {
 	case stillRefine:
-		err = ss.Refine(refineBps(target))
+		err = ss.Refine(refineBps(target, ceil))
 	case stillIdleRefresh:
 		err = ss.IdleRefresh()
 	}
@@ -503,7 +519,8 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	if p.src == nil || len(q.viewers) == 0 {
 		return p, false
 	}
-	lowest, lowestAll, counted := ceilingBps, ceilingBps, 0
+	q.trackBase(pw, ph, sized)
+	lowest, lowestAll, counted := q.ceil, q.ceil, 0
 	var lowID, lowAllID ViewerID
 	for id, v := range q.viewers {
 		// Heavy loss in the viewer's own receiver reports is bad whatever the
@@ -513,7 +530,7 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 		lossy := v.loss > lossLimit
 		// est is what the slow test reads (and the minimum when every viewer is
 		// slow), lim what limits the target while the viewer counts.
-		est, lim := ceilingBps, ceilingBps
+		est, lim := q.ceil, q.ceil
 		switch {
 		case v.stub != nil:
 			est = v.stub()
@@ -548,7 +565,7 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 			if !q.still.still {
 				v.held = v.raw
 				if !(v.cutting || lossy) || float64(v.raw) >= upRatio*float64(sent) {
-					v.held = ceilingBps
+					v.held = q.ceil
 				}
 			}
 			lim = v.held
@@ -579,7 +596,7 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 		lowest, lowID = lowestAll, lowAllID // every viewer is slow: a lone slow viewer still gets the floor
 	}
 	old := q.state.Target
-	q.state = decide(policyInput{Now: now, Min: lowest, Prev: q.state}).Next
+	q.state = decide(policyInput{Now: now, Min: lowest, Ceiling: q.ceil, Prev: q.state}).Next
 	if v := q.viewers[lowID]; v != nil && q.state.Target != old {
 		// What the VM rows need to see: which viewer's estimate moved the target, and why.
 		slog.Info("desktop: target changed", "from", old, "to", q.state.Target, "min", lowest,
@@ -592,7 +609,6 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	if fps := fpsFor(q.state.Level, q.fullFPS); fps != q.appliedFPS && !now.Before(q.retryAt) {
 		p.fps = fps
 	}
-	q.trackBase(pw, ph, sized)
 	if step := resStep(q.state.Level); sized && step != q.appliedStep && !now.Before(q.retryAt) {
 		p.w, p.h = ladderSize(q.baseW, q.baseH, ladderEdges[step])
 		p.step, p.resize = step, true
@@ -600,27 +616,28 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	return p, true
 }
 
-// trackBase keeps the native picture size. A size the ladder itself makes is one
-// of ours; any other is a new surface (Phase 20), whose capture starts at its own
-// native size, so the step it is at is 0 until the controller re-applies the
-// current one. q.mu held.
+// trackBase keeps the native picture size and its ceiling. A size the ladder
+// itself makes is one of ours; any other is a new surface (Phase 20), whose
+// capture starts at its own native size, so the step it is at is 0 until the
+// controller re-applies the current one. A target at the old ceiling moves to the
+// new one (the normal state is high), and none stays above it. q.mu held.
 func (q *qualityController) trackBase(w, h int, sized bool) {
-	if !sized {
+	if !sized || (w == q.baseW && h == q.baseH) {
 		return
 	}
-	if q.baseW == 0 {
-		q.baseW, q.baseH = w, h
-		return
-	}
-	if w == q.baseW && h == q.baseH {
-		return
-	}
-	for _, edge := range ladderEdges {
-		if sw, sh := ladderSize(q.baseW, q.baseH, edge); sw == w && sh == h {
-			return
+	if q.baseW != 0 {
+		for _, edge := range ladderEdges {
+			if sw, sh := ladderSize(q.baseW, q.baseH, edge); sw == w && sh == h {
+				return
+			}
 		}
+		q.appliedStep = 0
 	}
-	q.baseW, q.baseH, q.appliedStep = w, h, 0
+	c := ceilingFor(w, h)
+	if q.state.Target >= q.ceil || q.state.Target > c {
+		q.state.Target = c
+	}
+	q.baseW, q.baseH, q.ceil = w, h, c
 }
 
 // apply tells the source what changed, outside q.mu: a size change can take

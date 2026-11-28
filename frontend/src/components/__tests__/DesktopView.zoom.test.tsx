@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { DesktopEvents } from '../../lib/desktopClient'
-import { DesktopView, type DesktopViewProps } from '../DesktopView'
+import { DesktopView, PAN_HINT, type DesktopViewProps } from '../DesktopView'
 
 type Listener = (v: never) => void
 interface MockClient {
@@ -57,8 +57,8 @@ const barBtn = (label: string) => container.querySelector(`button[aria-label="${
 const sent = (t: string) => client().sendInput.mock.calls.map((c) => c[0] as { t: string }).filter((m) => m.t === t)
 
 // Stage and video 1000x500, picture 1600x1000: the letterbox rect is x 100, y 0, 800x500 (Fit), so Actual Size is 2x.
-async function streaming(props: DesktopViewProps = {}) {
-  act(() => root.render(<DesktopView {...props} />))
+async function streaming(props: DesktopViewProps = {}, View: typeof DesktopView = DesktopView) {
+  act(() => root.render(<View {...props} />))
   for (const [a, b] of [['clientWidth', 1000], ['clientHeight', 500], ['videoWidth', 1600], ['videoHeight', 1000]] as const) {
     Object.defineProperty(video(), a, { configurable: true, value: b })
   }
@@ -86,6 +86,11 @@ function cmdKey(target: EventTarget, key: string, code: string): KeyboardEvent {
     target.dispatchEvent(e)
   })
   return e
+}
+function pointer(type: string, x: number, y: number) {
+  act(() => {
+    stage().dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0, pointerId: 7 }))
+  })
 }
 function click(x: number, y: number) {
   act(() => {
@@ -240,5 +245,46 @@ describe('desktop-browser zoom', () => {
     })
     expect(readout()).toBe('200%')
     expect(video().style.transform).toBe('translate(-250px, -125px) scale(2)')
+  })
+
+  it('in View Only a drag pans while zoomed; in Control a drag goes to the Mac and does not pan', async () => {
+    await streaming({ controlMode: 'view' })
+    pointer('pointermove', 600, 300) // no drag before zoom
+    act(() => barBtn('Actual Size').click()) // tx -500, ty -250
+    expect(stage().classList.contains('desktop-stage--pan')).toBe(true)
+    pointer('pointerdown', 500, 250)
+    pointer('pointermove', 600, 300)
+    expect(video().style.transform).toBe('translate(-400px, -200px) scale(2)')
+    pointer('pointerup', 600, 300)
+    pointer('pointermove', 900, 500) // released: no more pan
+    expect(video().style.transform).toBe('translate(-400px, -200px) scale(2)')
+    expect(sent('btn')).toHaveLength(0)
+
+    act(() => root.unmount())
+    root = createRoot(container)
+    await streaming()
+    act(() => barBtn('Actual Size').click())
+    expect(stage().classList.contains('desktop-stage--pan')).toBe(false)
+    pointer('pointerdown', 500, 250)
+    pointer('pointermove', 600, 300)
+    expect(video().style.transform).toBe('translate(-500px, -250px) scale(2)')
+    expect((sent('btn')[0] as unknown as { d: boolean }).d).toBe(true) // the press reached the Mac
+  })
+
+  it('the first zoom above Fit in a page load shows the pan hint, once', async () => {
+    vi.resetModules() // a fresh page load: the once-per-load flag lives in the module
+    const fresh = await import('../DesktopView')
+    await streaming({ controlMode: 'view' }, fresh.DesktopView)
+    const notice = () => container.querySelector('.desktop-chip--notice')?.textContent
+    expect(notice()).toBeUndefined()
+    act(() => barBtn('Zoom In').click())
+    expect(notice()).toBe(PAN_HINT)
+    act(() => {
+      vi.advanceTimersByTime(6000)
+    })
+    expect(notice()).toBeUndefined()
+    act(() => barBtn('Fit').click())
+    act(() => barBtn('Zoom In').click())
+    expect(notice()).toBeUndefined()
   })
 })

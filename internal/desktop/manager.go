@@ -117,6 +117,9 @@ type msgHello struct {
 	Caps   map[string]int `json:"caps,omitempty"`
 	// Rights is what this viewer may do (control, clipboard, surface).
 	Rights map[string]bool `json:"rights,omitempty"`
+	// Version is the running Portty (own-account hello only): an open page that
+	// was served by another version reloads once after an upgrade.
+	Version string `json:"version,omitempty"`
 }
 
 type msgAnswer struct {
@@ -178,6 +181,7 @@ type Deps struct {
 	NewSource    func() screencap.Source // a fresh source per capture run
 	SourceConfig screencap.Config
 	ConfigDir    string
+	Version      string           // the running Portty, sent in the own-account hello
 	Now          func() time.Time // also drives the keyframe coalescer
 	// OnDataChannel receives a data channel a viewer created before its
 	// offer. nil means CloseDataChannel: Phase 19 is view-only.
@@ -731,6 +735,7 @@ func (m *Manager) ServeDesktopViewerAs(ctx context.Context, c *websocket.Conn, a
 			"clipboard": rights&RightsClipboard != 0,
 			"surface":   rights&RightsSurface != 0,
 		},
+		Version: m.d.Version,
 	}
 	if err := send(ctx, c, hello); err != nil {
 		return

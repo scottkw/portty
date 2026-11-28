@@ -41,7 +41,7 @@ func (c *pClock) Advance(d time.Duration) {
 // walk runs decide once per step of the clock with a fixed minimum estimate.
 func walk(s ladderState, clk *pClock, lowest int, total, step time.Duration) ladderState {
 	for elapsed := time.Duration(0); elapsed < total; elapsed += step {
-		s = decide(policyInput{Now: clk.Now(), Min: lowest, Prev: s}).Next
+		s = decide(policyInput{Now: clk.Now(), Min: lowest, Ceiling: ceilingBps, Prev: s}).Next
 		clk.Advance(step)
 	}
 	return s
@@ -59,7 +59,7 @@ func TestQuality_DecideFollowsDownAtOnce(t *testing.T) {
 		{100_000, floorBps},     // under the floor: clamped
 		{50_000_000, floorBps},  // a high minimum alone never raises at once
 	} {
-		s = decide(policyInput{Now: clk.Now(), Min: c.lowest, Prev: s}).Next
+		s = decide(policyInput{Now: clk.Now(), Min: c.lowest, Ceiling: ceilingBps, Prev: s}).Next
 		if s.Target != c.want {
 			t.Fatalf("minimum %d gives target %d, want %d", c.lowest, s.Target, c.want)
 		}
@@ -147,7 +147,7 @@ func TestQuality_DecideLadderDownThenBackUp(t *testing.T) {
 			t.Fatalf("level %d with the target at %d, want %d (one step back per 10 s)", s.Level, s.Target, level)
 		}
 	}
-	if fpsFor(s.Level, 30) != 30 || ladderEdges[resStep(s.Level)] != 2560 {
+	if fpsFor(s.Level, 30) != 30 || ladderEdges[resStep(s.Level)] != 3840 {
 		t.Fatalf("not back at full quality: %+v", s)
 	}
 }
@@ -1037,6 +1037,57 @@ func TestQuality_ResolutionStepsAndSurfaceChange(t *testing.T) {
 	qt.run(time.Second)
 	if got := qt.src.rebuilt(); len(got) != 3 || got[2] != [2]int{1280, 960} {
 		t.Fatalf("rebuilds %v after a surface change, want the current step re-applied at 1280x960", got)
+	}
+}
+
+// The ceiling keeps the bits per pixel of a 2560 x 1600 picture: an ultrawide at
+// its native 3440 x 1440 gets a proportionally higher one, capped at 4K's.
+func TestQuality_CeilingScalesWithPixels(t *testing.T) {
+	for _, c := range []struct{ w, h, want int }{
+		{1280, 800, ceilingBps},
+		{2560, 1600, ceilingBps},
+		{3440, 1440, 9_675_000},
+		{2940, 1912, 10_979_062}, // a Retina MacBook Air at native size
+		{3840, 2160, maxCeilingBps},
+	} {
+		if got := ceilingFor(c.w, c.h); got != c.want {
+			t.Errorf("ceilingFor(%d, %d) = %d, want %d", c.w, c.h, got, c.want)
+		}
+	}
+	if ladderEdges[0] != 3840 {
+		t.Errorf("full-quality step is %d, want 3840 (native up to 4K)", ladderEdges[0])
+	}
+	if w, h := ladderSize(3440, 1440, ladderEdges[0]); w != 3440 || h != 1440 {
+		t.Errorf("3440x1440 at step 0 is %dx%d, want native", w, h)
+	}
+}
+
+// A 3440 x 1440 capture moves the target, the encoder and the refine keyframe to
+// its ceiling; a switch to a small surface brings them back to ceilingBps.
+func TestQuality_UltrawideTargetsItsCeiling(t *testing.T) {
+	qt := newQTest(t)
+	qt.viewer("a", maxCeilingBps)
+	qt.m.noteSize(3440, 1440)
+	qt.run(time.Second)
+	if got := qt.m.QualityStats().TargetBps; got != 9_675_000 {
+		t.Fatalf("target %d at 3440x1440, want 9675000", got)
+	}
+	qt.src.mu.Lock()
+	told := append([]int(nil), qt.src.bitrates...)
+	qt.src.mu.Unlock()
+	if len(told) == 0 || told[len(told)-1] != 9_675_000 {
+		t.Fatalf("encoder told %v, want 9675000 last", told)
+	}
+	qt.q.mu.Lock()
+	ceil := qt.q.ceil
+	qt.q.mu.Unlock()
+	if got := refineBps(9_675_000, ceil); got != 9_675_000 {
+		t.Errorf("refine at the ceiling is %d, want 9675000", got)
+	}
+	qt.m.noteSize(1280, 800)
+	qt.run(time.Second)
+	if got := qt.m.QualityStats().TargetBps; got != ceilingBps {
+		t.Fatalf("target %d after a switch to 1280x800, want %d", got, ceilingBps)
 	}
 }
 

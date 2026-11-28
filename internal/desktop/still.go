@@ -24,8 +24,8 @@ const (
 )
 
 // refineBps is the bitrate for the refine keyframe: a multiple of the current
-// target, never above the ceiling, so a weak link's burst stays proportionate (T-23-07).
-func refineBps(target int) int { return min(ceilingBps, refineFactor*target) }
+// target, never above the picture's ceiling, so a weak link's burst stays proportionate (T-23-07).
+func refineBps(target, ceil int) int { return min(ceil, refineFactor*target) }
 
 // stillMachine has two states, moving and still. It is pure: the caller feeds it
 // the clock and says when a fresh capture arrived.

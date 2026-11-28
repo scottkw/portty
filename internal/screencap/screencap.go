@@ -54,7 +54,7 @@ type Config struct {
 
 // Defaults for DefaultConfig, taken from the spike's measured values.
 const (
-	DefaultMaxLongEdge      = 2560
+	DefaultMaxLongEdge      = 3840 // native up to a 4K or 3440 ultrawide display (was 2560 to 2026-11-28)
 	DefaultFPS              = 30
 	DefaultBitrateBps       = 8_000_000
 	DefaultKeyframeInterval = 4 * time.Second
