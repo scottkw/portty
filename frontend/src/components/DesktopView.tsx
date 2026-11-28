@@ -513,8 +513,12 @@ export function DesktopView({
   // what event handlers read, so several wheel events between two renders build on each other.
   const [zoom, setZoom] = useState<ZoomState>(FIT)
   const zoomRef = useRef<ZoomState>(FIT)
+  // The stage size the zoom's pan was last laid out for.
+  const stageSize = useRef({ w: 0, h: 0 })
   const applyZoom = useCallback((z: ZoomState) => {
     zoomRef.current = z
+    const s = stageRef.current
+    if (s) stageSize.current = { w: s.clientWidth, h: s.clientHeight }
     setZoom(z)
   }, [])
   /** Zoom to a scale around the stage centre (bar buttons and keys); 1 or less is Fit. */
@@ -596,9 +600,23 @@ export function DesktopView({
     videoRef.current?.setAttribute('muted', '')
   }, [embedded])
 
-  // Called when the picture's size changes (the Mac's size message, the video's own resize, the window's): zoom goes back to Fit.
+  // Called when the picture's size changes (the Mac's size message, the video's own resize, the window's). The zoom is
+  // kept: the quality ladder changes the stream resolution mid-session at the same aspect, so the scale relative to Fit
+  // still holds; the pan is rescaled with the stage (the same fraction of the picture) and re-clamped. Only a surface
+  // switch or the user's Fit resets it.
   const updateRect = useCallback(() => {
-    applyZoom(FIT)
+    const s = stageRef.current
+    if (s) {
+      const { clientWidth: w, clientHeight: h } = s
+      const prev = stageSize.current
+      stageSize.current = { w, h }
+      const z = zoomRef.current
+      if (z.scale > MIN_ZOOM) {
+        const kx = prev.w > 0 ? w / prev.w : 1
+        const ky = prev.h > 0 ? h / prev.h : 1
+        applyZoom(panBy({ scale: z.scale, tx: z.tx * kx, ty: z.ty * ky }, 0, 0, w, h))
+      }
+    }
     const v = videoRef.current
     if (v && rectCb.current) rectCb.current(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight))
   }, [applyZoom])

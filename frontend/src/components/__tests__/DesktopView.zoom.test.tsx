@@ -204,15 +204,41 @@ describe('desktop-browser zoom', () => {
     expect(btn.y).toBeCloseTo(0.5)
   })
 
-  it('returns to Fit when the shared surface changes or the picture size changes', async () => {
+  it('returns to Fit when the shared surface switches', async () => {
     await streaming()
     act(() => client().emit('surface', { e: 1, kind: 'display', id: 1, name: 'Main Display', w: 1470, h: 956, reason: '' }))
     act(() => barBtn('Actual Size').click())
     act(() => client().emit('surface', { e: 2, kind: 'display', id: 2, name: 'Display 2', w: 3440, h: 1440, reason: '' }))
     expect(readout()).toBe('100%')
-    act(() => barBtn('Actual Size').click())
-    act(() => client().emit('size', { w: 3440, h: 1440 }))
-    expect(readout()).toBe('100%')
     expect(video().style.transform).toBe('')
+  })
+
+  it('keeps the zoom and pan when the stream resolution changes (the quality ladder)', async () => {
+    await streaming()
+    act(() => barBtn('Actual Size').click())
+    for (const [a, b] of [['videoWidth', 1280], ['videoHeight', 800]] as const) {
+      Object.defineProperty(video(), a, { configurable: true, value: b })
+    }
+    act(() => {
+      video().dispatchEvent(new Event('resize'))
+      client().emit('size', { w: 1280, h: 800 })
+    })
+    expect(readout()).toBe('200%')
+    expect(video().style.transform).toBe('translate(-500px, -250px) scale(2)')
+  })
+
+  it('keeps the zoom on a window resize, the pan rescaled with the stage and re-clamped', async () => {
+    await streaming()
+    act(() => barBtn('Actual Size').click()) // tx -500, ty -250 on a 1000x500 stage
+    for (const el of [stage(), video()]) {
+      for (const [a, b] of [['clientWidth', 500], ['clientHeight', 250]] as const) {
+        Object.defineProperty(el, a, { configurable: true, value: b })
+      }
+    }
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(readout()).toBe('200%')
+    expect(video().style.transform).toBe('translate(-250px, -125px) scale(2)')
   })
 })
