@@ -50,12 +50,12 @@ afterEach(() => {
 })
 
 describe('Send Keys items (Task 1)', () => {
-  it('offers exactly Cmd+Tab, Cmd+Space and Lock Screen… with the Ctrl+Cmd+Q hint, in a role=menu', () => {
+  it('offers exactly Cmd+Tab, Cmd+Space, the Spaces items and Lock Screen… with the Ctrl+Cmd+Q hint, in a role=menu', () => {
     open()
     expect(menu()).not.toBeNull()
     expect(menu()!.className).toContain('desktop-menu')
     expect(items().map((i) => i.querySelector('.desktop-menu__text')?.textContent)).toEqual([
-      'Cmd+Tab', 'Cmd+Space', 'Lock Screen…',
+      'Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space', 'Lock Screen…',
     ])
     expect(byLabel('Lock Screen…').querySelector('.desktop-menu__hint')?.textContent).toBe('Ctrl+Cmd+Q')
     expect(menu()!.querySelectorAll('[role="separator"]')).toHaveLength(1)
@@ -76,13 +76,29 @@ describe('Send Keys items (Task 1)', () => {
     expect(p.sendChord).toHaveBeenCalledWith(['MetaLeft', 'Space'])
   })
 
+  // The viewer's own Mac takes Ctrl+Arrow for its Spaces, so these reach the remote only from the menu.
+  for (const [label, codes] of [
+    ['Mission Control', ['ControlLeft', 'ArrowUp']],
+    ['Previous Space', ['ControlLeft', 'ArrowLeft']],
+    ['Next Space', ['ControlLeft', 'ArrowRight']],
+  ] as const) {
+    it(`choosing ${label} taps ${codes.join('+')}`, () => {
+      const p = open()
+      click(byLabel(label))
+      expect(p.sendChord).toHaveBeenCalledWith(codes)
+      expect(p.onClose).toHaveBeenCalledTimes(1)
+    })
+  }
+
   it('arrow keys step over the separator and wrap', () => {
     open()
     expect(document.activeElement).toBe(byLabel('Cmd+Tab'))
     press('ArrowDown')
     expect(document.activeElement).toBe(byLabel('Cmd+Space'))
-    press('ArrowDown')
-    expect(document.activeElement).toBe(byLabel('Lock Screen…'))
+    for (const t of ['Mission Control', 'Previous Space', 'Next Space', 'Lock Screen…']) {
+      press('ArrowDown')
+      expect(document.activeElement).toBe(byLabel(t))
+    }
     press('ArrowDown')
     expect(document.activeElement).toBe(byLabel('Cmd+Tab'))
     press('End')
@@ -179,7 +195,7 @@ describe('Lock Screen confirm and window share (Task 3)', () => {
     expect(dialog()).toBeNull()
   })
 
-  it('in a window share all three items are greyed with the caption and the dialog cannot open', () => {
+  it('in a window share every item is greyed with the caption and the dialog cannot open', () => {
     const p = open({ windowShare: true })
     expect(items().every((i) => i.getAttribute('aria-disabled') === 'true')).toBe(true)
     expect(document.querySelector('.desktop-menu__caption')?.textContent).toBe(
@@ -187,6 +203,7 @@ describe('Lock Screen confirm and window share (Task 3)', () => {
     )
     click(byLabel('Lock Screen…'))
     click(byLabel('Cmd+Tab'))
+    click(byLabel('Next Space'))
     expect(dialog()).toBeNull()
     expect(p.sendChord).not.toHaveBeenCalled()
   })

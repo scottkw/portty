@@ -2687,6 +2687,7 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
   position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden; /* a zoomed picture is clipped to the stage */
   touch-action: manipulation;
 }
 .desktop-stage__input {
@@ -2826,6 +2827,14 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The zoom readout: fixed width so the buttons beside it do not shift as the number changes. */
+.desktop-bar__zoom {
+  min-width: 40px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .desktop-bar__divider {
   width: 1px;

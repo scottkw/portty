@@ -8,9 +8,12 @@ import {
   ClipboardDocumentIcon,
   ComputerDesktopIcon,
   KeyIcon,
+  MagnifyingGlassMinusIcon,
+  MagnifyingGlassPlusIcon,
   WindowIcon,
 } from '@heroicons/react/24/outline'
 import type { DesktopSurfacesMsg, SurfaceKind } from '../lib/desktopClient'
+import { MAX_ZOOM, MIN_ZOOM } from '../lib/desktopCoords'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { DesktopSendKeysMenu } from './DesktopSendKeysMenu'
 import { DesktopSoundButton, type DesktopSoundButtonProps } from './DesktopSoundButton'
@@ -146,6 +149,8 @@ export interface DesktopControlBarProps {
    * with no control right every other item is hidden, so the bar is the sound-only bar.
    */
   sound?: Pick<DesktopSoundButtonProps, 'video' | 'failed' | 'onNotice' | 'onChange'>
+  /** Local picture zoom (v2.0, desktop browsers): only changes this viewer, so it stays live while locked or reconnecting. */
+  zoom?: { scale: number; onZoomIn: () => void; onZoomOut: () => void; onFit: () => void; onActualSize: () => void }
 }
 
 type PickerList = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; list: DesktopSurfacesMsg }
@@ -299,7 +304,7 @@ function BarButton({ label, avail, children, onActivate, ref, className, extra }
  */
 export function DesktopControlBar({
   state, surface, requestSurfaces, onSelectSurface, sendChord, onMenuOpenChange, onSendKeysDone,
-  swapOn, onSwapChange, onModeChange, fullscreen, onFullscreen, controlRef, onCopy, onPaste, clipBusy, clipboardRef, popoverOpen, releaseChord = DEFAULT_RELEASE_CHORD, guest = false, sound,
+  swapOn, onSwapChange, onModeChange, fullscreen, onFullscreen, controlRef, onCopy, onPaste, clipBusy, clipboardRef, popoverOpen, releaseChord = DEFAULT_RELEASE_CHORD, guest = false, sound, zoom,
 }: DesktopControlBarProps): React.ReactElement {
   const barRef = useRef<HTMLDivElement>(null)
   const sendKeysBtn = useRef<HTMLButtonElement>(null)
@@ -520,6 +525,26 @@ export function DesktopControlBar({
       </div>
     </React.Fragment>,
   )
+  if (zoom) {
+    const at = (disabled: boolean): ItemAvailability => ({ hidden: false, disabled })
+    groups.push(
+      <React.Fragment key="zoom">
+        <BarButton label="Zoom Out" avail={at(zoom.scale <= MIN_ZOOM)} onActivate={zoom.onZoomOut}>
+          <MagnifyingGlassMinusIcon className="desktop-bar__icon" aria-hidden="true" />
+        </BarButton>
+        <span className="desktop-bar__zoom">{Math.round(zoom.scale * 100)}%</span>
+        <BarButton label="Zoom In" avail={at(zoom.scale >= MAX_ZOOM)} onActivate={zoom.onZoomIn}>
+          <MagnifyingGlassPlusIcon className="desktop-bar__icon" aria-hidden="true" />
+        </BarButton>
+        <BarButton label="Fit" avail={at(zoom.scale <= MIN_ZOOM)} onActivate={zoom.onFit}>
+          Fit
+        </BarButton>
+        <BarButton label="Actual Size" avail={at(false)} onActivate={zoom.onActualSize}>
+          1:1
+        </BarButton>
+      </React.Fragment>,
+    )
+  }
   // The last group: Sound, then Full Screen. Sound only changes this viewer, so it is live while locked or reconnecting.
   const viewGroup: React.ReactNode[] = []
   if (sound) {

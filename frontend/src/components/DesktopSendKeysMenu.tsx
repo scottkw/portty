@@ -7,6 +7,10 @@ import { RegenerateKeyModal } from './RegenerateKeyModal'
 export const CMD_TAB = ['MetaLeft', 'Tab']
 export const CMD_SPACE = ['MetaLeft', 'Space']
 export const LOCK_SCREEN = ['ControlLeft', 'MetaLeft', 'KeyQ']
+// Ctrl+Arrow on the viewer's Mac switches its own Spaces before the browser sees the keys, so these are menu items.
+export const MISSION_CONTROL = ['ControlLeft', 'ArrowUp']
+export const PREVIOUS_SPACE = ['ControlLeft', 'ArrowLeft']
+export const NEXT_SPACE = ['ControlLeft', 'ArrowRight']
 
 export const WINDOW_SHARE_CAPTION = 'Not available in a window share. Share the display to use these.'
 const CAPTION_ID = 'desktop-sendkeys-caption'
@@ -18,13 +22,13 @@ export interface DesktopSendKeysMenuProps {
   onClose: () => void
   /** Taps the chord: every code down in order, then every code up in reverse, as one burst. */
   sendChord: (codes: string[]) => void
-  /** A window share: all three items are greyed and the confirm cannot open. */
+  /** A window share: every item is greyed and the confirm cannot open. */
   windowShare: boolean
   /** Why everything is greyed, when it is (for example Locked); the items are inert. */
   disabledReason?: string
   /** Phase 21-10: open upward from the anchor (the iPhone bars sit at the bottom of the screen). */
   above?: boolean
-  /** A guest page (22-07): Lock Screen… is not offered, only Cmd+Tab and Cmd+Space. */
+  /** A guest page (22-07): Lock Screen… is not offered. */
   guest?: boolean
 }
 
@@ -51,6 +55,9 @@ export function DesktopSendKeysMenu({
   const items: ContextMenuEntry[] = [
     { label: 'Cmd+Tab', onSelect: () => sendChord(CMD_TAB), disabled: inert, describedBy, title },
     { label: 'Cmd+Space', onSelect: () => sendChord(CMD_SPACE), disabled: inert, describedBy, title },
+    { label: 'Mission Control', onSelect: () => sendChord(MISSION_CONTROL), disabled: inert, describedBy, title },
+    { label: 'Previous Space', onSelect: () => sendChord(PREVIOUS_SPACE), disabled: inert, describedBy, title },
+    { label: 'Next Space', onSelect: () => sendChord(NEXT_SPACE), disabled: inert, describedBy, title },
   ]
   if (!guest) {
     items.push({

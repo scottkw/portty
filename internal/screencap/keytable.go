@@ -20,7 +20,19 @@ const (
 	FlagControl    = 0x40000
 	FlagOption     = 0x80000
 	FlagCommand    = 0x100000
+	FlagNumericPad = 0x200000
+	FlagFn         = 0x800000 // kCGEventFlagMaskSecondaryFn
 )
+
+// KeyFlags is flags plus what a real press of vk carries beyond the modifiers.
+// macOS marks an arrow key with fn and numeric-pad, and the Spaces shortcuts
+// (Ctrl+Arrow, stored as Control|fn) ignore a posted arrow without them.
+func KeyFlags(vk uint16, flags uint64) uint64 {
+	if vk >= 0x7B && vk <= 0x7E { // kVK_LeftArrow..kVK_UpArrow
+		return flags | FlagFn | FlagNumericPad
+	}
+	return flags
+}
 
 type keyEntry struct {
 	name string // the Events.h constant, kVK_...

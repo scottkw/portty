@@ -5,13 +5,16 @@ import {
   MIN_ZOOM,
   PAN_MARGIN_PX,
   SCROLL_SIGN,
+  actualSizeScale,
   clampZoom,
   normalizedDelta,
+  panBy,
   panToKeepPointer,
   pointerToStage,
   scrollDelta,
   videoTransform,
   zoomAround,
+  zoomedRect,
   type ZoomState,
 } from '../desktopCoords'
 
@@ -131,5 +134,45 @@ describe('scrollDelta', () => {
 describe('pointerToStage', () => {
   it('places a normalized point inside the letterbox rect', () => {
     expect(pointerToStage(0.5, 0.5, { x: 10, y: 20, width: 200, height: 100 })).toEqual({ x: 110, y: 70 })
+  })
+})
+
+// Desktop-browser zoom: stage W x H with a letterbox rect; a click at a stage point must map to the picture point
+// that is drawn there under the transform.
+describe('desktop zoom: zoomedRect, panBy, actualSizeScale', () => {
+  const rect = { x: 50, y: 0, width: 300, height: 300 }
+  // What desktopInput.locate does with the rect it is given.
+  const toPicture = (r: typeof rect, px: number, py: number) => ({ nx: (px - r.x) / r.width, ny: (py - r.y) / r.height })
+  // The inverse of the CSS transform: the 1x stage point drawn at screen (px, py).
+  const truth = (z: ZoomState, px: number, py: number) => toPicture(rect, (px - z.tx) / z.scale, (py - z.ty) / z.scale)
+
+  it('is the plain rect at zoom 1', () => {
+    expect(zoomedRect(rect, FIT)).toEqual(rect)
+  })
+
+  for (const [name, scale] of [['zoom 2', 2], ['Actual Size', actualSizeScale(rect, 1200)]] as const) {
+    it(`maps clicks onto the drawn picture point at ${name} with a pan`, () => {
+      const z = panBy(zoomAround(FIT, scale, 120, 80, W, H), 37, -15, W, H)
+      expect(covers(z)).toBe(true)
+      for (const [px, py] of [[0, 0], [200, 150], [399, 299], [123, 45]]) {
+        const got = toPicture(zoomedRect(rect, z), px, py)
+        const want = truth(z, px, py)
+        expect(got.nx).toBeCloseTo(want.nx, 9)
+        expect(got.ny).toBeCloseTo(want.ny, 9)
+      }
+    })
+  }
+
+  it('panBy moves against the scroll and clamps so the picture always covers the stage', () => {
+    const z = zoomAround(FIT, 2, 200, 150, W, H) // tx -200, ty -150
+    expect(panBy(z, 10, 20, W, H)).toEqual({ scale: 2, tx: -210, ty: -170 })
+    expect(panBy(z, 1e6, -1e6, W, H)).toEqual({ scale: 2, tx: W - 2 * W, ty: 0 })
+    expect(panBy(FIT, 50, 50, W, H)).toEqual({ scale: 1, tx: 0, ty: 0 })
+  })
+
+  it('actualSizeScale is video pixels over rendered pixels, and Fit while either is unknown', () => {
+    expect(actualSizeScale(rect, 1200)).toBe(4)
+    expect(actualSizeScale({ x: 0, y: 0, width: 0, height: 0 }, 1200)).toBe(MIN_ZOOM)
+    expect(actualSizeScale(rect, 0)).toBe(MIN_ZOOM)
   })
 })

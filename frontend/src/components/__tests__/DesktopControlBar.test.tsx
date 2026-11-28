@@ -494,11 +494,11 @@ describe('bar behaviour (Task 3)', () => {
     expect(btn('Send Keys')).not.toBeNull()
   })
 
-  it('in a window share the three Send Keys items are greyed with the caption', () => {
+  it('in a window share every Send Keys item is greyed with the caption', () => {
     render(props({ surface: { kind: 'window', id: 3, name: 'Terminal — zsh' } }))
     act(() => btn('Send Keys').click())
     const items = Array.from(document.querySelectorAll('[role="menuitem"]'))
-    expect(items).toHaveLength(3)
+    expect(items).toHaveLength(6)
     expect(items.every((i) => i.getAttribute('aria-disabled') === 'true')).toBe(true)
     expect(document.querySelector('.desktop-menu__caption')?.textContent).toBe(
       'Not available in a window share. Share the display to use these.',
