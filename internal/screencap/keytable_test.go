@@ -90,6 +90,26 @@ func TestKeytable_Modifiers(t *testing.T) {
 	}
 }
 
+// The Spaces shortcuts match Control|fn on an arrow, as a real arrow press posts it: arrows gain fn and
+// numeric-pad, every other key keeps its flags exactly.
+func TestKeyFlags_ArrowsCarryFnAndNumericPad(t *testing.T) {
+	for _, code := range []string{"ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"} {
+		vk, _ := KeyCode(code)
+		if got, want := KeyFlags(vk, FlagControl), uint64(FlagControl|FlagFn|FlagNumericPad); got != want {
+			t.Errorf("%s: KeyFlags %#x, want %#x", code, got, want)
+		}
+	}
+	for _, code := range []string{"KeyA", "Tab", "Space", "Home", "PageDown", "F1", "ControlLeft", "Numpad8"} {
+		vk, ok := KeyCode(code)
+		if !ok {
+			t.Fatalf("%s: no key code", code)
+		}
+		if got := KeyFlags(vk, FlagControl); got != FlagControl {
+			t.Errorf("%s: KeyFlags %#x, want %#x unchanged", code, got, uint64(FlagControl))
+		}
+	}
+}
+
 func TestUTF16Chunks(t *testing.T) {
 	if got := UTF16Chunks("", 20); len(got) != 0 {
 		t.Errorf("empty string gave %v", got)

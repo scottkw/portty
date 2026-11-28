@@ -76,7 +76,7 @@ func (*InputBridge) PostKey(vk uint16, down bool, flags uint64, autorepeat bool)
 	if testing.Testing() {
 		return ErrRefusedInTest
 	}
-	if rc := C.pc_input_key(C.uint16_t(vk), b2i(down), C.uint64_t(flags), b2i(autorepeat)); rc != 0 {
+	if rc := C.pc_input_key(C.uint16_t(vk), b2i(down), C.uint64_t(KeyFlags(vk, flags)), b2i(autorepeat)); rc != 0 {
 		return bridgeErr("posting a key event", rc)
 	}
 	return nil
