@@ -48,9 +48,11 @@ func callsOf(fb *fakeInputBridge, op string) []bridgeCall {
 // grantControl gives the guest control and waits until it knows.
 func grantControl(t *testing.T, e *guestEnv, g *guestSession) {
 	t.Helper()
-	if err := e.mgr.SetRights(g.viewerID(), true, false); err != nil {
-		t.Fatal(err)
-	}
+	// The viewer can join the manager's set a moment after its input channel opens (CI flake:
+	// "no such viewer"), so retry briefly; a viewer that really left still fails.
+	eventually(t, 3*time.Second, "the viewer to accept rights", func() bool {
+		return e.mgr.SetRights(g.viewerID(), true, false) == nil
+	})
 	g.wait(t, "rights", rightsIs(true, false))
 }
 
