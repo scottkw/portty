@@ -208,9 +208,10 @@ func VerifyApp(ctx context.Context, run Runner, app string) error {
 }
 
 // CheckStagedApp holds the staged app to what a manual install would face, after VerifyApp: a
-// notarized exec assessment, the release's exact version, a minimum macOS this Mac meets, and a
-// --version run that answers v+version within SmokeTimeout. Only this staged, signature-checked
-// new build is ever run, never an installed older one (Pitfall 7).
+// notarized exec assessment, the release's exact version in Info.plist (a pre-release's numeric
+// Core, all release.yml can stamp there), a minimum macOS this Mac meets, and a --version run that
+// answers v+version, suffix and all, within SmokeTimeout. Only this staged, signature-checked new
+// build is ever run, never an installed older one (Pitfall 7).
 func CheckStagedApp(ctx context.Context, run Runner, app, version string) error {
 	out, err := run(ctx, "/usr/sbin/spctl", "-a", "-t", "exec", "-vv", app)
 	if err != nil || !bytes.Contains(out, []byte(": accepted")) || !hasLine(out, "source=Notarized Developer ID") {
@@ -218,7 +219,7 @@ func CheckStagedApp(ctx context.Context, run Runner, app, version string) error 
 	}
 	plist := filepath.Join(app, "Contents", "Info.plist")
 	out, err = run(ctx, "/usr/bin/plutil", "-extract", "CFBundleShortVersionString", "raw", plist)
-	if err != nil || strings.TrimSpace(string(out)) != version {
+	if err != nil || strings.TrimSpace(string(out)) != Core(version) {
 		return installErr(ErrSafety, "app-version")
 	}
 	out, err = run(ctx, "/usr/bin/plutil", "-extract", "LSMinimumSystemVersion", "raw", plist)

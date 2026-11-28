@@ -137,7 +137,7 @@ func (f *moverFix) tools(_ context.Context, name string, args ...string) ([]byte
 	case base == "sw_vers":
 		return []byte("27.2\n"), nil
 	case strings.HasSuffix(name, "/"+updater.BundleExecutable) && slices.Contains(args, "--version"):
-		return []byte("v9.9.9\n"), nil
+		return []byte(Version + "\n"), nil // the staged copy is this build
 	case base == "open" && slices.Contains(args, "-R"):
 		return nil, nil
 	}
@@ -185,6 +185,22 @@ func TestMoverStartup_DMGRunSkipsDaemonTrayAndWindow(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.jobs) != 1 || f.jobs[0].Kind != updater.KindMove {
 		t.Errorf("jobs = %+v, want one move job from runMover", f.jobs)
+	}
+}
+
+// A Finder-launched GUI has no visible stderr: a failed detection must reach update.log.
+func TestDetectMover_FailureLogsToUpdateLog(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	old := runningBundleFunc
+	t.Cleanup(func() { runningBundleFunc = old })
+	runningBundleFunc = func() (string, error) { return "/Volumes/Portty/Portty.app", nil }
+	// hdiutil is refused in a test binary (SafeRunner), so detection fails.
+	if _, ok := (&App{}).detectMover(); ok {
+		t.Fatal("detectMover reported a DMG run")
+	}
+	b, err := os.ReadFile(filepath.Join(configDir(), "update.log"))
+	if err != nil || !strings.Contains(string(b), "mover: detection failed, starting normally: hdiutil info:") {
+		t.Fatalf("update.log = %q, %v", b, err)
 	}
 }
 
@@ -273,6 +289,73 @@ func TestRunMover_OlderCopyAsks(t *testing.T) {
 			t.Errorf("staging left after Cancel: %v", staging)
 		}
 	})
+}
+
+// A pre-release build (rc.1: Version v2.0.0-rc.1, Info.plist 2.0.0, as release.yml stamps it)
+// moves itself like a release: its staged copy passes the checks and the job carries the full
+// version for the installer's health check. Ranked by its numeric core, it never replaces the
+// final of the same version (debug rc1-mover-not-triggered).
+func TestRunMover_PreRelease(t *testing.T) {
+	t.Run("replaces an older release", func(t *testing.T) {
+		f := newMoverFix(t)
+		Version = "v9.9.9-rc.1"
+		existing := f.install("1.0.0")
+		f.answer = "Replace"
+		f.runMover()
+		if q := f.questions(); len(q) != 1 || q[0].Message != "This copy is version 9.9.9-rc.1." {
+			t.Fatalf("questions = %+v", q)
+		}
+		if len(f.dialogs) != 1 {
+			t.Fatalf("dialogs = %+v, want only the question (no failure alert)", f.dialogs)
+		}
+		if len(f.jobs) != 1 || f.jobs[0].Kind != updater.KindMove || f.jobs[0].Target != existing ||
+			f.jobs[0].NewVersion != "9.9.9-rc.1" || f.jobs[0].OldVersion != "1.0.0" || f.jobs[0].Staged == "" {
+			t.Errorf("jobs = %+v", f.jobs)
+		}
+	})
+	for _, v := range []string{"9.9.9", "10.0.0"} {
+		t.Run("opens installed "+v, func(t *testing.T) {
+			f := newMoverFix(t)
+			Version = "v9.9.9-rc.1"
+			existing := f.install(v)
+			f.runMover()
+			if q := f.questions(); len(q) != 0 {
+				t.Errorf("asked %+v", q)
+			}
+			if len(f.jobs) != 1 || f.jobs[0].Kind != updater.KindOpenInstalled || f.jobs[0].Target != existing || f.jobs[0].OldVersion != v {
+				t.Errorf("jobs = %+v", f.jobs)
+			}
+		})
+	}
+	// An earlier rc's keepDaemon rollback is ranked by its core too: left on disk, the installed
+	// copy would keep the older daemon and roll back again on every retry.
+	for _, c := range []struct {
+		dmg, earlier string
+		taken        bool
+	}{
+		{"v9.9.9", "9.9.9-rc.1", true},
+		{"v9.9.9-rc.2", "9.9.9-rc.1", true},
+		{"v9.9.9-rc.2", "1.0.0", true},
+		{"v9.9.9-rc.2", "10.0.0-rc.1", false}, // the kept daemon may be newer
+	} {
+		t.Run("stale keepDaemon "+c.dmg+" after "+c.earlier, func(t *testing.T) {
+			f := newMoverFix(t)
+			Version = c.dmg
+			f.install("1.0.0")
+			f.answer = "Replace"
+			if err := updater.WriteResult(installResultPath(), updater.Result{V: 1, Outcome: updater.OutcomeRolledBack,
+				OldVersion: "1.0.0", NewVersion: c.earlier, Reason: "health", KeepDaemon: true}); err != nil {
+				t.Fatal(err)
+			}
+			f.runMover()
+			if len(f.jobs) != 1 || f.jobs[0].Kind != updater.KindMove {
+				t.Fatalf("jobs = %+v", f.jobs)
+			}
+			if _, kept, err := updater.TakeResult(installResultPath()); err != nil || kept == c.taken {
+				t.Errorf("result still on disk = %v, %v; want taken back %v", kept, err, c.taken)
+			}
+		})
+	}
 }
 
 func TestRunMover_SameOrNewerOpensInstalled(t *testing.T) {
