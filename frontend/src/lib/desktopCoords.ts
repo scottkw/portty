@@ -103,3 +103,21 @@ export function videoTransform(z: ZoomState): string {
 export function pointerToStage(nx: number, ny: number, rect: VideoRect): { x: number; y: number } {
   return { x: rect.x + nx * rect.width, y: rect.y + ny * rect.height }
 }
+
+/**
+ * Desktop-browser zoom (v2.0): the letterbox rect as it lands on screen under the zoom transform.
+ * desktopInput normalises pointers against this, so clicks stay on target at any zoom and pan.
+ */
+export function zoomedRect(rect: VideoRect, z: ZoomState): VideoRect {
+  return { x: z.tx + z.scale * rect.x, y: z.ty + z.scale * rect.y, width: z.scale * rect.width, height: z.scale * rect.height }
+}
+
+/** Move a zoomed view by (dx, dy) stage pixels, clamped so the picture never leaves the stage. */
+export function panBy(z: ZoomState, dx: number, dy: number, stageW: number, stageH: number): ZoomState {
+  return { scale: z.scale, tx: clampOffset(z.tx - dx, z.scale, stageW), ty: clampOffset(z.ty - dy, z.scale, stageH) }
+}
+
+/** The zoom at which one video pixel is one CSS pixel; 1 (Fit) while either size is unknown. */
+export function actualSizeScale(rect: VideoRect, videoWidth: number): number {
+  return rect.width > 0 && videoWidth > 0 ? videoWidth / rect.width : MIN_ZOOM
+}

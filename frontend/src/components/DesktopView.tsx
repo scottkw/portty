@@ -40,7 +40,8 @@ import {
   type DesktopSurfaceMsg,
   type DesktopUnlockMsg,
 } from '../lib/desktopClient'
-import { HINT_KEY, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
+import { HINT_KEY, LINE_PX, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
+import { FIT, MIN_ZOOM, actualSizeScale, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
 import { isPhone, usePhone } from '../lib/phoneQuery'
 import { PASTE_NOTICES as HOME_PASTE_WORDS, type HomeClipboard } from '../lib/controlMode'
 import { UserRefused } from './UserRefused'
@@ -218,6 +219,10 @@ const CHIP_SHOW_MS = 3000
 const CHIP_FADE_MS = 150
 /** A transfer that takes longer than this shows Copying from the Mac… or Sending to the Mac… until it ends. */
 export const CLIP_SLOW_MS = 400
+/** One Zoom In / Zoom Out step (bar buttons, Cmd+ and Cmd-). */
+export const ZOOM_STEP = 1.25
+/** A pinch's wheel deltaY to a zoom factor: exp(-deltaY * rate). */
+const PINCH_RATE = 0.01
 
 // Notice copy is 20-UI-SPEC Surface C word for word. Every string is fixed here; the wire only picks one.
 /** "Ctrl+Option+Cmd+Return" as the screen reader hears it: "Control, Option, Command and Return". */
@@ -504,6 +509,24 @@ export function DesktopView({
   const [fullscreen, setFullscreen] = useState(false)
   // Whether the stage had the keyboard when the pointer went down on the bar (the press itself blurs it).
   const stageHadFocus = useRef(false)
+  // Local picture zoom on a desktop browser (the phone layer has its own). Per tab, memory only; the ref is
+  // what event handlers read, so several wheel events between two renders build on each other.
+  const [zoom, setZoom] = useState<ZoomState>(FIT)
+  const zoomRef = useRef<ZoomState>(FIT)
+  const applyZoom = useCallback((z: ZoomState) => {
+    zoomRef.current = z
+    setZoom(z)
+  }, [])
+  /** Zoom to a scale around the stage centre (bar buttons and keys); 1 or less is Fit. */
+  const zoomTo = useCallback(
+    (scale: number) => {
+      const s = stageRef.current
+      if (!s) return
+      const { clientWidth: w, clientHeight: h } = s
+      applyZoom(scale <= MIN_ZOOM ? FIT : zoomAround(zoomRef.current, scale, w / 2, h / 2, w, h))
+    },
+    [applyZoom],
+  )
 
   const pushNotice = useCallback((n: Omit<Notice, 'id'>) => {
     noticeSeq.current++
@@ -573,10 +596,12 @@ export function DesktopView({
     videoRef.current?.setAttribute('muted', '')
   }, [embedded])
 
+  // Called when the picture's size changes (the Mac's size message, the video's own resize, the window's): zoom goes back to Fit.
   const updateRect = useCallback(() => {
+    applyZoom(FIT)
     const v = videoRef.current
     if (v && rectCb.current) rectCb.current(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight))
-  }, [])
+  }, [applyZoom])
 
   useEffect(() => {
     const v = videoRef.current
@@ -670,7 +695,10 @@ export function DesktopView({
             getEpoch: () => client.currentEpoch(),
             getRect: () => {
               const v = videoRef.current
-              return v ? videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight) : { x: 0, y: 0, width: 0, height: 0 }
+              // The rect as zoomed and panned on screen, so a click lands where the user sees it.
+              return v
+                ? zoomedRect(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight), zoomRef.current)
+                : { x: 0, y: 0, width: 0, height: 0 }
             },
             storage: embedded ? null : safeStorage(),
           },
@@ -748,6 +776,7 @@ export function DesktopView({
         const prev = surfRef.current
         surfRef.current = sf
         setSurf(sf)
+        if (prev && (prev.kind !== sf.kind || prev.id !== sf.id)) applyZoom(FIT)
         const sw = switchingRef.current
         if (sw && (sf.reason !== '' || (sf.kind === sw.kind && sf.id === sw.id))) {
           switchingRef.current = null
@@ -829,7 +858,7 @@ export function DesktopView({
       clientCb.current?.(null)
       setPhoneClient(null)
     }
-  }, [startPlay, updateRect, pushNotice, typingStays, unlockedNotice, guest, guestProp, embedded])
+  }, [startPlay, updateRect, pushNotice, typingStays, unlockedNotice, guest, guestProp, embedded, applyZoom])
 
   // The count chip: 3 s after the first frame, and again whenever the count changes.
   useEffect(() => {
@@ -851,6 +880,8 @@ export function DesktopView({
       muted
       playsInline
       autoPlay
+      // The phone layer sets its own transform on this element, so React leaves it alone there.
+      style={phoneMode || zoom.scale <= MIN_ZOOM ? undefined : { transform: videoTransform(zoom), transformOrigin: '0 0' }}
       onPlaying={() => { setHasFrame(true); setNeedsTap(false) }}
       onLoadedData={() => setHasFrame(true)}
     />
@@ -1194,6 +1225,51 @@ export function DesktopView({
   useEffect(() => {
     pictureCb.current?.(picture)
   }, [picture])
+
+  // Desktop-browser zoom. A pinch (wheel with ctrlKey, Chrome and Safari) zooms around the pointer and never reaches
+  // the Mac. While zoomed, a scroll pans in View Only; in Control a plain scroll still scrolls the Mac and Option+scroll
+  // pans. Capture phase, so it runs before desktopInput's wheel listener on the same stage and can stop it.
+  const zoomOn = picture && !phoneMode
+  const activeRef = useRef(active)
+  activeRef.current = active
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!zoomOn || !stage) return
+    const onWheel = (e: WheelEvent) => {
+      const z = zoomRef.current
+      const { clientWidth: w, clientHeight: h } = stage
+      if (e.ctrlKey) {
+        const r = stage.getBoundingClientRect()
+        applyZoom(zoomAround(z, z.scale * Math.exp(-e.deltaY * PINCH_RATE), e.clientX - r.left, e.clientY - r.top, w, h))
+      } else if (z.scale > MIN_ZOOM && (!activeRef.current || e.altKey)) {
+        const unit = e.deltaMode === 1 ? LINE_PX : 1
+        applyZoom(panBy(z, e.deltaX * unit, e.deltaY * unit, w, h))
+      } else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    stage.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    return () => stage.removeEventListener('wheel', onWheel, { capture: true })
+  }, [zoomOn, applyZoom])
+
+  // Cmd+ / Cmd- / Cmd+0 zoom only when not controlling: in Control the stage's input forwards them to the Mac.
+  // Only while focus is in this view or nowhere, so a terminal tab beside a hidden Desktop tab keeps its keys.
+  useEffect(() => {
+    if (!zoomOn || active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey) return
+      const at = document.activeElement
+      if (at && at !== document.body && !rootRef.current?.contains(at)) return
+      const z = zoomRef.current.scale
+      if (e.key === '=' || e.key === '+') zoomTo(z * ZOOM_STEP)
+      else if (e.key === '-') zoomTo(z / ZOOM_STEP)
+      else if (e.key === '0') zoomTo(MIN_ZOOM)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zoomOn, active, zoomTo])
   // Sound (23-06). Audio failing is the daemon's state; the picture is never touched by it.
   const audioFailed = desk?.audio === 'failed'
   const soundNotice = useCallback((kind: SoundNotice) => pushNotice(soundNoticeSpec(kind, phoneMode)), [pushNotice, phoneMode])
@@ -1443,6 +1519,20 @@ export function DesktopView({
             releaseChord={releaseChord}
             guest={guest}
             sound={soundBar ? { video: videoRef.current, failed: audioFailed, onNotice: soundNotice, onChange: setSoundOn } : undefined}
+            zoom={
+              phoneMode
+                ? undefined
+                : {
+                    scale: zoom.scale,
+                    onZoomIn: () => zoomTo(zoom.scale * ZOOM_STEP),
+                    onZoomOut: () => zoomTo(zoom.scale / ZOOM_STEP),
+                    onFit: () => zoomTo(MIN_ZOOM),
+                    onActualSize: () => {
+                      const v = videoRef.current
+                      if (v) zoomTo(actualSizeScale(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight), v.videoWidth))
+                    },
+                  }
+            }
           />
         </div>
       )}

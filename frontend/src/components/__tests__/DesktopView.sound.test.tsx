@@ -255,15 +255,13 @@ describe('audio failed', () => {
 })
 
 describe('who gets the item', () => {
-  it('a view-only guest with audio gets a bar holding only Sound', async () => {
+  it('a view-only guest with audio gets a bar holding only Sound and the local zoom', async () => {
     render({ guest: true })
     act(() => client().emit('admission', { state: 'admitted' }))
     act(() => client().emit('rights', { control: false, clipboard: false, surface: false }))
     withAudio()
     await firstFrame()
-    const items = toolbarButtons()
-    expect(items).toHaveLength(1)
-    expect(items[0].getAttribute('aria-label')).toBe('Unmute')
+    expect(toolbarButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Zoom Out', 'Zoom In', 'Fit', 'Actual Size', 'Unmute'])
     expect(container.querySelector('.desktop-view--bar')).not.toBeNull()
   })
 
