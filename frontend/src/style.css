@@ -2689,8 +2689,12 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
   height: 100%;
   overflow: hidden; /* a zoomed picture is clipped to the stage */
   touch-action: manipulation;
+  cursor: default;
 }
+/* The input follows the pointer (the candidate window opens beside it), so it is always under the
+   hotspot: it takes the stage's cursor, never a text I-beam over the Mac's own pointer. */
 .desktop-stage__input {
+  cursor: inherit;
   position: absolute;
   top: 0;
   left: 0;

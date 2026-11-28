@@ -1882,6 +1882,15 @@ describe('style.css', () => {
     expect(rm).not.toBeNull()
   })
 
+  it('hides the local cursor over the picture in Control and shows the arrow otherwise, never an I-beam', () => {
+    // The hidden input sits under the pointer (desktopInput moves it there), so its cursor is the one seen.
+    expect(css.match(/\n\.desktop-stage__input\s*\{([^}]*)\}/)![1]).toMatch(/cursor:\s*inherit;/)
+    expect(css.match(/\n\.desktop-stage\s*\{([^}]*)\}/)![1]).toMatch(/cursor:\s*default;/)
+    const live = css.match(/\n\.desktop-stage--live\s*\{([^}]*)\}/)!
+    expect(live[1]).toMatch(/cursor:\s*none;/)
+    expect(live.index!).toBeGreaterThan(css.indexOf('\n.desktop-stage {')) // same specificity: the later rule wins
+  })
+
   it('puts no transform, zoom or image-rendering on the video and fits it by object-fit', () => {
     const rule = css.match(/\.desktop-view__video\s*\{([^}]*)\}/)![1]
     expect(rule).toMatch(/object-fit:\s*contain/)
