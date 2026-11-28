@@ -41,7 +41,7 @@ import {
   type DesktopUnlockMsg,
 } from '../lib/desktopClient'
 import { HINT_KEY, LINE_PX, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
-import { FIT, MIN_ZOOM, actualSizeScale, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
+import { FIT, MIN_ZOOM, actualSizeScale, edgePanVelocity, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
 import { reloadIfHostUpgraded } from '../lib/hostVersion'
 import { isPhone, usePhone } from '../lib/phoneQuery'
 import { PASTE_NOTICES as HOME_PASTE_WORDS, type HomeClipboard } from '../lib/controlMode'
@@ -225,7 +225,7 @@ export const ZOOM_STEP = 1.25
 /** A pinch's wheel deltaY to a zoom factor: exp(-deltaY * rate). */
 const PINCH_RATE = 0.01
 /** Shown the first time a page load zooms above Fit, so panning is findable. */
-export const PAN_HINT = 'Option-scroll to move around (or drag in View Only)'
+export const PAN_HINT = 'Move to an edge or Option-scroll to look around.'
 let panHintShown = false
 
 // Notice copy is 20-UI-SPEC Surface C word for word. Every string is fixed here; the wire only picks one.
@@ -1295,12 +1295,56 @@ export function DesktopView({
     const onUp = (e: PointerEvent) => {
       if (drag?.id === e.pointerId) drag = null
     }
+    // Edge auto-pan in Control: a pointer resting in the visible picture's edge band pans toward that edge, on the
+    // animation frame. Never with a button down (a remote drag is in progress). View Only has the drag instead.
+    let edge: { cx: number; cy: number; x: number; y: number } | null = null
+    let frame: number | null = null
+    let last: number | null = null
+    const stopEdge = () => {
+      edge = null
+      last = null
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+    }
+    const tick = (t: number) => {
+      frame = null
+      const v = videoRef.current
+      if (!edge || !v || !activeRef.current) return stopEdge()
+      const z = zoomRef.current
+      const { clientWidth: w, clientHeight: h } = stage
+      const rect = videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight)
+      const { vx, vy } = edgePanVelocity(edge.x, edge.y, z, rect, w, h)
+      const dt = last === null ? 1 / 60 : Math.min(t - last, 50) / 1000
+      const next = panBy(z, vx * dt, vy * dt, w, h)
+      if (next.tx === z.tx && next.ty === z.ty) {
+        last = null // out of the band or clamped at the edge: the next move starts it again
+        return
+      }
+      last = t
+      applyZoom(next)
+      frame = requestAnimationFrame(tick)
+      // The same spot on screen is now a different spot on the Mac: resend the move so the Mac's pointer stays under ours.
+      stage.dispatchEvent(new PointerEvent('pointermove', { clientX: edge.cx, clientY: edge.cy, bubbles: true }))
+    }
+    const onEdgeMove = (e: PointerEvent) => {
+      if (!activeRef.current || e.buttons !== 0 || zoomRef.current.scale <= MIN_ZOOM) return stopEdge()
+      const r = stage.getBoundingClientRect()
+      edge = { cx: e.clientX, cy: e.clientY, x: e.clientX - r.left, y: e.clientY - r.top }
+      frame ??= requestAnimationFrame(tick)
+    }
     stage.addEventListener('wheel', onWheel, { capture: true, passive: false })
     stage.addEventListener('pointerdown', onDown)
     stage.addEventListener('pointermove', onMove)
     stage.addEventListener('pointerup', onUp)
     stage.addEventListener('pointercancel', onUp)
+    stage.addEventListener('pointermove', onEdgeMove)
+    stage.addEventListener('pointerdown', stopEdge)
+    stage.addEventListener('pointerleave', stopEdge)
     return () => {
+      stopEdge()
+      stage.removeEventListener('pointermove', onEdgeMove)
+      stage.removeEventListener('pointerdown', stopEdge)
+      stage.removeEventListener('pointerleave', stopEdge)
       stage.removeEventListener('wheel', onWheel, { capture: true })
       stage.removeEventListener('pointerdown', onDown)
       stage.removeEventListener('pointermove', onMove)

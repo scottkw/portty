@@ -271,6 +271,85 @@ describe('desktop-browser zoom', () => {
     expect((sent('btn')[0] as unknown as { d: boolean }).d).toBe(true) // the press reached the Mac
   })
 
+  describe('edge auto-pan in Control', () => {
+    // Picture 2000x1000 fills the 1000x500 stage, so Actual Size is 2x (tx -500, ty -250) and the pan clamps at tx -1000.
+    async function zoomedFull(props: DesktopViewProps = {}) {
+      await streaming(props)
+      for (const [a, b] of [['videoWidth', 2000], ['videoHeight', 1000]] as const) {
+        Object.defineProperty(video(), a, { configurable: true, value: b })
+      }
+      act(() => barBtn('Actual Size').click())
+      expect(video().style.transform).toBe('translate(-500px, -250px) scale(2)')
+    }
+    const move = (x: number, y: number, buttons = 0) =>
+      act(() => {
+        stage().dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, buttons, bubbles: true, pointerId: 1 }))
+      })
+    const frames = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms)
+      })
+    const txOf = () => Number(/translate\((-?[\d.]+)px/.exec(video().style.transform)?.[1])
+
+    it('a pointer in the right band pans right, faster at the edge, and clamps', async () => {
+      await zoomedFull()
+      move(995, 250)
+      frames(17)
+      expect(txOf()).toBeLessThan(-500)
+      expect(txOf()).toBeGreaterThan(-520) // 5 px in: slower than 1200 px/s
+      frames(2000)
+      expect(video().style.transform).toBe('translate(-1000px, -250px) scale(2)')
+    })
+
+    it('the move sent to the Mac stays on the spot under the pointer after a pan', async () => {
+      await zoomedFull()
+      move(995, 250)
+      frames(2000)
+      const moves = sent('move') as unknown as { x: number; y: number }[]
+      const last = moves[moves.length - 1]
+      // Zoomed rect at tx -1000: x -1000, width 2000; y -250, height 1000.
+      expect(last.x).toBeCloseTo(1995 / 2000)
+      expect(last.y).toBeCloseTo(0.5)
+    })
+
+    it('stops when the pointer leaves the stage or a button is down', async () => {
+      await zoomedFull()
+      move(1000, 250)
+      frames(17)
+      const after = txOf()
+      act(() => {
+        stage().dispatchEvent(new PointerEvent('pointerleave', { bubbles: false }))
+      })
+      frames(500)
+      expect(txOf()).toBe(after)
+
+      move(1000, 250, 1) // a remote drag in progress
+      frames(500)
+      expect(txOf()).toBe(after)
+
+      move(1000, 250)
+      act(() => {
+        stage().dispatchEvent(new PointerEvent('pointerdown', { clientX: 1000, clientY: 250, button: 0, buttons: 1, bubbles: true, pointerId: 1 }))
+      })
+      frames(500)
+      expect(txOf()).toBe(after)
+    })
+
+    it('does nothing at Fit or in View Only', async () => {
+      await streaming()
+      move(1000, 250)
+      frames(500)
+      expect(video().style.transform).toBe('')
+
+      act(() => root.unmount())
+      root = createRoot(container)
+      await zoomedFull({ controlMode: 'view' })
+      move(1000, 250)
+      frames(500)
+      expect(video().style.transform).toBe('translate(-500px, -250px) scale(2)')
+    })
+  })
+
   it('the first zoom above Fit in a page load shows the pan hint, once', async () => {
     vi.resetModules() // a fresh page load: the once-per-load flag lives in the module
     const fresh = await import('../DesktopView')
