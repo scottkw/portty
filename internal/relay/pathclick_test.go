@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -98,13 +99,21 @@ func pcServer(t *testing.T, readOnly bool) (*httptest.Server, *Hub, *io.PipeWrit
 	hub := mgr.Create(sid, ptyR, inW, nil)
 	api := NewServer(mgr, nil)
 	api.testReadOnly = readOnly
-	srv := httptest.NewServer(api)
+	// httptest's Close does not wait for hijacked (websocket) handlers; wait for
+	// them so a handler's leave log can't land in a later test's log capture.
+	var handlers sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
+		api.ServeHTTP(w, r)
+	}))
 	go io.Copy(io.Discard, inR) //nolint:errcheck // ends when the pipe closes
 	t.Cleanup(func() {
 		srv.Close()
 		mgr.Shutdown()
 		ptyW.Close()
 		inW.Close()
+		handlers.Wait()
 	})
 	return srv, hub, ptyW, sid
 }
