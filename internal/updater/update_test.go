@@ -41,6 +41,17 @@ func TestParseVersion(t *testing.T) {
 	}
 }
 
+func TestCore(t *testing.T) {
+	for in, want := range map[string]string{
+		"2.0.0-rc.1": "2.0.0", "v2.0.0-beta.2": "v2.0.0", "2.0.0-rc-1": "2.0.0", "2.0.0": "2.0.0",
+		"2.0.0-": "2.0.0-", "2.0.0-rc/1": "2.0.0-rc/1", "2.0.0-rc 1": "2.0.0-rc 1", "": "",
+	} {
+		if got := Core(in); got != want {
+			t.Errorf("Core(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestDMGAssetName(t *testing.T) {
 	if got := DMGAssetName("1.1.0"); got != "portty-v1.1.0-darwin-universal.dmg" {
 		t.Errorf("DMGAssetName = %q", got)

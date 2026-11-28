@@ -37,7 +37,18 @@ var (
 var (
 	versionRE = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
 	sha256RE  = regexp.MustCompile(`^sha256:([0-9a-f]{64})$`)
+	preRE     = regexp.MustCompile(`^[0-9A-Za-z.-]{1,32}$`) // a pre-release suffix, as in v2.0.0-rc.1
 )
+
+// Core is v without a pre-release suffix (2.0.0-rc.1 is 2.0.0): the numeric version release.yml
+// stamps into a pre-release build's Info.plist. Any other v is returned as is, so ParseVersion
+// still refuses a malformed suffix.
+func Core(v string) string {
+	if core, pre, ok := strings.Cut(v, "-"); ok && preRE.MatchString(pre) {
+		return core
+	}
+	return v
+}
 
 // ParseVersion accepts only MAJOR.MINOR.PATCH with an optional leading v (no pre-release, no leading zeros).
 func ParseVersion(s string) ([3]int, error) {

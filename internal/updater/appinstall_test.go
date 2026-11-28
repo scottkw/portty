@@ -225,6 +225,26 @@ func TestCheckStagedApp(t *testing.T) {
 		a.version, a.smoke = v, "v"+v
 		aiErr(t, "release 1.8.1 vs "+v, CheckStagedApp(context.Background(), a.run, "/x/Portty.app", "1.8.1"), ErrSafety, "app-version")
 	}
+	// A pre-release (rc.1: plist 2.0.0, --version v2.0.0-rc.1): the plist holds the numeric core,
+	// the smoke run the whole version.
+	for _, c := range []struct{ name, plist, smoke, step string }{
+		{"pre-release", "9.9.9", "v9.9.9-rc.1", ""},
+		{"pre-release plist with suffix", "9.9.9-rc.1", "v9.9.9-rc.1", "app-version"},
+		{"pre-release older plist", "9.9.8", "v9.9.9-rc.1", "app-version"},
+		{"pre-release smoke without suffix", "9.9.9", "v9.9.9", "app-smoke"},
+		{"pre-release smoke other suffix", "9.9.9", "v9.9.9-rc.2", "app-smoke"},
+	} {
+		a := aiGood()
+		a.version, a.smoke = c.plist, c.smoke
+		err := CheckStagedApp(context.Background(), a.run, "/x/Portty.app", "9.9.9-rc.1")
+		if c.step == "" {
+			aiErr(t, c.name, err, nil, "")
+		} else {
+			aiErr(t, c.name, err, ErrSafety, c.step)
+		}
+	}
+	a := aiGood() // a malformed suffix is no pre-release: the plist never matches it
+	aiErr(t, "empty suffix", CheckStagedApp(context.Background(), a.run, "/x/Portty.app", "9.9.9-"), ErrSafety, "app-version")
 }
 
 func aiMkdir(t *testing.T, err error) {
