@@ -121,13 +121,12 @@ func (a *App) showEarlierResult() (keepDaemon bool, putBack *updater.Result) {
 // roll back. It is taken only when the kept daemon can be no newer than version: a rollback keeps
 // the daemon of its old or new version, never one above its new version. A possibly newer kept
 // daemon stays kept, so no restart of it is ever offered (WR-04). It reports whether it took it.
-// Both versions are ranked by their Core, as the mover ranks everything; an rc never outranks
-// another of the same core.
+// Both versions are ranked by ComparePre, as the mover ranks an installed copy of the same core.
 func takeStaleKeep(putBack *updater.Result, version string) bool {
 	if putBack == nil {
 		return false
 	}
-	if c, err := updater.Compare(updater.Core(version), updater.Core(putBack.NewVersion)); err != nil || c < 0 {
+	if c, err := updater.ComparePre(version, putBack.NewVersion); err != nil || c < 0 {
 		return false
 	}
 	if _, ok, err := updater.TakeResult(installResultPath()); err != nil || !ok {
@@ -174,10 +173,19 @@ func (a *App) runMover(r updater.DMGRun) {
 	if target != "" {
 		old, err := updater.InstalledVersion(ctx, updateRunner, target)
 		if err == nil {
-			// shortcut: an installed pre-release, its later rcs and its final share one plist version,
-			// so their DMGs open the installed rc instead of replacing it; carry the full version in
-			// Info.plist if rc testers need the mover for rc to rc or rc to final.
-			if c, cerr := updater.Compare(updater.Core(version), old); cerr == nil && c <= 0 {
+			c, cerr := updater.Compare(updater.Core(version), old)
+			if cerr == nil && c == 0 {
+				// An rc, its later rcs and its final share one plist version (all release.yml can
+				// stamp), so the installed binary's --version ranks them. Unreadable, it stays the
+				// same version and is opened: never a downgrade.
+				if full, ferr := updater.InstalledBuildVersion(ctx, updateRunner, target); ferr == nil {
+					old = full
+					c, cerr = updater.ComparePre(version, full)
+				} else {
+					updateLogf("mover: installed build version: %v", ferr)
+				}
+			}
+			if cerr == nil && c <= 0 {
 				job.Kind, job.Target, job.OldVersion = updater.KindOpenInstalled, target, old
 				if err := start(job); err != nil {
 					fail(err)

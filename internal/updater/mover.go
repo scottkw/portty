@@ -123,6 +123,24 @@ func InstalledVersion(ctx context.Context, run Runner, app string) (string, erro
 	return v, nil
 }
 
+// InstalledBuildVersion is app's full version, pre-release suffix and all, from its own
+// --version run within SmokeTimeout. Call it only for an installed copy whose Info.plist core
+// equals a v2 build's: those answer --version from the CLI and never start the GUI (Pitfall 7
+// is an older Portty's). It returns the version without the leading v.
+func InstalledBuildVersion(ctx context.Context, run Runner, app string) (string, error) {
+	sctx, cancel := context.WithTimeout(ctx, SmokeTimeout)
+	defer cancel()
+	out, err := run(sctx, filepath.Join(app, BundleExecutable), "--version")
+	if err != nil {
+		return "", errors.New("installed build version unreadable")
+	}
+	v := strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
+	if _, err := ComparePre(v, v); err != nil {
+		return "", err
+	}
+	return v, nil
+}
+
 // ExistingCopy is the installed Portty.app in the system Applications folder, else in home's
 // Applications folder, else "". A symlink is not a copy.
 func ExistingCopy(system, home string) string {

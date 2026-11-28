@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,6 +83,48 @@ func Compare(a, b string) (int, error) {
 		}
 	}
 	return 0, nil
+}
+
+// ComparePre is Compare with SemVer pre-release ordering, for builds that share a core:
+// 2.0.0-rc.4 < 2.0.0-rc.5 < 2.0.0, and numeric identifiers compare as numbers (rc.10 > rc.9).
+// A malformed core or suffix is an error, as in Compare.
+func ComparePre(a, b string) (int, error) {
+	ca, cb := Core(a), Core(b)
+	if c, err := Compare(ca, cb); err != nil || c != 0 {
+		return c, err
+	}
+	pa, pb := strings.TrimPrefix(strings.TrimPrefix(a, ca), "-"), strings.TrimPrefix(strings.TrimPrefix(b, cb), "-")
+	switch {
+	case pa == pb:
+		return 0, nil
+	case pa == "":
+		return 1, nil // a release outranks its pre-releases
+	case pb == "":
+		return -1, nil
+	}
+	ia, ib := strings.Split(pa, "."), strings.Split(pb, ".")
+	for i := 0; i < min(len(ia), len(ib)); i++ {
+		na, nb := isDigits(ia[i]), isDigits(ib[i])
+		var c int
+		switch {
+		case na && nb:
+			c = cmp.Or(cmp.Compare(len(ia[i]), len(ib[i])), strings.Compare(ia[i], ib[i]))
+		case na:
+			c = -1 // a numeric identifier ranks below an alphanumeric one
+		case nb:
+			c = 1
+		default:
+			c = strings.Compare(ia[i], ib[i])
+		}
+		if c != 0 {
+			return c, nil
+		}
+	}
+	return cmp.Compare(len(ia), len(ib)), nil
+}
+
+func isDigits(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
 // DMGAssetName is the preferred release asset: release.yml's
