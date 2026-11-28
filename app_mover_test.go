@@ -24,8 +24,8 @@ type moverFix struct {
 	system    string
 	home      string
 	run       updater.DMGRun
-	installed string // the installed copy's CFBundleShortVersionString; "unreadable" fails plutil
-	fail      string // a tool step that fails: codesign
+	installed string // the installed copy's full version; its plist holds the core; "unreadable" fails plutil
+	fail      string // a tool step that fails: codesign, spctl, installed-version (its --version)
 	answer    string // the dialog's answer
 
 	mu      sync.Mutex
@@ -129,13 +129,18 @@ func (f *moverFix) tools(_ context.Context, name string, args ...string) ([]byte
 			if f.installed == "unreadable" {
 				return nil, errors.New("exit status 1")
 			}
-			return []byte(f.installed + "\n"), nil
+			return []byte(updater.Core(f.installed) + "\n"), nil
 		}
 		return []byte("9.9.9\n"), nil
 	case base == "plutil":
 		return []byte("14.0\n"), nil
 	case base == "sw_vers":
 		return []byte("27.2\n"), nil
+	case name == installed+updater.BundleExecutable && slices.Contains(args, "--version"):
+		if f.fail == "installed-version" {
+			return nil, errors.New("exit status 1")
+		}
+		return []byte("v" + f.installed + "\n"), nil
 	case strings.HasSuffix(name, "/"+updater.BundleExecutable) && slices.Contains(args, "--version"):
 		return []byte(Version + "\n"), nil // the staged copy is this build
 	case base == "open" && slices.Contains(args, "-R"):
@@ -353,6 +358,43 @@ func TestRunMover_PreRelease(t *testing.T) {
 			}
 			if _, kept, err := updater.TakeResult(installResultPath()); err != nil || kept == c.taken {
 				t.Errorf("result still on disk = %v, %v; want taken back %v", kept, err, c.taken)
+			}
+		})
+	}
+}
+
+// An installed copy of the same core (office Mac: rc.4 installed, rc.5 DMG opened) is ranked by its
+// own --version, pre-release ordering: rc.4 < rc.5 < final. Unreadable, it is opened, never replaced.
+func TestRunMover_SameCoreRanksByBuildVersion(t *testing.T) {
+	for _, c := range []struct {
+		running, installed, fail string
+		replace                  bool
+		old                      string
+	}{
+		{"v9.9.9-rc.5", "9.9.9-rc.4", "", true, "9.9.9-rc.4"},
+		{"v9.9.9-rc.10", "9.9.9-rc.9", "", true, "9.9.9-rc.9"},
+		{"v9.9.9", "9.9.9-rc.5", "", true, "9.9.9-rc.5"},
+		{"v9.9.9-rc.5", "9.9.9", "", false, "9.9.9"},
+		{"v9.9.9-rc.5", "9.9.9-rc.5", "", false, "9.9.9-rc.5"},
+		{"v9.9.9-rc.5", "9.9.9-rc.4", "installed-version", false, "9.9.9"},
+	} {
+		t.Run(c.running+" over "+c.installed+" "+c.fail, func(t *testing.T) {
+			f := newMoverFix(t)
+			Version = c.running
+			existing := f.install(c.installed)
+			f.fail = c.fail
+			f.answer = "Replace"
+			f.runMover()
+			q := f.questions()
+			if len(f.jobs) != 1 || f.jobs[0].Target != existing || f.jobs[0].OldVersion != c.old {
+				t.Fatalf("jobs = %+v", f.jobs)
+			}
+			if c.replace {
+				if len(q) != 1 || q[0].Title != "Replace Portty "+c.old+" in Applications?" || f.jobs[0].Kind != updater.KindMove || f.jobs[0].Staged == "" {
+					t.Errorf("questions = %+v, job = %+v; want Replace and a move", q, f.jobs[0])
+				}
+			} else if len(q) != 0 || f.jobs[0].Kind != updater.KindOpenInstalled || f.jobs[0].Staged != "" {
+				t.Errorf("questions = %+v, job = %+v; want the installed copy opened", q, f.jobs[0])
 			}
 		})
 	}

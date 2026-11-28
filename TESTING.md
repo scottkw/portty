@@ -2366,6 +2366,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   - _Last run:_ not yet run
   - _Why not automatable:_ the office Mac's real upgrade, its own tailnet path and the owner's sessions; the VM run (rows F5 and F5b) used a Developer ID build over DERP and could not name the cause of the pause.
   - _Source:_ 19-VM-CHECKS.md rows F5 and F5b and the "Findings from 19-15 (F5)" section.
+  - _rc to rc:_ an installed rc (rc.4) is now upgraded by opening the newer DMG's Portty: the mover reads the installed copy's `--version` when its plist core matches, offers Replace for an older rc and opens a same or newer one (`TestRunMover_SameCoreRanksByBuildVersion`). Dragging in Finder still fails while the daemon runs from the bundle.
   - _From Phase 23:_ run it at the office Mac's rc.1 to rc.2 install in 23-14, with the desktop viewer open and unmuted on the home Mac and the two ticking sessions, before the publish decision (23-15 offers it only when this item and M-232 both pass). Also PASS when: sound comes back on the same page without a new Unmute (VM H-01: audio returned by itself after 5 to 6 s of Reconnecting, and the packet count restarted); and, if the owner unlocked the Mac from the viewer before the install, re-lock stays armed across the upgrade and closing the viewer afterwards locks the Mac about 30 s later (VM H-02, the daemon logs that re-lock is armed again). VM context: 23-VM-CHECKS.md rows H-01 and H-02 (both PASS).
 
 - **M-178** The Safari consoles on the home Mac and on the iPhone show no Content Security Policy violation on the /desktop/ page (DVWR-02; the owner runs it; human_needed).
@@ -2927,6 +2928,13 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: the office Mac moves to the next Space, back, and opens Mission Control; the home Mac's own Spaces do not change.
   - _Last run:_ not yet run.
   - _Why not automatable:_ the real WindowServer's symbolic hotkeys; the posted arrow's fn and numeric-pad flags are unit-tested (`TestKeyFlags_ArrowsCarryFnAndNumericPad`), and a test never posts real keys.
+
+- **M-237** In Control the home Mac's own pointer is hidden over the picture, so only the office Mac's pointer in the video shows (DCTL-01, DVWR-02; the owner runs it).
+  1. From the home Mac open the office Mac's desktop in Safari, then in the Portty app's Desktop tab. Choose Control and move the pointer over the picture, over a text field on the office Mac, and over the bar.
+  2. Choose View Only and move over the picture again.
+  PASS when: in Control no I-beam or arrow of the home Mac shows over the picture (only the small dot and the office Mac's pointer in the video); over the bar and in View Only the normal arrow shows.
+  - _Last run:_ not yet run.
+  - _Why not automatable:_ the cursor WebKit draws is not visible to jsdom; the stylesheet rules (the hidden input inherits the stage's cursor, which is none while live) are pinned in `DesktopView.test.tsx`.
 
 ---
 
