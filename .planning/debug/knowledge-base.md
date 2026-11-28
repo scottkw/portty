@@ -79,3 +79,13 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Files changed:** internal/desktop/relock.go, internal/desktop/audit.go, internal/desktop/relock_test.go, internal/desktop/audit_test.go
 - **Recurrence guard:** TestRelock_LostChordIsRetriedNotClaimed, TestRelock_LockReadErrorIsNotLocked, TestRelock_ViewerBackPausesTheRetries, TestRelock_LockWithAViewerBackIsNotClaimed; VM rows RL-02c, RL-02 (M-223). Pattern (with unlk01-late-success-retype): on a loaded Mac read the outcome, never assume it from the action; GET /desktop locked lags up to 10 s with no viewer, use a fresh read
 ---
+
+## pathclick-departed-log-leak — websocket test handler logs into the next test's log capture
+- **Date:** 2026-11-28
+- **Error patterns:** log line after a refused click, viewer-diag: leave, DATA RACE bytes.Buffer log.Printf Hub.Unsubscribe, flaky TestPathClick_DepartedOrRevokedRefused, release validate
+- **Root cause(s):** httptest.Server.Close does not wait for hijacked (websocket) handlers, so pcServer's cleanup returned while handleSession was still running; its deferred Unsubscribe logged into the next test's log.SetOutput buffer
+- **Fix:** pcServer counts in-flight handlers on a sync.WaitGroup and Waits at the end of cleanup (test-only)
+- **Files changed:** internal/relay/pathclick_test.go
+- **Why not caught:** -race runs at default -cpu rarely hit the window; no gate checks that test servers join their handler goroutines
+- **Recurrence guard:** pcServer handler WaitGroup; KB pattern (setupTestServer in server_test.go has the same unjoined-cleanup shape)
+---
