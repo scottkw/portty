@@ -378,7 +378,7 @@ func TestFanout_HelloCapsForwardCompatible(t *testing.T) {
 // route is told caps {video:1, input:1} and rights {control, clipboard, surface}
 // all true, and the daemon records it as an own-account viewer.
 func TestHello_RightsAndInputCap(t *testing.T) {
-	env := newTracerServer(t)
+	env := newTracerServer(t, func(_ *tracerEnv, d *desktop.Deps) { d.Version = "v9.9.9-rc.1" })
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	tok := env.token(t, "g1")
@@ -397,6 +397,9 @@ func TestHello_RightsAndInputCap(t *testing.T) {
 	rights, _ := hello["rights"].(map[string]any)
 	if len(rights) != 3 || rights["control"] != true || rights["clipboard"] != true || rights["surface"] != true {
 		t.Errorf("hello rights %v, want exactly {control, clipboard, surface} all true", rights)
+	}
+	if hello["version"] != "v9.9.9-rc.1" {
+		t.Errorf("hello version %v, want the running Portty (Deps.Version)", hello["version"])
 	}
 
 	env.join(ctx, t, tok)

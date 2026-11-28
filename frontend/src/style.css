@@ -2711,6 +2711,13 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
 .desktop-stage--live {
   cursor: none;
 }
+/* Zoomed in View Only: the picture can be dragged. */
+.desktop-stage--pan {
+  cursor: grab;
+}
+.desktop-stage--pan:active {
+  cursor: grabbing;
+}
 /* The keyboard is captured: a 2px inset ring, present or absent, never animated. */
 .desktop-ring {
   position: absolute;

@@ -82,6 +82,8 @@ export interface DesktopStateMsg {
 export interface DesktopCaps {
   audio: boolean
   unlock: boolean
+  /** The running Portty version (own-account hello only; absent from older hosts and guests). */
+  version?: string
 }
 
 /** The daemon's unlock states (23-04 wire contract). The viewer holds no counters: failures, waits and the pause are the daemon's. */
@@ -552,7 +554,10 @@ export function createDesktopClient(opts: DesktopClientOptions = {}): DesktopCli
     transport = null
     pc = null
     try { t?.close() } catch { /* already closed */ }
+    // Stop the old connection's tracks as well as closing it, so nothing of it can still sound next to the next one.
+    try { for (const r of p?.getReceivers?.() ?? []) r.track?.stop() } catch { /* already gone */ }
     try { p?.close() } catch { /* already closed */ }
+    stream = null
   }
 
   function armUnreachable() {
@@ -815,7 +820,11 @@ export function createDesktopClient(opts: DesktopClientOptions = {}): DesktopCli
           emit('rights', parseRights(m.rights))
           const caps = m.caps as Record<string, unknown> | undefined
           helloInput = caps?.input === 1
-          emit('caps', { audio: caps?.audio === 1, unlock: caps?.unlock === 1 })
+          emit('caps', {
+            audio: caps?.audio === 1,
+            unlock: caps?.unlock === 1,
+            ...(typeof m.version === 'string' && m.version ? { version: m.version } : {}),
+          })
           // A guest sends no offer until the share server says admitted.
           if (!guest) await beginOffer(g)
           break
