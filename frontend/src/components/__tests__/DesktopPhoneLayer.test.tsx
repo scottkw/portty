@@ -15,6 +15,8 @@ interface MockClient {
   currentEpoch: ReturnType<typeof vi.fn>
   requestSurfaces: ReturnType<typeof vi.fn>
   selectSurface: ReturnType<typeof vi.fn>
+  copyFromMac: ReturnType<typeof vi.fn>
+  pasteToMac: ReturnType<typeof vi.fn>
   emit: <K extends keyof DesktopEvents>(ev: K, v: DesktopEvents[K]) => void
 }
 
@@ -748,5 +750,88 @@ describe('the soft keyboard and the bars', () => {
     act(() => client().emit('status', { kind: 'reconnecting' }))
     act(() => client().emit('status', { kind: 'streaming' }))
     expect(video()).toBe(v)
+  })
+})
+
+// v2.0 (owner, real iPhone): the phone bar's More menu drives the view's own View Only / Control, Swap and Clipboard.
+describe('More on the phone: View Only, Swap and Clipboard through the view', () => {
+  const press = (el: HTMLElement) => act(() => { el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })) })
+  const btn = (name: string) =>
+    Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.getAttribute('aria-label') === name || b.textContent === name)!
+  const choose = (t: string) => {
+    press(btn('More'))
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role^="menuitem"]')).find((i) => i.textContent?.includes(t))!
+    act(() => item.click())
+  }
+  const chip = () => container.querySelector('.desktop-chip:not(.desktop-chip--notice)')?.textContent ?? null
+
+  beforeEach(() => {
+    media(true)
+    mount()
+    cursor()
+  })
+
+  it('View Only: a tap sends nothing, pinch still zooms, the field and typing items go, a View Only chip shows; Control brings them back', async () => {
+    act(() => client().emit('status', { kind: 'streaming' }))
+    await act(async () => {
+      client().emit('track', {} as MediaStream)
+      video().dispatchEvent(new Event('playing'))
+    })
+    expect(chip()).toBeNull()
+    choose('View Only')
+    expect(chip()).toBe('View Only')
+    expect(container.querySelector('.desktop-phone__input')).toBeNull()
+    expect(container.querySelector('button[aria-label="Send Keys"]')).toBeNull()
+    client().sendInput.mockClear()
+    tapAt()
+    advance(300)
+    expect(btns()).toEqual([])
+    const a = pt(450, 250)
+    const b = pt(550, 250)
+    touch('touchstart', [a])
+    touch('touchstart', [a, b])
+    advance(10)
+    touch('touchmove', [{ ...a, clientX: 350 }, { ...b, clientX: 650 }])
+    touch('touchend', [], [a, b])
+    expect(video().style.transform).toContain('scale(3)')
+    expect(wire()).toEqual([])
+    choose('Control')
+    expect(chip()).toBeNull()
+    expect(container.querySelector('.desktop-phone__input')).not.toBeNull()
+    advance(500)
+    tapAt()
+    advance(300)
+    expect(btns().length).toBe(2)
+  })
+
+  it('Swap Ctrl and Cmd: the key row Ctrl then a sends Cmd+A, with the browser notice', () => {
+    choose('Swap Ctrl and Cmd')
+    expect(container.querySelector('.desktop-chip--notice')?.textContent).toBe('Ctrl and Cmd are swapped')
+    act(() => btn('Show Keyboard').click())
+    press(btn('Ctrl'))
+    const field = container.querySelector('.desktop-phone__input') as HTMLInputElement
+    act(() => { field.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a', cancelable: true, bubbles: true })) })
+    const a = (wire() as unknown as { t: string; code: string; d: boolean; m: number }[]).find((k) => k.t === 'key' && k.code === 'KeyA' && k.d)!
+    expect(a.m & 8).toBe(8)
+    expect(a.m & 2).toBe(0)
+  })
+
+  it('Copy from Mac and Paste to Mac go through the view, as the browser bar does', async () => {
+    choose('Copy from Mac')
+    expect(client().copyFromMac).toHaveBeenCalledTimes(1)
+    await act(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: vi.fn(() => Promise.resolve('hi')) }, configurable: true })
+    choose('Paste to Mac')
+    await act(async () => {})
+    expect(client().pasteToMac).toHaveBeenCalledWith('hi')
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
+  it('a phone guest granted only the clipboard gets Clipboard in More and never the floating bar', () => {
+    act(() => client().emit('rights', { control: false, clipboard: true, surface: false }))
+    expect(container.querySelector('.desktop-bar')).toBeNull()
+    press(btn('More'))
+    const names = Array.from(document.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((i) => i.textContent)
+    expect(names).toEqual(['Copy from Mac', 'Paste to Mac'])
   })
 })

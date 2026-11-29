@@ -109,7 +109,7 @@ describe('Sound in the bottom bar (tracer)', () => {
     const video = document.createElement('video')
     video.muted = true
     renderBars(props({ sound: sound(video), zoom: 2 }))
-    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard', 'Fit to screen, zoom 2x', 'Unmute'])
+    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard', 'Fit to screen, zoom 2x', 'More', 'Unmute'])
     const item = btn('Unmute')
     expect(item.classList.contains('desktop-sound--phone')).toBe(true)
     expect(item.textContent).toBe('')
@@ -141,7 +141,7 @@ describe('Sound in the bottom bar (tracer)', () => {
 
   it('without a sound prop (the hello offered no audio) there is no Sound item', () => {
     renderBars(props())
-    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard'])
+    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard', 'More'])
   })
 
   it('stays live while Locked and Reconnecting', async () => {

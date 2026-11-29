@@ -11,6 +11,7 @@ import {
   zoomAround,
   type ZoomState,
 } from '../lib/desktopCoords'
+import { swapCode } from '../lib/desktopInput'
 import { createPhoneInput, type PhoneInput } from '../lib/desktopPhoneInput'
 import { attachTrackpad, type TrackpadIntent } from '../lib/touchTrackpad'
 import { useVisualViewportInset } from '../lib/visualViewportInset'
@@ -32,6 +33,8 @@ export interface DesktopPhoneLayerProps {
   sound?: DesktopPhoneBarsProps['sound']
   /** The Unlock field has focus: the bar slot stays empty (23-08). */
   slotHidden?: boolean
+  /** The view's View Only / Control, Swap and Clipboard (the browser bar's state and handlers), for the bottom bar. */
+  bars?: Pick<DesktopPhoneBarsProps, 'mode' | 'onModeChange' | 'swapOn' | 'onSwapChange' | 'clipboard'>
 }
 
 /** The fields whose keyboard shrinks the visual viewport: the hidden typing field and (23-08) the Unlock password field. */
@@ -73,8 +76,12 @@ function keyFor(ch: string): { code: string; shift: boolean } | null {
  * (never window or document for touches) and sends Phase 20 messages. The pointer lives on the Mac:
  * drags are relative moves, clicks use the Mac's last cursor report, and zoom never leaves the phone.
  */
-export function DesktopPhoneLayer({ client, video, stage, rights, locked, reconnecting, onSelectSurface, guest = false, sound, slotHidden = false }: DesktopPhoneLayerProps): React.ReactElement {
-  const canControl = rights?.control === true
+export function DesktopPhoneLayer({ client, video, stage, rights, locked, reconnecting, onSelectSurface, guest = false, sound, slotHidden = false, bars }: DesktopPhoneLayerProps): React.ReactElement {
+  const mayControl = rights?.control === true
+  // View Only: nothing reaches the Mac (no field, no taps, no keys); zoom and pan stay, as for a viewer without the right.
+  const canControl = mayControl && bars?.mode !== 'view'
+  const swapRef = useRef(false)
+  swapRef.current = bars?.swapOn === true
   const paused = locked || reconnecting
   const live = useRef({ canControl, paused })
   live.current = { canControl, paused }
@@ -286,10 +293,10 @@ export function DesktopPhoneLayer({ client, video, stage, rights, locked, reconn
     }
   }, [client, stage, video])
 
-  // The Mac locked or the connection dropped under a held button: let go of it.
+  // The Mac locked, the connection dropped or View Only came on under a held button: let go of it.
   useEffect(() => {
-    if (paused && (input.current?.held() ?? 0) > 0) input.current?.releaseAll()
-  }, [paused])
+    if ((paused || !canControl) && (input.current?.held() ?? 0) > 0) input.current?.releaseAll()
+  }, [paused, canControl])
 
   useEffect(() => client.on('surface', (sf) => setSurface({ kind: sf.kind, id: sf.id, name: sf.name })), [client])
 
@@ -311,7 +318,9 @@ export function DesktopPhoneLayer({ client, video, stage, rights, locked, reconn
   }, [disarm])
 
   const sendable = () => live.current.canControl && !live.current.paused && input.current !== null
-  const armedCodes = () => MODIFIER_CODES.filter(([m]) => armedRef.current.has(m)).map(([, code]) => code)
+  // Swap Ctrl and Cmd: the armed Ctrl goes as Cmd and the reverse (the browser's swap, on the key row's modifiers).
+  const armedCodes = () =>
+    MODIFIER_CODES.filter(([m]) => armedRef.current.has(m)).map(([, code]) => (swapRef.current ? swapCode(code) : code))
 
   // One tap of a key, carrying every armed modifier (a chord of them and the key), which then disarm.
   const sendKey = (code: string) => {
@@ -496,13 +505,14 @@ export function DesktopPhoneLayer({ client, video, stage, rights, locked, reconn
             onSelectSurface={onSelectSurface}
             surfaceName={surface?.name ?? null}
             surface={surface}
-            canControl={canControl}
+            canControl={mayControl}
             canPickSurface={rights?.surface === true}
             disabledReason={locked ? 'Locked' : reconnecting ? 'Reconnecting' : null}
             client={client}
             guest={guest}
             sound={sound}
             hidden={slotHidden}
+            {...bars}
           />,
           slot,
         )}
