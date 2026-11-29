@@ -379,7 +379,7 @@ Every plan opens with a hard `test -f` gate on the upstream 20-/21-/22- SUMMARY.
   3. Remote unlock has one of two outcomes, set by the Phase 17 evidence. If it is feasible, a viewer on the host's own account sees the lock screen of a locked, logged-in Mac and types the password to unlock it. The password is never stored or logged, and click-to-share guests never get unlock. If it is not feasible, the requirement is cut and the docs say "unattended desktop works while the Mac is awake and unlocked". (UNLK-01)
   4. A `v2.0.0-rc.1` draft release (never offered to installed copies) runs the Phase 18.1 pipeline end to end and both DMGs verify, then the real v2.0 release ships. An installed v1.2.x copy updates to v2.0 through the universal name, and a Phase 18 build updates through self-install. (release run of the REL-01 pipeline built in Phase 18.1)
   5. On a real Mac, a two-build upgrade with a live desktop viewer and live terminal sessions keeps every terminal session and brings the desktop viewer back by itself. A one-hour desktop soak on the office Mac ends with no crash, leak or stuck state. (DESK-03, final hardening)
-**Plans**: 8/16 plans executed
+**Plans**: 16/16 plans executed
 
 Plans:
 **Wave 1**
@@ -413,16 +413,16 @@ Plans:
 - [x] 23-12-PLAN.md — TESTING.md (Sections 2, 4, 5; M-NN at run time) and README
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 23-13-PLAN.md — v2.0.0-rc.1 and rc.2 dry run on the Phase 18.1 pipeline (checkpoint: user pushes tags)
+- [x] 23-13-PLAN.md — v2.0.0-rc.1 and rc.2 dry run on the Phase 18.1 pipeline (checkpoint: user pushes tags)
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 23-14-PLAN.md — Owner real-Mac session: M-161, M-162, M-169..M-179 incl. M-177 rc.1→rc.2 upgrade, office soak (checkpoint; conditional libopus decision)
+- [x] 23-14-PLAN.md — Owner real-Mac session: M-161, M-162, M-169..M-179 incl. M-177 rc.1→rc.2 upgrade, office soak (checkpoint; conditional libopus decision)
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 23-15-PLAN.md — Go/no-go table, publish decision (one-way checkpoint), user pushes v2.0.0 tag
+- [x] 23-15-PLAN.md — Go/no-go table, publish decision (one-way checkpoint), user pushes v2.0.0 tag
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 23-16-PLAN.md — Verify published v2.0.0 and upgrade paths (v1.2 universal name, Phase 18 self-install), M-172
+- [x] 23-16-PLAN.md — Verify published v2.0.0 and upgrade paths (v1.2 universal name, Phase 18 self-install), M-172
 **UI hint**: yes
 
 ## Progress
@@ -438,4 +438,4 @@ Plans:
 | 20. Remote Control | v2.0 | 11/11 | Complete    | 2026-11-27 |
 | 21. Portty App and iPhone Viewers | v2.0 | 13/13 | Complete    | 2026-11-27 |
 | 22. Click-to-Share for Tailnet People | v2.0 | 13/13 | Complete    | 2026-11-27 |
-| 23. Audio, Adaptive Quality, Unlock and Release | v2.0 | 8/16 | In Progress | - |
+| 23. Audio, Adaptive Quality, Unlock and Release | v2.0 | 16/16 | In Progress | - |

@@ -34,7 +34,7 @@
 - [x] **DESK-04**: Several viewers can watch one share at once; a new viewer gets a picture right away
 - [x] **DESK-05**: Sharer picks a whole display or a single window to share
 - [x] **DESK-06**: Displays can be switched mid-session
-- [ ] **DESK-07**: Picture is sharp when the screen is still and smooth when moving, adapting to the network
+- [x] **DESK-07**: Picture is sharp when the screen is still and smooth when moving, adapting to the network
 
 ### Control (DCTL)
 
@@ -44,7 +44,7 @@
 - [x] **DCTL-04**: With several controlling viewers, whoever typed last holds control for about 2 s; physical input at the Mac always wins
 - [x] **DCTL-05**: In a window share, the window is raised when controlled and clicks are confined to it
 - [x] **DCTL-06**: Viewer can copy text from and paste text to the shared Mac by explicit action; concealed (password-manager) items never sync
-- [ ] **DCTL-07**: Viewer hears the shared Mac's audio; it starts muted on the viewer with tap to unmute
+- [x] **DCTL-07**: Viewer hears the shared Mac's audio; it starts muted on the viewer with tap to unmute
 
 ### Viewers (DVWR)
 
@@ -66,7 +66,7 @@
 
 ### Remote unlock (UNLK — feasible per FEAS-01)
 
-- [ ] **UNLK-01**: A viewer on the host's own account sees the lock screen of a locked, logged-in Mac and types the password to unlock it (feasible per FEAS-01: typing starts after a wake key, the lock state is checked afterwards and the unlock retried once); the password is never stored or logged
+- [x] **UNLK-01**: A viewer on the host's own account sees the lock screen of a locked, logged-in Mac and types the password to unlock it (feasible per FEAS-01: typing starts after a wake key, the lock state is checked afterwards and the unlock retried once); the password is never stored or logged
 
 ### Release (REL)
 
@@ -116,14 +116,14 @@
 | DESK-04 | Phase 19 | Complete (real-Mac checks deferred, see 19-UAT.md) |
 | DESK-05 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
 | DESK-06 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
-| DESK-07 | Phase 23 | Pending |
+| DESK-07 | Phase 23 | Complete (VM Q-02, Q-04, T-01, Q-03-lone4; real Mac M-238 PASS, adapts down on the relayed office path; Q-03r5 slow-chip timing a known limit; M-161, M-226, M-227 deferred, M-173 PARTIAL, see 23-REALMAC-CHECKS.md) |
 | DCTL-01 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
 | DCTL-02 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
 | DCTL-03 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
 | DCTL-04 | Phase 22 | Complete (VM G-05, G-06; real hardware input M-212, M-213 deferred, see 22-UAT.md) |
 | DCTL-05 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md; key-gate limit M-05 accepted for Phase 20, now implemented in Phase 22 d18a8e04; G-11 PARTIAL, real panel M-214 deferred) |
 | DCTL-06 | Phase 20 | Complete (real-Mac checks deferred, see 20-UAT.md) |
-| DCTL-07 | Phase 23 | Pending |
+| DCTL-07 | Phase 23 | Complete (real Mac M-162 PASS: sound, lip sync, stereo; M-239 PASS: one track after reconnect; VM A-02 PARTIAL, Chrome check M-229 deferred, see 23-REALMAC-CHECKS.md) |
 | DVWR-01 | Phase 21 | Complete (real-Mac checks M-201, M-204, M-205 deferred, see 21-UAT.md) |
 | DVWR-02 | Phase 19 | Complete (real-Mac checks deferred, see 19-UAT.md) |
 | DVWR-03 | Phase 21 | Complete in code (behavior unverified on a real iPhone; M-194..M-200 deferred, see 21-UAT.md) |
@@ -136,8 +136,8 @@
 | DSHR-06 | Phase 22 | Complete (VM G-07..G-09; real-Mac checks M-209, M-217..M-219 deferred, see 22-UAT.md) |
 | DSHR-07 | Phase 22 | Complete (VM G-10; see 22-UAT.md) |
 | DSHR-08 | Phase 19 | Complete (real-Mac checks deferred, see 19-UAT.md) |
-| UNLK-01 | Phase 23 | Pending (feasible per FEAS-01: ships) |
-| REL-01 | Phase 18.1 | Complete (moved from Phase 23 on 2026-11-25; Phase 23 ships v2.0 on this pipeline; M-172 rc.1 run deferred) |
+| UNLK-01 | Phase 23 | Complete, shipped in v2.0.0 (VM U-02..U-06, U-08, U-09 PASS, U-03 10 of 10; U-01 FAIL: no wake key reveals the field, the first typed character does; real Mac M-224 and M-228 PARTIAL with unlock working, M-225 and M-234 deferred, see 23-REALMAC-CHECKS.md) |
+| REL-01 | Phase 18.1 | Complete (moved from Phase 23 on 2026-11-25; v2.0.0 shipped on this pipeline 2026-11-28, R-21; M-172 steps 1-3 PASS on rc.1, rc.2 and v2.0.0, step 4 (installed v1.2.x update) not run) |
 
 **Coverage:**
 - v2.0 requirements: 39 total
@@ -147,4 +147,4 @@
 
 ---
 *Requirements defined: 2026-11-24*
-*Last updated: 2026-11-25 after Phase 17 (requirement changes from the spike matrix)*
+*Last updated: 2026-11-28 after Phase 23 plans 23-15 and 23-16 (v2.0.0 published)*
