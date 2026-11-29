@@ -4,6 +4,10 @@ phase: 20-remote-control
 source: [20-VERIFICATION.md]
 started: 2026-11-27T04:26:47Z
 updated: 2026-11-27T04:26:47Z
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  gap_snapshot: "testing::scenarios=9"
 ---
 
 ## Current Test

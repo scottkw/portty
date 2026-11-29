@@ -163,6 +163,10 @@ human_verification:
   - test: "NOT IN 22-UAT.md: re-check the code-review fixes WR-01..WR-08 and IN-02 in the real app"
     expected: "Two tabs of one device: the older shows Opened in another tab and stops retrying (WR-01, also the X-1 flapping); repeated knocks are rate-limited and the Admit guard does not restart (WR-02); Deny or Disconnect cuts every device of that person (WR-03); a media-identity cut ends input and media at once (WR-04); a reconnect is not held up by its dead old socket (WR-05); focus returns to the dialog for the next person (WR-06); own-account controllers see the lease and physical chips and Control paused when the tap is unhealthy (WR-07); the Share Desktop Status row shows a state with always-available off (WR-08)"
     why_human: "Each fix is marked 'requires human verification' in 22-REVIEW-FIX.md and landed after the VM rows ran on build dfa1a208; WR-01 and WR-07 change the wire protocol and add new UI strings no VM or real Mac has shown"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 22: Click-to-Share for Tailnet People Verification Report

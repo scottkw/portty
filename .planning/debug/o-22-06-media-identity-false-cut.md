@@ -3,6 +3,10 @@ status: awaiting_human_verify
 trigger: "O-22-06: during VM row G-10 (build 22.12.0, HEAD dfa1a208) the office daemon wrote `revoked` / `media_identity_mismatch` (evidence/G-10.txt:30, 18:28:49Z) and cut the legitimately admitted same-account guest (portty-test-2, Safari), which rejoined at 18:29:17Z without a knock. How can a legitimate guest fail the media identity check?"
 created: 2026-11-27T23:00:00Z
 updated: 2026-11-27T23:30:00Z
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: awaiting_human_verify
 ---
 
 ## Current Focus

@@ -62,6 +62,10 @@ human_verification:
   - test: "Decision and VM row (UPD-09 residual, observation 2 / RC-WR02, now mitigated in code by quick 261126-dfn): run row QT-WR02, a first install from a DMG with no installed copy that fails inside the installer with no GUI left (reverify, swap, quit-timeout of the DMG GUI, or open/health), and confirm the osascript notice 'Portty couldn't install version X.' appears and that re-opening the DMG's app alerts the earlier failure once before it moves again"
     expected: "A notification banner (Script Editor icon, title Portty) and the Finder reveal on the late failure; an alert on the next open of the DMG's app. Owner accepts the Script Editor icon, or schedules a native notification"
     why_human: "The code and unit tests now cover the path (installer.go:420-439, app_mover.go:84-110, TestInstaller_MoverFailureLeavesSomethingToActOn, TestRunMover_ShowsEarlierResultOnce), but the end-to-end VM row QT-WR02 is PENDING (VM busy with the soak) and the banner is a user-visible product choice"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 18: Self-Installing Updates Verification Report

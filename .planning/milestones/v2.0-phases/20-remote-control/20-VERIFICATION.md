@@ -75,6 +75,10 @@ human_verification:
   - test: "Decision on deferred review finding M-05 (window-share key gate versus global hotkeys and non-activating panels such as Alfred or Raycast) and on the deferred lows L-01 to L-06 and infos I-01 and I-02"
     expected: "The owner accepts these as follow-ups, or asks for a gap-closure plan. M-05 is the one that matters: after Option+Space opens a launcher panel, keys can pass the window gate and land in a panel the window capture does not show. Clicks stay confined (the topmost hit test is unaffected). The blocklist covers only Cmd+Tab, Cmd+Space and Ctrl+Cmd+Q."
     why_human: "Deferred by the orchestrator's explicit decision (20-REVIEW-FIX.md). The ROADMAP wording for window shares promises that clicks never land outside the window, which holds, and says nothing about keys. Whether to accept the key-gate residual risk is the owner's call."
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 20: Remote Control Verification Report

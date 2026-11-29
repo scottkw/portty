@@ -3,6 +3,9 @@ created: 2026-11-24
 title: File Apple persistent-content-capture entitlement request
 area: release
 files: []
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
 ---
 
 ## Status

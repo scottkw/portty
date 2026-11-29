@@ -45,6 +45,7 @@
 | v1.0 | 6 | 61 | 4 | ~15 (two-Mac + first release) |
 | v1.1 | 2 | 11 | 1 | 0 new |
 | v1.2 | 8 | 67 | 4 | 2 (real-Mac preview look, M-93 notarized delivery) |
+| v2.0 | 8 | 96 | 4 | many (SC4 install paths, real iPhone, second account, ~40 real-Mac rows) |
 
 ## Milestone: v1.1 — Hardening
 
@@ -98,3 +99,27 @@
 - A dependency age rule (14 days) and a known-not-affected advisory are a reason to patch after release, not to hold one.
 - Write deferred entries in the scanner's heading-plus-status shape from the start.
 
+## Milestone: v2.0 — Desktop Sharing
+
+**Shipped:** 2026-11-28 (released as v2.0.0, then v2.0.1)
+**Phases:** 8 (17, 18, 18.1, 19-23) | **Plans:** 96
+
+### What Was Built
+- A feasibility spike that settled capture host, browser ICE, lock-screen, audio and encode questions with a go/no-go matrix before production code.
+- Self-installing updates with rollback, and an arm64-only signed and notarized release pipeline (Phase 18.1, inserted).
+- WebRTC desktop sharing over the tailnet: always-available unattended mode, control, clipboard, audio, adaptive quality, app and iPhone viewers, click-to-share for tailnet people, and remote unlock.
+
+### What Worked
+- Writing the FEAS-02 decision rule into the matrix before any probe ran kept the capture-host choice evidence-driven; it held through every later phase.
+- Pulling the release pipeline forward into 18.1 meant rc builds exercised the real signing path long before the v2.0 tag.
+- VM rows for upgrade, soak, unlock and guest flows gave real-macOS evidence without touching the host or the owner's Macs.
+
+### What Was Inefficient
+- Nine release candidates before v2.0.0; several rc rounds fixed issues only a real install could show.
+- Most real-Mac, iPhone and second-account checks were still deferred at close; the human_needed list grew faster than the owner could run it.
+- Host-environment noise (a locked screen breaking loopback media tests, VM clock steps faking stalls) cost investigation time before the cause was clear.
+
+### Key Lessons
+- Media-path state that viewers depend on (RTP sequence, timestamps) must outlive a source restart; restart paths need their own loopback test.
+- Tests that touch native state need injected fakes by default, or the host's lock state decides the result.
+- Close a milestone once the release is published and verified; carry owner-only install checks forward rather than holding the archive.

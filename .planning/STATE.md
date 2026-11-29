@@ -2,37 +2,37 @@
 gsd_state_version: "1.0"
 milestone: v2.0
 milestone_name: Desktop Sharing
-current_phase: 23
-current_phase_name: Audio, Adaptive Quality, Unlock and Release
-status: executing
-stopped_at: Phase 23 plans 16/16 complete, v2.0.0 published (R-21); phase verification next (/gsd-verify-work 23)
-last_updated: "2026-11-28T12:00:00.000Z"
+status: Awaiting next milestone
+stopped_at: Milestone v2.0 completed and archived (v2.0.0 and v2.0.1 published); next /gsd-new-milestone
+last_updated: "2026-11-29T03:51:43.730Z"
 last_activity: 2026-11-28
-last_activity_desc: "v2.0.0 published; 23-15 and 23-16 summaries recorded"
-state_head: 38dd7bf3944475b1decef22fa6afe4e4015eacee
+last_activity_desc: Milestone v2.0 completed and archived
+state_head: f2abdebcad1c7318314e3c5e6f013b318c43bde1
 progress:
   total_phases: 8
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 96
   completed_plans: 96
-  percent: 88
+  percent: 100
+current_phase: 23
+current_phase_name: Audio, Adaptive Quality, Unlock and Release
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-24)
+See: .planning/PROJECT.md (updated 2026-11-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 23 — Audio, Adaptive Quality, Unlock and Release
+**Current focus:** Planning next milestone (v2.0 shipped 2026-11-28)
 
 ## Current Position
 
-Phase: 23 (Audio, Adaptive Quality, Unlock and Release) — EXECUTING
-Plan: 23-16 complete, 16/16 plans have SUMMARYs (v2.0.0 published at 17406ffb, Release run 46215378609, R-21 PASS); next /gsd-verify-work 23
-Status: Phase 23 plans executed; phase verification pending. Owner home-Mac rows M-93 step 3, M-172 step 4 and M-171 human_needed (not run); VM V-01/V-02 not run; office soak M-232 waived for VM H-03; 22 real-Mac rows from 23-14 deferred
-Last activity: 2026-11-28 -- owner session rc.4 to rc.9 (M-177 PASS rc.4 to rc.6), owner waived the office soak, README updated against rc.9 (d100a6a3), v2.0.0 tagged by Claude on the owner's approval and published (releases/latest = v2.0.0)
+Phase: Milestone v2.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-11-28 — Milestone v2.0 completed and archived
 
 ## Performance Metrics
 
@@ -479,6 +479,26 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
+| debug_sessions | o-22-06-media-identity-false-cut | awaiting_human_verify | 2026-11-28 | v2.0 |
+| debug_sessions | q03-clean-viewer-flagged-slow | awaiting_human_verify | 2026-11-28 | v2.0 |
+| todos | 2026-11-24-persistent-content-capture-entitlement.md | (presence-only) | 2026-11-28 | v2.0 |
+| uat_gaps | 18/18-UAT.md | pending | 2026-11-28 | v2.0 |
+| uat_gaps | 18.1/18.1-UAT.md | pending | 2026-11-28 | v2.0 |
+| uat_gaps | 19/19-UAT.md | testing (11 pending) | 2026-11-28 | v2.0 |
+| uat_gaps | 20/20-UAT.md | testing (9 pending) | 2026-11-28 | v2.0 |
+| uat_gaps | 21/21-UAT.md | testing (6 pending) | 2026-11-28 | v2.0 |
+| uat_gaps | 22/22-UAT.md | testing (16 pending) | 2026-11-28 | v2.0 |
+| verification_gaps | 18/18-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 18.1/18.1-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 19/19-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 20/20-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 21/21-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 22/22-VERIFICATION.md | human_needed | 2026-11-28 | v2.0 |
+| verification_gaps | 23/23-VERIFICATION.md | human_needed (SC4 install paths on the owner's Macs) | 2026-11-28 | v2.0 |
+| deferred_items | 17/deferred-items.md: From 17-09 (R15-R17 results in the Routing table, not Rows) | acknowledged | 2026-11-28 | v2.0 |
+| deferred_items | 19/deferred-items.md: From 19-12 (loopback media test failures; resolved in-text at d2d7ea7a) | acknowledged | 2026-11-28 | v2.0 |
+| deferred_items | 19/deferred-items.md: From 19-14 (more loopback keyframe failures; resolved in-text at d2d7ea7a) | acknowledged | 2026-11-28 | v2.0 |
+| deferred_items | 23/deferred-items.md: RTP sequence reset on source restart (resolved in code; browser check M-221 pending) | acknowledged | 2026-11-28 | v2.0 |
 | debug_sessions | dead-viewer-backlog | awaiting_human_verify | 2026-11-23 | v1.2 |
 | debug_sessions | pty-fd-leak | awaiting_human_verify | 2026-11-23 | v1.2 |
 | todos | 2026-11-21-dompurify-3418.md | (presence-only) — v1.2.1 patch on/after 2026-11-28 | 2026-11-23 | v1.2 |
@@ -560,14 +580,11 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-11-28
-Stopped at: Completed 23-16-PLAN.md (v2.0.0 published); Phase 23 verification next
+Stopped at: Milestone v2.0 completed and archived; next /gsd-new-milestone
 Resume file: None
 
 ## Operator Next Steps
 
-
-- Discuss and plan Phase 17 (Desktop Feasibility Spike): /gsd-discuss-phase 17, then /gsd-plan-phase 17
-- Phase 18 (Self-Installing Updates) is independent of the spike and can be planned alongside it
-- Done 2026-11-28: README.md re-read against rc.9 (d100a6a3, merged 9859bf73) before the v2.0.0 tag
-- /gsd-verify-work 23: open items are SC4 upgrade paths (V-01, V-02, M-93 step 3, M-172 step 4), SC5 office soak (M-232, waived) and the 23-14 deferred real-Mac rows
-- Owner, home Mac with the installed v1.2.x: M-93 step 3, M-172 step 4 (update to v2.0 through the universal name) and M-171 (Put Back), per TESTING.md
+- Start the next milestone with /gsd-new-milestone
+- Owner, home Mac with the installed v1.2.x: update to v2.0.1 through the universal name (M-93 step 3, M-172 step 4) and M-171 (Put Back), per TESTING.md; office Mac: self-install to v2.0.1. This closes v2.0 Phase 23 SC4
+- v1.2.1-style patch: bump dompurify 3.4.17 to 3.4.18+ (todo dompurify-3418, due 2026-11-28)

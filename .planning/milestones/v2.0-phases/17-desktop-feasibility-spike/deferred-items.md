@@ -9,3 +9,4 @@ Out-of-scope discoveries logged by executors. Not fixed by the plan that found t
 - **Why it was not fixed here:** it was made by plan 17-06, not by the 17-09 changes (scope boundary). 17-09's own R19 and R21 rows were edited by an exact line match on the `## Rows` table text and are in the right place.
 - **Impact:** every 17-06 verify grep passes (it matches anywhere in the file), but 17-12's consolidation and the FEAS-02 decision read the Rows table, where R15 to R17 look unanswered. The evidence files and the 17-06 SUMMARY are correct.
 - **Suggested fix (for 17-12 or a quick task):** move lines 56 to 64 into `## Rows` (replace the three PENDING lines, keep the sub-rows after their base row), and restore the three Routing rows as `| R15 | VM | R00 GO: lock-screen frames measured in the guest |` style lines.
+  status: acknowledged

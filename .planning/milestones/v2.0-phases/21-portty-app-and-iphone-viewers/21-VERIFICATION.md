@@ -97,6 +97,10 @@ human_verification:
   - test: "Re-check the five code-review fixes WR-01..WR-05 in the real app"
     expected: "Refused share port retries instead of showing the Desktop sharing is off card; Cmd+V after control ends sends nothing; the bar Paste to Mac refuses a concealed item; a later rights downgrade removes Control; closing a Desktop tab clears its sidebar line"
     why_human: "Unit-tested, marked requires human verification by the fixer; they landed after the VM rows ran"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 21: Portty App and iPhone Viewers Verification Report

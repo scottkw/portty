@@ -96,6 +96,10 @@ human_verification:
   - test: "Repeat the F5 upgrade with a viewer attached on the office Mac and read the shell tick gap"
     expected: "Every shell keeps its PID and history; tick gap at most 3 s"
     why_human: "Gap was 3 s in the recorded run and 4 s in two earlier attempts in the VM, cause unproven; PIDs and history were intact every time"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 19: Unattended Desktop Viewing Verification Report

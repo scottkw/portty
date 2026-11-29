@@ -3,6 +3,10 @@ phase: 18-self-installing-updates
 status: pending
 source: 18-VERIFICATION.md (human_verification)
 created: 2026-11-26
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  gap_snapshot: "pending::scenarios=0"
 ---
 
 # Phase 18 UAT: tracked human verification items
