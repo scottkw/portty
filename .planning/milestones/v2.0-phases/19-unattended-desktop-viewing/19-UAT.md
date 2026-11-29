@@ -4,6 +4,10 @@ phase: 19-unattended-desktop-viewing
 source: [19-VERIFICATION.md]
 started: 2026-11-26T23:36:12Z
 updated: 2026-11-26T23:36:12Z
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  gap_snapshot: "testing::scenarios=11"
 ---
 
 ## Current Test

@@ -14,3 +14,4 @@ Out-of-scope discoveries logged by executors. Nothing here was fixed by the plan
 - **Why it was left alone:** it is Phase 19 behaviour, not caused by the adaptive controller (a quality step uses `Source.Rebuild` and never restarts the source), and a fix touches the media path every viewer uses.
 - **Suggested fix (one line plus a test):** keep one `rtp.Sequencer` (and the RTP timestamp base) on the Manager for the life of its PeerConnections and hand it to every `fanOut`; add a loopback test that restarts the source and requires a unit on a viewer within 2 s. The new shaped-link tests only avoid the restart because their fake nudge makes the watchdog classify the screen as still.
 - **Severity:** high for the rock-solid priority (a stall recovery or a wake that leaves a remote viewer frozen on an unattended Mac), unverified against a real browser (a browser's SRTP stack should behave like pion's here, but only a VM row can say).
+  status: acknowledged

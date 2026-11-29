@@ -95,6 +95,10 @@ human_verification:
   - test: "Open items on rows recorded PARTIAL: M-173 Safari first frame (\"Longer\" than about 2 s, not re-timed on rc.7), M-228 Home Screen launch"
     expected: "Safari first frame within about 2 s on a direct path; Home Screen icon opens the viewer"
     why_human: "Real browser timing on the real path (the office path is currently relayed: hard NAT)"
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  status: human_needed
 ---
 
 # Phase 23: Audio, Adaptive Quality, Unlock and Release Verification Report

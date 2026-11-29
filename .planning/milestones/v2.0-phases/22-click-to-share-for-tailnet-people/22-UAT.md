@@ -4,6 +4,10 @@ phase: 22-click-to-share-for-tailnet-people
 source: [22-12-SUMMARY.md, 22-VM-CHECKS.md, 22-13-SUMMARY.md, TESTING.md M-206..M-220]
 started: 2026-11-27T00:00:00Z
 updated: 2026-11-27T00:00:00Z
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  gap_snapshot: "testing::scenarios=16"
 ---
 
 Deferred human items from Phase 22 execution. The 22-12 checkpoint (VM permissions, second Tailscale user, real-Mac items) was answered by the orchestrator on the user's behalf: SC1 skipped, all real-Mac items deferred. Each item matches a TESTING.md Section 5 row.

@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Portty is a macOS terminal emulator with built-in remote access over Tailscale. It is a stripped-down fork of the author's earlier app: it keeps the persistent daemon-backed terminal sessions, Tailscale integration, web/desktop sharing, and notifications, and removes everything specific to AI agent CLIs. Its first user is the author, who runs a terminal (often with Claude Code inside) on an office MacBook Air and controls it from a personal MacBook Air at home.
+Portty is a macOS terminal emulator with built-in remote access over Tailscale, and since v2.0 it also shares the whole Mac desktop (view, control, audio, unlock) over the tailnet. It is a stripped-down fork of the author's earlier app: it keeps the persistent daemon-backed terminal sessions, Tailscale integration, web/desktop sharing, and notifications, and removes everything specific to AI agent CLIs. Its first user is the author, who runs a terminal (often with Claude Code inside) on an office MacBook Air and controls it from a personal MacBook Air at home.
 
 ## Core Value
 
@@ -10,23 +10,11 @@ A terminal session started on one Mac can be attached to from another Mac (or a 
 
 ## Current State
 
-v1.2 Previews, Remote URLs, Mobile shipped 2026-11-23 (Phases 9-16, 26/26 requirements), released as v1.2.0. v1.1 Hardening shipped 2026-11-19 and was the first public GitHub release (v1.1.0). See `.planning/MILESTONES.md`.
+v2.0 Desktop Sharing shipped 2026-11-28 (Phases 17-23, 37/39 requirements, 2 partial on human-only checks), released as v2.0.0 and then v2.0.1. Portty now shares the whole desktop over WebRTC to the Portty app, a browser and an iPhone, in always-available and click-to-share modes, and updates install themselves. v1.2 Previews, Remote URLs, Mobile shipped 2026-11-23 (v1.2.0); v1.1 Hardening shipped 2026-11-19 as the first public release. See `.planning/MILESTONES.md`.
 
-## Current Milestone: v2.0 Desktop Sharing
+## Next Milestone Goals
 
-**Goal:** Use the office Mac's whole desktop from home (in the Portty app, a browser, or an iPhone) as easily as its terminal today, and let Portty updates install themselves.
-
-**Target features:**
-- DMG self-install: in-app updates verify, replace `/Applications/Portty.app`, relaunch and delete the DMG (sessions survive via the v1.2 handoff); a first launch from the mounted DMG moves itself to `/Applications`, ejects and trashes the download
-- Desktop sharing over WebRTC (pion/webrtc in the Go daemon; ScreenCaptureKit capture, hardware H.264), viewed in the Portty app, a browser link, and the iPhone share view
-- Full mouse/keyboard control; the sharer picks a window or a display; switch displays mid-session
-- Two modes: always-available for your own tailnet Macs (unattended), and click-to-share links that other tailnet people can join
-- Clipboard sync, audio, multiple simultaneous viewers, adaptive quality (sharp when still, smooth when moving)
-- Remote unlock of a locked Mac (feasibility to be proven by research; macOS restricts lock-screen capture and input)
-
-**Why not macOS Screen Sharing:** one app with the terminal, browser and iPhone viewers, smoother video, and the corporate office Mac restricts Screen Sharing/Remote Management. The user can grant Screen Recording and Accessibility there.
-
-**Also pending:** v1.2.1 patch moves `dompurify` 3.4.17 → 3.4.18+ on or after 2026-11-28 (todo `dompurify-3418`).
+Not yet defined. Start with `/gsd-new-milestone`. Open inputs: the v2.0 owner checks below (SC4 install paths on both Macs, real iPhone and second-account checks), the v1.2.1 `dompurify` 3.4.17 → 3.4.18+ bump (todo `dompurify-3418`, due 2026-11-28), and the v2.0 audit's tech debt (`.planning/milestones/v2.0-MILESTONE-AUDIT.md`).
 
 ## Requirements
 
@@ -62,14 +50,21 @@ v1.2 Previews, Remote URLs, Mobile shipped 2026-11-23 (Phases 9-16, 26/26 requir
 - ✓ OSC 7 working-directory tracking and Cmd-click on a printed file path to preview it (PATH-01..02) — v1.2
 - ✓ Remote `localhost:PORT` links open in the normal browser through a token-gated tailnet proxy with per-port consent; local URLs unchanged (URL-01..03) — v1.2
 - ✓ iPhone share view (key bar, phone layout, Home Screen, reconnect after sleep), launcher copy for portty.app/app, browser links limited to the host's Tailscale account (MOB-01..05) — v1.2
+- ✓ Self-installing updates: verify, swap `/Applications/Portty.app`, relaunch, roll back a build that won't start, Trash the old app and DMG; first launch from a mounted DMG installs itself; sessions survive (UPD-05..09) — v2.0
+- ✓ Apple Silicon release pipeline: one arm64 build under both DMG names, inside-out signing, notarized and verified in CI, minimum macOS 14 (REL-01) — v2.0
+- ✓ WebRTC desktop sharing over the tailnet only: always-available unattended mode, guided permissions, live view in Chrome, Safari, the Portty app and iPhone, pointer/keyboard/clipboard control, display or window choice, audio, multi-viewer, adaptive quality (FEAS, DPRM, DESK, DCTL, DVWR) — v2.0 (DVWR-03 real-iPhone check pending)
+- ✓ Click-to-share desktop links for other tailnet people: Admit by identity, view-only until granted, stop and revoke, audit log (DSHR) — v2.0 (DSHR-03 second-account check pending)
+- ✓ Remote unlock of a locked Mac for the host's own account; password never stored or logged; never offered to guests (UNLK-01) — v2.0
 
 ### Active
 
-- [ ] DMG self-install for updates and first launch, with cleanup (v2.0)
-- [ ] WebRTC desktop sharing with full control in app, browser and iPhone, two share modes, clipboard, audio, multi-viewer, display switch, adaptive quality (v2.0)
-- [ ] Remote unlock of a locked shared Mac, if research shows it is feasible (v2.0)
+- [ ] v1.2.1 patch: `dompurify` 3.4.17 → 3.4.18+ (todo `dompurify-3418`, due 2026-11-28)
 
 Carried over:
+
+- [ ] v2.0 SC4: the home Mac (v1.2.x) and office Mac update to v2.0.1 through their updaters (M-93 step 3, M-172 step 4, M-171), or VM V-01/V-02
+- [ ] v2.0 real-device checks: iPhone touch (DVWR-03, M-194..M-200), second Tailscale account (DSHR-03, M-206/M-207), and the deferred real-Mac rows from Phases 19-23
+- [ ] Persistent content capture entitlement from Apple (monthly re-approval until granted; todo `persistent-content-capture-entitlement`)
 
 - [ ] Overnight two-Mac test (VERF-01, M-84) and lid-sleep / AP-switch test (M-85): deferred by the user at v1.0 close
 - [ ] Deferred two-Mac UI checks from Phases 2–4 (peer attach, live share state, VoiceOver, README on GitHub)
@@ -94,7 +89,8 @@ Carried over:
 - **Codebase:** Forked from AgentHub (`~/dev/agenthub`, github.com/scottkw/agenthub) with full git history. Go 1.26 + Wails v2 + React/Vite frontend, the system tailscaled via LocalAPI (no tsnet; the share server binds the tailnet IP), coder/websocket, go-pty. Internal packages after v1.0: attach, capability, daemon, pty, relay, statusbar, tailnet, testutil, updater, wakewatch, webserver.
 - **State after v1.0 (2026-11-18):** six phases shipped; strip-down, tabs + sidebar, rebrand, one-click share, overnight survival, release updates. Daemon single-instance lock + GUI/CLI respawn; viewer replay with offset resume. Release pipeline signs, notarizes and staples the .app and DMG.
 - **State after v1.2 (2026-11-23):** upgrades hand live sessions to the new daemon (fd passing, two-phase commit); preview tabs, path click, remote localhost proxy and the iPhone share view all ride the session's authenticated stream or the token-gated tailnet share server. New internal packages: fdpass, previewfile.
-- **Known debt:** see `.planning/milestones/v1.2-MILESTONE-AUDIT.md` (and earlier audits) and STATE.md Deferred Items (two-Mac checks, real-release checks, ~10 todos incl. leftover AgentHub plugin-banner code).
+- **State after v2.0 (2026-11-28):** the daemon holds Screen Recording and Accessibility and runs capture, encode and a pion ICE-lite peer per viewer, bound to the tailnet address; desktop links ride the same token-gated share server, with a separate guest route gated by tailnet WhoIs. Updates install through a copied-app installer process. New internal packages: desktop, screencap.
+- **Known debt:** see `.planning/milestones/v2.0-MILESTONE-AUDIT.md`, `.planning/milestones/v1.2-MILESTONE-AUDIT.md` (and earlier audits) and STATE.md Deferred Items (two-Mac checks, real-release checks, ~10 todos incl. leftover AgentHub plugin-banner code).
 - **Brand:** `portty-brand/` (from Claude Design) mirrors AgentHub's asset layout: `build/appicon.png`, `build/AppIcon.iconset/`, `assets/tray_icon*.png` (progress quartiles plus error), `docs/portty-title-logo{,-dark}.png`.
 - **Existing quality bar:** AgentHub has a large Go test suite, Vitest, Playwright, and a security-review fuzz harness. Removed features take their tests with them. Kept features keep theirs.
 - **Accounts:** office Mac is signed into a corporate Claude account, home Mac into personal Max. Portty is account-agnostic because it just runs a shell.
@@ -102,7 +98,7 @@ Carried over:
 ## Constraints
 
 - **License**: MIT. Keep the root `LICENSE` (MIT, "Copyright (c) 2026 Ken Scott"). README and package metadata (e.g. `frontend/package.json` `license`) state MIT — the user requires the code to be MIT licensed
-- **Platform**: macOS only (Apple Silicon MacBook Airs). Both target machines are Macs.
+- **Platform**: macOS only, Apple Silicon only, minimum macOS 14 (since v2.0). Both target machines are Apple Silicon MacBook Airs.
 - **Tech stack**: Keep the inherited stack (Go/Wails/React, system tailscaled). v2.0 adds pion/webrtc and native macOS capture (ScreenCaptureKit, VideoToolbox, CGEvent).
 - **Network**: Remote access only over the user's tailnet. No new relay servers or cloud dependencies.
 - **Security**: Keep token-gated, tailnet-only share links and the CSP intact through the refactor. Remote write access to a shell is powerful.
@@ -135,10 +131,13 @@ Carried over:
 | Upgrades hand live sessions to the new daemon; DEBT-08 consent stays as the fallback | Upgrading the unattended office Mac must never cost a session | ✓ Good — v1.2 Phase 9 |
 | Hardening checks fail toward the old daemon (takeover refuses an unconfirmed pid; socket 0600 with no process-wide umask) | A false refusal costs a consent prompt; a leaked umask or wrong pid could cost the remote Mac | ✓ Good — Phase 15; real two-build upgrade chain passed in the VM (M-155) |
 | The viewer you type in sets the PTY size, also for `portty attach` (rows-1 under its bar) | One grid-owner rule for every viewer; a passive CLI watching a taller GUI grid keeps today's behaviour | ✓ Good — Phase 15 (user decision 2026-11-23) |
-| Desktop sharing over WebRTC (pion) inside Portty, tailnet only with no STUN/TURN/cloud | One app for terminal + desktop, browser and iPhone viewers, smoother than VNC; corp Mac restricts Screen Sharing (user decision 2026-11-24) | — Pending (v2.0) |
-| v2.0 targets Apple Silicon only, minimum macOS 14 | Both Macs are Apple Silicon; native capture makes universal cgo builds costly; 14 enables newer ScreenCaptureKit and the persistent-capture entitlement path (user decision 2026-11-24) | — Pending (v2.0) |
-| Click-to-share guests are view-only until the sharer allows control per person | Guests are other people on the tailnet with write access to a desktop (user decision 2026-11-24) | — Pending (v2.0) |
-| Click-to-share desktop links may be opened by other people on the tailnet, not only the host's own account | User wants to show a desktop to tailnet colleagues; widens MOB-05 for desktop links only (user decision 2026-11-24) | — Pending (v2.0) |
+| Desktop sharing over WebRTC (pion) inside Portty, tailnet only with no STUN/TURN/cloud | One app for terminal + desktop, browser and iPhone viewers, smoother than VNC; corp Mac restricts Screen Sharing (user decision 2026-11-24) | ✓ Good — v2.0 shipped; ICE-lite over the tailnet works in Chrome, Safari, Wails and iPhone |
+| v2.0 targets Apple Silicon only, minimum macOS 14 | Both Macs are Apple Silicon; native capture makes universal cgo builds costly; 14 enables newer ScreenCaptureKit and the persistent-capture entitlement path (user decision 2026-11-24) | ✓ Good — Phase 18.1 pipeline; one arm64 build under both DMG names |
+| Click-to-share guests are view-only until the sharer allows control per person | Guests are other people on the tailnet with write access to a desktop (user decision 2026-11-24) | ✓ Good — Phase 22 |
+| Click-to-share desktop links may be opened by other people on the tailnet, not only the host's own account | User wants to show a desktop to tailnet colleagues; widens MOB-05 for desktop links only (user decision 2026-11-24) | ✓ Good — Phase 22 with 22-SECURITY.md; live second-account check still pending |
+| Capture host lives in the daemon, not a launchd helper (FEAS-02) | Spike rule row 7: one TCC identity, survives SSH kickstart, no extra process to keep alive | ✓ Good — Phase 17 decision, held through Phases 19-23 |
+| Remote unlock ships for the host's own account only | Phase 17 proved typed unlock at the lock screen; guests must never get it | ✓ Good — Phase 23; no 23-SECURITY.md yet (audit tech debt) |
+| Complete v2.0 before the owner's Macs install v2.0.1 (SC4) | Owner delegated and asked to move on; v2.0.0/v2.0.1 published and verified, install paths carried as open items | — Pending (SC4 open) |
 | Unknown leading flags are a usage error (exit 2); only no-args and macOS launch arguments (`-psn_*`, `-NS*`, `-Apple*`) start the GUI | A CLI call over SSH must never start a GUI, and a Finder/Dock/login-item launch on the remote Mac must never be refused | ✓ Good — Phase 16 (user decision 2026-11-23); every launch path passed in the VM (M-156) |
 | `portty kill`/`rename`/`unshare` resolve names like share/attach, but need at least 8 characters for an ID prefix | A one-letter abbreviation of a name must never kill or unshare an unrelated session | ✓ Good — Phase 16 (code review WR-01); unshare added by quick 261123-kcr (audit W-2) |
 
@@ -160,4 +159,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-24 after starting milestone v2.0 Desktop Sharing*
+*Last updated: 2026-11-28 after v2.0 milestone*

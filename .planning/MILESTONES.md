@@ -1,5 +1,31 @@
 # Milestones
 
+## v2.0 Desktop Sharing (Shipped: 2026-11-28)
+
+**Phases completed:** 8 phases (17, 18, 18.1, 19-23), 96 plans, 37 tasks
+
+**Delivered:** The office Mac's whole desktop can be used from home in the Portty app, a browser or an iPhone, over the tailnet only (pion WebRTC, ScreenCaptureKit, hardware H.264, no STUN/TURN/cloud). Always-available mode works with nobody at the Mac; click-to-share links let other tailnet people watch, view-only until admitted and granted control. Full pointer and keyboard control, clipboard, system audio (starts muted), adaptive quality, display or window choice, and remote unlock of a locked Mac for the host's own account. Updates now install themselves (verify, swap, relaunch, roll back a bad build, DMG cleanup), and the release pipeline builds one arm64 notarized app, minimum macOS 14. Released as v2.0.0, then v2.0.1.
+
+**Closeout:** override_closeout. Audit tech_debt, 37/39 requirements (DVWR-03 and DSHR-03 partial: real iPhone touch and a live second Tailscale account are human-only, not code gaps), 8/8 phases, 9/9 integration, 6/7 flows. Completed before Phase 23 SC4 closed, by owner decision. Phase verifications human_needed for real-Mac, iPhone and two-account checks. Known verification overrides: 20 newly acknowledged, 32 carried forward from a prior close (see STATE.md Deferred Items).
+
+### Known Gaps
+- Phase 23 SC4: no installed v1.2.x or Phase 18-era copy has updated from a published release yet. Closes when the home and office Macs install v2.0.1 through their updaters (M-93 step 3, M-172 step 4, M-171; or VM V-01/V-02).
+- DVWR-03: iPhone trackpad mode and touch controls on a real iPhone (M-194..M-200).
+- DSHR-03: guest link opened from a second Tailscale account (M-206, M-207).
+- Office one-hour soak M-232 waived for VM H-03; 22 real-Mac rows from 23-14 deferred; no 23-SECURITY.md threat register for remote unlock (code review done, ME-01 fixed in v2.0.1). Full list: milestones/v2.0-MILESTONE-AUDIT.md.
+
+**Key accomplishments:**
+- A feasibility spike on real macOS and two Tart VMs settled every risky assumption with a recorded go/no-go matrix (24 rows: 19 GO, 2 NO-GO, 3 PARTIAL) and put the capture host in the daemon (FEAS-02).
+- Self-installing updates: stage, hand off to a copy of the running app, RENAME_SWAP, relaunch, roll back a build that never becomes healthy, Trash the old app and the DMG; a first launch from a mounted DMG installs itself. Terminal sessions survive every path.
+- An arm64-only release pipeline signs every nested Mach-O inside out with the v1.2 designated requirement, notarizes and verifies in CI, and publishes one build under both DMG names.
+- Always-available desktop with nobody at the Mac: guided Screen Recording and Accessibility setup, live view in Chrome and Safari, stall watchdog, display kept awake, automatic reconnect, media bound to the tailnet address only, and the same link after an upgrade.
+- Remote control from every viewer (pointer, keyboard, Send-keys menu, explicit clipboard), display or single-window choice, and display switching mid-session.
+- A Desktop tab in the Portty app with Cmd shortcuts forwarded in control mode, and an iPhone viewer with trackpad mode and touch controls.
+- Click-to-share for tailnet people: Admit by tailnet identity, view-only until granted, instant stop and revoke, a "shared with N" indicator, a 0600 audit log and soft control hand-off.
+- System audio (Opus, starts muted), sharp-when-still and smooth-when-moving video with per-viewer adaptation, and remote unlock (10 of 10 clean unlocks in the VM, password never stored or logged, never offered to guests). v2.0.0 published after an rc.1-rc.9 dry run; v2.0.1 published and verified.
+
+---
+
 ## v1.2 Previews, Remote URLs, Mobile (Shipped: 2026-11-23)
 
 **Phases completed:** 8 phases, 67 plans, 25 tasks

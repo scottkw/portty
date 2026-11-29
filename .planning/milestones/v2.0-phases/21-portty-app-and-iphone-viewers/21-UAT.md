@@ -4,6 +4,10 @@ phase: 21-portty-app-and-iphone-viewers
 source: [21-VERIFICATION.md]
 started: 2026-11-27T16:51:36Z
 updated: 2026-11-27T16:51:36Z
+audit_acknowledged:
+  milestone: v2.0
+  at: 2026-11-28
+  gap_snapshot: "testing::scenarios=6"
 ---
 
 ## Current Test
