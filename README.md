@@ -54,6 +54,8 @@ In a session from another Mac, Cmd-click a `localhost:PORT` URL the remote Mac p
 
 Portty checks GitHub for new releases and offers them in the app. Choose **Update** in the banner: Portty downloads the new version, verifies it, replaces itself in Applications and restarts. If Portty can't replace itself from where it is running, it says so (for example, move it to the Applications folder first), and if the install is refused it shows the verified download in Finder for you to drag in. Upgrading keeps your sessions: the new background daemon takes over the running shells and their history, and connected viewers carry on by themselves. An open desktop page in a browser on your own account reloads itself once onto the new version. If that takeover fails, the old daemon keeps serving and Portty asks before restarting anything that would end a session.
 
+Copies older than v2.0 can't replace themselves. To move one to v2.0 or later, download the DMG from the [releases page](https://github.com/scottkw/portty/releases) and install it as in [Install](#install); your sessions are kept. Pre-release (rc) builds never check for updates, so move them the same way.
+
 Releases are for Apple silicon Macs with macOS 14 or later, so each release holds one build. It is published as `portty-vX.Y.Z-darwin-arm64.dmg`, and the same file again as `portty-vX.Y.Z-darwin-universal.dmg`: the universal name is not a universal build, it is kept so copies of Portty from before v2.0 can still find the update.
 
 ## Known Issues
@@ -63,6 +65,8 @@ Releases are for Apple silicon Macs with macOS 14 or later, so each release hold
 **Unlock covers a locked Mac you are still logged in on.** It does not unlock the login screen after a restart or with FileVault. It types the password as keys, so a password with a character a keyboard can't type, such as an emoji, must be typed at the Mac, and with Caps Lock on at the Mac it asks you to turn it off there first. Wrong tries count toward the Mac's own limit.
 
 **A slow link can freeze the picture.** Portty lowers the picture size and rate to keep up and shows Slow connection to the viewer on the slow link. It may not show that on a very light picture over a link slower than about 200 kbit/s, and sharpness returns when the screen is still or the link improves.
+
+**The picture is soft when Tailscale relays the connection.** If the two Macs can't connect directly, Tailscale sends the traffic through one of its relay servers, which carries only a few Mbit/s, and Portty lowers the picture to fit. `tailscale status` shows `relay` instead of `direct` for the other Mac. The usual cause is a network whose router gives every new destination a different outgoing port (`tailscale netcheck` reports `MappingVariesByDestIP: true`). A static-port outbound NAT rule for the Mac on that router, IPv6 on that network, or UPnP/NAT-PMP on either router usually lets the Macs connect directly.
 
 **Another screen-sharing tool makes the picture blurry.** Running RustDesk or another screen-sharing tool on the same Mac at the same time as Portty's desktop makes Portty's picture blurry. Quit the other tool while you use Portty's desktop.
 
