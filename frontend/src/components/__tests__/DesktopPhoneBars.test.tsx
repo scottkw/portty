@@ -76,10 +76,10 @@ afterEach(() => {
 })
 
 describe('bottom bar (keyboard down)', () => {
-  it('is the Desktop controls toolbar with the surface, Send Keys and Show Keyboard, and no Fit at 1x', () => {
+  it('is the Desktop controls toolbar with the surface, Send Keys, Show Keyboard and More, and no Fit at 1x', () => {
     render(props())
     expect(toolbar().getAttribute('aria-label')).toBe('Desktop controls')
-    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard'])
+    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard', 'More'])
     expect(btn('Main Display').getAttribute('aria-haspopup')).toBe('menu')
     expect(btn('Send Keys').getAttribute('aria-haspopup')).toBe('menu')
   })
@@ -272,5 +272,105 @@ describe('menus open upward', () => {
       press(btn('Main Display'))
     })
     expect(document.querySelector('[role="menu"]')?.textContent).toContain("Couldn't load the list")
+  })
+})
+
+// v2.0 (owner, real iPhone): the browser bar's Clipboard, Swap Ctrl and Cmd and View Only / Control, in one overflow menu.
+describe('More: Clipboard, Swap and View Only / Control', () => {
+  const items = () => Array.from(document.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
+  const item = (t: string) => items().find((i) => i.textContent?.includes(t))!
+  const names = () => items().map((i) => i.textContent)
+  const openMore = () => press(btn('More'))
+  const clip = () => ({ onCopy: vi.fn(), onPaste: vi.fn(), busy: false })
+
+  it('More is a fixed 44 px icon-only menu button just before Sound, never greyed', () => {
+    render(props({ zoom: 2, disabledReason: 'Locked', clipboard: clip() }))
+    const more = btn('More')
+    expect(labels()).toEqual(['Main Display', 'Send Keys', 'Show Keyboard', 'Fit to screen, zoom 2x', 'More'])
+    expect(more.getAttribute('aria-haspopup')).toBe('menu')
+    expect(more.classList.contains('desktop-phone__more')).toBe(true)
+    expect(more.textContent).toBe('')
+    expect(more.hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it('holds Copy from Mac, Paste to Mac, Swap Ctrl and Cmd, View Only and Control, Control checked', () => {
+    render(props({ clipboard: clip() }))
+    openMore()
+    expect(names()).toEqual(['Copy from Mac', 'Paste to Mac', 'Swap Ctrl and Cmd', 'View Only', 'Control'])
+    expect(item('Control').getAttribute('aria-checked')).toBe('true')
+    expect(item('View Only').getAttribute('aria-checked')).toBe('false')
+    expect(item('Swap Ctrl and Cmd').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('Copy from Mac and Paste to Mac run the browser bar handlers, and are greyed while a transfer is in flight', () => {
+    const c = clip()
+    render(props({ clipboard: c }))
+    openMore()
+    act(() => item('Copy from Mac').click())
+    expect(c.onCopy).toHaveBeenCalledTimes(1)
+    openMore()
+    act(() => item('Paste to Mac').click())
+    expect(c.onPaste).toHaveBeenCalledTimes(1)
+    render(props({ clipboard: { ...c, busy: true } }))
+    openMore()
+    expect(item('Copy from Mac').getAttribute('aria-disabled')).toBe('true')
+    expect(item('Paste to Mac').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('Swap Ctrl and Cmd toggles the shared state and shows it checked', () => {
+    const onSwapChange = vi.fn()
+    render(props({ onSwapChange }))
+    openMore()
+    act(() => item('Swap Ctrl and Cmd').click())
+    expect(onSwapChange).toHaveBeenCalledWith(true)
+    render(props({ onSwapChange, swapOn: true }))
+    openMore()
+    expect(item('Swap Ctrl and Cmd').getAttribute('aria-checked')).toBe('true')
+    act(() => item('Swap Ctrl and Cmd').click())
+    expect(onSwapChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('View Only switches the mode; in View Only Send Keys and Show Keyboard go and Control switches back', () => {
+    const onModeChange = vi.fn()
+    render(props({ onModeChange }))
+    openMore()
+    act(() => item('View Only').click())
+    expect(onModeChange).toHaveBeenCalledWith('view')
+    render(props({ onModeChange, mode: 'view' }))
+    expect(labels()).toEqual(['Main Display', 'More'])
+    openMore()
+    expect(item('View Only').getAttribute('aria-checked')).toBe('true')
+    act(() => item('Control').click())
+    expect(onModeChange).toHaveBeenLastCalledWith('control')
+  })
+
+  it.each(['Locked', 'Reconnecting'] as const)('%s: Clipboard and the mode are greyed, Swap stays live (it only changes this viewer)', (reason) => {
+    render(props({ clipboard: clip(), disabledReason: reason }))
+    openMore()
+    for (const n of ['Copy from Mac', 'Paste to Mac', 'View Only', 'Control']) expect(item(n).getAttribute('aria-disabled')).toBe('true')
+    expect(item('Swap Ctrl and Cmd').hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it('guest rights: without the control right only Clipboard is offered; with neither right there is no More', () => {
+    render(props({ canControl: false, canPickSurface: false, guest: true, clipboard: clip() }))
+    expect(labels()).toEqual(['More'])
+    openMore()
+    expect(names()).toEqual(['Copy from Mac', 'Paste to Mac'])
+    render(props({ canControl: false, canPickSurface: false, guest: true }))
+    expect(container.querySelector('button[aria-label="More"]')).toBeNull()
+  })
+
+  it('the key bar has no More', () => {
+    render(props({ keyboardUp: true, clipboard: clip() }))
+    expect(container.querySelector('button[aria-label="More"]')).toBeNull()
+  })
+})
+
+describe('the slot while the Unlock field has focus', () => {
+  it('hidden marks the slot empty, so the CSS collapses it and the panel can sit on the keyboard', () => {
+    render(props({ hidden: true }))
+    expect(container.querySelector('.desktop-phone__slot')!.classList.contains('desktop-phone__slot--empty')).toBe(true)
+    render(props())
+    expect(container.querySelector('.desktop-phone__slot')!.classList.contains('desktop-phone__slot--empty')).toBe(false)
   })
 })

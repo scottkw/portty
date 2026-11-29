@@ -440,7 +440,7 @@ export function DesktopView({
   // Phase 21-10: on a phone (and only there) the touch layer replaces Phase 20's controller.
   const phoneMode = usePhone()
   const [phoneClient, setPhoneClient] = useState<DesktopClient | null>(null)
-  const [phoneRights, setPhoneRights] = useState<{ control: boolean; surface: boolean } | null>(null)
+  const [phoneRights, setPhoneRights] = useState<{ control: boolean; surface: boolean; clipboard: boolean } | null>(null)
   const [status, setStatus] = useState<ClientStatus>({ kind: 'connecting' })
   const [desk, setDesk] = useState<DesktopStateMsg | null>(null)
   const [viewers, setViewers] = useState<number | null>(null)
@@ -677,7 +677,7 @@ export function DesktopView({
         if (dwell.timer !== null) clearTimeout(dwell.timer)
       },
       client.on('rights', (r) => {
-        if (phone) setPhoneRights({ control: r.control, surface: r.surface })
+        if (phone) setPhoneRights({ control: r.control, surface: r.surface, clipboard: r.clipboard })
         if (guest) {
           // Grants change live. A guest never picks the display, and the clipboard grant has no chip: a notice says it.
           setCanSurface(false)
@@ -1228,6 +1228,7 @@ export function DesktopView({
   // The lease chips are for every viewer that can control, own-account viewers included (22-UI-SPEC chip table, WR-07).
   else if (mayControl && lease?.state === 'unavailable') chip = { Icon: ExclamationTriangleIcon, text: copy.CHIP_CONTROL_UNAVAILABLE }
   else if (mayControl && someoneUsing) chip = { Icon: HandRaisedIcon, text: copy.GUEST_CHIP_SOMEONE }
+  else if (phoneMode && mayControl && mode === 'view') chip = { Icon: EyeIcon, text: 'View Only' }
   else if (slow) chip = SLOW_CHIP
   else if (mayControl && lease?.state === 'other') chip = { Icon: UserIcon, text: copy.controllingChip(lease.name || 'Someone') }
   else if (guest && mayControl) chip = { Icon: CursorArrowRaysIcon, text: copy.GUEST_CHIP_CONTROL }
@@ -1237,9 +1238,10 @@ export function DesktopView({
   }
   // The bar is for a viewer that may control the Mac, while a picture is up and no card covers it.
   // A guest granted only the clipboard still has a bar, holding the Clipboard menu alone.
-  // A viewer with sound and no other right still gets the bar, holding the Sound item alone. The phone's own bar holds its Sound item (23-08).
+  // A viewer with sound and no other right still gets the bar, holding the Sound item alone. The phone's own bar holds its Sound item (23-08)
+  // and its Clipboard (a phone guest's clipboard grant), so a phone never gets this bar.
   const soundBar = hasAudio && !phoneMode
-  const barAllowed = canControl || canClipboard || soundBar
+  const barAllowed = !phoneMode && (canControl || canClipboard || soundBar)
   const showBar = barAllowed && cardKey === null && !hostCard && !hostPaused && (status.kind === 'streaming' || status.kind === 'reconnecting')
   showBarRef.current = showBar
   const picture = hasFrame && cardKey === null && !hostCard && !hostPaused
@@ -1496,6 +1498,13 @@ export function DesktopView({
             guest={guest}
             sound={phoneSound}
             slotHidden={unlockFocused}
+            bars={{
+              mode,
+              onModeChange: setMode,
+              swapOn,
+              onSwapChange: toggleSwap,
+              clipboard: phoneRights?.clipboard ? { onCopy: copyFromMac, onPaste: () => void pasteToMac(), busy: clipBusy } : undefined,
+            }}
           />
         )}
         <span id={HINT_ID} className="visually-hidden">

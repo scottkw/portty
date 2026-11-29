@@ -3128,6 +3128,28 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
     margin-top: 0;
   }
 }
+/* The Unlock field has focus, so the keyboard is up and the slot is empty: it collapses and the panel sits 8px
+   above the keyboard (the root ends at the visual viewport; the home-indicator inset is under the keyboard). */
+.desktop-phone__slot--empty {
+  display: none;
+}
+.desktop-unlock--phone:focus-within {
+  bottom: 8px;
+}
+/* A short visual viewport (a landscape keyboard): the input row and the error lines only. The row is the panel's
+   top and the panel never grows past the viewport, so the input and Unlock stay on screen; the rest scrolls. */
+.desktop-unlock--compact {
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  padding: 8px;
+}
+.desktop-unlock--compact .desktop-unlock__heading,
+.desktop-unlock--compact .desktop-unlock__line--quiet {
+  display: none;
+}
+.desktop-unlock--compact .desktop-unlock__row {
+  margin-top: 0;
+}
 
 /* ─── Desktop tab in the Portty app (Phase 21-08, 21-UI-SPEC Surface 2) ──
    The tab paints its own opaque viewer background, because the app window is translucent and the
@@ -3240,6 +3262,10 @@ html:has(.desktop-view:not(.desktop-view--embedded)) body {
 }
 .desktop-phone__key[aria-disabled="true"] {
   opacity: var(--opacity-disabled);
+}
+/* More is icon-only, a fixed 44px like Sound. */
+.desktop-phone__more {
+  flex: 0 0 44px;
 }
 .desktop-phone__name {
   min-width: 0;

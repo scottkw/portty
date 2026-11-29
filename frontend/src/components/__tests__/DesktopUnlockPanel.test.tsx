@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { DesktopClient, DesktopEvents, DesktopUnlockMsg } from '../../lib/desktopClient'
-import { DesktopUnlockPanel } from '../DesktopUnlockPanel'
+import { DesktopUnlockPanel, SHORT_VIEWPORT_PX } from '../DesktopUnlockPanel'
 import { DesktopView, type DesktopViewProps } from '../DesktopView'
 
 type Listener = (v: never) => void
@@ -501,5 +501,70 @@ describe('in the view: success, reconnecting and cards', () => {
     await controlView()
     act(() => view().emit('state', { state: 'display_asleep', viewers: 1, locked: true }))
     expect(field()).toBeNull()
+  })
+})
+
+// v2.0 (owner, real iPhone): in landscape the visual viewport above the keyboard is about 120-180 px and the panel
+// slid under the keyboard. A short viewport makes it compact: the input row stays, the quiet lines and heading go.
+describe('a landscape keyboard (short visual viewport)', () => {
+  class StubVV extends EventTarget {
+    height = 390
+    offsetTop = 0
+  }
+  let vv: StubVV
+  const panel = () => container.querySelector('.desktop-unlock') as HTMLElement
+  const resize = (height: number) => {
+    vv.height = height
+    act(() => { vv.dispatchEvent(new Event('resize')) })
+  }
+  const renderPhone = (phone: boolean, o: PanelOpts = {}) =>
+    act(() =>
+      root.render(
+        <DesktopUnlockPanel client={fakeClient(() => true)} unlock={o.unlock ?? null} reconnecting={false} needsAccessibility={false} phone={phone} />,
+      ),
+    )
+
+  beforeEach(() => {
+    vv = new StubVV()
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'visualViewport')
+  })
+
+  it('a phone goes compact while the viewport is under 300 px and back when it grows, keeping the input and Unlock', () => {
+    renderPhone(true)
+    expect(panel().classList.contains('desktop-unlock--compact')).toBe(false)
+    resize(150)
+    expect(panel().classList.contains('desktop-unlock--compact')).toBe(true)
+    expect(field()).not.toBeNull()
+    expect(unlockButton()).toBeTruthy()
+    resize(SHORT_VIEWPORT_PX)
+    expect(panel().classList.contains('desktop-unlock--compact')).toBe(false)
+  })
+
+  it('a viewport already short at mount is compact at once; a desktop browser never is', () => {
+    vv.height = 120
+    renderPhone(true)
+    expect(panel().classList.contains('desktop-unlock--compact')).toBe(true)
+    act(() => root.render(<></>))
+    renderPhone(false)
+    expect(panel().classList.contains('desktop-unlock--compact')).toBe(false)
+  })
+
+  it('the CSS keeps the row and the error lines and drops the heading and quiet lines; the panel never outgrows the viewport', () => {
+    const css = readFileSync(resolve(__dirname, '../../style.css'), 'utf8')
+    const rule = (sel: string) => {
+      const i = css.indexOf(`${sel} {`)
+      expect(i).toBeGreaterThan(-1)
+      return css.slice(i, css.indexOf('}', i))
+    }
+    expect(rule('.desktop-unlock--compact')).toMatch(/max-height: calc\(100% - 16px\)/)
+    expect(rule('.desktop-unlock--compact')).toMatch(/overflow-y: auto/)
+    expect(css).toMatch(/\.desktop-unlock--compact \.desktop-unlock__heading,\s*\.desktop-unlock--compact \.desktop-unlock__line--quiet \{\s*display: none;/)
+    expect(css).not.toMatch(/desktop-unlock--compact \.desktop-unlock__(row|input|button|line--error)[^{]*\{[^}]*display: none/)
+    // The empty slot collapses while the field has focus, and the panel sits 8px above the keyboard.
+    expect(rule('.desktop-phone__slot--empty')).toMatch(/display: none/)
+    expect(rule('.desktop-unlock--phone:focus-within')).toMatch(/bottom: 8px/)
   })
 })
