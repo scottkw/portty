@@ -220,10 +220,20 @@ func TestReleaseWorkflow_ChecksumsAndNotes(t *testing.T) {
 			t.Errorf("checksum step lacks %q:\n%s", want, sums)
 		}
 	}
-	up := step(t, j, "Upload to GitHub Release")
-	for _, want := range []string{"body: |", "Apple Silicon and macOS 14 or later only."} {
-		if !strings.Contains(up, want) {
-			t.Errorf("upload step lacks %q", want)
+	if up := step(t, j, "Upload to GitHub Release"); !strings.Contains(up, "body_path: notes.md") {
+		t.Errorf("upload step does not publish notes.md:\n%s", up)
+	}
+	notes := step(t, j, "Release notes")
+	for _, want := range []string{`docs/releases/${GITHUB_REF_NAME}.md`, `cp "$f" notes.md`, "Apple Silicon and macOS 14 or later only."} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("Release notes step lacks %q:\n%s", want, notes)
+		}
+	}
+	// A final tag without its notes file fails in validate, before any build.
+	gate := step(t, job(t, readWorkflow(t), "validate"), "Release notes present (final releases)")
+	for _, want := range []string{`*-*) exit 0`, `[ -s "$f" ]`, `exit 1`} {
+		if !strings.Contains(gate, want) {
+			t.Errorf("release-notes gate lacks %q:\n%s", want, gate)
 		}
 	}
 }

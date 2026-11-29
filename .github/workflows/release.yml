@@ -20,6 +20,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
+      # Every final release publishes its notes from docs/releases/<tag>.md; fail before any build if they are missing.
+      - name: Release notes present (final releases)
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) exit 0 ;; esac
+          f="docs/releases/${GITHUB_REF_NAME}.md"
+          [ -s "$f" ] || { echo "FAIL: $f is missing or empty; every final release needs release notes"; exit 1; }
+
       - name: Setup Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -322,6 +329,17 @@ jobs:
       id-token: write          # release attestation OIDC
       attestations: write      # persist release attestation to GH API
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          sparse-checkout: docs/releases
+
+      # Final tags always have a file (validate checks it); an rc uses its file if present, else the one-liner.
+      - name: Release notes
+        run: |
+          f="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -s "$f" ]; then cp "$f" notes.md; else echo "Apple Silicon and macOS 14 or later only." > notes.md; fi
+
       - name: Download all artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -349,8 +367,7 @@ jobs:
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
         with:
-          body: |
-            Apple Silicon and macOS 14 or later only.
+          body_path: notes.md
           files: |
             artifacts/*.dmg
             artifacts/checksums.txt
