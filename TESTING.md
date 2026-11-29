@@ -2185,7 +2185,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On the office Mac start the spike in the daemon shape (path B LaunchAgent with `serve --source sck` bound to its tailnet address and a fresh token).
   2. On the home Mac run `tailscale ping -c 5 <office Mac>` before and after a 15 s Safari viewer session (`ice=lite`), and keep a packet capture on the office Mac for UDP ports 3478, 5353 and 19302 during the session.
   3. PASS when: both pings read direct (no "via DERP"), frames decode at the captured size, the selected pair is on tailnet addresses, `lsof` shows only the tailnet address, and no spike packet goes to 3478, 5353 or 19302.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the two real Macs on the user's tailnet; the test VMs always connect via DERP (test-rig limit, accepted at the 17-12 closure checkpoint).
   - _Source:_ 17-SPIKE-MATRIX.md row R01 (R01-vm, R01-host)
   - _From Phase 19:_ run it with Portty's always-available desktop instead of the spike: the link's media rides the direct path (no STUN, TURN or cloud server, DESK-02), checked with `lsof` and the packet capture as above; M-173 step 3 settles the first-frame time on it.
@@ -2202,7 +2202,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On the office Mac record `pmset -g` and `pmset -g assertions` on battery and on power.
   2. With a viewer connected, let the display sleep (`pmset displaysleepnow`), wait 20 s, wake from the keyboard and unlock.
   3. PASS when: the record shows whether the office Mac locks and enters system sleep after display sleep (as the MacBook Air did 5.5 s later) and the time to the first frame after the wake with the daemon's display-awake and system-sleep assertions held, or the stream restart after SCError -3815.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ real display and power hardware of the office Mac; R18 ran only on the personal MacBook Air.
   - _Source:_ 17-SPIKE-MATRIX.md row R18 (R18-host)
   - _From Phase 19:_ run it with Portty's always-available desktop instead of the spike: the product holds the display and system-sleep assertions for a viewer and the AC-only assertion (DPRM-04); M-174 is the battery version of this item.
@@ -2220,7 +2220,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On the office Mac run the spike's host-run with the test chart moving for 95 s and a viewer joined.
   2. Read the timeline's encoder readback, CPU, encode latency and the viewer's decode and drop counts.
   3. PASS when: the encoder reads back hardware, frames hold near 30 fps at the native size with no drops in the motion window, and the numbers are recorded next to R20-host's.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session (numbers not read). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the office Mac's real encoder; R20 ran only on the personal MacBook Air.
   - _Source:_ 17-SPIKE-MATRIX.md row R20 (R20-host)
   - _From Phase 19:_ run it with Portty's always-available desktop instead of the spike: read the capture size (DESK-01, at most 3840 on the long side since 2026-11-28, so the office ultrawide is captured at its native 3440 x 1440) and the viewer's frame width in the `#debug` read-out; M-173 checks the sharpness.
@@ -2230,7 +2230,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On a real Mac play a known sound through the built-in speakers or headphones while `opusprobe --source sck` runs 10 s, then a 5 s run in silence.
   2. Read buffer counts, peak sample and Opus packet sizes.
   3. PASS when: the sound run gives buffers with a non-zero peak and full-size packets, and the silent run gives peak 0 and silence packets.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 office Mac, rc.6/rc.7, judged through the home Mac's Chrome viewer: RESULT=PASS ("Sound works and lip sync is perfect"; the left tone came out left; the 10-minute silence step not run separately). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the VM has only a virtual output device; the real device needs a real Mac.
   - _Source:_ 17-SPIKE-MATRIX.md row R21
   - _From Phase 23:_ run it through the viewer instead of `opusprobe`: with the Phase 23 build on the office Mac and its real output device (built-in speakers or headphones), play a left-only 440 Hz tone (made in a scratch directory, played with `afplay`) while the home Mac's viewer presses Unmute, then a long silent share (a silent share of at least 10 minutes) and a sound again. PASS when: the tone arrives on the left side only (stereo kept), audio packets rise at about 50 a second in Chrome's `chrome://webrtc-internals` or the page's `#debug` read-out, the stats `audio` stays `ok` through the whole silent stretch (silence is never an audio failure; `TestAudio_SilenceIsNotAStall`), and sound returns when played again with lip sync judged fine by ear. If this fails because the Mac's AudioConverter Opus path does not work on the real device, record it for the libopus decision in 23-14. M-230 covers switching the output device; VM context: rows A-01 (stereo PASS on a virtual device), A-03 and A-03r2.
@@ -2239,7 +2239,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On the office Mac, after a clean reset, bootstrap the spike daemon's LaunchAgent and let it request Screen Recording and Accessibility.
   2. Answer each dialog, then read the grant every 10 s for 3 minutes with a fresh-process probe (`portty daemon perm-probe`, a new process each time) or by effect (the setup sheet's Test Capture); a long-running process's own check is cached and is not evidence. If it stays false, add the grant by hand in System Settings and read again.
   3. PASS when: tccd names app.portty.spike as the accessing identity for ScreenCapture, Accessibility and PostEvent, System Settings lists Spike under Screen and System Audio Recording and Accessibility and the LaunchAgent under Login Items (signing developer's name), and the record says which grant path made the fresh probe or Test Capture read true.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ real TCC prompts on the office Mac; every attribution row (R02 to R09) ran only in a VM, and in host session 1 an Allow click did not make preflight read true.
   - _Source:_ 17-SPIKE-MATRIX.md row R04 (FA-1 in `## FEAS-02 decision`; R09-B)
 
@@ -2247,7 +2247,7 @@ Rig: the user's office Mac (the shared Mac, macOS 27.2.x) and personal MacBook A
   1. On the office Mac read how Tailscale runs (the app's network extension or a userspace `tailscaled`), and whether a `utun` interface carries the Mac's tailnet address.
   2. Start the spike's serve bound to that address and join from the home Mac.
   3. PASS when: the mode is recorded, a network-extension Mac binds the tailnet address and serves the viewer, and for userspace mode the record notes that a kernel-bound socket cannot reach the tailnet (Phase 19 must detect it and refuse with a clear message).
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the office Mac's own Tailscale install, which no test rig reproduces.
   - _Source:_ 17-SPIKE-MATRIX.md row R01 (M-164 in `## FEAS-02 decision`)
   - _From Phase 19:_ run it with Portty's always-available desktop instead of the spike: in userspace-networking mode the Settings switch is refused with the userspace sentence and the daemon does not start the desktop (`TestDesktopAPI_PollerIgnoresOffAndUserspace`, `TestDesktopAPI_UserspaceRefusalClearsWhileOff` and the Settings test cover the logic).
@@ -2340,7 +2340,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   2. Send the link to the home Mac privately. Quit Portty from the menu bar so no Portty window or menu-bar item is left. On the home Mac open the link in Chrome, then in Safari, each with `#debug` added to the address.
   3. Leave both open for 2 minutes, then look at the office Mac's screen in each viewer at full size and at the browser's zoom of 100 %.
   PASS when: both browsers show the office Mac's screen with the Portty window closed; the debug read-out shows frames decoded rising, a frame width equal to the office display's native pixel width, `cspViolations` 0, and `Streaming to 2 viewers`; text on the office Mac's screen is sharp (no blur from scaling) on the Retina display; the first frame arrives within about 2 s on the direct path (settles VM row F2's 1.1 to 3.6 s over DERP; see M-157); the Settings step showed no Background service row.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 office Mac, rc.4/rc.6, sharpness re-run on rc.7: RESULT=PARTIAL (no Background service row; Chrome "working perfectly", cspViolations 0, 2 viewers; rc.7 native width: "Text is sharp and readable"; Safari's first frame "Longer" than about 2 s, not re-timed). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the office Mac's real Retina display, its real tailnet direct path and a person at the Mac for the permission prompts; the VMs always connect via DERP and show only a 2560 x 1440 virtual display.
   - _Source:_ 19-VM-CHECKS.md rows M1, V7, L1, V4, F1, F2 and UI-SPEC "UI Considerations" (Retina sharpness).
 
@@ -2349,7 +2349,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   2. Open the desktop link from the other Mac and record `pmset -g assertions` again; close the viewer, wait 15 s and record it a third time.
   3. With the viewer closed let the display sleep (`pmset displaysleepnow`), wait 20 s, then open the link from the other Mac. Plug power back in and record `pmset -g assertions` once more with no viewer.
   PASS when: on battery with no viewer there is no Portty "always-available desktop on AC power" assertion and the display sleeps by the Mac's own policy; with the viewer there are two Portty "desktop viewer connected" assertions (system sleep and display sleep) and they are gone 15 s after the viewer closes; joining while the display sleeps lights the display and the first frame arrives within a few seconds; on power with no viewer the "always-available desktop on AC power" system-sleep assertion is held.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, needs someone at the office Mac (unplugging power). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ a real battery and power source; the VM has no battery, so row P1 shows only the on-power half.
   - _Source:_ 19-VM-CHECKS.md rows P1 and F7 (the VM halves), 19-09-SUMMARY.md.
 
@@ -2357,7 +2357,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   1. On the office Mac turn Always-available desktop on and Copy Link. On the iPhone (Tailscale on) open the link in Safari, tap Share, Add to Home Screen, and read the suggested name before saving.
   2. Open the Home Screen icon. If the picture does not start, tap Tap to Start. Then on the office Mac choose Quit All and open Portty again, and open the icon again. Repeat after an upgrade of Portty on the office Mac.
   PASS when: the suggested and saved name is "Portty Desktop"; the icon opens the viewer without asking for a login and shows the office Mac's screen after at most one tap; the same icon works after the daemon restart and after the upgrade with no new link. Do not turn the desktop switch off during this item: that revokes every saved desktop link by design (the Settings footnote says so).
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ a physical iPhone and iOS's Home Screen behaviour (name taken from the page, token kept on launch); the VM rows show the link text surviving both events but not the phone.
   - _Source:_ 19-VM-CHECKS.md rows F4 and F5 (link text unchanged), UI-SPEC "UI Considerations" (iPhone Home Screen name and relaunch).
 
@@ -2366,7 +2366,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   2. Get a lapse. Either wait for the real monthly Screen Recording re-approval prompt (the same wait as M-160), or install a Developer ID build made with the `vmdesktop` tag (never published; the rig in 19-VM-CHECKS.md row F13 builds one), post the simulated lapse through its debug route, then reinstall the untagged build.
   3. Read the notification that appears, then open the Portty window and cause a second lapse the same way.
   PASS when: with the window closed one banner appears with the title "Portty" and the text "Portty desktop needs approval at the Mac."; with the window open only one banner appears, posted by the window; a second lapse replaces the first banner rather than stacking another. If no banner appears with the window closed, that is a defect to fix, not a gap to accept. The VM rows V1b and F13 passed on a Developer ID build after the first run (V1) failed and was fixed in 19-14, so what is open here is the banner itself and the notarized build, which a VM guest cannot show.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session (no lapse available). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the real on-screen banner under the daemon's bundle identity on a notarized build; the VM guest screen reads blank and the VM rows stand in with the notification database and the unified log.
   - _Source:_ 19-VM-CHECKS.md rows V1 (failed, superseded), V1b and F13; UI-SPEC "UI Considerations" (lapse notification posted by the daemon with the GUI closed).
 
@@ -2374,7 +2374,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   1. On the office Mac with Always-available desktop on, start two sessions (one that prints a counter every second after 300 history lines) and open both the desktop link and a terminal share link from the home Mac in Safari.
   2. Install the next version over the running one (M-169's update path, or the DMG replace) and watch both pages for 2 minutes; then open Settings on the office Mac.
   PASS when: both shells keep their pids and the counter shows no missing or repeated number except one pause of at most a few seconds at the moment the new daemon first starts (the VM showed 3 to 4 s with the cause unproven; record the length you see); the history is intact; the desktop viewer shows Reconnecting at most twice, about 35 s apart, and returns to streaming on the same link with no reload; Settings does not say "Paused after repeated errors" and the Desktop status reads Ready or Streaming; the Desktop group still shows no Background service row afterwards.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 office Mac, rc.4 to rc.6 through the mover (rc.5 could not replace rc.4, same-core fix 72eb677f): RESULT=PASS (clock gaps: "No"; the viewer "came back" on the same tab with sound; old page and an echo until a refresh, both fixed in rc.7, M-239; shell pids not read). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the office Mac's real upgrade, its own tailnet path and the owner's sessions; the VM run (rows F5 and F5b) used a Developer ID build over DERP and could not name the cause of the pause.
   - _Source:_ 19-VM-CHECKS.md rows F5 and F5b and the "Findings from 19-15 (F5)" section.
   - _rc to rc:_ an installed rc (rc.4) is now upgraded by opening the newer DMG's Portty: the mover reads the installed copy's `--version` when its plist core matches, offers Replace for an older rc and opens a same or newer one (`TestRunMover_SameCoreRanksByBuildVersion`). Dragging in Finder still fails while the daemon runs from the bundle.
@@ -2384,7 +2384,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   1. On the home Mac, in Safari's Develop menu, turn on the Web Inspector for the desktop page, open the link and leave the Console tab open for 2 minutes while the picture streams.
   2. Repeat on the iPhone: connect it to the home Mac by cable (or Wi-Fi debugging), open the link in iPhone Safari, choose the iPhone in the Develop menu and read its Console. Do the same from the Home Screen icon of M-175 if the inspector offers it.
   PASS when: neither console shows a line starting "Refused to" (script, style, connect, media or manifest), and the page still streams.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ real Safari on macOS and iOS with Web Inspector; the VM rows V7 and M1 read `cspViolations` 0 in Safari and Chrome, and the Chrome end-to-end test `TestDesktopCSP_E2E` runs only with the `e2e` tag.
   - _Source:_ 19-VM-CHECKS.md rows M1 and V7; 19-06-SUMMARY.md.
 
@@ -2394,7 +2394,7 @@ Rig: the user's office Mac and personal MacBook Air (the viewer) on the user's t
   3. Turn off Screen Recording and Accessibility for Portty, open Set Up Permissions and read the how-to lines; run Test Capture with Screen Recording on and look at the 256 x 160 thumbnail box (a wide and a tall display if you have both). Re-enable both grants.
   4. With the desktop on, open the menu-bar menu with no viewer and with a viewer attached, then look at a viewer's chip and cards in the home Mac's browser and on the iPhone in light and dark.
   PASS when: the group looks like part of the Settings sheet in both appearances; the Background service button is reachable by scrolling and the owner accepts that (or asks for a taller dialog); the how-to names panes that exist in System Settings (Screen & System Audio Recording, Device Control and Data Access on macOS 27) and wraps in 4 lines or fewer; the thumbnail sits in its fixed box without cropping or moving the layout; the tray shows one dimmed, unclickable Desktop line ("Desktop: Ready", "Desktop: Streaming to 1 viewer"); the viewer's chip and cards read clearly over the black letterbox in light and dark.
-  - _Last run:_ not yet run
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, steps 1 and 2 not run in this session; step 3 needs someone at the office Mac. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ visual judgement of real WebKit and AppKit rendering, which the VM cannot screenshot and the host may not run; structure is covered by `SettingsSheet.desktop.test.tsx`, `DesktopSetupSheet.test.tsx`, `DesktopView.test.tsx` and `TestDesktopTrayLine`.
   - _Source:_ 19-13-SUMMARY.md gap G8, 19-14-SUMMARY.md (tray line not observed), 19-VM-CHECKS.md findings (Background service row below the fold; setup sheet wording not exercised), UI-SPEC "UI Considerations" (appearance backstop).
 
@@ -2803,7 +2803,7 @@ Rig: the owner's office MacBook Air as the shared Mac (Portty GUI and daemon, Sh
   2. Before the wedge (after any streamed join), check what the lookup will match: `pgrep -f VTEncoderXPCService`, then `sudo launchctl procinfo <that pid>` and read its responsible pid: it must be the daemon pid (the daemon runs as the LaunchAgent).
   3. Keep the viewer page open (it rejoins every few seconds). Do not kill anything by hand.
   PASS when: the third failed start is followed by `desktop: the encoder keeps failing to start; ended this process's encoder service so macOS starts a fresh one pids=[N]` naming the old VTEncoderXPCService pid, a new VTEncoderXPCService pid appears, the next join logs `viewer joined` and streams, GET /desktop reason named the encoder while it failed and is empty after, and the daemon pid is unchanged. FAIL on joins still failing with -12902 after the reset line, on `no encoder service of this process was found` while one serves the daemon, or on any other process's service being ended.
-  - _Last run:_ VM PASS 2026-11-28 (23-VM-CHECKS row EW-01r, build 23.10.5: reset after the third failed start, new service pid, next join streamed on the same daemon pid). Real Mac: not yet run.
+  - _Last run:_ VM PASS 2026-11-28 (23-VM-CHECKS row EW-01r, build 23.10.5: reset after the third failed start, new service pid, next join streamed on the same daemon pid). Real Mac: 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session (no wedge; M-233 not run). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the wedge is an OS service state under extreme load (not reproducible on demand), and no test may run the encoder or signal a real process; the policy, its wiring and the lookup's guards are unit-tested (encoder_recovery_test.go, encoder_wedge_test.go, encoder_service_darwin_test.go).
   - _Source:_ .planning/debug/encoder-service-wedge.md, 23-VM-CHECKS.md notes item 9, evidence/U-load-encoder.txt.
 
@@ -2811,7 +2811,7 @@ Rig: the owner's office MacBook Air as the shared Mac (Portty GUI and daemon, Sh
   1. On the office VM, unlock it through Portty from the home viewer (stats `relock_armed` true). Put the guest under load (about 100) with a busy Terminal window frontmost, as in RL-01r.
   2. Close the home viewer and note the leave time. Poll GET /desktop `locked` and GET /desktop/stats `unlock.relock_armed` every 2 to 5 s, and tail daemon.log and desktop-audit.jsonl (on a vmdesktop build the probe's `counters` carry `relocked` and `relock_failed`).
   PASS when: either the Mac reads `locked` true and only then the `relocked` audit line and `the Mac was locked again` log appear (at or after the first locked read, not before) with `relock_armed` false after; or, if the Mac stays unlocked, there is no `relocked` line, `relock_armed` stays true, the chord is re-posted (5 s apart, then every 30 s), and after three unconfirmed posts one `relock_failed` audit line and `the Mac did not lock after the re-lock keys` warning appear, until a later post locks it (then `relocked`). FAIL on a `relocked` line, or `relock_armed` false, while GET /desktop reads `locked` false.
-  - _Last run:_ VM PASS 2026-11-28 (23-VM-CHECKS rows RL-02c and RL-02, build 23.12.0: no load, `relocked` about 1 s after the lock event; load 82 to 108 with Terminal in front, no `relocked` while unlocked, `relock_failed` at 53.8 s, `relocked` 3 s after the delayed chords locked the Mac). Real Mac: not yet run.
+  - _Last run:_ VM PASS 2026-11-28 (23-VM-CHECKS rows RL-02c and RL-02, build 23.12.0: no load, `relocked` about 1 s after the lock event; load 82 to 108 with Terminal in front, no `relocked` while unlocked, `relock_failed` at 53.8 s, `relocked` 3 s after the delayed chords locked the Mac). Real Mac: 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session (M-224 step 4 not run). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ whether macOS acts on a posted Ctrl+Cmd+Q depends on WindowServer load and the frontmost app; no test may post input or lock the host. The confirm, retry and audit rules are unit-tested on the fake clock (relock_test.go `TestRelock_LostChordIsRetriedNotClaimed`, `TestRelock_LockReadErrorIsNotLocked`, `TestRelock_ViewerBackPausesTheRetries`, `TestRelock_LockWithAViewerBackIsNotClaimed`).
   - _Source:_ .planning/debug/relock-chord-unverified.md, 23-VM-CHECKS.md row RL-01r and note 23, evidence/EW-01r.txt.
 
@@ -2830,7 +2830,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   4. Re-lock under a busy frontmost app (RL-01): unlock the same way, then bring a busy app to the front at the office Mac (a terminal printing continuously, or a heavy app) and close the viewer. Wait a minute, then read GET /desktop `locked`, the audit file and the daemon log.
   5. Optional, only if the owner accepts the Mac's own failed-attempt limit: one wrong password, then read the box's lines.
   PASS when: the box shows its privacy line first, then Unlocking…, then goes and the page shows Mac unlocked with the notice that it will lock again; the Mac shows its desktop and the audit file holds one `unlocked` line (mode own, no length or password key). After the viewer closes the Mac locks about 30 s later (the lock screen appears; the session flag may read locked up to about 10 s after, which is expected). In step 4 either the Mac locks and the `relocked` audit line is written only at or after the first locked read, or the Mac stays unlocked and then there is no `relocked` line, `relock_armed` stays true, the chord is posted again (5 s apart, then every 30 s) and after three unconfirmed posts one `relock_failed` line appears. FAIL on a `relocked` line while the Mac reads unlocked. For the wrong try: Unlocking…, then Trying once more… and then Unlock didn't work, no pause yet, and nothing at the Mac shows a macOS delay. The password appears in no log or audit line. Record the time from the viewer closing to the lock screen, the frontmost app in step 4, and whether Unlock needed Trying once more… on a right password.
-  - _Last run:_ not yet run. VM: U-02, U-04, U-10, U-10r, U-11, U-12 and H-02 PASS; RL-01r FAIL (a written `relocked` with no lock) before the relock-chord-unverified fix; RL-02c and RL-02 PASS on 23.12.0 with the fix (M-223).
+  - _Last run:_ 2026-11-28 office Mac, rc.6: RESULT=PARTIAL (unlocked from the home Safari viewer, re-locked 31 s after the viewers left: "Office Mac is locked again"; audit lines mode own, no password or length key; step 4 and the wrong try not run). Evidence: 23-REALMAC-CHECKS.md. VM: U-02, U-04, U-10, U-10r, U-11, U-12 and H-02 PASS; RL-01r FAIL (a written `relocked` with no lock) before the relock-chord-unverified fix; RL-02c and RL-02 PASS on 23.12.0 with the fix (M-223).
   - _Why not automatable:_ a real lock screen, the owner's real password, WindowServer load and the frontmost app deciding whether macOS acts on a posted chord; no test posts input or locks the host (`TestUnlockBridge_RefusesUnderTest`). The rules are unit-tested (`TestUnlock_Tracer`, `TestUnlock_RetriesOnceThenFails`, `TestRelock_Tracer`, `TestRelock_LostChordIsRetriedNotClaimed`, `TestRelock_LockReadErrorIsNotLocked`, `DesktopUnlockPanel.test.tsx`).
   - _Source:_ 23-VM-CHECKS.md rows U-02, U-04, U-10, U-12, H-02, RL-01r and notes 23 and 28, .planning/debug/relock-chord-unverified.md, 23-UI-SPEC.md backstop row "full unlock sequence", CONTEXT [Unlock].
 
@@ -2839,7 +2839,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. From the home viewer open the Unlock box, type any made-up text (not the password) and choose Unlock; read the line.
   3. Turn Caps Lock off at the Mac and read the line again; then unlock with the real password as in M-224 step 2.
   PASS when: with Caps Lock on the box shows its Caps Lock alert and nothing is typed at the Mac (no key appears in the password dots), the failure count does not rise, and after Caps Lock is off the real password unlocks. Record whether the Mac's own lock screen showed a Caps Lock symbol while it was on.
-  - _Last run:_ not yet run. PARTIAL in the VM: a synthetic Caps Lock key did not set the flag at the lock screen and the helper's flag was cleared by the lock (U-07.caps*.txt); the emoji half passed.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, needs someone at the office Mac (its own Caps Lock key). Evidence: 23-REALMAC-CHECKS.md. PARTIAL in the VM: a synthetic Caps Lock key did not set the flag at the lock screen and the helper's flag was cleared by the lock (U-07.caps*.txt); the emoji half passed.
   - _Why not automatable:_ the Caps Lock flag is hardware state the VM cannot hold at a lock screen; the refusal is unit-tested (`TestUnlock_RefusalsTypeNothingAndCostNothing`, `DesktopUnlockPanel.test.tsx` "9 Refused").
   - _Source:_ 23-VM-CHECKS.md row U-07, 23-UI-SPEC.md Surface 2 state 9.
 
@@ -2848,7 +2848,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. In the stats read `still` and `quality.step`, `quality.target_bps` once a second for the scroll and for 60 s after it.
   3. Make the link weak on purpose (the home Mac on a poor Wi-Fi, a hotspot or a bandwidth limit the owner knows how to set; nothing is installed or changed on the office Mac), scroll for 60 s, then restore the link and keep the page moving for 2 minutes. Record whether the viewer ever shows Reconnecting.
   PASS when: still text is sharp within about 2 s of stopping (readable at the viewer's native size, no blocky halo around letters); scrolling holds a steady rate with no stutter the owner calls bad; on the weak link the picture gets smaller or slower rather than freezing, the page never shows Reconnecting, `quality.step` rises, and after the link is restored `quality.step` returns to 0 and `target_bps` reaches its ceiling within about 3 minutes with the page moving. Record the CPU use of the daemon and the encoder readback (hardware).
-  - _Last run:_ not yet run. VM: Q-02, Q-02r, Q-02r2, Q-03-lone4 and Q-04 PASS; Q-03-lone2 FAIL and Q-03-lone3 PARTIAL (the ladder did not return to step 0 before the controller changed); the VM's relay and software decoders are not a real link (23-VM-CHECKS.md notes 2, 5, 14 and 20).
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md. VM: Q-02, Q-02r, Q-02r2, Q-03-lone4 and Q-04 PASS; Q-03-lone2 FAIL and Q-03-lone3 PARTIAL (the ladder did not return to step 0 before the controller changed); the VM's relay and software decoders are not a real link (23-VM-CHECKS.md notes 2, 5, 14 and 20).
   - _Why not automatable:_ the real encoder, a real direct link and the owner's judgement of sharpness and smoothness; the controller is unit-tested (`quality_policy_test.go` ladder and slow-set tests, `TestStill_MachineRefinesOnceThenIdles`) and `TestEncoderRefine_KeyframeIsSharperThanMoving` enforces its dB floor on a hardware encoder only.
   - _Source:_ 23-VM-CHECKS.md rows Q-02, Q-03-lone2 to Q-03-lone4 and notes 2, 14 and 20, 23-UI-SPEC.md backstop row "chip timing", 23-CONTEXT.md [Adaptive].
 
@@ -2857,7 +2857,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Read the second viewer's page for the Slow connection chip and the first viewer's page for its absence; read `quality.slow` in the stats (0, 1, or 2 for both) once a second for 3 minutes; then restore the weak link and read when the chip goes.
   3. Repeat once with only light content (a clock or a cursor blinking).
   PASS when: the slow viewer's chip shows and the good viewer's chip never does (`quality.slow` never 2); the good viewer's picture stays sharp while the slow one is slow; the chip clears within about 60 s after the link is restored. Record the seconds from the link going weak to the chip (the VM saw 15 s against the 3 to 10 s the design aims at, and one drop-out from the slow set in the middle of the slow period, Q-03r5), and on light content whether the chip showed at all: a light-content link under 200 kbit/s may never read slow, which is the accepted limit.
-  - _Last run:_ not yet run. VM: Q-03 PASS on build 23.10.2, Q-03r4 and Q-03r5 FAIL (chip late and not held), Q-03r5-light PARTIAL (recorded only); the quality tuning time box closed on 23.10.5 with the real-Mac check as the next evidence.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md. VM: Q-03 PASS on build 23.10.2, Q-03r4 and Q-03r5 FAIL (chip late and not held), Q-03r5-light PARTIAL (recorded only); the quality tuning time box closed on 23.10.5 with the real-Mac check as the next evidence.
   - _Why not automatable:_ a real second viewer on a real weak link and a real hardware encoder; the slow set is unit-tested (`TestQuality_SlowSetEnterAndLeave`, `TestQuality_CleanViewerNotSlowBesideASlowOne`, `TestQuality_SlowLinkIsToldSlowBetweenGCCCuts`, `DesktopView.quality.test.tsx`).
   - _Source:_ 23-VM-CHECKS.md rows Q-03, Q-03r4, Q-03r5, Q-03r5-light and the quality tuning note, .planning/debug/q03-clean-viewer-flagged-slow.md, 23-UI-SPEC.md Surface 3.
 
@@ -2867,7 +2867,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Watch for any save-password or keychain suggestion in Safari before, during and after the submit.
   4. After 10 s of streaming, read `quality.no_feedback` in the office Mac's stats (0 means the phone's transport reports arrive); if a Mac with Web Inspector is at hand, read the offer's header extensions on the phone's page for transport-wide-cc.
   PASS when: Unmute plays sound on the first tap (or the second tap after sleep is recorded) and the bar then reads Mute; the Unlock box and its Unlock button stay fully above the keyboard in portrait and landscape with the picture and bar slot out of the way, and the bar returns when the keyboard closes; Safari offers no save-password prompt and no keychain suggestion; `no_feedback` is 0. Record anything covered by the keyboard.
-  - _Last run:_ not yet run. Not drivable in the VM (no iPhone); Safari on a Mac showed no save prompt (P-01.safari.txt) and the daemon read transport feedback from Safari and Chrome (Q-01).
+  - _Last run:_ 2026-11-28 iPhone Safari, rc.7: RESULT=PARTIAL (Unmute plays sound: "Yes"; the Unlock box "stayed visible (in portrait mode, not landscape)"; no save-password offer; unlocked from the iPhone; landscape fix is M-240 on rc.9; Home Screen launch not run). Evidence: 23-REALMAC-CHECKS.md. Not drivable in the VM (no iPhone); Safari on a Mac showed no save prompt (P-01.safari.txt) and the daemon read transport feedback from Safari and Chrome (Q-01).
   - _Why not automatable:_ iOS's own keyboard, visual viewport, autoplay rules and Safari's password manager; the geometry and clearing rules are unit-tested (`DesktopPhoneBars.sound.test.tsx` "the slot while the Unlock field has focus", `DesktopUnlockPanel.test.tsx`, `DesktopSoundButton.test.tsx` "fires on click only").
   - _Source:_ 23-UI-SPEC.md backstop rows (unmute gesture, panel above the keyboard, no save prompt), 23-VM-CHECKS.md rows P-01 and Q-01 and the P-01 note, .planning/debug/resolved/p01-chrome-save-password.md.
 
@@ -2876,7 +2876,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Choose Unmute. Read `packetsReceived` for audio across two reads 5 s apart, and that `framesDecoded` for video keeps rising.
   3. Lock the office Mac, use the Unlock box with the real password, and watch for Chrome's Save password? bubble. If it shows, click Never (do not click Save).
   PASS when: the offer lists transport-wide-cc; after Unmute the audio `packetsReceived` rises and sound is heard; `quality.no_feedback` reads 0 after 10 s. Chrome may show the Save password? bubble after Unlock: this is the accepted limit (the field stays a password field for Secure Keyboard Entry and screen readers, the bubble saves nothing unless Save is clicked, and Never is offered); record whether it showed and that Never removed it, and that nothing was saved (Chrome's password manager lists no entry for this page).
-  - _Last run:_ not yet run. VM: A-02 and Q-01 PARTIAL (Chrome's page world could not be scripted; the daemon read transport feedback from Chrome), P-01 FAIL on the Save password bubble, accepted as a known limit on 2026-11-28.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md. VM: A-02 and Q-01 PARTIAL (Chrome's page world could not be scripted; the daemon read transport feedback from Chrome), P-01 FAIL on the Save password bubble, accepted as a known limit on 2026-11-28.
   - _Why not automatable:_ a real Chrome on a real Mac and its password manager; the offer and stats are unit-tested (`desktopClient.test.ts` "adds the audio recvonly transceiver", `TestAudio_AnswerFmtp`, `TestQuality_EstimatorBinding`).
   - _Source:_ 23-VM-CHECKS.md rows A-02, Q-01, P-01 and the P-01 accepted-limit note, .planning/debug/resolved/p01-chrome-save-password.md.
 
@@ -2884,7 +2884,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. With a viewer unmuted and a sound playing at the office Mac, change the Mac's output device in Sound settings or by plugging headphones in, twice (to another device and back).
   2. Read the viewer's sound, the stats `audio` once a second, and the daemon log for `audio failed` and `audio recovered` lines (the daemon flags a capture that delivers no audio for 3 s and restarts the audio capture).
   PASS when: after each change sound returns to the viewer within about 10 s with no new Unmute, the picture never stops and the viewer never shows Reconnecting. Record whether the change was seamless or went through an `audio failed` and `audio recovered` pair and how long it took. FAIL on sound that stays gone while `audio` reads ok for more than 10 s.
-  - _Last run:_ not yet run. VM: A-03 and A-03r2 PASS with coreaudiod restarted (failed 4.2 s after, recovered 0.15 to 0.57 s later); the VM has one virtual output.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, needs someone at the office Mac. Evidence: 23-REALMAC-CHECKS.md. VM: A-03 and A-03r2 PASS with coreaudiod restarted (failed 4.2 s after, recovered 0.15 to 0.57 s later); the VM has one virtual output.
   - _Why not automatable:_ real audio hardware and device switching; the watchdog is unit-tested (`TestAudio_SilentStallIsFailed`, `TestAudio_StallRestartBacksOff`, `TestAudio_FailureIsStateNotOutage`).
   - _Source:_ 23-VM-CHECKS.md rows A-03 and A-03r2, .planning/debug/resolved/silent-audio-stall-a03.md, 23-UI-SPEC.md backstop row "sound on the office Mac's real output device".
 
@@ -2893,7 +2893,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. With the office Mac locked, read the Locked chip and the Unlock box in each of its states reachable by hand (waiting, Unlocking…, Unlock didn't work, Try again in N s); and the Slow connection chip if a weak link can be made (M-227).
   3. Repeat the Sound item and the chips in Safari at the viewer's page and on the iPhone in both appearances.
   PASS when: every text is legible, icons keep contrast, the speaker mark and the Sound item read as on and off without colour alone, and nothing is clipped or invisible in either appearance. Record any element that reads poorly in one of them.
-  - _Last run:_ not yet run. VM: T-01 PASS (the tab name carried `, playing sound` in the real Portty.app); appearance was not judged.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, not run in this session. Evidence: 23-REALMAC-CHECKS.md. VM: T-01 PASS (the tab name carried `, playing sound` in the real Portty.app); appearance was not judged.
   - _Why not automatable:_ a visual judgement in real windows; the token-only colour rule is source-gated (the CSS token gates in the vitest group) and the structure is unit-tested (`DesktopSoundButton.test.tsx`, `TabBar.test.tsx` "playing sound", `DesktopView.quality.test.tsx`).
   - _Source:_ 23-UI-SPEC.md backstop rows "appearance" and "WKWebView unmute", 23-VM-CHECKS.md row T-01.
 
@@ -2902,7 +2902,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. For the hour alternate 5 minutes of motion (a video or a scrolling page) and 5 minutes of a still screen.
   3. When it ends, compute from the CSV: the warm-up window is minutes 5 to 15; take the median RSS and footprint there.
   PASS when: the same daemon pid is in every sample; the state is `streaming` and the viewer count 1 in every sample; from minute 5 on RSS and footprint stay at or under 1.15 times their warm-up medians; open files stay within 5 and goroutines within 10 of their warm-up ranges; and the daemon log holds no WARN or ERROR line for the hour. Record the highest ratios and the CPU peak.
-  - _Last run:_ not yet run. VM: H-03 PASS (62 samples, pid 64837, RSS ratio 1.036, footprint ratio 1.059, files 43 to 46, goroutines 65 to 71).
+  - _Last run:_ 2026-11-28 on rc.9: RESULT=DEFERRED, not run on the office Mac (the soak script exited before its first sample; pid-lookup defect fixed in 17406ffb); waived by the owner: "Go with the VM soak as proof and move on." Evidence: 23-REALMAC-CHECKS.md. VM: H-03 PASS (62 samples, pid 64837, RSS ratio 1.036, footprint ratio 1.059, files 43 to 46, goroutines 65 to 71).
   - _Why not automatable:_ the real Mac's hardware encoder, capture and an hour of wall time; the sampler is a script, not a test (`scripts/desktop-soak.sh`, its pass rule is in the 23-11 SUMMARY and `rig/p23-rig.sh soak-verdict`).
   - _Source:_ 23-VM-CHECKS.md row H-03 and note 29, 23-11-SUMMARY.md, ROADMAP SC5.
 
@@ -2911,7 +2911,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Raise the load slowly with background `yes > /dev/null` loops, one every 30 s, watching the load average, up to about 100 and no higher; stop every loop at once if Tailscale shows off, the Mac stops answering, or the encoder error lines described in M-222 appear. Do not stop tailscaled by hand.
   3. At each step read `tailscale status` (BackendState) and GET /desktop `tailscale` in the same second, and the Tailscale menu bar icon.
   PASS when: BackendState is Running at every read and GET /desktop `tailscale` reads ok whenever it does; if tailscaled does exit on its own under load, launchd starts it again within a minute. Record the highest load average reached, the job's keep-alive setting, and every read where Portty said off while tailscaled was Running (the VM read off 15 times between load 25 and 99, 23.10.5), and every exit (the VM lost it once at load 204 to 233 and launchd did not restart it, 23.10.4).
-  - _Last run:_ not yet run. VM: tailscaled exited at load 204 to 233 and was not restarted (EW-01); GET /desktop read tailscale off 15 times under load while it was Running (EW-01r).
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, needs someone at the office Mac (heavy load). Evidence: 23-REALMAC-CHECKS.md. VM: tailscaled exited at load 204 to 233 and was not restarted (EW-01); GET /desktop read tailscale off 15 times under load while it was Running (EW-01r).
   - _Why not automatable:_ the real standalone Tailscale install and its launchd job under real load; the daemon's one shared LocalAPI client is unit-tested (`TestLocalAPI_OneClientKeepsOneConnection`) but not its reading under load.
   - _Source:_ 23-VM-CHECKS.md notes 16 and 24 and rows EW-01, EW-01r, 23-12 orchestrator additions.
 
@@ -2919,7 +2919,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. At the office Mac with its display awake, lock the screen and, with the field not yet showing, press Shift, wait 2 s and look; press F15 or Left Arrow, wait and look; then press one letter key and look. Do it again with the display asleep (wake it with the first key).
   2. Ten times in a row, lock the office Mac and unlock it from the home viewer's Unlock box with the real password; count the cycles where the box showed Trying once more…
   Record: which key (if any) reveals the field without typing a character (in the VM none of Shift, F15, Left Arrow, Escape, Tab or the arrows did, and a letter key did), and the retry count out of ten (the VM needed 0 of 10; Phase 17's spike measured 1 of 10 and 2 of 13). If a non-typing key reveals the field on the real lock screen, 23-15 may use it as the wake key; otherwise the first typed character keeps doing the reveal and the retry stays the safety net.
-  - _Last run:_ not yet run. VM: U-01 FAIL for every candidate (the premise that a key reveals the field without typing does not hold on macOS 27.2), U-03 10 of 10 on the first typing.
+  - _Last run:_ 2026-11-28 owner real-Mac session (rc.4 to rc.9): RESULT=DEFERRED, part 1 needs someone at the office Mac; part 2 not run in this session. Evidence: 23-REALMAC-CHECKS.md. VM: U-01 FAIL for every candidate (the premise that a key reveals the field without typing does not hold on macOS 27.2), U-03 10 of 10 on the first typing.
   - _Why not automatable:_ the real lock screen's reveal handler and timing on the real Mac; posting keys at a lock screen is never done by a test.
   - _Source:_ 23-VM-CHECKS.md rows U-01 and U-03 and finding 1 of 23-10, .planning/phases/17-desktop-feasibility-spike (R16-B).
 
@@ -2932,34 +2932,34 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   4. Choose View Only: two-finger scroll pans, a click-drag pans (the pointer shows a hand), Cmd+= / Cmd+- / Cmd+0 zoom and fit; back in Control Cmd+= reaches the office Mac. The first zoom above Fit shows "Move to an edge or Option-scroll to look around." once.
   5. Edge auto-pan in Control: zoomed above Fit, rest the pointer at each edge of the picture: the view pans toward that edge, faster nearer the edge, and stops at the picture's end, when the pointer moves inward or leaves, and while a button is held (a drag on the office Mac near an edge does not pan). The office Mac's cursor stays under the home pointer while it pans.
   PASS when: text on the ultrawide is readable at Actual Size (the stream is native 3440 wide since 2026-11-28, not a 2560 picture magnified), every click lands on the target under the pointer at any zoom and pan, and the picture never pans off screen.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28 office Mac, rc.6 to rc.9: RESULT=PASS ("zoom works"; drag in View Only, rc.7: "It does"; edge auto-pan in Control, rc.9: "Viewer slide works"; the owner asked for pan in Control, which became edge auto-pan). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ a real ultrawide, real trackpad pinch events in two real browsers, and a readability judgement; the maths and event routing are unit-tested (`DesktopView.zoom.test.tsx`, `desktopCoords.test.ts`).
 
 - **M-236** Send Keys → Next Space switches the remote Space (DCTL-03; the owner runs it).
   1. On the office Mac set up at least two Spaces. From the home Mac's viewer (display share, Control) open Send Keys and choose Next Space, then Previous Space, then Mission Control.
   PASS when: the office Mac moves to the next Space, back, and opens Mission Control; the home Mac's own Spaces do not change.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28 office Mac, rc.6 to rc.9 session: RESULT=PASS ("Working, including Ctrl-LeftArrow, Ctrl-RightArrow"). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the real WindowServer's symbolic hotkeys; the posted arrow's fn and numeric-pad flags are unit-tested (`TestKeyFlags_ArrowsCarryFnAndNumericPad`), and a test never posts real keys.
 
 - **M-237** In Control the home Mac's own pointer is hidden over the picture, so only the office Mac's pointer in the video shows (DCTL-01, DVWR-02; the owner runs it).
   1. From the home Mac open the office Mac's desktop in Safari, then in the Portty app's Desktop tab. Choose Control and move the pointer over the picture, over a text field on the office Mac, and over the bar.
   2. Choose View Only and move over the picture again.
   PASS when: in Control no I-beam or arrow of the home Mac shows over the picture (only the small dot and the office Mac's pointer in the video); over the bar and in View Only the normal arrow shows.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28 office Mac, rc.6 cursor fix onward: RESULT=PASS ("Local pointer is just a dot"). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the cursor WebKit draws is not visible to jsdom; the stylesheet rules (the hidden input inherits the stage's cursor, which is none while live) are pinned in `DesktopView.test.tsx`.
 
 - **M-238** The office ultrawide is sharp at its native width: 3440 x 1440 streamed, small text readable at Fit and zoomed (DESK-01, DESK-07; 2026-11-28 fix; the owner runs it).
   1. From the home Mac open the office Mac's desktop in Chrome with the office Mac on its 34" ultrawide (3440 x 1440). Open `#debug` and read the frame width and height; read `quality.target_bps` and `long_edge` in the stats.
   2. Open a page of small text on the office Mac, leave it still for 5 s, then zoom to Actual Size and read it; scroll for 20 s and note the average bitrate.
   PASS when: the frame is 3440 x 1440 (not 2560 x 1072), `target_bps` reaches 9675000 on a good link, still text is crisp at Actual Size, the encoder reads back hardware, and the daemon's CPU stays low with one and with two viewers.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28 office Mac, rc.7: RESULT=PASS ("Text is sharp and readable"); on rc.9 soft at quality step 3 (long_edge 1280, 15 fps, about 2.5 Mbps, slow 0) over a relayed tailnet path (office hard NAT), the designed adaptation, not a defect. Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the office Mac's real ultrawide, its hardware encoder at H.264 level 5.x and the owner's sharpness judgement; the cap, the ladder and the ceiling are unit-tested (`frames_test.go`, `quality_policy_test.go`), and the VMs show only a 2560 x 1440 virtual display.
 
 - **M-239** An open browser viewer survives a host upgrade: it reloads once onto the new page, and sound plays once, with no echo (DESK-03, DCTL-07; 2026-11-28 fix; the owner runs it).
   1. With a Chrome viewer open on the office Mac's desktop and sound on, upgrade the office Mac to the next rc. Wait for the viewer to reconnect.
   2. Separately, with no upgrade, drop the home Mac's Wi-Fi for 10 s and let the viewer reconnect.
   PASS when: after the upgrade the page reloads once by itself (same URL, fragment kept) and then runs the new page, with no reload loop; after either reconnect and Unmute the office Mac's sound plays once, with no echo, and the stats show viewers 1.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28 office Mac, rc.7: RESULT=PASS ("No echo"). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ a real upgrade of the office Mac and real audio playback in Chrome; the reload rule and the single live audio track are unit-tested (`hostVersion.test.ts`, `desktopClient.test.ts`).
 
 - **M-240** iPhone bar: Clipboard, View Only/Control, Swap work; Unlock box visible in landscape (DVWR-03, UNLK-01; v2.0 owner findings 2026-11-28 on rc.7; the owner runs it).
@@ -2970,7 +2970,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   5. Lock the office Mac. Turn the iPhone to landscape and tap the Mac password field so the keyboard comes up.
   6. Open a guest link granted only the clipboard on the iPhone: More shows only Copy from Mac and Paste to Mac, and no floating bar appears at the top.
   PASS when: every item does what it says with 44 pt targets and no crowding in portrait; in landscape with the keyboard up the password field and the Unlock button are both fully visible above the keyboard (the heading and the quiet hint may go), a wrong password's error line shows or scrolls inside the box, and Unlock still unlocks the Mac.
-  - _Last run:_ not yet run.
+  - _Last run:_ 2026-11-28: RESULT=DEFERRED, not yet run on rc.9 (the build with the fix). Evidence: 23-REALMAC-CHECKS.md.
   - _Why not automatable:_ the iOS keyboard, Safari's visual viewport in landscape, Safari's clipboard permission callouts and a real lock screen; the menu, rights, mode, swap and compact-panel rules are unit-tested (`DesktopPhoneBars.test.tsx`, `DesktopPhoneLayer.test.tsx`, `DesktopUnlockPanel.test.tsx`).
 
 ---
