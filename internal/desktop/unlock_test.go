@@ -400,7 +400,7 @@ func (v *surfViewer) waitUnlockStates(t *testing.T, want ...string) {
 // settle gives a wrongly accepted request time to show itself.
 func settle() { time.Sleep(200 * time.Millisecond) }
 
-// TestUnlock_RetriesOnceThenFails: still locked 10 s after Return, the same
+// TestUnlock_RetriesOnceThenFails: still locked 13 s after Return, the same
 // strokes are typed once more and the submit fails with failures 1; there is
 // never a second retry.
 func TestUnlock_RetriesOnceThenFails(t *testing.T) {
@@ -426,8 +426,8 @@ func TestUnlock_RetriesOnceThenFails(t *testing.T) {
 			t.Fatalf("retried stroke %d is %#x, first time %#x: the strokes are not identical", i, ev[n+2+i].VK, ev[1+i].VK)
 		}
 	}
-	if gap := ev[n+2].At.Sub(ev[n+1].At); gap != 10*time.Second {
-		t.Errorf("Return to the retry %v, want the 10 s check", gap)
+	if gap := ev[n+2].At.Sub(ev[n+1].At); gap != 13*time.Second {
+		t.Errorf("Return to the retry %v, want the 10 s check plus the 3 s settle", gap)
 	}
 	if st := r.mgr.UnlockStats(); st.Failures != 1 || st.State != "idle" {
 		t.Errorf("UnlockStats = %+v, want failures 1 and idle", st)
@@ -536,9 +536,9 @@ func TestUnlock_UnlockedBeforeTheRetypeTypesNothing(t *testing.T) {
 	t.Run("in the middle of the retype", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		// Unlocked 100 ms after the 10 s check ended: two retyped strokes went to the
-		// still-locked screen, then the reads stop the rest and Return.
-		rr := newRelockRig(t, func(r *unlockRig, _ *desktop.Deps) { r.fb.unlockDelay = 10*time.Second + 100*time.Millisecond })
+		// Unlocked 100 ms after the 10 s check and the 3 s settle: two retyped strokes
+		// went to the still-locked screen, then the reads stop the rest and Return.
+		rr := newRelockRig(t, func(r *unlockRig, _ *desktop.Deps) { r.fb.unlockDelay = 13*time.Second + 100*time.Millisecond })
 		v := rr.ownUnlockViewerAs(ctx, t, relockWho)
 
 		v.submit(t, sentinelPassword)
@@ -568,6 +568,84 @@ func TestUnlock_UnlockedBeforeTheRetypeTypesNothing(t *testing.T) {
 		}
 		requireUnlockedByPortty(t, rr, v, "unlocked")
 	})
+}
+
+// TestUnlock_FlagLagNeverTypesIntoAnUnlockedDesktop (ME-01): the lock flag
+// clears about 2 s after macOS accepts the password. The retype waits past that
+// lag and reads the lock again first, and every key and Return stops the moment
+// a read says unlocked.
+func TestUnlock_FlagLagNeverTypesIntoAnUnlockedDesktop(t *testing.T) {
+	n := len(sentinelPassword)
+
+	t.Run("accepted 9 s after Return", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		const accepted = 9 * time.Second
+		// The flag clears 2 s after acceptance, past the 10 s check.
+		rr := newRelockRig(t, func(r *unlockRig, _ *desktop.Deps) { r.fb.unlockDelay = accepted + 2*time.Second })
+		v := rr.ownUnlockViewerAs(ctx, t, relockWho)
+
+		v.submit(t, sentinelPassword)
+		v.waitUnlockStates(t, "unlocking", "unlocked")
+		settle()
+		ev := rr.fb.snapshot()
+		requireTypings(t, rr.fb, 1)
+		acceptAt := ev[len(ev)-1].At.Add(accepted)
+		for _, e := range ev {
+			if e.At.After(acceptAt) {
+				t.Errorf("%s posted %v after Return, after the Mac accepted the password", e.Op, e.At.Sub(ev[len(ev)-1].At))
+			}
+		}
+		requireUnlockedByPortty(t, rr, v, "unlocked")
+	})
+
+	t.Run("still locked after the settle", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		rr := newRelockRig(t, func(r *unlockRig, _ *desktop.Deps) { r.fb.unlockOnReturn = 2 })
+		v := rr.ownUnlockViewerAs(ctx, t, relockWho)
+
+		v.submit(t, sentinelPassword)
+		v.waitUnlockStates(t, "unlocking", "retrying", "unlocked")
+		settle()
+		requireTypings(t, rr.fb, 2)
+		ev := rr.fb.snapshot()
+		if gap := ev[n+2].At.Sub(ev[n+1].At); gap != 13*time.Second {
+			t.Errorf("Return to the first retyped key %v, want the 10 s check plus the 3 s settle", gap)
+		}
+		requireUnlockedByPortty(t, rr, v, "unlocked")
+	})
+
+	for _, tc := range []struct {
+		name   string
+		flipAt int      // strokes typed when the Mac starts to read unlocked
+		states []string // what the viewer hears
+	}{
+		{"unlocked before the first Return", n, []string{"unlocking", "unlocked"}},
+		{"unlocked mid-retype", n + 2, []string{"unlocking", "retrying", "unlocked"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			rr := newRelockRig(t, func(r *unlockRig, _ *desktop.Deps) { r.fb.unlockOnReturn = 0 })
+			rr.fb.set(func() {
+				rr.fb.flip = func() bool { _, types, _ := opCounts(rr.fb); return types == tc.flipAt }
+			})
+			v := rr.ownUnlockViewerAs(ctx, t, relockWho)
+
+			v.submit(t, sentinelPassword)
+			v.waitUnlockStates(t, tc.states...)
+			settle()
+			ops := rr.fb.ops()
+			if ops[len(ops)-1] != "type" {
+				t.Errorf("bridge saw %v; want nothing, Return included, after the Mac read unlocked", ops)
+			}
+			if _, types, _ := opCounts(rr.fb); types != tc.flipAt {
+				t.Errorf("bridge saw %d strokes (%v); want %d, none after the Mac read unlocked", types, ops, tc.flipAt)
+			}
+			requireUnlockedByPortty(t, rr, v, "unlocked")
+		})
+	}
 }
 
 // TestUnlock_WrongPasswordStaysFailed: a Mac that never unlocks gets exactly two
