@@ -5,11 +5,12 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
   ChevronUpIcon,
+  EllipsisHorizontalIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline'
 import type { DesktopClient, DesktopSurfacesMsg, SurfaceKind } from '../lib/desktopClient'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
-import { WINDOWS_CAPTION, type SurfacePick } from './DesktopControlBar'
+import { WINDOWS_CAPTION, barAvailability, type ControlMode, type SurfacePick } from './DesktopControlBar'
 import { DesktopSendKeysMenu } from './DesktopSendKeysMenu'
 import { DesktopSoundButton, type DesktopSoundButtonProps } from './DesktopSoundButton'
 
@@ -43,6 +44,14 @@ export interface DesktopPhoneBarsProps {
   sound?: Pick<DesktopSoundButtonProps, 'video' | 'failed' | 'onNotice' | 'onChange'>
   /** The Unlock field has focus: the 44 px slot is empty, neither bar, so the panel is the only thing above the keyboard. */
   hidden?: boolean
+  /** View Only or Control (the view's mode state). In View Only taps and keys stay on the phone; Send Keys and Show Keyboard go. */
+  mode?: ControlMode
+  onModeChange?(mode: ControlMode): void
+  /** Swap Ctrl and Cmd (the view's state): the key row's Ctrl and Cmd send each other. */
+  swapOn?: boolean
+  onSwapChange?(on: boolean): void
+  /** The browser bar's Copy from Mac / Paste to Mac; absent without the clipboard right. */
+  clipboard?: { onCopy(): void; onPaste(): void; busy: boolean }
 }
 
 const CAPTION_ID = 'desktop-phone-picker-caption'
@@ -59,16 +68,25 @@ const noop = () => {}
 export function DesktopPhoneBars({
   keyboardUp, zoom, onFit, onShowKeyboard, onKey, armed, onToggleArm, sendChord,
   surfaceName, surface, canControl, canPickSurface, disabledReason, client, onSelectSurface, guest = false, sound, hidden = false,
+  mode = 'control', onModeChange = noop, swapOn = false, onSwapChange = noop, clipboard,
 }: DesktopPhoneBarsProps): React.ReactElement {
   const [down, setDown] = useState<string | null>(null)
   const [sendKeys, setSendKeys] = useState<{ x: number; y: number } | null>(null)
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
   const [pickerList, setPickerList] = useState<PickerList>({ state: 'loading' })
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null)
+  const moreBtn = useRef<HTMLButtonElement>(null)
   const listSeq = useRef(0)
   const pickerBtn = useRef<HTMLButtonElement>(null)
   const sendKeysBtn = useRef<HTMLButtonElement>(null)
   const keyRowRef = useRef<HTMLDivElement>(null)
   const greyed = disabledReason !== null
+  const controlling = canControl && mode === 'control'
+  // The browser bar's guest-rights rules: no control right hides Swap and the mode switch; no clipboard right hides Clipboard.
+  const avail = barAvailability({
+    locked: disabledReason === 'Locked', reconnecting: disabledReason === 'Reconnecting', accessNeeded: false, switching: false,
+    mode, canSurface: canPickSurface, fullscreenAvailable: false, canClipboard: clipboard !== undefined, canControl, guest,
+  })
 
   const anchorAbove = (btn: HTMLElement | null) => {
     const r = btn?.getBoundingClientRect()
@@ -83,6 +101,25 @@ export function DesktopPhoneBars({
       (list) => { if (seq === listSeq.current) setPickerList({ state: 'ready', list }) },
       () => { if (seq === listSeq.current) setPickerList({ state: 'failed' }) },
     )
+  }
+
+  // The overflow menu: the less-used browser-bar items, in the bar's order (Clipboard, then Swap and the mode).
+  function moreItems(): ContextMenuEntry[] {
+    const out: ContextMenuEntry[] = []
+    if (clipboard && !avail.clipboard.hidden) {
+      const off = clipboard.busy || avail.clipboard.disabled
+      out.push({ label: 'Copy from Mac', onSelect: clipboard.onCopy, disabled: off })
+      out.push({ label: 'Paste to Mac', onSelect: clipboard.onPaste, disabled: off })
+    }
+    if (!avail.swap.hidden) {
+      out.push({ label: 'Swap Ctrl and Cmd', checked: swapOn, onSelect: () => onSwapChange(!swapOn), separatorBefore: out.length > 0 })
+    }
+    if (!avail.control.hidden) {
+      const pick = (m: ControlMode) => () => { if (m !== mode) onModeChange(m) }
+      out.push({ label: 'View Only', checked: mode === 'view', onSelect: pick('view'), disabled: avail.control.disabled, separatorBefore: out.length > 0 })
+      out.push({ label: 'Control', checked: mode === 'control', onSelect: pick('control'), disabled: avail.control.disabled })
+    }
+    return out
   }
 
   function pickerItems(): ContextMenuEntry[] {
@@ -169,7 +206,7 @@ export function DesktopPhoneBars({
           openPicker,
           { ref: pickerBtn, menu: true },
         )}
-      {canControl &&
+      {controlling &&
         key(
           'Send Keys',
           <>
@@ -179,7 +216,7 @@ export function DesktopPhoneBars({
           openSendKeys,
           { ref: sendKeysBtn, menu: true, plainLabel: true },
         )}
-      {canControl && (
+      {controlling && (
         <button
           type="button"
           className="keybar__key desktop-phone__key"
@@ -193,6 +230,10 @@ export function DesktopPhoneBars({
       )}
       {zoom > 1 &&
         key(`Fit to screen, zoom ${zoomText}`, 'Fit to Screen', onFit, { disabled: false })}
+      {(!avail.clipboard.hidden || !avail.swap.hidden) &&
+        key('More', icon(EllipsisHorizontalIcon), () => setMore(anchorAbove(moreBtn.current)), {
+          ref: moreBtn, menu: true, disabled: false, className: 'desktop-phone__more',
+        })}
       {sound && <DesktopSoundButton {...sound} phone compact />}
     </div>
   )
@@ -226,7 +267,7 @@ export function DesktopPhoneBars({
   )
 
   return (
-    <div className={`keybar desktop-phone__slot${keyboardUp ? ' keybar--kb-up' : ''}`}>
+    <div className={`keybar desktop-phone__slot${keyboardUp ? ' keybar--kb-up' : ''}${hidden ? ' desktop-phone__slot--empty' : ''}`}>
       {hidden ? null : showKeys ? keyBar : bottomBar}
       {sendKeys && (
         <DesktopSendKeysMenu
@@ -238,6 +279,17 @@ export function DesktopPhoneBars({
           disabledReason={disabledReason ?? undefined}
           above
           guest={guest}
+        />
+      )}
+      {more && (
+        <ContextMenu
+          className="desktop-menu"
+          items={moreItems()}
+          x={more.x}
+          y={more.y}
+          above
+          invoker={moreBtn.current}
+          onClose={() => setMore(null)}
         />
       )}
       {picker && (

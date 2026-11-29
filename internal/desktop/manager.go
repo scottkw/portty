@@ -117,6 +117,9 @@ type msgHello struct {
 	Caps   map[string]int `json:"caps,omitempty"`
 	// Rights is what this viewer may do (control, clipboard, surface).
 	Rights map[string]bool `json:"rights,omitempty"`
+	// Version is the running Portty (own-account hello only): an open page that
+	// was served by another version reloads once after an upgrade.
+	Version string `json:"version,omitempty"`
 }
 
 type msgAnswer struct {
@@ -178,6 +181,7 @@ type Deps struct {
 	NewSource    func() screencap.Source // a fresh source per capture run
 	SourceConfig screencap.Config
 	ConfigDir    string
+	Version      string           // the running Portty, sent in the own-account hello
 	Now          func() time.Time // also drives the keyframe coalescer
 	// OnDataChannel receives a data channel a viewer created before its
 	// offer. nil means CloseDataChannel: Phase 19 is view-only.
@@ -239,6 +243,7 @@ type Deps struct {
 	Probe           func(ctx context.Context) (screencap.Permissions, error) // fresh-child permission read
 	Wake            <-chan wakewatch.Reason                                  // nil means wakewatch.Watch on the Manager's context
 	ApprovalStore   func(ctx context.Context) (time.Time, error)             // replayd's LastAlerted date, if readable
+	ResetEncoder    func() (pids []int, err error)                           // end this process's encoder service (screencap.ResetEncoderService)
 
 	// Unlock types a viewer's password at the lock screen; nil means
 	// screencap.NewUnlockBridge(), whose posting calls refuse under tests.
@@ -307,10 +312,16 @@ type viewer struct {
 	// unlockCap is the explicit unlock capability: set once at hello on the
 	// own-account serve path, never derived from rights bits, so no guest has it.
 	unlockCap bool
+	// counted: its join worked, so the re-lock rule counts it (relock.go).
+	// Guarded by Manager.vmu.
+	counted bool
 
 	gs       *GuestShare // the share a guest was admitted to; nil for an own-account viewer
 	mediaCut atomic.Bool // a media identity check already cut this guest
 	cut      atomic.Bool // CloseViewer or CloseGuests already cut this viewer
+	// drop cancels the context of serveAdmitted's read loop: a read whose
+	// context ends closes the socket at once (closeSocket's ceiling).
+	drop context.CancelFunc
 	// leaseReady is set once the answer is sent: lease messages start then.
 	leaseReady atomic.Bool
 
@@ -345,6 +356,8 @@ type Manager struct {
 	audioDone chan struct{}
 	// audioFail is set while audio capture or encoding has failed (audio.go).
 	audioFail atomic.Bool
+	// audioPkts counts audio packets received, for the audio stall watchdog.
+	audioPkts atomic.Uint64
 	// vpkt and aclk number and stamp the video and audio RTP packets for the
 	// Manager's whole life, not per capture run: a viewer's track, SSRC and SRTP
 	// context outlive a source restart, and SRTP on the viewer drops packets
@@ -427,6 +440,7 @@ type Manager struct {
 	approaching  bool      // the approval record is 27 to 30 days old
 	lapseSeq     int       // approval lapses so far
 	lapseClaimed int       // the last lapse whose notification has a sender
+	enc          encoderRecovery
 
 	// pmu guards the power assertions (power.go); native calls run under it.
 	pmu        sync.Mutex
@@ -442,8 +456,9 @@ type Manager struct {
 	lockVal   bool
 	lockKnown bool
 
-	tickMu                sync.Mutex // one state-loop pass at a time; also guards wd
+	tickMu                sync.Mutex // one state-loop pass at a time; also guards wd and aw
 	wd                    watchdog
+	aw                    audioWatch
 	kick                  chan struct{} // a join or leave: re-pace the loop and tick now
 	tickViewers, tickIdle time.Duration // the state loop's cadence (tests shorten it)
 	loopCancel            context.CancelFunc
@@ -493,6 +508,9 @@ func NewManager(d Deps) (*Manager, error) {
 	}
 	if d.ApprovalStore == nil {
 		d.ApprovalStore = defaultApprovalStore
+	}
+	if d.ResetEncoder == nil {
+		d.ResetEncoder = screencap.ResetEncoderService
 	}
 	if d.Input == nil {
 		d.Input = screencap.NewInputBridge()
@@ -717,6 +735,7 @@ func (m *Manager) ServeDesktopViewerAs(ctx context.Context, c *websocket.Conn, a
 			"clipboard": rights&RightsClipboard != 0,
 			"surface":   rights&RightsSurface != 0,
 		},
+		Version: m.d.Version,
 	}
 	if err := send(ctx, c, hello); err != nil {
 		return
@@ -738,6 +757,11 @@ type readResult struct {
 // not nil, is a read already in flight on c (a guest's wait loop leaves one
 // running); its result is taken before the socket is read again.
 func (m *Manager) serveAdmitted(ctx context.Context, c *websocket.Conn, v *viewer, admit func() bool, pend <-chan readResult) {
+	// For the read loop only: writes keep ctx, so a broadcast to the other
+	// viewers never runs on a context one viewer's cut has ended.
+	rctx, drop := context.WithCancel(ctx)
+	defer drop()
+	v.drop = drop
 	id := string(v.ID)
 	// offer: a ping before it is answered, anything else is refused.
 	offerDeadline := time.Now().Add(offerTimeout)
@@ -790,7 +814,11 @@ func (m *Manager) serveAdmitted(ctx context.Context, c *websocket.Conn, v *viewe
 		return
 	}
 	v.pc = pc
-	defer func() { _ = pc.Close() }()
+	var ended atomic.Bool // set before our own pc.Close, so its Closed is not taken for the viewer's
+	defer func() {
+		ended.Store(true)
+		_ = pc.Close()
+	}()
 	// answer registered the viewer's estimator; whatever way this returns, it goes.
 	defer m.q.unregister(v.ID)
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
@@ -806,10 +834,14 @@ func (m *Manager) serveAdmitted(ctx context.Context, c *websocket.Conn, v *viewe
 			if v.Mode == ModeGuest {
 				m.checkSelectedPair(v)
 			}
-		case webrtc.PeerConnectionStateFailed:
-			// Close the socket so the viewer rebuilds from scratch, not a zombie
-			// that keeps capture running.
-			go func() { _ = c.Close(websocket.StatusGoingAway, "media failed") }()
+		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+			// End the session so the viewer rebuilds from scratch, not a zombie
+			// that keeps capture running. pion closes pc by itself on the
+			// viewer's DTLS close notice, often with the socket still open. A
+			// cut's own pc.Close is a no-op here (cutViewer runs once).
+			if !ended.Load() {
+				m.cutViewer(v, websocket.StatusGoingAway, "media failed")
+			}
 		}
 	})
 
@@ -843,6 +875,7 @@ func (m *Manager) serveAdmitted(ctx context.Context, c *websocket.Conn, v *viewe
 			m.d.OnViewerLeave(v.Viewer)
 		}
 	}()
+	m.relockViewer(true, v) // after the capture start: a join that failed must not restart the re-lock grace (U-load)
 	if v.gs != nil {
 		// Registered above, so a Stop or revoke either finds v and cuts it or has
 		// already happened and is seen here: neither can be missed.
@@ -882,7 +915,7 @@ func (m *Manager) serveAdmitted(ctx context.Context, c *websocket.Conn, v *viewe
 	slog.Info("desktop: viewer joined", "viewer", id[:8], "viewers", m.Viewers())
 
 	for {
-		in, err := read(ctx, c, 0)
+		in, err := read(rctx, c, 0)
 		if err != nil {
 			if errors.Is(err, errBadMessage) {
 				reject(ctx, c, errCodeBadMessage)
@@ -935,7 +968,6 @@ func (m *Manager) join(v *viewer, admit func() bool) error {
 	}
 	m.viewers[v.ID] = v
 	m.vmu.Unlock()
-	m.relockViewer(true, v)
 	// Remote activity lights a dark display before capture starts; viewers hold
 	// the display and system assertions until the last leaves (a join retries
 	// one that failed).
@@ -974,6 +1006,7 @@ func (m *Manager) startSource() error {
 	var cfgInfo screencap.SurfaceInfo
 	cfg.Surface, cfgInfo = m.currentSurface()
 	err := src.Start(sctx, cfg)
+	m.encoderOutcome(err, now)
 	resync := false
 	defer func() {
 		// After mu is released: viewers learn what the stream really shows.

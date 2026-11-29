@@ -90,11 +90,11 @@ describe('guest bar by grant', () => {
     )
   })
 
-  it('Send Keys on a guest bar has Cmd+Tab and Cmd+Space and no Lock Screen…', async () => {
+  it('Send Keys on a guest bar has Cmd+Tab, Cmd+Space and the Spaces items and no Lock Screen…', async () => {
     const p = props({ guest: true, state: { canControl: true } })
     render(p)
     await act(async () => btn('Send Keys')!.click())
-    expect(menuItems()).toEqual(['Cmd+Tab', 'Cmd+Space'])
+    expect(menuItems()).toEqual(['Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space'])
     expect(document.querySelector('.desktop-menu__hint')).toBeNull()
   })
 
@@ -110,7 +110,7 @@ describe('own-account bar is unchanged', () => {
     render(props({ state: { canControl: true, canSurface: true, canClipboard: true } }))
     expect(barItems()).toEqual(['Main Display', 'Send Keys', 'Clipboard', 'Swap Ctrl and Cmd', 'segment', 'Full Screen'])
     await act(async () => btn('Send Keys')!.click())
-    expect(menuItems()).toEqual(['Cmd+Tab', 'Cmd+Space', 'Lock Screen…'])
+    expect(menuItems()).toEqual(['Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space', 'Lock Screen…'])
   })
 
   it('a bar state without canControl or guest reads as before', () => {
@@ -122,7 +122,7 @@ describe('own-account bar is unchanged', () => {
 describe('DesktopSendKeysMenu guest prop', () => {
   const anchor = { x: 10, y: 10 }
   it('guest drops Lock Screen… and its separator; the default keeps it', () => {
-    for (const [guest, want] of [[true, ['Cmd+Tab', 'Cmd+Space']], [false, ['Cmd+Tab', 'Cmd+Space', 'Lock Screen…']]] as const) {
+    for (const [guest, want] of [[true, ['Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space']], [false, ['Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space', 'Lock Screen…']]] as const) {
       act(() => root.render(<DesktopSendKeysMenu anchor={anchor} invoker={null} onClose={() => {}} sendChord={() => {}} windowShare={false} guest={guest} />))
       expect(menuItems()).toEqual(want)
       act(() => root.render(<div />))

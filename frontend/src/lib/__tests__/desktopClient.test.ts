@@ -1203,6 +1203,47 @@ describe('audio (Phase 23-06)', () => {
   })
 })
 
+describe('reconnect never leaves a second audio track playing (rc.6 echo report)', () => {
+  it('after two reconnects exactly one audio track is live, and it is in the stream the view plays', async () => {
+    const e = setup()
+    const played: { tracks: { kind: string; readyState: string }[] }[] = []
+    e.client.on('track', (s) => played.push(s as unknown as (typeof played)[number]))
+    e.client.start()
+    const audioTracks: { kind: string; readyState: string; stop: () => void }[] = []
+    const connectOnce = async () => {
+      await handshake(e)
+      const pc = lastPC(e) as FakePC & { getReceivers: () => { track: (typeof audioTracks)[number] }[] }
+      const mk = (kind: string) => {
+        const tr = { kind, readyState: 'live', stop() { tr.readyState = 'ended' } }
+        return tr
+      }
+      const a = mk('audio')
+      const v = mk('video')
+      audioTracks.push(a)
+      pc.getReceivers = () => [{ track: a }, { track: v }]
+      // The daemon's fixed stream id: the same on every connection.
+      const s = { id: 'portty-desktop', tracks: [] as (typeof audioTracks)[number][] }
+      pc.ontrack?.({ streams: [s], track: a })
+      s.tracks.push(a)
+      pc.ontrack?.({ streams: [s], track: v })
+      s.tracks.push(v)
+      pc.setConn('connected')
+    }
+    await connectOnce()
+    for (let i = 0; i < 2; i++) {
+      lastT(e).dropWith(1006)
+      await e.clock.advance(RECONNECT.delaysMs[0])
+      await connectOnce()
+    }
+    expect(e.pcs.slice(0, -1).every((p) => p.closed)).toBe(true)
+    expect(lastPC(e).closed).toBe(false)
+    const live = audioTracks.filter((t) => t.readyState === 'live')
+    expect(live).toHaveLength(1)
+    const attached = played[played.length - 1].tracks.filter((t) => t.kind === 'audio')
+    expect(attached).toEqual(live)
+  })
+})
+
 describe('stop and scope', () => {
   it('stop closes the socket and the peer connection and removes the wake listeners', async () => {
     const e = await streaming()

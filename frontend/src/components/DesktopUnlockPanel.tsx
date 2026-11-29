@@ -16,6 +16,9 @@ const COULD_NOT_RUN = "Couldn't unlock the Mac right now. Try again."
 const RECONNECTING = 'Reconnecting…'
 const RATE_LIMIT_HINT = 'You can try again in a few seconds'
 
+/** A phone's visual viewport below this is a landscape keyboard (about 120-180 px): the panel goes compact. */
+export const SHORT_VIEWPORT_PX = 300
+
 /** The daemon answers a submit at once; if nothing comes back in this long the channel is treated as failed. */
 const NO_ANSWER_MS = 8000
 
@@ -60,6 +63,19 @@ export function DesktopUnlockPanel({ client, unlock, reconnecting, needsAccessib
   const [local, setLocal] = useState<'idle' | 'pending' | 'send_failed'>('idle')
   // The wait for a rate limit or a pause counts down from when its message arrived.
   const [clock, setClock] = useState(() => ({ stamp: Date.now(), now: Date.now() }))
+  // The keyboard shrinks the visual viewport, not the layout one, so a CSS height query cannot see it.
+  const [short, setShort] = useState(false)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!phone || !vv) return
+    const check = () => setShort(vv.height < SHORT_VIEWPORT_PX)
+    check()
+    vv.addEventListener('resize', check)
+    return () => {
+      vv.removeEventListener('resize', check)
+      setShort(false)
+    }
+  }, [phone])
 
   useEffect(() => {
     const t = Date.now()
@@ -165,7 +181,7 @@ export function DesktopUnlockPanel({ client, unlock, reconnecting, needsAccessib
   }
 
   return (
-    <div role="group" aria-labelledby={headingId} className={phone ? 'desktop-unlock desktop-unlock--phone' : 'desktop-unlock'}>
+    <div role="group" aria-labelledby={headingId} className={phone ? `desktop-unlock desktop-unlock--phone${short ? ' desktop-unlock--compact' : ''}` : 'desktop-unlock'}>
       <h2 id={headingId} className="desktop-unlock__heading">
         Unlock This Mac
       </h2>

@@ -40,7 +40,9 @@ import {
   type DesktopSurfaceMsg,
   type DesktopUnlockMsg,
 } from '../lib/desktopClient'
-import { HINT_KEY, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
+import { HINT_KEY, LINE_PX, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
+import { FIT, MIN_ZOOM, actualSizeScale, edgePanVelocity, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
+import { reloadIfHostUpgraded } from '../lib/hostVersion'
 import { isPhone, usePhone } from '../lib/phoneQuery'
 import { PASTE_NOTICES as HOME_PASTE_WORDS, type HomeClipboard } from '../lib/controlMode'
 import { UserRefused } from './UserRefused'
@@ -218,6 +220,13 @@ const CHIP_SHOW_MS = 3000
 const CHIP_FADE_MS = 150
 /** A transfer that takes longer than this shows Copying from the Mac… or Sending to the Mac… until it ends. */
 export const CLIP_SLOW_MS = 400
+/** One Zoom In / Zoom Out step (bar buttons, Cmd+ and Cmd-). */
+export const ZOOM_STEP = 1.25
+/** A pinch's wheel deltaY to a zoom factor: exp(-deltaY * rate). */
+const PINCH_RATE = 0.01
+/** Shown the first time a page load zooms above Fit, so panning is findable. */
+export const PAN_HINT = 'Move to an edge or Option-scroll to look around.'
+let panHintShown = false
 
 // Notice copy is 20-UI-SPEC Surface C word for word. Every string is fixed here; the wire only picks one.
 /** "Ctrl+Option+Cmd+Return" as the screen reader hears it: "Control, Option, Command and Return". */
@@ -431,7 +440,7 @@ export function DesktopView({
   // Phase 21-10: on a phone (and only there) the touch layer replaces Phase 20's controller.
   const phoneMode = usePhone()
   const [phoneClient, setPhoneClient] = useState<DesktopClient | null>(null)
-  const [phoneRights, setPhoneRights] = useState<{ control: boolean; surface: boolean } | null>(null)
+  const [phoneRights, setPhoneRights] = useState<{ control: boolean; surface: boolean; clipboard: boolean } | null>(null)
   const [status, setStatus] = useState<ClientStatus>({ kind: 'connecting' })
   const [desk, setDesk] = useState<DesktopStateMsg | null>(null)
   const [viewers, setViewers] = useState<number | null>(null)
@@ -504,6 +513,28 @@ export function DesktopView({
   const [fullscreen, setFullscreen] = useState(false)
   // Whether the stage had the keyboard when the pointer went down on the bar (the press itself blurs it).
   const stageHadFocus = useRef(false)
+  // Local picture zoom on a desktop browser (the phone layer has its own). Per tab, memory only; the ref is
+  // what event handlers read, so several wheel events between two renders build on each other.
+  const [zoom, setZoom] = useState<ZoomState>(FIT)
+  const zoomRef = useRef<ZoomState>(FIT)
+  // The stage size the zoom's pan was last laid out for.
+  const stageSize = useRef({ w: 0, h: 0 })
+  const applyZoom = useCallback((z: ZoomState) => {
+    zoomRef.current = z
+    const s = stageRef.current
+    if (s) stageSize.current = { w: s.clientWidth, h: s.clientHeight }
+    setZoom(z)
+  }, [])
+  /** Zoom to a scale around the stage centre (bar buttons and keys); 1 or less is Fit. */
+  const zoomTo = useCallback(
+    (scale: number) => {
+      const s = stageRef.current
+      if (!s) return
+      const { clientWidth: w, clientHeight: h } = s
+      applyZoom(scale <= MIN_ZOOM ? FIT : zoomAround(zoomRef.current, scale, w / 2, h / 2, w, h))
+    },
+    [applyZoom],
+  )
 
   const pushNotice = useCallback((n: Omit<Notice, 'id'>) => {
     noticeSeq.current++
@@ -573,10 +604,26 @@ export function DesktopView({
     videoRef.current?.setAttribute('muted', '')
   }, [embedded])
 
+  // Called when the picture's size changes (the Mac's size message, the video's own resize, the window's). The zoom is
+  // kept: the quality ladder changes the stream resolution mid-session at the same aspect, so the scale relative to Fit
+  // still holds; the pan is rescaled with the stage (the same fraction of the picture) and re-clamped. Only a surface
+  // switch or the user's Fit resets it.
   const updateRect = useCallback(() => {
+    const s = stageRef.current
+    if (s) {
+      const { clientWidth: w, clientHeight: h } = s
+      const prev = stageSize.current
+      stageSize.current = { w, h }
+      const z = zoomRef.current
+      if (z.scale > MIN_ZOOM) {
+        const kx = prev.w > 0 ? w / prev.w : 1
+        const ky = prev.h > 0 ? h / prev.h : 1
+        applyZoom(panBy({ scale: z.scale, tx: z.tx * kx, ty: z.ty * ky }, 0, 0, w, h))
+      }
+    }
     const v = videoRef.current
     if (v && rectCb.current) rectCb.current(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight))
-  }, [])
+  }, [applyZoom])
 
   useEffect(() => {
     const v = videoRef.current
@@ -630,7 +677,7 @@ export function DesktopView({
         if (dwell.timer !== null) clearTimeout(dwell.timer)
       },
       client.on('rights', (r) => {
-        if (phone) setPhoneRights({ control: r.control, surface: r.surface })
+        if (phone) setPhoneRights({ control: r.control, surface: r.surface, clipboard: r.clipboard })
         if (guest) {
           // Grants change live. A guest never picks the display, and the clipboard grant has no chip: a notice says it.
           setCanSurface(false)
@@ -670,7 +717,10 @@ export function DesktopView({
             getEpoch: () => client.currentEpoch(),
             getRect: () => {
               const v = videoRef.current
-              return v ? videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight) : { x: 0, y: 0, width: 0, height: 0 }
+              // The rect as zoomed and panned on screen, so a click lands where the user sees it.
+              return v
+                ? zoomedRect(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight), zoomRef.current)
+                : { x: 0, y: 0, width: 0, height: 0 }
             },
             storage: embedded ? null : safeStorage(),
           },
@@ -717,7 +767,9 @@ export function DesktopView({
         setCanClipboard(r.clipboard)
         setCanControl(true)
       }),
-      client.on('caps', ({ audio, unlock }) => {
+      client.on('caps', ({ audio, unlock, version }) => {
+        // The app's Desktop tab ships with the app; only a browser page can be left behind by an upgrade.
+        if (!embedded) reloadIfHostUpgraded(version)
         setHasAudio(audio)
         setHasUnlock(unlock && !guest)
       }),
@@ -748,6 +800,7 @@ export function DesktopView({
         const prev = surfRef.current
         surfRef.current = sf
         setSurf(sf)
+        if (prev && (prev.kind !== sf.kind || prev.id !== sf.id)) applyZoom(FIT)
         const sw = switchingRef.current
         if (sw && (sf.reason !== '' || (sf.kind === sw.kind && sf.id === sw.id))) {
           switchingRef.current = null
@@ -829,7 +882,7 @@ export function DesktopView({
       clientCb.current?.(null)
       setPhoneClient(null)
     }
-  }, [startPlay, updateRect, pushNotice, typingStays, unlockedNotice, guest, guestProp, embedded])
+  }, [startPlay, updateRect, pushNotice, typingStays, unlockedNotice, guest, guestProp, embedded, applyZoom])
 
   // The count chip: 3 s after the first frame, and again whenever the count changes.
   useEffect(() => {
@@ -851,6 +904,8 @@ export function DesktopView({
       muted
       playsInline
       autoPlay
+      // The phone layer sets its own transform on this element, so React leaves it alone there.
+      style={phoneMode || zoom.scale <= MIN_ZOOM ? undefined : { transform: videoTransform(zoom), transformOrigin: '0 0' }}
       onPlaying={() => { setHasFrame(true); setNeedsTap(false) }}
       onLoadedData={() => setHasFrame(true)}
     />
@@ -867,7 +922,8 @@ export function DesktopView({
     // The user choosing View Only while the keyboard was captured gives it back with a word.
     if (!active && capturedRef.current) typingStays()
     ctl.setControl(active)
-  }, [active, typingStays])
+    // canControl too: the controller is made in control on the first rights, which leaves active false in View Only.
+  }, [active, canControl, typingStays])
 
   useEffect(() => {
     inputCtl.current?.setPaused(inputPaused)
@@ -1172,6 +1228,7 @@ export function DesktopView({
   // The lease chips are for every viewer that can control, own-account viewers included (22-UI-SPEC chip table, WR-07).
   else if (mayControl && lease?.state === 'unavailable') chip = { Icon: ExclamationTriangleIcon, text: copy.CHIP_CONTROL_UNAVAILABLE }
   else if (mayControl && someoneUsing) chip = { Icon: HandRaisedIcon, text: copy.GUEST_CHIP_SOMEONE }
+  else if (phoneMode && mayControl && mode === 'view') chip = { Icon: EyeIcon, text: 'View Only' }
   else if (slow) chip = SLOW_CHIP
   else if (mayControl && lease?.state === 'other') chip = { Icon: UserIcon, text: copy.controllingChip(lease.name || 'Someone') }
   else if (guest && mayControl) chip = { Icon: CursorArrowRaysIcon, text: copy.GUEST_CHIP_CONTROL }
@@ -1181,9 +1238,10 @@ export function DesktopView({
   }
   // The bar is for a viewer that may control the Mac, while a picture is up and no card covers it.
   // A guest granted only the clipboard still has a bar, holding the Clipboard menu alone.
-  // A viewer with sound and no other right still gets the bar, holding the Sound item alone. The phone's own bar holds its Sound item (23-08).
+  // A viewer with sound and no other right still gets the bar, holding the Sound item alone. The phone's own bar holds its Sound item (23-08)
+  // and its Clipboard (a phone guest's clipboard grant), so a phone never gets this bar.
   const soundBar = hasAudio && !phoneMode
-  const barAllowed = canControl || canClipboard || soundBar
+  const barAllowed = !phoneMode && (canControl || canClipboard || soundBar)
   const showBar = barAllowed && cardKey === null && !hostCard && !hostPaused && (status.kind === 'streaming' || status.kind === 'reconnecting')
   showBarRef.current = showBar
   const picture = hasFrame && cardKey === null && !hostCard && !hostPaused
@@ -1194,6 +1252,132 @@ export function DesktopView({
   useEffect(() => {
     pictureCb.current?.(picture)
   }, [picture])
+
+  // Desktop-browser zoom. A pinch (wheel with ctrlKey, Chrome and Safari) zooms around the pointer and never reaches
+  // the Mac. While zoomed, a scroll or a drag pans in View Only; in Control a plain scroll still scrolls the Mac and
+  // Option+scroll pans. Capture phase, so it runs before desktopInput's wheel listener on the same stage and can stop it.
+  // No Space-drag in Control: Space goes to the Mac on keydown, and holding it back to tell a tap from a drag would
+  // reorder fast typing and break holding Space on the Mac.
+  const zoomOn = picture && !phoneMode
+  const activeRef = useRef(active)
+  activeRef.current = active
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!zoomOn || !stage) return
+    const onWheel = (e: WheelEvent) => {
+      const z = zoomRef.current
+      const { clientWidth: w, clientHeight: h } = stage
+      if (e.ctrlKey) {
+        const r = stage.getBoundingClientRect()
+        applyZoom(zoomAround(z, z.scale * Math.exp(-e.deltaY * PINCH_RATE), e.clientX - r.left, e.clientY - r.top, w, h))
+      } else if (z.scale > MIN_ZOOM && (!activeRef.current || e.altKey)) {
+        const unit = e.deltaMode === 1 ? LINE_PX : 1
+        applyZoom(panBy(z, e.deltaX * unit, e.deltaY * unit, w, h))
+      } else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    let drag: { id: number; x: number; y: number } | null = null
+    const onDown = (e: PointerEvent) => {
+      if (activeRef.current || e.button !== 0 || zoomRef.current.scale <= MIN_ZOOM) return
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+      try {
+        stage.setPointerCapture?.(e.pointerId)
+      } catch {
+        // A synthetic or already-released pointer: the drag still follows moves over the stage.
+      }
+      e.preventDefault()
+    }
+    const onMove = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return
+      applyZoom(panBy(zoomRef.current, drag.x - e.clientX, drag.y - e.clientY, stage.clientWidth, stage.clientHeight))
+      drag.x = e.clientX
+      drag.y = e.clientY
+    }
+    const onUp = (e: PointerEvent) => {
+      if (drag?.id === e.pointerId) drag = null
+    }
+    // Edge auto-pan in Control: a pointer resting in the visible picture's edge band pans toward that edge, on the
+    // animation frame. Never with a button down (a remote drag is in progress). View Only has the drag instead.
+    let edge: { cx: number; cy: number; x: number; y: number } | null = null
+    let frame: number | null = null
+    let last: number | null = null
+    const stopEdge = () => {
+      edge = null
+      last = null
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+    }
+    const tick = (t: number) => {
+      frame = null
+      const v = videoRef.current
+      if (!edge || !v || !activeRef.current) return stopEdge()
+      const z = zoomRef.current
+      const { clientWidth: w, clientHeight: h } = stage
+      const rect = videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight)
+      const { vx, vy } = edgePanVelocity(edge.x, edge.y, z, rect, w, h)
+      const dt = last === null ? 1 / 60 : Math.min(t - last, 50) / 1000
+      const next = panBy(z, vx * dt, vy * dt, w, h)
+      if (next.tx === z.tx && next.ty === z.ty) {
+        last = null // out of the band or clamped at the edge: the next move starts it again
+        return
+      }
+      last = t
+      applyZoom(next)
+      frame = requestAnimationFrame(tick)
+      // The same spot on screen is now a different spot on the Mac: resend the move so the Mac's pointer stays under ours.
+      stage.dispatchEvent(new PointerEvent('pointermove', { clientX: edge.cx, clientY: edge.cy, bubbles: true }))
+    }
+    const onEdgeMove = (e: PointerEvent) => {
+      if (!activeRef.current || e.buttons !== 0 || zoomRef.current.scale <= MIN_ZOOM) return stopEdge()
+      const r = stage.getBoundingClientRect()
+      edge = { cx: e.clientX, cy: e.clientY, x: e.clientX - r.left, y: e.clientY - r.top }
+      frame ??= requestAnimationFrame(tick)
+    }
+    stage.addEventListener('wheel', onWheel, { capture: true, passive: false })
+    stage.addEventListener('pointerdown', onDown)
+    stage.addEventListener('pointermove', onMove)
+    stage.addEventListener('pointerup', onUp)
+    stage.addEventListener('pointercancel', onUp)
+    stage.addEventListener('pointermove', onEdgeMove)
+    stage.addEventListener('pointerdown', stopEdge)
+    stage.addEventListener('pointerleave', stopEdge)
+    return () => {
+      stopEdge()
+      stage.removeEventListener('pointermove', onEdgeMove)
+      stage.removeEventListener('pointerdown', stopEdge)
+      stage.removeEventListener('pointerleave', stopEdge)
+      stage.removeEventListener('wheel', onWheel, { capture: true })
+      stage.removeEventListener('pointerdown', onDown)
+      stage.removeEventListener('pointermove', onMove)
+      stage.removeEventListener('pointerup', onUp)
+      stage.removeEventListener('pointercancel', onUp)
+    }
+  }, [zoomOn, applyZoom])
+  useEffect(() => {
+    if (zoom.scale <= MIN_ZOOM || panHintShown) return
+    panHintShown = true
+    pushNotice({ Icon: InformationCircleIcon, text: PAN_HINT, dwell: 5000 })
+  }, [zoom.scale, pushNotice])
+
+  // Cmd+ / Cmd- / Cmd+0 zoom only when not controlling: in Control the stage's input forwards them to the Mac.
+  // Only while focus is in this view or nowhere, so a terminal tab beside a hidden Desktop tab keeps its keys.
+  useEffect(() => {
+    if (!zoomOn || active) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.ctrlKey || e.altKey) return
+      const at = document.activeElement
+      if (at && at !== document.body && !rootRef.current?.contains(at)) return
+      const z = zoomRef.current.scale
+      if (e.key === '=' || e.key === '+') zoomTo(z * ZOOM_STEP)
+      else if (e.key === '-') zoomTo(z / ZOOM_STEP)
+      else if (e.key === '0') zoomTo(MIN_ZOOM)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zoomOn, active, zoomTo])
   // Sound (23-06). Audio failing is the daemon's state; the picture is never touched by it.
   const audioFailed = desk?.audio === 'failed'
   const soundNotice = useCallback((kind: SoundNotice) => pushNotice(soundNoticeSpec(kind, phoneMode)), [pushNotice, phoneMode])
@@ -1281,7 +1465,13 @@ export function DesktopView({
       className={`desktop-view${barAllowed ? ' desktop-view--bar' : ''}${embedded ? ' desktop-view--embedded' : ''}${phoneMode ? ' desktop-view--phone' : ''}`}
     >
       <div
-        className={active && !inputPaused ? 'desktop-stage desktop-stage--live' : 'desktop-stage'}
+        className={
+          active && !inputPaused
+            ? 'desktop-stage desktop-stage--live'
+            : zoomOn && zoom.scale > MIN_ZOOM && !active
+              ? 'desktop-stage desktop-stage--pan'
+              : 'desktop-stage'
+        }
         ref={stageRef}
         onKeyDown={(e) => {
           if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) blockedInput()
@@ -1308,6 +1498,13 @@ export function DesktopView({
             guest={guest}
             sound={phoneSound}
             slotHidden={unlockFocused}
+            bars={{
+              mode,
+              onModeChange: setMode,
+              swapOn,
+              onSwapChange: toggleSwap,
+              clipboard: phoneRights?.clipboard ? { onCopy: copyFromMac, onPaste: () => void pasteToMac(), busy: clipBusy } : undefined,
+            }}
           />
         )}
         <span id={HINT_ID} className="visually-hidden">
@@ -1443,6 +1640,20 @@ export function DesktopView({
             releaseChord={releaseChord}
             guest={guest}
             sound={soundBar ? { video: videoRef.current, failed: audioFailed, onNotice: soundNotice, onChange: setSoundOn } : undefined}
+            zoom={
+              phoneMode
+                ? undefined
+                : {
+                    scale: zoom.scale,
+                    onZoomIn: () => zoomTo(zoom.scale * ZOOM_STEP),
+                    onZoomOut: () => zoomTo(zoom.scale / ZOOM_STEP),
+                    onFit: () => zoomTo(MIN_ZOOM),
+                    onActualSize: () => {
+                      const v = videoRef.current
+                      if (v) zoomTo(actualSizeScale(videoContentRect(v.clientWidth, v.clientHeight, v.videoWidth, v.videoHeight), v.videoWidth))
+                    },
+                  }
+            }
           />
         </div>
       )}

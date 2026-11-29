@@ -402,11 +402,11 @@ describe('guest bar inside the page', () => {
     await firstFrame()
   }
 
-  it('clipboard only: the bar holds the Clipboard menu alone and the chip still says View only', async () => {
+  it('clipboard only: the bar holds the Clipboard menu and the local zoom alone, and the chip still says View only', async () => {
     await admitted()
     expect(container.querySelector('.desktop-bar')).toBeNull()
     rights({ clipboard: true })
-    expect(bar()).toEqual(['Clipboard'])
+    expect(bar()).toEqual(['Clipboard', 'Zoom Out', 'Zoom In', 'Fit', 'Actual Size'])
     expect(chips()).toEqual([copy.GUEST_CHIP_VIEW_ONLY])
     rights({ clipboard: false })
     expect(container.querySelector('.desktop-bar')).toBeNull()

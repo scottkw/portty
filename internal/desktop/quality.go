@@ -27,16 +27,19 @@ import (
 // Policy constants. They are tuning points, not settings: there is no
 // user-facing quality control.
 const (
-	ceilingBps = 8_000_000 // the most the encoder is ever asked for; also where every estimate starts
+	ceilingBps = 8_000_000 // the ceiling up to ceilingPixels (ceilingFor); also where every estimate starts
 	floorBps   = 500_000   // the least; a viewer that cannot hold it is slow
 	ladderBps  = 2_000_000 // below this the ladder lowers the frame rate, then the size
 	downRatio  = 0.85      // lower the target when the minimum estimate falls under this share of it
 	upRatio    = 1.2       // raise it only while the minimum stays over this multiple of it
 	raiseBy    = 1.10      // each raise is about 10 percent
 
+	ceilingPixels = 2560 * 1600 // the picture ceilingBps was tuned for; a larger one gets a proportional ceiling
+	maxCeilingBps = 16_000_000  // the most the encoder is ever asked for (3840 x 2160 and up)
+
 	upHold     = 5 * time.Second  // the minimum must stay over upRatio this long before the first raise
 	raiseEvery = 2 * time.Second  // then one raise per this
-	lowHold    = 2 * time.Second  // a minimum under ladderBps this long steps the ladder down
+	lowHold    = 2 * time.Second  // a target under ladderBps this long steps the ladder down
 	stepHold   = 10 * time.Second // at most one ladder step per this, either way
 
 	slowEnter       = 3 * time.Second // below the floor this long: left out of the minimum and told slow
@@ -54,7 +57,18 @@ const (
 // ladderEdges are the long edges of the picture by size step. Ladder position 0
 // is full quality and position 1 only halves the frame rate, so both are size
 // step 0; positions 2 and 3 are steps 1 and 2.
-var ladderEdges = [...]int{2560, 1920, 1280}
+// Step 0 is the capture cap (screencap.DefaultMaxLongEdge), so a display up to
+// 3840 px wide streams at its native size.
+var ladderEdges = [...]int{screencap.DefaultMaxLongEdge, 1920, 1280}
+
+// ceilingFor is the bitrate ceiling for a native picture size: ceilingBps up to
+// ceilingPixels, then the same bits per pixel, so text on an ultrawide stays as
+// sharp as on a 2560 x 1600 display, never above maxCeilingBps. GCC's own cap
+// stays ceilingBps (peer.go): its estimate limits the target only while it cuts
+// or the viewer loses heavily (decideLocked), and then a cut is wanted anyway.
+func ceilingFor(w, h int) int {
+	return min(maxCeilingBps, max(ceilingBps, ceilingBps*w*h/ceilingPixels))
+}
 
 // resStep is the size step (the index into ladderEdges) of a ladder position.
 func resStep(level int) int { return max(level-1, 0) }
@@ -90,6 +104,8 @@ type viewerBWE struct {
 	now       func() time.Time
 	firstSent atomic.Int64 // unix nanos of the first outgoing packet; 0 before it
 	feedback  atomic.Bool  // a transport-cc report has come back
+	sent      atomic.Int64 // bytes sent, headers included
+	cut       atomic.Bool  // GCC was cutting at a report since the controller last looked
 }
 
 func newViewerBWE(e cc.BandwidthEstimator, now func() time.Time) *viewerBWE {
@@ -103,20 +119,37 @@ func (b *viewerBWE) AddStream(info *interceptor.StreamInfo, w interceptor.RTPWri
 		if b.firstSent.Load() == 0 {
 			b.firstSent.CompareAndSwap(0, b.now().UnixNano())
 		}
+		b.sent.Add(int64(h.MarshalSize() + len(p)))
 		return inner.Write(h, p, a)
 	})
 }
 
-// WriteRTCP notes transport-cc feedback and passes everything on.
+// WriteRTCP notes transport-cc feedback and passes everything on. A cut can be
+// over between two controller ticks, so each report latches it.
 func (b *viewerBWE) WriteRTCP(pkts []rtcp.Packet, a interceptor.Attributes) error {
+	fb := false
 	for _, p := range pkts {
 		if _, ok := p.(*rtcp.TransportLayerCC); ok {
 			b.feedback.Store(true)
+			fb = true
 			break
 		}
 	}
-	return b.BandwidthEstimator.WriteRTCP(pkts, a)
+	err := b.BandwidthEstimator.WriteRTCP(pkts, a)
+	if fb && b.gccCutting() {
+		b.cut.Store(true)
+	}
+	return err
 }
+
+// gccCutting reports GCC's own congestion signal: its delay controller saw the
+// queue grow and cut. pion writes its stats only on increase and decrease
+// updates, so the state stays "decrease" through the hold after a cut.
+func (b *viewerBWE) gccCutting() bool { return b.GetStats()["state"] == "decrease" }
+
+// cutting reports whether GCC was cutting at any report since the last call, or
+// is now. q.mu held (one reader).
+func (b *viewerBWE) cutting() bool { return b.cut.Swap(false) || b.gccCutting() }
 
 // noFeedback reports that the first packet left at least noFeedbackAfter ago and
 // no feedback has come back.
@@ -132,15 +165,16 @@ type ladderState struct {
 
 	AboveSince time.Time // the minimum has been over upRatio times Target since then
 	LastRaise  time.Time
-	LowSince   time.Time // the minimum has been under ladderBps since then
-	OKSince    time.Time // the minimum has been over upRatio times ladderBps since then
+	LowSince   time.Time // the target has been under ladderBps since then
+	OKSince    time.Time // the target has been over upRatio times ladderBps since then
 	LastStep   time.Time
 }
 
 type policyInput struct {
-	Now  time.Time
-	Min  int // the lowest estimate among the viewers that count
-	Prev ladderState
+	Now     time.Time
+	Min     int // the lowest estimate among the viewers that count
+	Ceiling int // ceilingFor the native picture
+	Prev    ladderState
 }
 
 type policyOutput struct{ Next ladderState }
@@ -150,19 +184,21 @@ type policyOutput struct{ Next ladderState }
 //
 // Bitrate: follow the minimum down at once when it falls under downRatio of the
 // target; follow it up about 10 percent per raiseEvery, and only after it has
-// stayed over upRatio of the target for upHold. Ladder: a minimum under ladderBps
-// for lowHold lowers the frame rate, then the picture size in two steps; a minimum
+// stayed over upRatio of the target for upHold. Ladder: it fits the picture to
+// the bitrate the encoder is asked for, the new target, not the minimum (which
+// is the ceiling between GCC's cuts on a slow link). A target under ladderBps for
+// lowHold lowers the frame rate, then the picture size in two steps; a target
 // over upRatio times ladderBps for stepHold restores them in reverse. Any two
 // steps are at least stepHold apart, so a flapping estimate cannot cause a storm
 // of keyframes (a size step makes one).
 func decide(in policyInput) policyOutput {
 	s, now := in.Prev, in.Now
-	m := min(max(in.Min, floorBps), ceilingBps)
+	m := min(max(in.Min, floorBps), in.Ceiling)
 
 	// An estimate at the ceiling is GCC saying "as much as you like" (it is capped
 	// there), so it counts as room even when the target is within 120 percent of
 	// it: otherwise the target would settle near ceiling/1.2 and never arrive.
-	room := float64(m) > upRatio*float64(s.Target) || (m == ceilingBps && s.Target < ceilingBps)
+	room := float64(m) > upRatio*float64(s.Target) || (m == in.Ceiling && s.Target < in.Ceiling)
 	switch {
 	case float64(m) < downRatio*float64(s.Target):
 		s.Target, s.AboveSince = m, time.Time{}
@@ -178,8 +214,8 @@ func decide(in policyInput) policyOutput {
 		s.AboveSince = time.Time{}
 	}
 
-	s.LowSince = sinceWhile(s.LowSince, now, m < ladderBps)
-	s.OKSince = sinceWhile(s.OKSince, now, float64(m) >= upRatio*ladderBps)
+	s.LowSince = sinceWhile(s.LowSince, now, s.Target < ladderBps)
+	s.OKSince = sinceWhile(s.OKSince, now, float64(s.Target) >= upRatio*ladderBps)
 	stepOK := s.LastStep.IsZero() || now.Sub(s.LastStep) >= stepHold
 	switch {
 	case stepOK && s.Level < maxLevel && !s.LowSince.IsZero() && now.Sub(s.LowSince) >= lowHold:
@@ -254,13 +290,13 @@ type msgQuality struct {
 // viewers are in the slow set or have sent no feedback. LongEdge is the ladder
 // position's nominal long edge (a smaller surface is never scaled up).
 type QualityStats struct {
-	TargetBps  int
-	FPS        int
-	LongEdge   int
-	Step       int
-	Slow       int
-	NoFeedback int
-	Still      bool // the screen is still: the picture was refined and is being kept alive
+	TargetBps  int  `json:"target_bps"`
+	FPS        int  `json:"fps"`
+	LongEdge   int  `json:"long_edge"`
+	Step       int  `json:"step"`
+	Slow       int  `json:"slow"`
+	NoFeedback int  `json:"no_feedback"`
+	Still      bool `json:"-"` // the screen is still: the picture was refined and is being kept alive (Stats carries it)
 }
 
 // qViewer is the controller's record of one viewer.
@@ -272,6 +308,30 @@ type qViewer struct {
 	slow   slowState
 	loss   float64 // the last receiver-report fraction lost, 0 to 1
 	noFB   bool    // no feedback as of the last tick
+
+	// sentBps is what the viewer was sent over the last whole second, measured
+	// from the byte count mark at markAt.
+	sentBps int
+	mark    int64
+	markAt  time.Time
+
+	// held is the estimate the viewer counts with, kept while the screen is
+	// still; raw and cutting are what GCC said at the last tick (logged).
+	held    int
+	raw     int
+	cutting bool
+}
+
+// sentRate is what v was sent over the last whole second, in bits per second.
+// Until a second has been measured it is the ceiling, so the estimate counts as
+// it is. q.mu held.
+func (v *qViewer) sentRate(now time.Time) int {
+	if d := now.Sub(v.markAt); d >= time.Second {
+		n := v.bwe.sent.Load()
+		v.sentBps = int(float64(n-v.mark) * 8 / d.Seconds())
+		v.mark, v.markAt = n, now
+	}
+	return v.sentBps
 }
 
 // qualityController owns the policy state and applies it to the running source.
@@ -296,22 +356,24 @@ type qualityController struct {
 	appliedStep int       // the resolution step the capture is at
 	retryAt     time.Time // no frame-rate or size retry before this after a failure
 
-	// baseW, baseH is the picture size at step 0 (the native size under the 2560
-	// cap); a surface change gives a new one.
+	// baseW, baseH is the picture size at step 0 (the native size under the
+	// capture cap); a surface change gives a new one. ceil is ceilingFor it.
 	baseW, baseH int
+	ceil         int
 
 	lastPLI    time.Time // the last keyframe a PLI or FIR asked for
 	pliPending bool      // a deferred keyframe is already scheduled
 }
 
 func newQualityController(m *Manager) *qualityController {
-	return &qualityController{m: m, tickEvery: qualityTick, viewers: make(map[ViewerID]*qViewer)}
+	return &qualityController{m: m, tickEvery: qualityTick, viewers: make(map[ViewerID]*qViewer), ceil: ceilingBps}
 }
 
 // register starts counting viewer v's estimate.
 func (q *qualityController) register(v *viewer, bwe *viewerBWE) {
+	now := q.m.d.Now()
 	q.mu.Lock()
-	q.viewers[v.ID] = &qViewer{ws: v.ws, bwe: bwe, joined: q.m.d.Now()}
+	q.viewers[v.ID] = &qViewer{ws: v.ws, bwe: bwe, joined: now, sentBps: q.ceil, markAt: now, held: q.ceil}
 	q.mu.Unlock()
 }
 
@@ -342,7 +404,7 @@ func (q *qualityController) start(ctx context.Context, src screencap.Source) {
 	q.mu.Lock()
 	q.src, q.state, q.fullFPS = src, ladderState{Target: ceilingBps}, full
 	q.appliedBps, q.appliedFPS, q.appliedStep, q.retryAt = 0, full, 0, time.Time{}
-	q.baseW, q.baseH = 0, 0
+	q.baseW, q.baseH, q.ceil = 0, 0, ceilingBps
 	q.still = stillMachine{}
 	q.cancel, q.done = cancel, make(chan struct{})
 	done := q.done
@@ -423,12 +485,12 @@ func (q *qualityController) stepStill(now time.Time, src screencap.Source) {
 	}
 	ready, asleep := q.m.anyReady(), q.m.isAsleep()
 	q.mu.Lock()
-	act, target := q.still.step(now, ready, asleep), q.state.Target
+	act, target, ceil := q.still.step(now, ready, asleep), q.state.Target, q.ceil
 	q.mu.Unlock()
 	var err error
 	switch act {
 	case stillRefine:
-		err = ss.Refine(refineBps(target))
+		err = ss.Refine(refineBps(target, ceil))
 	case stillIdleRefresh:
 		err = ss.IdleRefresh()
 	}
@@ -457,12 +519,22 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	if p.src == nil || len(q.viewers) == 0 {
 		return p, false
 	}
-	lowest, lowestAll, counted := ceilingBps, ceilingBps, 0
+	q.trackBase(pw, ph, sized)
+	lowest, lowestAll, counted := q.ceil, q.ceil, 0
+	var lowID, lowAllID ViewerID
 	for id, v := range q.viewers {
-		est := ceilingBps
+		// Heavy loss in the viewer's own receiver reports is bad whatever the
+		// estimate says: GCC keeps only the last 250 packets of history, so a viewer
+		// whose feedback arrives later than that (a flood into a slow link) yields
+		// no acknowledgments and an estimate that never moves.
+		lossy := v.loss > lossLimit
+		// est is what the slow test reads (and the minimum when every viewer is
+		// slow), lim what limits the target while the viewer counts.
+		est, lim := q.ceil, q.ceil
 		switch {
 		case v.stub != nil:
 			est = v.stub()
+			lim = est
 			v.noFB = false
 		case v.bwe.noFeedback(now):
 			// GCC's estimate never moved, so it measures nothing: the viewer does not
@@ -470,14 +542,39 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 			v.noFB = true
 		default:
 			v.noFB = false
-			est = v.bwe.GetTargetBitrate()
+			v.raw, v.cutting = v.bwe.GetTargetBitrate(), v.bwe.cutting()
+			sent := v.sentRate(now)
+			// Slow test: the raw estimate unless it has room over what this viewer was
+			// really sent (GCC measures only what it is sent). Behind a slow drop-tail
+			// link GCC's delay controller is cutting only now and then (a full queue
+			// shows no delay trend) and NACK resends keep the receiver reports' loss low,
+			// but its loss controller holds the estimate under the floor between cuts
+			// (VM rows Q-02r and Q-03r4).
+			if q.still.still || float64(v.raw) < upRatio*float64(sent) {
+				est = v.raw
+			}
+			// Target limit: once GCC has cut a few times at about the rate it is sent
+			// now, it rises additively and never past 1.5 times what came back in the
+			// last 500 ms, so with bursty screen content its estimate sits at or under
+			// what was sent though nothing is congested; read as a limit it held the
+			// target at the floor (VM row Q-03, lone viewer). So for the minimum an
+			// estimate counts only while GCC is cutting (its own congestion signal) or
+			// the viewer loses heavily, and not even then with room over what it was
+			// sent. While the screen is still next to nothing is sent and nothing is
+			// measured: it is the one the viewer last counted with.
+			if !q.still.still {
+				v.held = v.raw
+				if !(v.cutting || lossy) || float64(v.raw) >= upRatio*float64(sent) {
+					v.held = q.ceil
+				}
+			}
+			lim = v.held
 		}
-		// Heavy loss in the viewer's own receiver reports is bad whatever the
-		// estimate says: GCC keeps only the last 250 packets of history, so a viewer
-		// whose feedback arrives later than that (a flood into a slow link) yields
-		// no acknowledgments and an estimate that never moves.
-		lossy := v.loss > lossLimit
-		bad, good := est <= floorBps || lossy, float64(est) > upRatio*floorBps && !lossy
+		// Under the floor, not at it: GCC's delay controller stops at floorBps
+		// (peer.go), where an app-limited clean viewer's estimate sits after any cut;
+		// only its loss controller goes lower. Not slow any more needs both readings.
+		bad := est < floorBps || lossy
+		good := !bad && float64(lim) > upRatio*floorBps
 		if v.noFB {
 			bad, good = lossy, !lossy
 		}
@@ -485,16 +582,26 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 		if v.slow, changed = stepSlow(v.slow, now, bad, good); changed {
 			p.notices = append(p.notices, slowNotice{id: id, ws: v.ws, slow: v.slow.Slow})
 		}
-		lowestAll = min(lowestAll, est)
+		if est <= lowestAll {
+			lowestAll, lowAllID = est, id
+		}
 		if !v.slow.Slow {
-			lowest = min(lowest, est)
+			if lim <= lowest {
+				lowest, lowID = lim, id
+			}
 			counted++
 		}
 	}
 	if counted == 0 {
-		lowest = lowestAll // every viewer is slow: a lone slow viewer still gets the floor
+		lowest, lowID = lowestAll, lowAllID // every viewer is slow: a lone slow viewer still gets the floor
 	}
-	q.state = decide(policyInput{Now: now, Min: lowest, Prev: q.state}).Next
+	old := q.state.Target
+	q.state = decide(policyInput{Now: now, Min: lowest, Ceiling: q.ceil, Prev: q.state}).Next
+	if v := q.viewers[lowID]; v != nil && q.state.Target != old {
+		// What the VM rows need to see: which viewer's estimate moved the target, and why.
+		slog.Info("desktop: target changed", "from", old, "to", q.state.Target, "min", lowest,
+			"viewer", shortID(lowID), "est", v.raw, "sent", v.sentBps, "cutting", v.cutting, "still", q.still.still)
+	}
 
 	if q.state.Target != q.appliedBps {
 		p.bps = q.state.Target
@@ -502,7 +609,6 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	if fps := fpsFor(q.state.Level, q.fullFPS); fps != q.appliedFPS && !now.Before(q.retryAt) {
 		p.fps = fps
 	}
-	q.trackBase(pw, ph, sized)
 	if step := resStep(q.state.Level); sized && step != q.appliedStep && !now.Before(q.retryAt) {
 		p.w, p.h = ladderSize(q.baseW, q.baseH, ladderEdges[step])
 		p.step, p.resize = step, true
@@ -510,27 +616,28 @@ func (q *qualityController) decideLocked(now time.Time, pw, ph int, sized bool) 
 	return p, true
 }
 
-// trackBase keeps the native picture size. A size the ladder itself makes is one
-// of ours; any other is a new surface (Phase 20), whose capture starts at its own
-// native size, so the step it is at is 0 until the controller re-applies the
-// current one. q.mu held.
+// trackBase keeps the native picture size and its ceiling. A size the ladder
+// itself makes is one of ours; any other is a new surface (Phase 20), whose
+// capture starts at its own native size, so the step it is at is 0 until the
+// controller re-applies the current one. A target at the old ceiling moves to the
+// new one (the normal state is high), and none stays above it. q.mu held.
 func (q *qualityController) trackBase(w, h int, sized bool) {
-	if !sized {
+	if !sized || (w == q.baseW && h == q.baseH) {
 		return
 	}
-	if q.baseW == 0 {
-		q.baseW, q.baseH = w, h
-		return
-	}
-	if w == q.baseW && h == q.baseH {
-		return
-	}
-	for _, edge := range ladderEdges {
-		if sw, sh := ladderSize(q.baseW, q.baseH, edge); sw == w && sh == h {
-			return
+	if q.baseW != 0 {
+		for _, edge := range ladderEdges {
+			if sw, sh := ladderSize(q.baseW, q.baseH, edge); sw == w && sh == h {
+				return
+			}
 		}
+		q.appliedStep = 0
 	}
-	q.baseW, q.baseH, q.appliedStep = w, h, 0
+	c := ceilingFor(w, h)
+	if q.state.Target >= q.ceil || q.state.Target > c {
+		q.state.Target = c
+	}
+	q.baseW, q.baseH, q.ceil = w, h, c
 }
 
 // apply tells the source what changed, outside q.mu: a size change can take

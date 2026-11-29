@@ -34,3 +34,58 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Why not caught:** no test restarted the source with a viewer kept; the VM rows looked at the restart, not at an existing viewer's decoding after it
 - **Recurrence guard:** TestFanout_SourceRestartKeepsRTPSequence and TestFanout_SourceRestartStampsTheGap (pion loopback); TESTING.md M-221 (VM, Safari and Chrome PASS 2026-11-27). Pattern: anything stamped into RTP (sequence, timestamp, SSRC) belongs to the viewer's track, not to a capture run
 ---
+
+## dtls-closed-zombie-viewer — a viewer whose media closed kept counting until its socket dropped; silent guests took 5-7 s to end
+- **Date:** 2026-11-28
+- **Error patterns:** zombie viewer, viewer count stuck, DTLS close, PeerConnectionStateClosed, capture keeps running, guest stop slow, CloseNow waits, read lock
+- **Root cause(s):** serveAdmitted's OnConnectionStateChange handled Connected and Failed only, so pion's Closed (after a DTLS close notice) never ended the viewer; closeSocket's 2 s ceiling called coder/websocket CloseNow, which waits for the read lock held by the blocked read loop (~5 s)
+- **Fix:** Failed and Closed both end the session through cutViewer(1001); the read loop reads on a child context cancelled at the ceiling (viewer.drop)
+- **Files changed:** internal/desktop/manager.go, internal/desktop/revoke.go, internal/desktop/goroutine_leak_test.go, internal/desktop/revoke_test.go
+- **Recurrence guard:** TestFanout_JoinLeaveCyclesLeaveNoGoroutines/media_closed_socket_open, TestGuestStop_ThreeSilentPeersDoNotHoldItUp; VM row Z-01
+---
+
+## unlk01-late-success-retype — a slow Mac authorization made the unlock retype into an unlocked desktop and skip the re-lock
+- **Date:** 2026-11-28
+- **Error patterns:** unlock retype, Trying once more, late success, unlock_failed but Mac unlocked, relock_armed false, loginPressed twice, Screensaver authorization succeeded late, loaded VM
+- **Root cause(s):** a 3 s check window shorter than a loaded Mac's authorization plus lock-flag clear; no fresh lock read before each key; a final failure verdict so a later unlock never armed the re-lock
+- **Fix:** 10 s check window; lockedForKey before the wake key, each stroke and Return; a 30 s late watch that turns a late unlock into the normal success path (audit, armRelock)
+- **Files changed:** internal/desktop/unlock.go, internal/desktop/lease.go, internal/desktop/unlock_test.go, internal/desktop/export_unlock_test.go
+- **Recurrence guard:** TestUnlock_LateSuccessIsOneTyping, TestUnlock_UnlockedBeforeTheRetypeTypesNothing, TestUnlock_SuccessAfterTheVerdictCountsAsSuccess and siblings; VM rows U-03r, U-04r, U-10r
+---
+
+## encoder-service-wedge — under extreme load the VM's VideoToolbox encoder service refused every new encoder until killed
+- **Date:** 2026-11-28
+- **Error patterns:** capture start failed, starting the encoder failed (code -12902), join failed, reconnecting loop, -19092, -90004, VTEncoderXPCService, ParavirtualizedVideoEncoder, heavy load
+- **Root cause(s):** AND-gate: the OS encoder service instance for the daemon wedged under load (environment) and the daemon had no recovery for an encoder that keeps refusing (code)
+- **Fix:** screencap.ErrEncoderStart typed; after three consecutive encoder start failures (at most one reset a minute) the daemon ends only the VTEncoderXPCService whose responsible pid is itself; launchd starts a fresh one
+- **Files changed:** internal/screencap/screencap.go, internal/screencap/media_darwin.go, internal/screencap/media_darwin.m, internal/desktop/encoder_recovery.go, internal/desktop/manager.go and tests
+- **Recurrence guard:** encoder_recovery_test.go, encoder_wedge_test.go, encoder_service_darwin_test.go; VM row EW-01r (M-222)
+---
+
+## relocked-deferred-by-failed-joins — every failed join restarted the 30 s re-lock grace, keeping an unlocked Mac unlocked
+- **Date:** 2026-11-28
+- **Error patterns:** relock_armed stays true, viewers 0, Mac unlocked for minutes, failed joins, join failed, re-lock never fires, page retrying
+- **Root cause(s):** an own-account viewer counted for the re-lock rule from registration, before its capture start; a failed join's leave restarted the grace
+- **Fix:** a viewer counts (viewer.counted) only after its join worked; a never-counted viewer's leave does not touch the grace
+- **Files changed:** internal/desktop/relock.go, internal/desktop/manager.go, internal/desktop/relock_test.go
+- **Recurrence guard:** TestRelock_FailedJoinsDoNotRestartTheGrace, TestRelock_JoinStillStartingDoesNotHoldOffTheLock; VM row RL-01r (timing half)
+---
+
+## relock-chord-unverified — the re-lock was audited as done when Ctrl+Cmd+Q was posted, not when the Mac locked
+- **Date:** 2026-11-28
+- **Error patterns:** relocked audit but Mac unlocked, the Mac was locked again but locked=false, relock_armed false, no kAELockScreenEvent, chord lost under load, busy app frontmost
+- **Root cause(s):** relockDecide treated a nil postLockChord error as a locked Mac (audit, count, disarm in the posting pass, no lock read after); macOS dropped or delayed the chord under load
+- **Fix:** relocked is written only by a later pass that reads SessionLocked true (read error = not locked); the rule stays armed and re-posts every 5 s, then logs WARN and audits relock_failed after 3 tries and re-posts every 30 s; a viewer back pauses the tries
+- **Files changed:** internal/desktop/relock.go, internal/desktop/audit.go, internal/desktop/relock_test.go, internal/desktop/audit_test.go
+- **Recurrence guard:** TestRelock_LostChordIsRetriedNotClaimed, TestRelock_LockReadErrorIsNotLocked, TestRelock_ViewerBackPausesTheRetries, TestRelock_LockWithAViewerBackIsNotClaimed; VM rows RL-02c, RL-02 (M-223). Pattern (with unlk01-late-success-retype): on a loaded Mac read the outcome, never assume it from the action; GET /desktop locked lags up to 10 s with no viewer, use a fresh read
+---
+
+## pathclick-departed-log-leak — websocket test handler logs into the next test's log capture
+- **Date:** 2026-11-28
+- **Error patterns:** log line after a refused click, viewer-diag: leave, DATA RACE bytes.Buffer log.Printf Hub.Unsubscribe, flaky TestPathClick_DepartedOrRevokedRefused, release validate
+- **Root cause(s):** httptest.Server.Close does not wait for hijacked (websocket) handlers, so pcServer's cleanup returned while handleSession was still running; its deferred Unsubscribe logged into the next test's log.SetOutput buffer
+- **Fix:** pcServer counts in-flight handlers on a sync.WaitGroup and Waits at the end of cleanup (test-only)
+- **Files changed:** internal/relay/pathclick_test.go
+- **Why not caught:** -race runs at default -cpu rarely hit the window; no gate checks that test servers join their handler goroutines
+- **Recurrence guard:** pcServer handler WaitGroup; KB pattern (setupTestServer in server_test.go has the same unjoined-cleanup shape)
+---

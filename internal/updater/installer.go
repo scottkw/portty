@@ -206,7 +206,9 @@ var volumesRoot = "/Volumes/"
 // checkMoveJob holds a mover job (UPD-08) to a Portty.app directly in an allowed Applications
 // folder, a clean absolute image path (or none), a mount point under /Volumes/ and its kind's version
 // rule: move installs a first copy or replaces a strictly older one; open-installed only opens a
-// same or newer installed copy (never a downgrade, T-18-28).
+// same or newer installed copy (never a downgrade, T-18-28). Versions are ranked by ComparePre:
+// an old version is an installed copy's plist version or, for one of the same core, its full
+// --version (2.0.0-rc.4 < 2.0.0-rc.5 < 2.0.0).
 func checkMoveJob(j Job) error {
 	if !filepath.IsAbs(j.Target) || filepath.Clean(j.Target) != j.Target || filepath.Base(j.Target) != BundleName ||
 		!slices.Contains(moveParents(), filepath.Dir(j.Target)) {
@@ -232,7 +234,7 @@ func checkMoveJob(j Job) error {
 		if !exists || j.Staged != "" {
 			return jobErr("bundle missing")
 		}
-		if c, err := Compare(j.OldVersion, j.NewVersion); err != nil || c < 0 {
+		if c, err := ComparePre(j.OldVersion, j.NewVersion); err != nil || c < 0 {
 			return jobErr("versions")
 		}
 		return nil
@@ -243,12 +245,12 @@ func checkMoveJob(j Job) error {
 		return jobErr("staging folder")
 	}
 	if !exists {
-		if _, err := ParseVersion(j.NewVersion); err != nil || j.OldVersion != "" {
+		if _, err := ParseVersion(Core(j.NewVersion)); err != nil || j.OldVersion != "" {
 			return jobErr("versions")
 		}
 		return nil
 	}
-	if c, err := Compare(j.NewVersion, j.OldVersion); err != nil || c <= 0 {
+	if c, err := ComparePre(j.NewVersion, j.OldVersion); err != nil || c <= 0 {
 		return jobErr("versions")
 	}
 	return nil

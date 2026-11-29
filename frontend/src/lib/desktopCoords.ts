@@ -103,3 +103,43 @@ export function videoTransform(z: ZoomState): string {
 export function pointerToStage(nx: number, ny: number, rect: VideoRect): { x: number; y: number } {
   return { x: rect.x + nx * rect.width, y: rect.y + ny * rect.height }
 }
+
+/**
+ * Desktop-browser zoom (v2.0): the letterbox rect as it lands on screen under the zoom transform.
+ * desktopInput normalises pointers against this, so clicks stay on target at any zoom and pan.
+ */
+export function zoomedRect(rect: VideoRect, z: ZoomState): VideoRect {
+  return { x: z.tx + z.scale * rect.x, y: z.ty + z.scale * rect.y, width: z.scale * rect.width, height: z.scale * rect.height }
+}
+
+/** Move a zoomed view by (dx, dy) stage pixels, clamped so the picture never leaves the stage. */
+export function panBy(z: ZoomState, dx: number, dy: number, stageW: number, stageH: number): ZoomState {
+  return { scale: z.scale, tx: clampOffset(z.tx - dx, z.scale, stageW), ty: clampOffset(z.ty - dy, z.scale, stageH) }
+}
+
+/** The zoom at which one video pixel is one CSS pixel; 1 (Fit) while either size is unknown. */
+export function actualSizeScale(rect: VideoRect, videoWidth: number): number {
+  return rect.width > 0 && videoWidth > 0 ? videoWidth / rect.width : MIN_ZOOM
+}
+
+export const EDGE_BAND_PX = 24
+export const EDGE_BAND_FRACTION = 0.08
+export const EDGE_PAN_MAX_PX_S = 1200
+
+/**
+ * Edge auto-pan in Control (as macOS Screen Sharing): the pan speed in stage px/s for a pointer at stage (px, py).
+ * The band is the visible picture's edge, 24 px or 8% of its smaller side, whichever is smaller; the speed rises to
+ * EDGE_PAN_MAX_PX_S at the very edge. Zero at Fit and outside the visible picture; panBy does the clamping.
+ */
+export function edgePanVelocity(px: number, py: number, z: ZoomState, rect: VideoRect, stageW: number, stageH: number): { vx: number; vy: number } {
+  if (z.scale <= MIN_ZOOM) return { vx: 0, vy: 0 }
+  const r = zoomedRect(rect, z)
+  const left = Math.max(0, r.x)
+  const top = Math.max(0, r.y)
+  const right = Math.min(stageW, r.x + r.width)
+  const bottom = Math.min(stageH, r.y + r.height)
+  if (px < left || px > right || py < top || py > bottom) return { vx: 0, vy: 0 }
+  const band = Math.min(EDGE_BAND_PX, EDGE_BAND_FRACTION * Math.min(right - left, bottom - top))
+  const speed = (d: number) => (d < band ? EDGE_PAN_MAX_PX_S * (1 - d / band) : 0)
+  return { vx: speed(right - px) - speed(px - left), vy: speed(bottom - py) - speed(py - top) }
+}

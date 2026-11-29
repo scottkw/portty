@@ -667,12 +667,13 @@ func TestDesktopProtocol_Rejects(t *testing.T) {
 
 	// A frame over the 32 KiB read limit closes the socket.
 	c = open()
-	if err := c.Write(ctx, websocket.MessageText, []byte(strings.Repeat("a", 40<<10))); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err := c.Read(ctx)
-	if got := websocket.CloseStatus(err); got != websocket.StatusMessageTooBig {
-		t.Errorf("oversized frame: close status %d (err %v), want 1009", got, err)
+	// The server may close mid-frame, so the client's write can fail with a broken pipe before
+	// it can read the 1009; either outcome means the oversized frame closed the socket.
+	if werr := c.Write(ctx, websocket.MessageText, []byte(strings.Repeat("a", 40<<10))); werr == nil {
+		_, _, err := c.Read(ctx)
+		if got := websocket.CloseStatus(err); got != websocket.StatusMessageTooBig {
+			t.Errorf("oversized frame: close status %d (err %v), want 1009", got, err)
+		}
 	}
 
 	eventually(t, 2*time.Second, "no viewers", func() bool { return env.mgr.Viewers() == 0 })

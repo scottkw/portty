@@ -864,6 +864,38 @@ func TestJob_MoveKinds(t *testing.T) {
 		{name: "open-installed, same version", kind: KindOpenInstalled, ok: true},
 		{name: "open-installed, newer installed", kind: KindOpenInstalled, ok: true,
 			mutate: func(_ *testing.T, f *rbFix) { f.job.OldVersion = "2.0.0" }},
+		// A pre-release is ranked by its core, what an installed copy's Info.plist holds (rc.1).
+		{name: "move, pre-release, no copy", kind: KindMove, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "9.9.9-rc.1" }},
+		{name: "move, pre-release over an older copy", kind: KindMove, existing: true, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "9.9.9-rc.1" }},
+		{name: "open-installed, pre-release of the installed version", kind: KindOpenInstalled, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "1.0.0-rc.1" }},
+		{name: "move, pre-release of the installed version", kind: KindMove, existing: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "9.9.9-rc.1", "9.9.9" }},
+		{name: "move, empty pre-release suffix", kind: KindMove,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "9.9.9-" }},
+		{name: "move, pre-release suffix with a slash", kind: KindMove, existing: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "9.9.9-rc/1" }},
+		{name: "open-installed, pre-release of a newer version", kind: KindOpenInstalled,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion = "1.0.1-rc.1" }},
+		// A same-core installed copy carries its --version: rc.4 < rc.5 < final (office Mac, rc.4).
+		{name: "move, rc.5 over an installed rc.4", kind: KindMove, existing: true, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "9.9.9-rc.5", "9.9.9-rc.4" }},
+		{name: "move, final over an installed rc.5", kind: KindMove, existing: true, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "9.9.9", "9.9.9-rc.5" }},
+		{name: "move, rc.5 over an installed final", kind: KindMove, existing: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "9.9.9-rc.5", "9.9.9" }},
+		{name: "move, rc.5 over the same rc.5", kind: KindMove, existing: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "9.9.9-rc.5", "9.9.9-rc.5" }},
+		{name: "open-installed, installed final for an rc.5", kind: KindOpenInstalled, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "1.0.0-rc.5", "1.0.0" }},
+		{name: "open-installed, installed rc.5 for the same rc.5", kind: KindOpenInstalled, ok: true,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "1.0.0-rc.5", "1.0.0-rc.5" }},
+		{name: "open-installed, installed rc.4 for an rc.5", kind: KindOpenInstalled,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "1.0.0-rc.5", "1.0.0-rc.4" }},
+		{name: "open-installed, installed rc.5 for the final", kind: KindOpenInstalled,
+			mutate: func(_ *testing.T, f *rbFix) { f.job.NewVersion, f.job.OldVersion = "1.0.0", "1.0.0-rc.5" }},
 
 		{name: "move, no copy but an old version", kind: KindMove,
 			mutate: func(_ *testing.T, f *rbFix) { f.job.OldVersion = "1.0.0" }},
@@ -1009,6 +1041,54 @@ func TestInstaller_MoveReplaceOlder(t *testing.T) {
 	}
 	if f.trashed[0].at < HealthStable {
 		t.Errorf("old copy trashed at %v, before health", f.trashed[0].at)
+	}
+}
+
+// rc.1's job (debug rc1-mover-not-triggered): a pre-release passes ReadJob, replaces the older
+// release and is healthy only once the daemon answers its full version.
+func TestInstaller_MovePreRelease(t *testing.T) {
+	f := newMoveFix(t, KindMove, true)
+	f.job.NewVersion = "9.9.9-rc.1"
+	if err := os.WriteFile(filepath.Join(f.job.Staged, "version"), []byte(f.job.NewVersion), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "job.json")
+	if err := WriteJob(path, f.job); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadJob(path); err != nil {
+		t.Fatalf("ReadJob refused the pre-release job: %v", err)
+	}
+	daemon := "v1.0.0"
+	f.daemonV = func() (string, error) { return daemon, nil }
+	f.onOpen = func(newApp bool) {
+		f.gui, f.alive[500] = []int{500}, true
+		if newApp {
+			daemon = "v9.9.9" // the core alone is not this build
+		}
+	}
+	if r := f.run(); r.Outcome != OutcomeRolledBack || r.Reason != "health" {
+		t.Fatalf("daemon v9.9.9: result = %+v, want rolled-back health", r)
+	}
+
+	f = newMoveFix(t, KindMove, true)
+	f.job.NewVersion = "9.9.9-rc.1"
+	if err := os.WriteFile(filepath.Join(f.job.Staged, "version"), []byte(f.job.NewVersion), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	daemon = "v1.0.0"
+	f.daemonV = func() (string, error) { return daemon, nil }
+	f.onOpen = func(newApp bool) {
+		f.gui, f.alive[500] = []int{500}, true
+		if newApp {
+			daemon = "v9.9.9-rc.1"
+		}
+	}
+	if r := f.run(); r.Outcome != OutcomeUpdated || r.NewVersion != "9.9.9-rc.1" {
+		t.Fatalf("result = %+v, want updated to 9.9.9-rc.1", r)
+	}
+	if siMarker(t, f.job.Target) != "9.9.9-rc.1" {
+		t.Error("the pre-release is not installed")
 	}
 }
 

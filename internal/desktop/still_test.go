@@ -132,10 +132,10 @@ func TestStill_ControllerRefinesOnceThenIdleRefreshes(t *testing.T) {
 
 // The refine bitrate never exceeds the ceiling.
 func TestStill_RefineBitrateIsBoundedByTheCeiling(t *testing.T) {
-	if got := refineBps(ceilingBps); got != ceilingBps {
+	if got := refineBps(ceilingBps, ceilingBps); got != ceilingBps {
 		t.Errorf("refineBps(ceiling) = %d, want the ceiling", got)
 	}
-	if got := refineBps(floorBps); got != refineFactor*floorBps {
+	if got := refineBps(floorBps, ceilingBps); got != refineFactor*floorBps {
 		t.Errorf("refineBps(floor) = %d, want %d", got, refineFactor*floorBps)
 	}
 }

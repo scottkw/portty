@@ -19,6 +19,8 @@ func TestCaptureSize(t *testing.T) {
 		{"never upscales", 800, 600, 1, 2560, 800, 600},
 		{"odd result rounds down to even", 1001, 601, 1, 2560, 1000, 600},
 		{"no cap when maxLong is zero", 3000, 2000, 2, 0, 6000, 4000},
+		{"ultrawide stays native under the default cap", 3440, 1440, 1, DefaultMaxLongEdge, 3440, 1440},
+		{"5K display is capped at 3840", 2560, 1440, 2, DefaultMaxLongEdge, 3840, 2160},
 	}
 	for _, c := range cases {
 		w, h := captureSize(c.pw, c.ph, c.scale, c.maxLong)

@@ -30,6 +30,31 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+func TestComparePre(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"2.0.0-rc.4", "2.0.0-rc.5", -1}, {"2.0.0-rc.5", "2.0.0", -1}, {"2.0.0-rc.4", "2.0.0", -1},
+		{"2.0.0-rc.10", "2.0.0-rc.9", 1}, {"2.0.0", "2.0.0", 0}, {"v2.0.0-rc.5", "2.0.0-rc.5", 0},
+		{"2.0.0-rc.1", "1.9.9", 1}, {"2.0.0", "2.0.1-rc.1", -1}, {"2.0.0-rc", "2.0.0-rc.1", -1},
+		{"2.0.0-1", "2.0.0-rc", -1}, {"2.0.0-beta.2", "2.0.0-rc.1", -1},
+	} {
+		got, err := ComparePre(c.a, c.b)
+		if err != nil || got != c.want {
+			t.Errorf("ComparePre(%q, %q) = %d, %v; want %d", c.a, c.b, got, err, c.want)
+		}
+		if back, err := ComparePre(c.b, c.a); err != nil || back != -c.want {
+			t.Errorf("ComparePre(%q, %q) = %d, %v; want %d", c.b, c.a, back, err, -c.want)
+		}
+	}
+	for _, bad := range [][2]string{{"2.0.0-", "2.0.0"}, {"2.0.0-rc/1", "2.0.0"}, {"2.0", "2.0.0"}, {"2.0.0", ""}} {
+		if _, err := ComparePre(bad[0], bad[1]); err == nil {
+			t.Errorf("ComparePre(%q, %q) accepted", bad[0], bad[1])
+		}
+	}
+}
+
 func TestParseVersion(t *testing.T) {
 	if v, err := ParseVersion("v1.10.3"); err != nil || v != [3]int{1, 10, 3} {
 		t.Errorf("ParseVersion(v1.10.3) = %v, %v", v, err)
@@ -37,6 +62,17 @@ func TestParseVersion(t *testing.T) {
 	for _, s := range []string{"", "v", "1.2", "1.2.3.4", "1.2.3-beta.1", "1.2.x", " 1.2.3", "01.2.3"} {
 		if _, err := ParseVersion(s); err == nil {
 			t.Errorf("ParseVersion(%q) accepted", s)
+		}
+	}
+}
+
+func TestCore(t *testing.T) {
+	for in, want := range map[string]string{
+		"2.0.0-rc.1": "2.0.0", "v2.0.0-beta.2": "v2.0.0", "2.0.0-rc-1": "2.0.0", "2.0.0": "2.0.0",
+		"2.0.0-": "2.0.0-", "2.0.0-rc/1": "2.0.0-rc/1", "2.0.0-rc 1": "2.0.0-rc 1", "": "",
+	} {
+		if got := Core(in); got != want {
+			t.Errorf("Core(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
