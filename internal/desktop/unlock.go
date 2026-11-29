@@ -45,8 +45,12 @@ const (
 	// about 2 s after macOS accepts the password, and a loaded Mac took 2.3 s to
 	// accept it (23-10 F-late-success), so 3 s retyped real successes.
 	unlockCheck = 10 * time.Second
-	unlockPoll  = 250 * time.Millisecond // between lock reads while polling
-	unlockLate  = 30 * time.Second       // after a typed submit ends without success, an unlock this soon is still its success
+	// unlockFlagLag is the wait after a still-locked check before the retype's
+	// fresh lock read: longer than the flag's ~2 s lag, so an acceptance late in
+	// the check is seen and never typed over (ME-01).
+	unlockFlagLag = 3 * time.Second
+	unlockPoll    = 250 * time.Millisecond // between lock reads while polling
+	unlockLate    = 30 * time.Second       // after a typed submit ends without success, an unlock this soon is still its success
 
 	unlockSpacing     = 5 * time.Second  // no submit this soon after an attempt that typed
 	unlockPause       = 15 * time.Minute // how long unlock stays paused after the failures
@@ -320,8 +324,13 @@ func (m *Manager) attemptUnlock(v *viewer, secret secretBytes, r *ulRun) unlockR
 	if !m.lockedAfterReturn() {
 		return ulUnlocked
 	}
-	// Still locked: one retype from the same strokes, never a second. Its reads
-	// stop it at the first key if the first typing's success has landed since.
+	// Still locked: one retype from the same strokes, never a second. The flag
+	// lags acceptance, so wait past the lag and read again before any key; a
+	// late acceptance then ends here as this submit's success.
+	m.unlockSleep(unlockFlagLag)
+	if res, ok := m.lockedForKey(r); !ok {
+		return res
+	}
 	m.unlockProgress(unlockRetrying)
 	if res, ok := m.typeStrokes(r, strokes); !ok {
 		return res
