@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$pid" ]; then
-  pid=$(ps -axww -o pid=,args= | awk '$2 ~ /\/Portty$/ && $3 == "daemon" {print $1; exit}')
+  pid=$(ps -axww -o pid=,args= | awk '$2 ~ /\/Portty$/ && $3 == "daemon" !p {print $1; p=1}')  # read all input: an early exit SIGPIPEs ps and pipefail kills the script
   [ -n "$pid" ] || { echo "desktop-soak: no Portty daemon process found; pass --pid" >&2; exit 1; }
 fi
 sock="$HOME/Library/Application Support/portty/daemon.sock"
