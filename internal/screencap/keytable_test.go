@@ -44,6 +44,22 @@ func TestKeytable_UniqueAndNamed(t *testing.T) {
 	}
 }
 
+func TestCodeForVK_ReversesKeyTable(t *testing.T) {
+	for code, e := range keyTable {
+		if got, ok := CodeForVK(e.vk); !ok || got != code {
+			t.Errorf("CodeForVK(%#x) = %q, %v; want %q, true", e.vk, got, ok, code)
+		}
+	}
+	for vk, code := range map[uint16]string{0x7B: "ArrowLeft", 0x7C: "ArrowRight", 0x31: "Space", 0x14: "Digit3", 0x67: "F11"} {
+		if got, ok := CodeForVK(vk); !ok || got != code {
+			t.Errorf("CodeForVK(%#x) = %q, %v; want %q, true", vk, got, ok, code)
+		}
+	}
+	if got, ok := CodeForVK(0x3F); ok { // kVK_Function
+		t.Errorf("CodeForVK(0x3f) = %q, true; want no entry", got)
+	}
+}
+
 // TestKeytable_MatchesEventsH checks every entry against the macOS SDK header:
 // a wrong kVK types the wrong key on every layout.
 func TestKeytable_MatchesEventsH(t *testing.T) {
