@@ -1063,8 +1063,16 @@ func (m *Manager) startSource() error {
 // restartSource stops the source, if any, and starts a new one (stall recovery,
 // wake, retry). It does nothing without a viewer or while a start is in flight.
 func (m *Manager) restartSource() error {
+	return m.restartSourceIf(func() bool { return true })
+}
+
+// restartSourceIf is restartSource for a caller that judged the source from an
+// earlier snapshot (ensureSource): still runs under mu and says whether that
+// judgement holds. A join or another restart may have replaced the source in
+// between, and restarting that healthy new one is a spurious second start.
+func (m *Manager) restartSourceIf(still func() bool) error {
 	m.mu.Lock()
-	if m.closed.Load() || m.Viewers() == 0 || m.starting {
+	if m.closed.Load() || m.Viewers() == 0 || m.starting || !still() {
 		m.mu.Unlock()
 		return nil
 	}
