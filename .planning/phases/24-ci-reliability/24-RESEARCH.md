@@ -420,7 +420,7 @@ Verification commands the plans should carry (not a Nyquist section):
 - Relay set: the `-run` regexp in Root Cause 4 with `-count=60 -short`
 - Handoff additionally at default GOMAXPROCS, `-count=300`
 - Full suite: `GOTOOLCHAIN=go1.26.11 go test -race -short ./...` then `cd frontend && pnpm test`
-- TESTING.md: any new test file goes in Section 2 (and Section 4 if it covers a later-milestone requirement); run `bash tests/check-traceability-paths.sh` (standing rule in `/Users/ken/dev/portty/CLAUDE.md`)
+- TESTING.md: any new test file goes in Section 2 (and Section 4 if it covers a later-milestone requirement); run `bash tests/check-traceability-paths.sh` (standing rule in the repo-root `CLAUDE.md`)
 
 ## Security Domain
 
@@ -447,9 +447,9 @@ No change touches token validation, CSP or the tailnet-only bind (the project co
 
 ## Project Constraints (from CLAUDE.md)
 
-- `/Users/ken/dev/portty/CLAUDE.md`: `TESTING.md` is the canonical regression-suite home; any phase that adds, renames or removes tests updates it (Section 2 manifest, Section 5 manual items, Section 4 traceability rows with repo-relative `.go/.ts/.tsx/.sh` paths); run `bash tests/check-traceability-paths.sh` before committing; re-apply branch protection if `build.yml` matrix entries change.
-- `/Users/ken/dev/portty/.claude/CLAUDE.md`: Go/Wails/React/tsnet stack kept; Chesterton's Fence before removing anything (do not delete the stalled-viewer or timing assertions without saying why); security (token-gated tailnet-only links, CSP) stays intact; GSD workflow enforcement (changes go through a GSD command).
-- `/Users/ken/dev/CLAUDE.md`: Go: `go fmt`, `golangci-lint`, context-aware functions; Testing: 80%+ coverage in critical components, integration tests; "Silent Fallbacks: `or {}` converts hard failures into silent corruption. Let it crash"; "Premature Abstraction: need 3 real examples before abstracting" (do not build a generic emit-wait framework from two cases; `isStarted` plus a one-line comment is enough).
+- `CLAUDE.md` (repo root): `TESTING.md` is the canonical regression-suite home; any phase that adds, renames or removes tests updates it (Section 2 manifest, Section 5 manual items, Section 4 traceability rows with repo-relative `.go/.ts/.tsx/.sh` paths); run `bash tests/check-traceability-paths.sh` before committing; re-apply branch protection if `build.yml` matrix entries change.
+- `.claude/CLAUDE.md`: Go/Wails/React/tsnet stack kept; Chesterton's Fence before removing anything (do not delete the stalled-viewer or timing assertions without saying why); security (token-gated tailnet-only links, CSP) stays intact; GSD workflow enforcement (changes go through a GSD command).
+- `~/dev/CLAUDE.md` (parent directory): Go: `go fmt`, `golangci-lint`, context-aware functions; Testing: 80%+ coverage in critical components, integration tests; "Silent Fallbacks: `or {}` converts hard failures into silent corruption. Let it crash"; "Premature Abstraction: need 3 real examples before abstracting" (do not build a generic emit-wait framework from two cases; `isStarted` plus a one-line comment is enough).
 - Memory constraints observed in this research: no host tailscaled or 100.x contact, no Tart VMs, no mounting of real user files, and only scratch writes (all repros ran in the scratchpad, loopback only).
 
 ## Sources
