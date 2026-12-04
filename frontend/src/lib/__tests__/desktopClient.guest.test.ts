@@ -435,6 +435,25 @@ describe('signal-guest-v1.jsonl golden lines', () => {
     expect(lastT(e).types()).toEqual(['hello', 'offer'])
   })
 
+  it('decodes shortcuts-rights-control to the control rights and a shortcuts Map (Phase 25)', async () => {
+    const e = setup()
+    const seen: unknown[] = []
+    e.client.on('shortcuts', (s) => seen.push(s))
+    e.client.start()
+    lastT(e).open()
+    const line = (name: string) => lines.find((l) => l.name === name)!.wire
+    for (const n of ['hello-guest', 'admission-admitted', 'shortcuts-rights-control']) lastT(e).recv(line(n))
+    await settle()
+    expect(e.events[e.events.length - 1]).toEqual(['rights', { control: true, clipboard: false, surface: false }])
+    // The guest hello carries no field (null); the rights message that grants control sets them.
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toBeNull()
+    const m = seen[1] as Map<string, { keys: string[]; enabled: boolean }>
+    expect(m).toBeInstanceOf(Map)
+    expect(m.get('spotlight')).toEqual({ keys: [], enabled: false })
+    expect(m.get('spaceRight')).toEqual({ keys: ['ControlLeft', 'MetaLeft', 'ArrowRight'], enabled: true })
+  })
+
   it('decodes each lease line to its state, with a name only for the other holder', async () => {
     const e = setup()
     await hello(e)
