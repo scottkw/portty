@@ -110,6 +110,22 @@ func KeyCode(code string) (vk uint16, ok bool) {
 	return e.vk, ok
 }
 
+// vkCodes is the reverse of keyTable; a vk appears once (TestKeytable_UniqueAndNamed).
+var vkCodes = func() map[uint16]string {
+	m := make(map[uint16]string, len(keyTable))
+	for code, e := range keyTable {
+		m[e.vk] = code
+	}
+	return m
+}()
+
+// CodeForVK returns the W3C KeyboardEvent.code for a kVK; ok is false for a vk
+// with no entry.
+func CodeForVK(vk uint16) (code string, ok bool) {
+	code, ok = vkCodes[vk]
+	return code, ok
+}
+
 // KeyName returns the kVK constant name of a code ("" for no entry).
 func KeyName(code string) string { return keyTable[code].name }
 
