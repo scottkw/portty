@@ -333,3 +333,79 @@ func TestAudio_GoldenLines(t *testing.T) {
 		t.Errorf("a state message with no audio failure is %s, want %s", got, want)
 	}
 }
+
+// TestShortcutsGolden_Lines: the Phase 25 shortcuts field on the v1 wire, the
+// shape Portty Mobile and the web viewer read. hello-server-shortcuts decodes
+// into msgHello and marshals back equal with every entry's keys non-nil; a hello
+// or rights message without the field marshals as it did before it existed
+// (omitempty), and ProtocolVersion stays 1. shortcuts-rights-control's byte
+// round trip is TestGuestViewer_Golden's.
+func TestShortcutsGolden_Lines(t *testing.T) {
+	if ProtocolVersion != 1 {
+		t.Fatalf("ProtocolVersion is %d, want 1 (the shortcuts field is optional)", ProtocolVersion)
+	}
+	semantically := func(b []byte) any {
+		var v any
+		if err := json.Unmarshal(b, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	lines := map[string]json.RawMessage{}
+	for _, l := range readGolden(t, "testdata/signal-v1.jsonl") {
+		lines[l.Name] = l.Wire
+	}
+	for _, l := range readGolden(t, "testdata/signal-guest-v1.jsonl") {
+		lines[l.Name] = l.Wire
+	}
+
+	wire, ok := lines["hello-server-shortcuts"]
+	if !ok {
+		t.Fatal(`golden line "hello-server-shortcuts" is missing`)
+	}
+	var h msgHello
+	if err := json.Unmarshal(wire, &h); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Shortcuts) == 0 {
+		t.Fatal("hello-server-shortcuts decoded with no shortcuts")
+	}
+	for name, s := range h.Shortcuts {
+		if s.Keys == nil {
+			t.Errorf("hello-server-shortcuts %s: keys decoded as null, want an array", name)
+		}
+	}
+	back, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(semantically(back), semantically(wire)) {
+		t.Errorf("hello-server-shortcuts marshals back as %s, want %s", back, wire)
+	}
+
+	var plain msgHello
+	if err := json.Unmarshal(lines["hello-server"], &plain); err != nil {
+		t.Fatal(err)
+	}
+	if plain.Shortcuts != nil {
+		t.Errorf("hello-server decoded with shortcuts %v, want nil", plain.Shortcuts)
+	}
+	if back, err := json.Marshal(plain); err != nil || bytes.Contains(back, []byte(`"shortcuts"`)) {
+		t.Errorf("hello-server marshals as %s (%v), want no shortcuts key", back, err)
+	}
+
+	got, err := json.Marshal(msgRights{Type: typeRights, Rights: rightsMap(RightsViewOnly)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want bytes.Buffer
+	if err := json.Compact(&want, lines["rights-view-only"]); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want.String() {
+		t.Errorf("a view-only rights message is %s, want rights-view-only %s", got, want.String())
+	}
+	if _, ok := lines["shortcuts-rights-control"]; !ok {
+		t.Error(`golden line "shortcuts-rights-control" is missing`)
+	}
+}

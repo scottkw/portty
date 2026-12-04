@@ -67,7 +67,7 @@ func (m *Manager) SetRights(id ViewerID, control, clipboard bool) error {
 	}
 	m.syncTap() // control on starts the tap, the last controller off stops it
 	m.kickLease()
-	_ = send(context.Background(), v.ws, msgRights{Type: typeRights, Rights: rightsMap(r)})
+	_ = send(context.Background(), v.ws, msgRights{Type: typeRights, Rights: rightsMap(r), Shortcuts: m.shortcutsFor(r)}) // read after m.rmu is released
 	return nil
 }
 

@@ -16,3 +16,4 @@
 {"name":"lease-physical","dir":"server","valid":true,"wire":{"type":"lease","state":"physical"}}
 {"name":"lease-unavailable","dir":"server","valid":true,"wire":{"type":"lease","state":"unavailable"}}
 {"name":"lease-free","dir":"server","valid":true,"wire":{"type":"lease","state":"free"}}
+{"name":"shortcuts-rights-control","dir":"server","valid":true,"wire":{"type":"rights","rights":{"clipboard":false,"control":true,"surface":false},"shortcuts":{"lockScreen":{"keys":["ControlLeft","MetaLeft","KeyQ"],"enabled":true},"spaceLeft":{"keys":["ControlLeft","MetaLeft","ArrowLeft"],"enabled":true},"spaceRight":{"keys":["ControlLeft","MetaLeft","ArrowRight"],"enabled":true},"spotlight":{"keys":[],"enabled":false}}}}

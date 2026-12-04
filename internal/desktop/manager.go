@@ -120,6 +120,10 @@ type msgHello struct {
 	// Version is the running Portty (own-account hello only): an open page that
 	// was served by another version reloads once after an upgrade.
 	Version string `json:"version,omitempty"`
+	// Shortcuts maps an action name to the Mac's configured chord (W3C codes,
+	// modifiers first). Sent to viewers holding control; omitted by hosts that
+	// cannot read them, and a viewer then uses its built-in defaults.
+	Shortcuts map[string]Shortcut `json:"shortcuts,omitempty"`
 }
 
 type msgAnswer struct {
@@ -208,6 +212,10 @@ type Deps struct {
 	// Copy and Paste; nil means screencap.NewPasteboard, which refuses under
 	// tests, so tests inject a fake.
 	Pasteboard PasteboardBridge
+	// Shortcuts reads the host's configured system shortcuts for the hello and
+	// the control-granting rights message; nil means screencap.ReadShortcuts,
+	// which refuses under tests, so tests inject a fake.
+	Shortcuts func() (map[string]Shortcut, error)
 	// Notify posts the approval-lapse notification when the daemon is its sender; nil means log-only.
 	Notify func(id, title, body string)
 	// OnViewerJoin and OnViewerLeave fire once per viewer, own-account or guest,
@@ -551,6 +559,9 @@ func NewManager(d Deps) (*Manager, error) {
 	if d.Pasteboard == nil {
 		d.Pasteboard = screencap.NewPasteboard()
 	}
+	if d.Shortcuts == nil {
+		d.Shortcuts = screencap.ReadShortcuts
+	}
 	m := &Manager{
 		d: d, ctx: context.Background(), viewers: make(map[ViewerID]*viewer),
 		reasons: make(map[string]string), kick: make(chan struct{}, 1), tickViewers: stateTickViewers, tickIdle: stateTickIdle,
@@ -735,7 +746,8 @@ func (m *Manager) ServeDesktopViewerAs(ctx context.Context, c *websocket.Conn, a
 			"clipboard": rights&RightsClipboard != 0,
 			"surface":   rights&RightsSurface != 0,
 		},
-		Version: m.d.Version,
+		Version:   m.d.Version,
+		Shortcuts: m.shortcutsFor(rights),
 	}
 	if err := send(ctx, c, hello); err != nil {
 		return

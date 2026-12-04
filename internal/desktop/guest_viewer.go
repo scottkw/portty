@@ -49,9 +49,11 @@ type msgAdmission struct {
 }
 
 // msgRights tells a guest what it may do now: the same map the hello carries.
+// The shortcuts field rides along whenever the message grants control.
 type msgRights struct {
-	Type   string          `json:"type"`
-	Rights map[string]bool `json:"rights"`
+	Type      string              `json:"type"`
+	Rights    map[string]bool     `json:"rights"`
+	Shortcuts map[string]Shortcut `json:"shortcuts,omitempty"`
 }
 
 func rightsMap(r Rights) map[string]bool {
@@ -166,7 +168,7 @@ func (m *Manager) ServeGuestViewer(ctx context.Context, c *websocket.Conn, admit
 	if send(ctx, c, msgAdmission{Type: typeAdmission, State: admissionAdmitted}) != nil {
 		return
 	}
-	if send(ctx, c, msgRights{Type: typeRights, Rights: rightsMap(rights)}) != nil {
+	if send(ctx, c, msgRights{Type: typeRights, Rights: rightsMap(rights), Shortcuts: m.shortcutsFor(rights)}) != nil {
 		return
 	}
 	v := &viewer{
