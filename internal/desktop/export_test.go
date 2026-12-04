@@ -79,6 +79,20 @@ func (m *Manager) SetTicksForTest(viewers, idle time.Duration) {
 	m.tickViewers, m.tickIdle = viewers, idle
 }
 
+// SetShortcutsWaitForTest changes how long a message waits for the preferences
+// read; call before Start.
+func (m *Manager) SetShortcutsWaitForTest(d time.Duration) { m.scWait = d }
+
+// WaitShortcutsReadForTest returns once no preferences read is in flight.
+func (m *Manager) WaitShortcutsReadForTest() {
+	m.scMu.Lock()
+	rd := m.scRead
+	m.scMu.Unlock()
+	if rd != nil {
+		<-rd.done
+	}
+}
+
 // BumpEpochForTest is what a surface change does to the input epoch.
 func (m *Manager) BumpEpochForTest() uint32 { return m.bumpEpoch() }
 

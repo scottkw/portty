@@ -410,6 +410,12 @@ type Manager struct {
 	// stay in the same order; a leaf lock.
 	rmu sync.Mutex
 
+	// scMu guards scRead, the preferences read in flight (shortcuts.go); a leaf
+	// lock. scWait is how long a message waits for that read.
+	scMu   sync.Mutex
+	scRead *shortcutsRead
+	scWait time.Duration
+
 	vmu      sync.Mutex
 	viewers  map[ViewerID]*viewer
 	sizeW    int
@@ -567,6 +573,7 @@ func NewManager(d Deps) (*Manager, error) {
 	m := &Manager{
 		d: d, ctx: context.Background(), viewers: make(map[ViewerID]*viewer),
 		reasons: make(map[string]string), kick: make(chan struct{}, 1), tickViewers: stateTickViewers, tickIdle: stateTickIdle,
+		scWait: shortcutsWait,
 	}
 	m.vpkt = rtp.NewPacketizer(outboundMTU, 0, 0, &codecs.H264Payloader{}, rtp.NewRandomSequencer(), h264Capability.ClockRate)
 	m.aclk = newAudioClock()

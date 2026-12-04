@@ -383,3 +383,62 @@ func TestShortcuts_SetRightsLastSwapIsLastMessage(t *testing.T) {
 		t.Errorf("guest's last rights message says control=%v, live rights say control=%v", got, want)
 	}
 }
+
+// wedgedReader gives a tracer server b as its reader and a wait of a few
+// milliseconds, the bound under test.
+func wedgedReader(b *blockingShortcuts) tracerOpt {
+	return func(env *tracerEnv, d *desktop.Deps) {
+		d.Shortcuts = b.read
+		env.preStart = func(m *desktop.Manager) { m.SetShortcutsWaitForTest(5 * time.Millisecond) }
+	}
+}
+
+// TestShortcuts_WedgedReadDoesNotHoldTheHello: a preferences read that never
+// returns (cfprefsd wedged) does not hold the own-account hello: it goes out
+// without the field after the wait, one debug line is logged, and the viewer
+// joins and streams.
+func TestShortcuts_WedgedReadDoesNotHoldTheHello(t *testing.T) {
+	logs := captureLogs(t)
+	b := newBlockingShortcuts(t)
+	env := newTracerServer(t, wedgedReader(b))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tok := env.token(t, "g1")
+
+	if hello := ownHello(ctx, t, env, tok); hello["shortcuts"] != nil {
+		t.Errorf("hello %v carries shortcuts while the read is wedged", hello)
+	}
+	if n := logs.count("desktop: shortcuts unreadable"); n != 1 {
+		t.Errorf("%d \"desktop: shortcuts unreadable\" lines for one timed-out hello, want 1", n)
+	}
+	requireKeyframe(t, "viewer", env.join(ctx, t, tok).firstAU(t, 5*time.Second))
+}
+
+// TestShortcuts_WedgedReadIsShared: hellos that arrive while a read is wedged
+// share it rather than start their own, and once it ends the next hello reads
+// afresh.
+func TestShortcuts_WedgedReadIsShared(t *testing.T) {
+	b := newBlockingShortcuts(t)
+	env := newTracerServer(t, wedgedReader(b))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tok := env.token(t, "g1")
+
+	for i := range 2 {
+		if hello := ownHello(ctx, t, env, tok); hello["shortcuts"] != nil {
+			t.Errorf("hello %d %v carries shortcuts while the read is wedged", i+1, hello)
+		}
+	}
+	b.waitEntered(ctx, t)
+	if n := b.calls.Load(); n != 1 {
+		t.Errorf("reads = %d for two hellos during one wedged read, want 1", n)
+	}
+
+	b.release()
+	env.mgr.WaitShortcutsReadForTest() // the wedged read has ended
+	ownHello(ctx, t, env, tok)
+	env.mgr.WaitShortcutsReadForTest()
+	if n := b.calls.Load(); n != 2 {
+		t.Errorf("reads = %d after the wedged read ended and one more hello, want 2", n)
+	}
+}
