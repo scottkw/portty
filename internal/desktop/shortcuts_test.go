@@ -3,6 +3,7 @@ package desktop_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -107,4 +108,189 @@ func TestShortcuts_OwnAccountHelloCarriesTheMacsChords(t *testing.T) {
 	}
 
 	requireKeyframe(t, "viewer", env.join(ctx, t, tok).firstAU(t, 5*time.Second))
+}
+
+// ownHello dials an own-account viewer, says hello and returns the server's hello.
+func ownHello(ctx context.Context, t *testing.T, env *tracerEnv, tok string) map[string]any {
+	t.Helper()
+	c, _, err := env.dial(ctx, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.CloseNow() })
+	writeJSON(ctx, t, c, map[string]any{"type": "hello", "v": 1, "caps": map[string]int{"video": 1, "input": 1}})
+	return readType(ctx, t, c, "hello")
+}
+
+// sameShortcuts reports whether got matches the fake's map entry for entry.
+func sameShortcuts(got, want map[string]desktop.Shortcut) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for k, w := range want {
+		if g, ok := got[k]; !ok || g.Enabled != w.Enabled || !slices.Equal(g.Keys, w.Keys) {
+			return false
+		}
+	}
+	return true
+}
+
+// withShortcuts installs f as a guest env's reader on top of mods.
+func withShortcuts(f *fakeShortcuts, mods ...func(*desktop.Deps)) func(*desktop.Deps) {
+	return func(d *desktop.Deps) {
+		for _, m := range mods {
+			m(d)
+		}
+		d.Shortcuts = f.read
+	}
+}
+
+// TestShortcuts_FreshReadPerHello: every hello reads the preferences again (no
+// cache), so a change in System Settings is seen at the next connect.
+func TestShortcuts_FreshReadPerHello(t *testing.T) {
+	f := remappedMac(t)
+	env := newTracerServer(t, func(_ *tracerEnv, d *desktop.Deps) { d.Shortcuts = f.read })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tok := env.token(t, "g1")
+	for i := range 2 {
+		if sc, ok := shortcutsIn(t, ownHello(ctx, t, env, tok)); !ok || !sameShortcuts(sc, f.sc) {
+			t.Errorf("hello %d shortcuts = %v (present %v), want the reader's report", i+1, sc, ok)
+		}
+	}
+	if n := f.calls.Load(); n != 2 {
+		t.Errorf("reads = %d, want 2 for two hellos", n)
+	}
+}
+
+// TestShortcuts_ReadFailureLeavesFieldOut: a failed read leaves the field out,
+// logs one debug line for that message, and the viewer still joins and streams.
+func TestShortcuts_ReadFailureLeavesFieldOut(t *testing.T) {
+	logs := captureLogs(t)
+	f := &fakeShortcuts{err: errors.New("screencap: symbolic hot keys unreadable (code -90501)")}
+	env := newTracerServer(t, func(_ *tracerEnv, d *desktop.Deps) { d.Shortcuts = f.read })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tok := env.token(t, "g1")
+
+	hello := ownHello(ctx, t, env, tok)
+	if _, ok := hello["shortcuts"]; ok {
+		t.Errorf("hello %v carries shortcuts after a failed read", hello)
+	}
+	if n := logs.count("desktop: shortcuts unreadable"); n != 1 {
+		t.Errorf("%d \"desktop: shortcuts unreadable\" lines for one hello, want 1", n)
+	}
+	requireKeyframe(t, "viewer", env.join(ctx, t, tok).firstAU(t, 5*time.Second))
+}
+
+// TestShortcuts_UnwiredReaderRefusesUnderTest: with Deps.Shortcuts left nil the
+// Manager uses screencap.ReadShortcuts, which refuses under tests, so the hello
+// has no field and the viewer joins.
+func TestShortcuts_UnwiredReaderRefusesUnderTest(t *testing.T) {
+	env := newTracerServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tok := env.token(t, "g1")
+	if hello := ownHello(ctx, t, env, tok); hello["shortcuts"] != nil {
+		t.Errorf("hello %v carries shortcuts with the real reader under test", hello)
+	}
+	requireKeyframe(t, "viewer", env.join(ctx, t, tok).firstAU(t, 5*time.Second))
+}
+
+// TestShortcuts_ViewOnlyGuestNeverGetsThem: a guest admitted view-only never
+// gets the field, on its knock hello or its admission rights message, and the
+// preferences are never read for it.
+func TestShortcuts_ViewOnlyGuestNeverGetsThem(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	f := remappedMac(t)
+	e := newGuestEnv(t, withShortcuts(f))
+	c := e.dial(ctx, t, 1001, "nodeA")
+	writeJSON(ctx, t, c, map[string]any{"type": "hello", "v": 1, "caps": map[string]int{"video": 1, "input": 1}})
+	if hello := readType(ctx, t, c, "hello"); hello["shortcuts"] != nil {
+		t.Errorf("knock hello %v carries shortcuts", hello)
+	}
+	if m := readType(ctx, t, c, "admission"); m["state"] != "waiting" {
+		t.Fatalf("admission state %v, want waiting", m["state"])
+	}
+	if err := e.gs.Admit(e.pendingN(t, 1)[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if m := readType(ctx, t, c, "admission"); m["state"] != "admitted" {
+		t.Fatalf("admission state %v, want admitted", m["state"])
+	}
+	if rights := readType(ctx, t, c, "rights"); rights["shortcuts"] != nil {
+		t.Errorf("view-only admission rights %v carries shortcuts", rights)
+	}
+	if n := f.calls.Load(); n != 0 {
+		t.Errorf("reads = %d for a view-only guest, want 0", n)
+	}
+}
+
+// TestShortcuts_GuestGrantedControlBySetRights: the rights message that grants
+// control carries the shortcuts (one read); one without control does not and
+// reads nothing; the guest's hello never had them.
+func TestShortcuts_GuestGrantedControlBySetRights(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	f := remappedMac(t)
+	e := newGuestEnv(t, withShortcuts(f, withGuestInput(&fakeInputBridge{})))
+	g := e.joinGuest(ctx, t, 1001, "nodeA")
+	if g.hello["shortcuts"] != nil {
+		t.Errorf("guest hello %v carries shortcuts", g.hello)
+	}
+
+	if err := e.mgr.SetRights(g.viewerID(), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if sc, ok := shortcutsIn(t, g.wait(t, "rights", rightsIs(true, false))); !ok || !sameShortcuts(sc, f.sc) {
+		t.Errorf("control-granting rights shortcuts = %v (present %v), want the reader's report", sc, ok)
+	}
+	if n := f.calls.Load(); n != 1 {
+		t.Errorf("reads = %d after control on, want 1", n)
+	}
+
+	if err := e.mgr.SetRights(g.viewerID(), false, true); err != nil {
+		t.Fatal(err)
+	}
+	if m := g.wait(t, "rights", rightsIs(false, true)); m["shortcuts"] != nil {
+		t.Errorf("rights without control %v carries shortcuts", m)
+	}
+	if n := f.calls.Load(); n != 1 {
+		t.Errorf("reads = %d after control off, want still 1", n)
+	}
+}
+
+// TestShortcuts_GuestReadmittedWithControl: a guest whose stored grant holds
+// control reconnects; its knock hello has no field (the grant applies only
+// after admission) and the rights message after admission carries them.
+func TestShortcuts_GuestReadmittedWithControl(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	f := remappedMac(t)
+	e := newGuestEnv(t, withShortcuts(f))
+	old := e.knock(ctx, t, 1001, "nodeA")
+	e.connect(ctx, t, old)
+	if !e.gs.SetGrants(desktop.AdmissionKey{UserID: 1001, StableID: "stable-nodeA"}, desktop.RightsControl) {
+		t.Fatal("SetGrants: not admitted")
+	}
+
+	c := e.dial(ctx, t, 1001, "nodeA")
+	writeJSON(ctx, t, c, map[string]any{"type": "hello", "v": 1, "caps": map[string]int{"input": 1}})
+	if hello := readType(ctx, t, c, "hello"); hello["shortcuts"] != nil {
+		t.Errorf("knock hello %v carries shortcuts before admission", hello)
+	}
+	if m := readType(ctx, t, c, "admission"); m["state"] != "admitted" {
+		t.Fatalf("admission state %v, want admitted at once", m["state"])
+	}
+	rights := readType(ctx, t, c, "rights")
+	if r, _ := rights["rights"].(map[string]any); r["control"] != true {
+		t.Fatalf("rights %v, want the stored control", rights)
+	}
+	if sc, ok := shortcutsIn(t, rights); !ok || !sameShortcuts(sc, f.sc) {
+		t.Errorf("readmission rights shortcuts = %v (present %v), want the reader's report", sc, ok)
+	}
+	if n := f.calls.Load(); n != 1 {
+		t.Errorf("reads = %d, want 1 (only the control-granting admission)", n)
+	}
 }
