@@ -92,6 +92,8 @@ int pc_symbolic_hotkeys(char **json, int *n) {
 			return pcHotkeyJSON(v, json, n);
 		} @catch (NSException *e) {
 			return kPCHotkeyExceptionErr;
+		} @catch (id e) { // any other thrown object, which the clause above does not match
+			return kPCHotkeyExceptionErr;
 		}
 	}
 }
@@ -124,6 +126,8 @@ int pc_symbolic_hotkeys_sample(int kind, char **json, int *n) {
 				return pcHotkeyJSON(@[d], json, n);
 			}
 		} @catch (NSException *e) {
+			return kPCHotkeyExceptionErr;
+		} @catch (id e) { // any other thrown object, which the clause above does not match
 			return kPCHotkeyExceptionErr;
 		}
 	}
