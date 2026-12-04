@@ -34,7 +34,7 @@ completed: 2026-12-04
 status: complete
 commits: 3
 plan_head_before: 6f0aa34ec23371b87e51ef9134bee128ffda84f3
-plan_head_after: 7f1e1d4e64e78b4174b52d37043a8ed3fef3e56c
+plan_head_after: b6f0c286
 actuals:
   tokens: 14000
   tasks: 3
@@ -49,9 +49,9 @@ The desktop package's CI flakes now pass every time: a watchdog test that double
 
 | Task | Commit | What |
 |------|--------|------|
-| 1 | 5f3db219 | `fakeSource.isStarted`; one emit after the restarted source started in RetryProbeFailKeepsLapse, NoAXNeverAwaiting, FrozenRestartRecovers |
-| 2 | 19a31531 | A-alone control phase in `newShapedScene`; relative assertions in SlowViewer, MediumLink, StillScreen |
-| 3 | 7f1e1d4e | PRODUCT races in `ensureSource` and `watchdogStep` (see below); regression test |
+| 1 | 5b60fa96 | `fakeSource.isStarted`; one emit after the restarted source started in RetryProbeFailKeepsLapse, NoAXNeverAwaiting, FrozenRestartRecovers |
+| 2 | 44ef895e | A-alone control phase in `newShapedScene`; relative assertions in SlowViewer, MediumLink, StillScreen |
+| 3 | b6f0c286 | PRODUCT races in `ensureSource` and `watchdogStep` (see below); regression test |
 
 ## Run record (all `-race`; `uptime` is the load average at start of each run)
 
@@ -67,7 +67,7 @@ The 60-runs used a precompiled `-race` test binary built from the committed code
 | all `TestWatchdog_`, -cpu=1 -count=60 | 60/60 (352 s) | 5.9 / 9.1 / 9.9 |
 | all `TestWatchdog_`, -cpu=1 -count=60, re-run after the Task 3 product change | 60/60 | 8.5 / 84.1 / 141.1 |
 
-### Task 2 (code as of 19a31531; each run -cpu=1 -count=60)
+### Task 2 (code as of 44ef895e; each run -cpu=1 -count=60)
 
 | Test | Result | uptime at start | Control medians logged (A units/s, estimate, encoder target) |
 |------|--------|-----------------|------------------------------------------------------|
@@ -92,7 +92,7 @@ Note these 60-runs ran at moderate load (3 to 9 on 8 cores), well below the load
 | FINAL: -cpu=1 -count=100 | 100/100 | 12.3 / 102.9 / 151.8 |
 | FINAL: StaleSourceJudgementDoesNotRestart -count=50 | 50/50 | 9.4 / 84.1 / 141.1 |
 | FINAL: whole desktop package, `-race -short -count=3` | exit 0, 0 FAIL | 5.5 / 29.1 / 94.7 |
-| Same package run before the product fix (code of 19a31531) | exit 0 | 3.6 / 25.5 / 58.8 |
+| Same package run before the product fix (code of 44ef895e) | exit 0 | 3.6 / 25.5 / 58.8 |
 
 ## Extra CI-only flakes
 
@@ -118,13 +118,13 @@ To see whether the relative assertions survive the starvation the original failu
 - **Issue:** see "Extra CI-only flakes"; a stale snapshot caused a spurious second capture start.
 - **Fix:** `restartSourceIf` in manager.go with a `fanDone` identity check from ensureSource; watchdogStep reads `running` before the stall clock.
 - **Files modified:** internal/desktop/manager.go, internal/desktop/watchdog.go, internal/desktop/surface_export_test.go (two test exports), internal/desktop/surface_test.go (regression test)
-- **Commit:** 7f1e1d4e
+- **Commit:** b6f0c286
 - The plan listed surface_test.go as test-only unless a cause was established; the cause was established and was product code, which the plan's Task 3 action allows ("product code if a real extra restart happens, named as a product race").
 
 **2. [Rule 2 - guard] StillScreen vacuity guard**
 - StillScreen compares the post-pause estimate with the pre-pause median estimate; a median of 0 would make that comparison vacuous, so a zero median fails with a "could not sustain" message (a failure, not a skip).
 
-**3. Commit trailer:** the orchestrator constraints and the plan say `Claude Opus 5.5`; the session's attribution instruction says `Claude Sonnet 5.5`, the model actually running, so commits carry `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+**3. Commit trailer:** the commits were first made with a `Claude Sonnet 5.5` trailer; the orchestrator rewrote them (before merge, unpushed) to the required `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, so SHAs here are the rewritten ones.
 
 ## Test names for 24-04 (TESTING.md)
 
@@ -146,5 +146,5 @@ The three shaped-test 60-runs and the first package run were taken before the Ta
 
 ## Self-Check: PASSED
 
-- Commits 5f3db219, 19a31531, 7f1e1d4e exist on this branch; `bash tests/check-brand.sh` clean before each.
+- Commits 5b60fa96, 44ef895e, b6f0c286 exist on this branch; `bash tests/check-brand.sh` clean before each.
 - Acceptance greps for Task 1 and Task 2 checked (isStarted present in fakes and 3 watchdog tests; no 4_000_000 in SlowViewer; no 6_400_000 in StillScreen; MediumLink keeps 4_000_000; slices.Equal, 64<<20, goroutinesSettled present; no t.Skip; "could not sustain" present).
