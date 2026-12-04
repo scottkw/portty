@@ -6,10 +6,10 @@ current_phase: 24
 current_phase_name: CI Reliability
 status: executing
 stopped_at: v2.1 roadmap created (Phases 24-26); next /gsd-discuss-phase 24
-last_updated: "2026-12-04T06:52:51.159Z"
-last_activity: 2026-12-03
-last_activity_desc: v2.1 roadmap created (3 phases, 12/12 requirements mapped)
-state_head: 605b2df466679b5d62edcddf1b5959b0175d9ae3
+last_updated: "2026-12-04T06:53:48.251Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 24 execution started
+state_head: 6f0aa34ec23371b87e51ef9134bee128ffda84f3
 progress:
   total_phases: 3
   completed_phases: 0
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-03)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** v2.1 Host Shortcuts, Phase 24 CI Reliability
+**Current focus:** Phase 24 — CI Reliability
 
 ## Current Position
 
-Phase: 24 (CI Reliability) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-03 — v2.1 roadmap created (3 phases, 12/12 requirements mapped)
+Phase: 24 (CI Reliability) — EXECUTING
+Plan: 1 of 4
+Status: Executing Phase 24
+Last activity: 2026-12-04 — Phase 24 execution started
 
 Progress: [░░░░░░░░░░] 0%
 

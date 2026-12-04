@@ -87,12 +87,12 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
   2. Relay tests that use `setupTestServer` wait for their websocket handler goroutines to finish before the server goes away, as `pathclick_test.go` has done since 6aaa2670. No log line from one test lands in the next. The relay server tests pass 60 runs in a row the same way. (CIFL-01)
   3. Each fix removes the race itself, not its symptom: tests wait on events, and no fix adds a fixed sleep or a longer timeout. Any product race found is fixed minimally and named in the plan summary and the commit message. (CIFL-01)
   4. The full Go suite under `-race` and the vitest suite pass locally in one clean run. Three runs of `build.yml` on the phase's final commit, with no change between them, all pass on the first attempt. (CIFL-01)
-**Plans**: 4 plans
+**Plans**: 3/4 plans executed
 Plans:
 **Wave 1**
-- [ ] 24-01-PLAN.md — daemon: close the takeover share-server product race under startMu (regression test), DisconnectViewer viewer-list wait, Shutdown TempDir join, ShareExit verdict
-- [ ] 24-02-PLAN.md — desktop: watchdog single emit after start, shaped quality tests relative to an A-alone control, Surface verdict
-- [ ] 24-03-PLAN.md — relay: setupTestServer/setupInjectTestServer join their websocket handlers (regression test), NearCap verdict
+- [x] 24-01-PLAN.md — daemon: close the takeover share-server product race under startMu (regression test), DisconnectViewer viewer-list wait, Shutdown TempDir join, ShareExit verdict
+- [x] 24-02-PLAN.md — desktop: watchdog single emit after start, shaped quality tests relative to an A-alone control, Surface verdict
+- [x] 24-03-PLAN.md — relay: setupTestServer/setupInjectTestServer join their websocket handlers (regression test), NearCap verdict
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 24-04-PLAN.md — merged-tree proof: full Go -race and vitest clean run, 60-run of every named test, stressed and parallel runs, TESTING.md and todo
@@ -134,6 +134,6 @@ Plans:
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 24. CI Reliability | v2.1 | 0/4 | Not started | - |
+| 24. CI Reliability | v2.1 | 3/4 | In Progress | - |
 | 25. Mac Shortcuts in Send Keys | v2.1 | 0/TBD | Not started | - |
 | 26. v2.1.0 Release | v2.1 | 0/TBD | Not started | - |
