@@ -45,6 +45,11 @@ The dev host's own preferences match the spec's example: 79 and 81 are `(65535, 
 - Unknown modifier bits beyond the four modifiers and Fn/NumPad (e.g. CapsLock 0x10000) are ignored.
 - Ids and defaults could not be checked against a vanilla 27.2 here: the VMs are stopped, and booting one rejoins the tailnet. The Phase 26 remapped-VM check confirms them on a real Mac.
 
+### Amended at plan check (2026-12-04)
+- An entry with `enabled` true and no `value`, for a table id that has **no default chord** (launchpad 160, notificationCenter 163, doNotDisturb 175), is reported off (`{keys: [], enabled: false}`) rather than skipped. With nothing assigned, the shortcut does nothing, so reporting it off is the truthful answer, and it matches how a missing off-by-default id is reported. No Send Keys item uses these ids.
+- The ROADMAP note asks for ids and defaults to be checked against a real `com.apple.symbolichotkeys` in the VM "before writing them into fixtures". That is deferred, not dropped. The fixtures follow the spec table and the dev host's real dictionary (macOS 27.2.1, which matches the spec's remap example). Phase 26 captures the VM's real dictionary as the first step of its remapped-VM check, and it must update the defaults table and fixtures before tagging if any id or default differs (manual item in TESTING.md Category BP).
+- Ids outside the table are capped at 64, lowest first. `ReadShortcuts` logs one debug line when any are dropped.
+
 ### Hint and caption (UI)
 - The hint is the chord in Mac symbols, modifiers in ⌃ ⌥ ⇧ ⌘ order, then the key glyph (← → ↑ ↓, Space → "Space", Tab → ⇥, Escape → ⎋, letters/digits as their character, F-keys as "F11"). It is drawn in the existing `ContextMenu` `hint` slot, so the label stays exactly as today ("Previous Space") and the hint reads "⌃⌘←".
 - The hint shows the chord that will actually be sent: the reported one, or today's fallback. Lock Screen's hint changes from "Ctrl+Cmd+Q" to "⌃⌘Q" for consistency.
