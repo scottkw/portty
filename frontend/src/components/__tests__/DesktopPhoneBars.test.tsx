@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { DesktopClient } from '../../lib/desktopClient'
+import { parseShortcuts, type DesktopClient } from '../../lib/desktopClient'
 import { DesktopPhoneBars, type DesktopPhoneBarsProps, type PhoneModifier } from '../DesktopPhoneBars'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -211,6 +211,27 @@ describe('menus open upward', () => {
     expect(menu.style.top).toBe('180px') // anchored at the bar's top (300), opened upward by the menu's height (120)
     act(() => menuItem('Cmd+Tab').click())
     expect(p.sendChord).toHaveBeenCalledWith(['MetaLeft', 'Tab'])
+  })
+
+  it("Send Keys uses the Mac's reported chord: Previous Space reads ⌃⌘← and sends it (Phase 25)", () => {
+    rects(300)
+    const p = props({ shortcuts: parseShortcuts({ spaceLeft: { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true } }) })
+    render(p)
+    press(btn('Send Keys'))
+    expect(menuItem('Previous Space').querySelector('.desktop-menu__hint')?.textContent).toBe('⌃⌘←')
+    act(() => menuItem('Previous Space').click())
+    expect(p.sendChord).toHaveBeenCalledWith(['ControlLeft', 'MetaLeft', 'ArrowLeft'])
+  })
+
+  it('a spotlight the Mac turned off is disabled with Turned off on this Mac (Phase 25)', () => {
+    rects(300)
+    const p = props({ shortcuts: parseShortcuts({ spotlight: { keys: [], enabled: false } }) })
+    render(p)
+    press(btn('Send Keys'))
+    expect(menuItem('Cmd+Space').getAttribute('aria-disabled')).toBe('true')
+    expect(menuItem('Cmd+Space').querySelector('.desktop-menu__hint')?.textContent).toBe('Turned off on this Mac')
+    act(() => menuItem('Cmd+Space').click())
+    expect(p.sendChord).not.toHaveBeenCalled()
   })
 
   it('the key bar opens the same menu from its icon-only Send Keys', () => {

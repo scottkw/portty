@@ -787,6 +787,27 @@ describe('control bar (Phase 20-07 Task 1)', () => {
       act(() => menuItem('Previous Space').click())
       expect(keyPairs()).toEqual([['ControlLeft', true], ['ArrowLeft', true], ['ArrowLeft', false], ['ControlLeft', false]])
     })
+
+    it("on a phone the bar's Send Keys shows ⌃⌘← on Previous Space and puts that chord on the input channel", async () => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (q: string) => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+      )
+      render()
+      ownAccount()
+      act(() => client().emit('shortcuts', parseShortcuts({ spaceLeft: { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true } })))
+      await firstFrame()
+      client().sendInput.mockClear()
+      const phoneSendKeys = Array.from(container.querySelectorAll<HTMLButtonElement>('.keybar button')).find(
+        (b) => b.getAttribute('aria-label') === 'Send Keys' || b.textContent === 'Send Keys',
+      )!
+      act(() => { phoneSendKeys.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true })) })
+      expect(menuItem('Previous Space').querySelector('.desktop-menu__hint')?.textContent).toBe('⌃⌘←')
+      act(() => menuItem('Previous Space').click())
+      expect(keyPairs()).toEqual([
+        ['ControlLeft', true], ['MetaLeft', true], ['ArrowLeft', true],
+        ['ArrowLeft', false], ['MetaLeft', false], ['ControlLeft', false],
+      ])
+    })
   })
 })
 

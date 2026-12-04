@@ -1508,6 +1508,7 @@ export function DesktopView({
               swapOn,
               onSwapChange: toggleSwap,
               clipboard: phoneRights?.clipboard ? { onCopy: copyFromMac, onPaste: () => void pasteToMac(), busy: clipBusy } : undefined,
+              shortcuts,
             }}
           />
         )}
