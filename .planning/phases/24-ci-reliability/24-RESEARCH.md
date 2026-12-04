@@ -389,15 +389,19 @@ See Patterns 1 to 4 above (each validated in a scratch copy at `/private/tmp/cla
 | A5 | Additional flake D arithmetic (reader sleep overshoot under CI load) | Additional flakes | If the kick has another cause, the event-driven tick would not fix it |
 | A6 | Holding `startMu` in `commit` cannot deadlock with `enterWrite`/`frozen` on the takeover daemon | Pattern 4 | A deadlock would hang every handoff; the planner must read `enterWrite`/`frozen` before applying |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does a `gh run rerun` count as one of the "three runs ... pass first attempt"?**
    - What we know: `build.yml` has no `workflow_dispatch`; a push plus an open PR gives two distinct runs on one SHA; a rerun gives attempt 2 of the same run. CONTEXT says "run `gh workflow run` or re-run the same commit's Build twice more".
    - What's unclear: whether a PR from `gsd/v2.1-host-shortcuts` to `main` may be opened before milestone end (CONTEXT says the branch merges at milestone end).
    - Recommendation: open a draft PR for the CI check (push run + pull_request run) and rerun once; or add `workflow_dispatch` to `build.yml` (a CI change the owner has not asked for).
+   - **RESOLVED (orchestrator decision, owner: orchestrator, after execution):** no PR and no `build.yml` change. The three runs on the final pushed commit are the push run plus `gh run rerun <id>` of a fully passed run, done twice. The user's brief explicitly allows rerunning a fully passed run; rerunning failed jobs is forbidden. 24-04 covers only the local verification and does not push or re-run CI.
 2. **Which assertion shape does the owner accept for SlowViewer?** Relative-to-control (recommended) changes what the test asserts numerically (the 4 Mbps absolute threshold goes away) while keeping what it checks (a slow viewer does not drag others down). CONTEXT's discretion clause covers it; flag in the plan.
+   - **RESOLVED (24-02 Task 2):** the A-alone control phase with relative assertions is accepted; the absolute 4 Mbps threshold goes. "B told slow exactly once", the heap bound and the goroutine settle stay, and no shaped test skips itself. The same treatment applies to StillScreen and MediumLink, which share the fixture.
 3. **DisconnectViewer fix is not yet re-run under stress** (rate 1/150 under 24 busy loops, so a validating run is about 10 minutes). The planner should include a 150-run stressed check in the plan's verification.
+   - **RESOLVED (24-04 Task 2):** a 150-run at `-cpu=1` under 24 busy loops, run serialized on the merged tree so it cannot skew the parallel desktop runs.
 4. **Additional flakes A, C, D could not be reproduced here.** Each plan task should start with a reproduction attempt at default GOMAXPROCS and under full-package `-race -short`, and end with either a fix or a recorded-with-evidence note.
+   - **RESOLVED (24-01 Task 3 for C, 24-02 Task 3 for A, 24-03 Task 2 for D):** each starts with a reproduction attempt and ends with a root-cause fix or a recorded-with-evidence verdict in that plan's SUMMARY; no speculative edits. Flake B (Shutdown TempDir) is proven and fixed in 24-01 Task 3.
 
 ## Environment Availability
 
