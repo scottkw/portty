@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v2.1
 milestone_name: Host Shortcuts
 status: planning
-last_updated: "2026-12-04T04:25:12.938Z"
+last_updated: "2026-12-04T05:10:12.000Z"
 last_activity: 2026-12-03
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,17 +17,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-28)
+See: .planning/PROJECT.md (updated 2026-12-03)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Planning next milestone (v2.0 shipped 2026-11-28)
+**Current focus:** v2.1 Host Shortcuts, Phase 24 CI Reliability
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-03 — Milestone v2.1 started
+Phase: 24 of 26 (CI Reliability); v2.1 runs Phases 24-26 (3 phases)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-03 — v2.1 roadmap created (3 phases, 12/12 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0%
 
 
 ## Performance Metrics
@@ -166,6 +168,7 @@ Last activity: 2026-12-03 — Milestone v2.1 started
 ## Accumulated Context
 
 ### Roadmap Evolution
+- v2.1 Host Shortcuts roadmap created 2026-12-03: Phases 24-26 (CI reliability, Mac shortcuts in Send Keys, v2.1.0 release); 12/12 requirements mapped
 - v2.0 Desktop Sharing roadmap created 2026-11-24: Phases 17-23 (spike, self-install, unattended viewing, control, app and iPhone viewers, click-to-share, audio/quality/unlock/release); 39/39 requirements mapped
 - Phase 15 added: v1.2 Hardening (close pending v1.2 todos and flakes before milestone close; 2026-11-22)
 - Phase 18.1 inserted after Phase 18: Apple Silicon Release Pipeline: REL-01 and Phase 23's release items pulled forward (user approved 2026-11-25); depends on Phase 18
@@ -175,6 +178,9 @@ Last activity: 2026-12-03 — Milestone v2.1 started
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [Roadmap v2.1]: Phase 24 (flaky CI tests) runs first, by the owner's decision of 2026-11-28
+- [Roadmap v2.1]: The Mac side (HKEY-01..06) and the web viewer (SKEY-01..04) are one phase, 25: a vertical slice proven end to end on a remapped Mac, not a server phase followed by a client phase
+- [Roadmap v2.1]: A guest's hello goes out view-only before admission, and control arrives in a later `rights` message, so HKEY-05's allowed-control guests need the field outside the hello (likely on the `rights` message); settle at Phase 25 discuss
 - [Roadmap v2.0]: Phase 17 (real-Mac spike) gates the capture-host architecture (research conflict C1) and UNLK-01; Phase 19 is not planned until FEAS-02 is recorded
 - [Roadmap v2.0]: Self-install (Phase 18) is independent of the spike and lands before the first release that bundles a capture helper
 - [Roadmap v2.0]: Order is own-account always-available viewing in the browser (19), then control (20), app and iPhone viewers (21), click-to-share (22), audio/adaptive quality/unlock/release (23)
@@ -575,12 +581,12 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-11-28
-Stopped at: Milestone v2.0 completed and archived; next /gsd-new-milestone
+Last session: 2026-12-03
+Stopped at: v2.1 roadmap created (Phases 24-26); next /gsd-discuss-phase 24
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- Start Phase 24 (CI Reliability) with /gsd-discuss-phase 24
 - Owner, home Mac with the installed v1.2.x: update to v2.0.1 through the universal name (M-93 step 3, M-172 step 4) and M-171 (Put Back), per TESTING.md; office Mac: self-install to v2.0.1. This closes v2.0 Phase 23 SC4
 - v1.2.1-style patch: bump dompurify 3.4.17 to 3.4.18+ (todo dompurify-3418, due 2026-11-28)

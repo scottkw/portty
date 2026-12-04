@@ -51,11 +51,25 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| CIFL-01 | Phase 24 | Pending |
+| HKEY-01 | Phase 25 | Pending |
+| HKEY-02 | Phase 25 | Pending |
+| HKEY-03 | Phase 25 | Pending |
+| HKEY-04 | Phase 25 | Pending |
+| HKEY-05 | Phase 25 | Pending (guests get control after their hello; see Phase 25 notes) |
+| HKEY-06 | Phase 25 | Pending |
+| SKEY-01 | Phase 25 | Pending |
+| SKEY-02 | Phase 25 | Pending |
+| SKEY-03 | Phase 25 | Pending |
+| SKEY-04 | Phase 25 | Pending |
+| REL-02 | Phase 26 | Pending |
 
 **Coverage:**
 - v2.1 requirements: 12 total
-- Mapped to phases: 0 (filled by the roadmap)
+- Mapped to phases: 12
+- Unmapped: 0
+- Per phase: 24 (1), 25 (10), 26 (1)
 
 ---
 *Requirements defined: 2026-12-03*
-*Last updated: 2026-12-03 after defining milestone v2.1*
+*Last updated: 2026-12-03 after roadmap creation (traceability filled, Phases 24-26)*
