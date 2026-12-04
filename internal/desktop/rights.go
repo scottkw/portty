@@ -44,6 +44,11 @@ func (m *Manager) SetRights(id ViewerID, control, clipboard bool) error {
 	if clipboard {
 		r |= RightsClipboard
 	}
+	sc := m.shortcutsFor(r) // the slow preferences read, before every lock
+	// One swap-and-send at a time per viewer, so the last call to swap the bits
+	// is the last to tell the guest; m.rmu stays a leaf held only for the swap.
+	v.rightsSendMu.Lock()
+	defer v.rightsSendMu.Unlock()
 	m.rmu.Lock()
 	if v.cut.Load() { // being cut: it is gone as far as grants go
 		m.rmu.Unlock()
@@ -67,7 +72,7 @@ func (m *Manager) SetRights(id ViewerID, control, clipboard bool) error {
 	}
 	m.syncTap() // control on starts the tap, the last controller off stops it
 	m.kickLease()
-	_ = send(context.Background(), v.ws, msgRights{Type: typeRights, Rights: rightsMap(r), Shortcuts: m.shortcutsFor(r)}) // read after m.rmu is released
+	_ = send(context.Background(), v.ws, msgRights{Type: typeRights, Rights: rightsMap(r), Shortcuts: sc})
 	return nil
 }
 

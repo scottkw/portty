@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -292,5 +293,93 @@ func TestShortcuts_GuestReadmittedWithControl(t *testing.T) {
 	}
 	if n := f.calls.Load(); n != 1 {
 		t.Errorf("reads = %d, want 1 (only the control-granting admission)", n)
+	}
+}
+
+// blockingShortcuts is a reader that counts reads and holds each one until
+// release is called; entered is closed when the first read starts.
+type blockingShortcuts struct {
+	calls   atomic.Int32
+	entered chan struct{}
+	gate    chan struct{}
+	once    sync.Once
+	free    sync.Once
+	sc      map[string]desktop.Shortcut
+}
+
+func newBlockingShortcuts(t *testing.T) *blockingShortcuts {
+	b := &blockingShortcuts{entered: make(chan struct{}), gate: make(chan struct{}), sc: remappedMac(t).sc}
+	t.Cleanup(b.release) // a read still held when the test ends lets go
+	return b
+}
+
+func (b *blockingShortcuts) read() (map[string]desktop.Shortcut, error) {
+	b.calls.Add(1)
+	b.once.Do(func() { close(b.entered) })
+	<-b.gate
+	return b.sc, nil
+}
+
+func (b *blockingShortcuts) release() { b.free.Do(func() { close(b.gate) }) }
+
+// waitEntered waits until the first read has started.
+func (b *blockingShortcuts) waitEntered(ctx context.Context, t *testing.T) {
+	t.Helper()
+	select {
+	case <-b.entered:
+	case <-ctx.Done():
+		t.Fatal("the shortcuts reader was never called")
+	}
+}
+
+// TestShortcuts_SetRightsLastSwapIsLastMessage: a control-on SetRights whose
+// preferences read is slow races a control-off SetRights. Whichever call swaps
+// the live bits last must also send the guest's last rights message, so the
+// page and the daemon agree on control.
+func TestShortcuts_SetRightsLastSwapIsLastMessage(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	b := newBlockingShortcuts(t)
+	e := newGuestEnv(t, func(d *desktop.Deps) {
+		withGuestInput(&fakeInputBridge{})(d)
+		d.Shortcuts = b.read
+	})
+	g := e.joinGuest(ctx, t, 1001, "nodeA")
+	id := g.viewerID()
+
+	onDone := make(chan error, 1)
+	go func() { onDone <- e.mgr.SetRights(id, true, false) }()
+	b.waitEntered(ctx, t) // the control-on call is inside its read
+	if err := e.mgr.SetRights(id, false, false); err != nil {
+		t.Fatal(err)
+	}
+	b.release()
+	select {
+	case err := <-onDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the control-on SetRights did not return")
+	}
+
+	eventually(t, 5*time.Second, "both rights messages", func() bool { return g.count("rights") == 2 })
+	var last map[string]any
+	g.mu.Lock()
+	for _, m := range g.msgs {
+		if m["type"] == "rights" {
+			last = m
+		}
+	}
+	g.mu.Unlock()
+	sent, _ := last["rights"].(map[string]any)
+	var live desktop.Rights
+	for _, v := range e.mgr.ViewerList() {
+		if v.ID == id {
+			live = v.Rights
+		}
+	}
+	if got, want := sent["control"] == true, live&desktop.RightsControl != 0; got != want {
+		t.Errorf("guest's last rights message says control=%v, live rights say control=%v", got, want)
 	}
 }

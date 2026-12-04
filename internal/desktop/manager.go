@@ -336,6 +336,8 @@ type viewer struct {
 	// rights is the live Rights, changed by SetRights and read by the press gate
 	// and the clipboard handlers; Viewer.Rights is only the starting record.
 	rights atomic.Uint32
+	// rightsSendMu serialises SetRights' swap and rights message for this viewer.
+	rightsSendMu sync.Mutex
 }
 
 // Manager owns the media socket, the shared track, the capture source and the
