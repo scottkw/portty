@@ -12,6 +12,7 @@ import {
   CLIP_MAX_BYTES,
   CLIP_TIMEOUT_MS,
   RECONNECT,
+  parseShortcuts,
   chunkClipText,
   createDesktopClient,
   defaultDesktopWsUrl,
@@ -1167,6 +1168,52 @@ describe('audio (Phase 23-06)', () => {
     lastT(e).recv({ type: 'hello', v: 1, viewer: 'abcd', caps: { video: 1 } })
     await settle()
     expect(seen[1]).toEqual({ audio: false, unlock: false })
+  })
+
+  it('emits shortcuts from the server hello, and null from a reconnect hello without them (Phase 25)', async () => {
+    const e = setup()
+    const seen: unknown[] = []
+    e.client.on('shortcuts', (s) => seen.push(s === null ? null : [...s]))
+    e.client.start()
+    const t = lastT(e)
+    t.open()
+    t.recv({
+      type: 'hello', v: 1, viewer: 'abcd', caps: { video: 1 },
+      shortcuts: { spaceLeft: { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true }, launchpad: { keys: [], enabled: false } },
+    })
+    await settle()
+    expect(seen).toEqual([[
+      ['spaceLeft', { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true }],
+      ['launchpad', { keys: [], enabled: false }],
+    ]])
+    t.dropWith(1006)
+    await e.clock.advance(RECONNECT.delaysMs[0])
+    lastT(e).open()
+    lastT(e).recv({ type: 'hello', v: 1, viewer: 'abcd', caps: { video: 1 } })
+    await settle()
+    expect(seen[1]).toBeNull()
+  })
+
+  it('parseShortcuts keeps only well-formed entries in a bounded Map', () => {
+    for (const v of [null, undefined, 'x', 3, true, [], [{ keys: [], enabled: true }]]) expect(parseShortcuts(v)).toBeNull()
+    const wire = JSON.parse(
+      '{"__proto__":{"keys":["KeyA"],"enabled":true},"polluted":{"keys":["KeyA"],"enabled":true},' +
+        '"bad-name":{"keys":["KeyA"],"enabled":true},"notArray":{"keys":"KeyA","enabled":true},' +
+        '"tooMany":{"keys":["A","B","C","D","E","F","G"],"enabled":true},"badCode":{"keys":["Key-A"],"enabled":true},' +
+        '"numCode":{"keys":[1],"enabled":true},"notObj":3,"truthy":{"keys":["KeyB"],"enabled":1},' +
+        '"six":{"keys":["A","B","C","D","E","F"],"enabled":true}}',
+    )
+    const m = parseShortcuts(wire)!
+    expect(m).toBeInstanceOf(Map)
+    expect([...m.keys()]).toEqual(['polluted', 'truthy', 'six'])
+    expect(m.get('truthy')).toEqual({ keys: ['KeyB'], enabled: false })
+    expect(({} as Record<string, unknown>).keys).toBeUndefined()
+    expect(Object.prototype).not.toHaveProperty('enabled')
+    // The returned keys are a copy, not the wire's array.
+    expect(m.get('polluted')!.keys).not.toBe(wire.polluted.keys)
+    const big: Record<string, unknown> = {}
+    for (let i = 0; i < 200; i++) big[`a${i}`] = { keys: ['KeyA'], enabled: true }
+    expect(parseShortcuts(big)!.size).toBe(128)
   })
 
   it('carries the state message audio failed, and only that value', async () => {

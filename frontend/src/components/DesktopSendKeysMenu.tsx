@@ -14,6 +14,8 @@ export const PREVIOUS_SPACE = ['ControlLeft', 'ArrowLeft']
 export const NEXT_SPACE = ['ControlLeft', 'ArrowRight']
 
 export const WINDOW_SHARE_CAPTION = 'Not available in a window share. Share the display to use these.'
+/** An item the Mac reports turned off: in its hint slot, and it sends nothing. */
+export const TURNED_OFF_CAPTION = 'Turned off on this Mac'
 const CAPTION_ID = 'desktop-sendkeys-caption'
 
 /** The chord an item sends: the Mac's reported one, or today's when the Mac reports none for the action (SKEY-01, SKEY-02). */
@@ -24,6 +26,22 @@ export function resolveShortcut(
   if (!s) return { keys: fallback, off: false }
   if (!s.enabled || s.keys.length === 0) return { keys: [], off: true }
   return { keys: s.keys, off: false }
+}
+
+// Mac modifier symbols in the fixed ⌃ ⌥ ⇧ ⌘ order.
+const MODIFIERS: ReadonlyArray<[string, string]> = [['Control', '⌃'], ['Alt', '⌥'], ['Shift', '⇧'], ['Meta', '⌘']]
+const KEY_GLYPHS: Readonly<Record<string, string>> = {
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  Space: 'Space', Tab: '⇥', Escape: '⎋', Enter: '↩', Backspace: '⌫',
+}
+const isModifier = (k: string) => MODIFIERS.some(([m]) => k === `${m}Left` || k === `${m}Right`)
+
+/** A chord in Mac symbols, for example ControlLeft MetaLeft ArrowLeft reads ⌃⌘←. */
+export function chordGlyphs(keys: string[]): string {
+  const mods = MODIFIERS.filter(([m]) => keys.includes(`${m}Left`) || keys.includes(`${m}Right`)).map(([, g]) => g)
+  const key = keys.find((k) => !isModifier(k))
+  const glyph = key === undefined ? '' : KEY_GLYPHS[key] ?? key.replace(/^(Key|Digit)(?=.$)/, '')
+  return mods.join('') + glyph
 }
 
 // The plain items: label, the Mac's action name, today's chord.
@@ -57,7 +75,7 @@ export interface DesktopSendKeysMenuProps {
 /**
  * Phase 20-07 — the Send Keys menu (DCTL-03), standalone so the Phase 21 Desktop tab and
  * iPhone key bar place it unchanged. It owns the Lock This Mac confirm: only the confirm
- * sends Ctrl+Cmd+Q. Mounted while open; it calls onClose once everything it opened is gone.
+ * sends the lock chord (the Mac's reported lockScreen, or Ctrl+Cmd+Q). Mounted while open; it calls onClose once everything it opened is gone.
  */
 export function DesktopSendKeysMenu({
   anchor, invoker, onClose, sendChord, windowShare, disabledReason, above, guest = false, shortcuts,
@@ -76,13 +94,14 @@ export function DesktopSendKeysMenu({
 
   const items: ContextMenuEntry[] = PLAIN_ITEMS.map(([label, action, fallback]) => {
     const { keys, off } = resolveShortcut(shortcuts, action, fallback)
-    return { label, onSelect: () => sendChord([...keys]), disabled: inert || off, describedBy, title }
+    const hint = off ? TURNED_OFF_CAPTION : chordGlyphs(keys)
+    return { label, hint, onSelect: () => sendChord([...keys]), disabled: inert || off, describedBy, title }
   })
   const lock = resolveShortcut(shortcuts, 'lockScreen', LOCK_SCREEN)
   if (!guest) {
     items.push({
       label: 'Lock Screen…',
-      hint: 'Ctrl+Cmd+Q',
+      hint: lock.off ? TURNED_OFF_CAPTION : chordGlyphs(lock.keys),
       separatorBefore: true,
       disabled: inert || lock.off,
       describedBy,
