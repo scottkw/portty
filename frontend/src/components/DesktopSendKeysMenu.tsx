@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
+import type { MacShortcuts } from '../lib/desktopClient'
 
 /** Ordinary key codes: the Mac sees a normal tap, the swap never applies (these name Cmd explicitly). */
 export const CMD_TAB = ['MetaLeft', 'Tab']
@@ -14,6 +15,25 @@ export const NEXT_SPACE = ['ControlLeft', 'ArrowRight']
 
 export const WINDOW_SHARE_CAPTION = 'Not available in a window share. Share the display to use these.'
 const CAPTION_ID = 'desktop-sendkeys-caption'
+
+/** The chord an item sends: the Mac's reported one, or today's when the Mac reports none for the action (SKEY-01, SKEY-02). */
+export function resolveShortcut(
+  shortcuts: MacShortcuts | null | undefined, action: string, fallback: string[],
+): { keys: string[]; off: boolean } {
+  const s = shortcuts?.get(action)
+  if (!s) return { keys: fallback, off: false }
+  if (!s.enabled || s.keys.length === 0) return { keys: [], off: true }
+  return { keys: s.keys, off: false }
+}
+
+// The plain items: label, the Mac's action name, today's chord.
+const PLAIN_ITEMS: ReadonlyArray<[string, string, string[]]> = [
+  ['Cmd+Tab', 'appSwitcher', CMD_TAB],
+  ['Cmd+Space', 'spotlight', CMD_SPACE],
+  ['Mission Control', 'missionControl', MISSION_CONTROL],
+  ['Previous Space', 'spaceLeft', PREVIOUS_SPACE],
+  ['Next Space', 'spaceRight', NEXT_SPACE],
+]
 
 export interface DesktopSendKeysMenuProps {
   anchor: { x: number; y: number }
@@ -30,6 +50,8 @@ export interface DesktopSendKeysMenuProps {
   above?: boolean
   /** A guest page (22-07): Lock Screen… is not offered. */
   guest?: boolean
+  /** The Mac's reported chords; absent or null is a Mac that reports none, so today's chords are used. */
+  shortcuts?: MacShortcuts | null
 }
 
 /**
@@ -38,7 +60,7 @@ export interface DesktopSendKeysMenuProps {
  * sends Ctrl+Cmd+Q. Mounted while open; it calls onClose once everything it opened is gone.
  */
 export function DesktopSendKeysMenu({
-  anchor, invoker, onClose, sendChord, windowShare, disabledReason, above, guest = false,
+  anchor, invoker, onClose, sendChord, windowShare, disabledReason, above, guest = false, shortcuts,
 }: DesktopSendKeysMenuProps): React.ReactElement {
   const [menuOpen, setMenuOpen] = useState(true)
   const [confirm, setConfirm] = useState(false)
@@ -52,19 +74,17 @@ export function DesktopSendKeysMenu({
   const title = disabledReason
   const describedBy = windowShare ? CAPTION_ID : undefined
 
-  const items: ContextMenuEntry[] = [
-    { label: 'Cmd+Tab', onSelect: () => sendChord(CMD_TAB), disabled: inert, describedBy, title },
-    { label: 'Cmd+Space', onSelect: () => sendChord(CMD_SPACE), disabled: inert, describedBy, title },
-    { label: 'Mission Control', onSelect: () => sendChord(MISSION_CONTROL), disabled: inert, describedBy, title },
-    { label: 'Previous Space', onSelect: () => sendChord(PREVIOUS_SPACE), disabled: inert, describedBy, title },
-    { label: 'Next Space', onSelect: () => sendChord(NEXT_SPACE), disabled: inert, describedBy, title },
-  ]
+  const items: ContextMenuEntry[] = PLAIN_ITEMS.map(([label, action, fallback]) => {
+    const { keys, off } = resolveShortcut(shortcuts, action, fallback)
+    return { label, onSelect: () => sendChord([...keys]), disabled: inert || off, describedBy, title }
+  })
+  const lock = resolveShortcut(shortcuts, 'lockScreen', LOCK_SCREEN)
   if (!guest) {
     items.push({
       label: 'Lock Screen…',
       hint: 'Ctrl+Cmd+Q',
       separatorBefore: true,
-      disabled: inert,
+      disabled: inert || lock.off,
       describedBy,
       title,
       onSelect: () => {
@@ -105,7 +125,7 @@ export function DesktopSendKeysMenu({
             onCancel={closeConfirm}
             onConfirm={async () => {
               // A window share must not grant more than a window: the chord is never sent there.
-              if (!windowShare) sendChord(LOCK_SCREEN)
+              if (!windowShare && !lock.off) sendChord([...lock.keys])
               closeConfirm()
             }}
           />,
