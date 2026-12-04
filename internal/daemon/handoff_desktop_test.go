@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -369,5 +370,69 @@ func TestHandoffDesktop_DesktopOffNoListener(t *testing.T) {
 	}
 	if g, n := pass(); !g.ShareListener || n != 4 || len(g.Shares) != 0 {
 		t.Errorf("desktop on, no share: ShareListener=%v fds=%d shares=%d, want true 4 0", g.ShareListener, n, len(g.Shares))
+	}
+}
+
+// Phase 24 CIFL-01: serveOn starts the desktop poller, whose first tick is
+// immediate. The takeover must hold startMu from before serveOn until its own
+// share server is installed, or a tick that saw no server builds and installs a
+// second one and the link changes (the flake in
+// TestHandoffDesktop_SessionsAndLinkSurvive). The lock is observed
+// deterministically at a trace point between serveOn and the install.
+func TestHandoffDesktop_OneShareServerAfterCommit(t *testing.T) {
+	d, link := newDesktopHandoff(t, true, tickScript(false), tickScript(true))
+	s := d.handoffScene
+
+	var mu sync.Mutex
+	var violation string
+	var received *webserver.WebServer
+	takeover := func() *API {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.takeovers[len(d.takeovers)-1]
+	}
+	s.setFault(func(side, step string) error {
+		switch side + ":" + step {
+		case "new:after-serve-before-install":
+			n := takeover()
+			if n.startMu.TryLock() {
+				n.startMu.Unlock()
+				mu.Lock()
+				violation = "startMu was free between serveOn and the share server install; the desktop poller could install a second share server"
+				mu.Unlock()
+			}
+		case "new:after-serve-before-committed":
+			n := takeover()
+			n.mu.RLock()
+			ws := n.webServer
+			n.mu.RUnlock()
+			mu.Lock()
+			received = ws
+			mu.Unlock()
+		}
+		return nil
+	})
+
+	n, code := d.runTakeover(BuildVersion)
+	if code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+	eventually(t, 10*time.Second, "the takeover's Manager", n.hasDesktopMgr)
+
+	mu.Lock()
+	v, want := violation, received
+	mu.Unlock()
+	if v != "" {
+		t.Error(v)
+	}
+	n.mu.RLock()
+	got := n.webServer
+	n.mu.RUnlock()
+	if want == nil || got != want {
+		t.Errorf("share server after the handoff = %p, want the received one %p", got, want)
+	}
+	if got := n.desktopLink(t); got != link {
+		t.Errorf("link after the handoff differs from the link before it")
 	}
 }
