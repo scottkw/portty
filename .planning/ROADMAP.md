@@ -72,7 +72,7 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
 
 **Holds for every phase:** Reliability comes first, because nobody can get to the unattended office Mac to fix it. The desktop protocol version stays 1: every new field is optional, and older viewers ignore it. Links stay token-gated and tailnet-only, and the CSP is unchanged. Every phase that adds, renames or removes tests updates TESTING.md: the Section 2 manifest, Section 4 traceability rows (repo-relative paths, checked with `bash tests/check-traceability-paths.sh`), and Section 5 M-NN items for anything the Tart VMs cannot prove. Claude drives VM checks in `portty-test`, not on this host, and research never touches the host's live tailscaled. All work stays on `gsd/v2.1-host-shortcuts` and merges to main at milestone end.
 
-- [ ] **Phase 24: CI Reliability** - The five timing-sensitive tests from v2.0 stop flaking, so a CI run on an unchanged commit passes without a rerun
+- [x] **Phase 24: CI Reliability** - The five timing-sensitive tests from v2.0 stop flaking, so a CI run on an unchanged commit passes without a rerun (completed 2026-12-04)
 - [ ] **Phase 25: Mac Shortcuts in Send Keys** - The Mac reports its configured system shortcuts to viewers that can send input; Send Keys sends the Mac's real chord, shows it as a hint, and disables items the Mac turned off
 - [ ] **Phase 26: v2.1.0 Release** - Checked on a remapped VM and then the office Mac, released as v2.1.0 with release notes and a README that match the build, published on the owner's decision
 
@@ -87,7 +87,7 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
   2. Relay tests that use `setupTestServer` wait for their websocket handler goroutines to finish before the server goes away, as `pathclick_test.go` has done since 6aaa2670. No log line from one test lands in the next. The relay server tests pass 60 runs in a row the same way. (CIFL-01)
   3. Each fix removes the race itself, not its symptom: tests wait on events, and no fix adds a fixed sleep or a longer timeout. Any product race found is fixed minimally and named in the plan summary and the commit message. (CIFL-01)
   4. The full Go suite under `-race` and the vitest suite pass locally in one clean run. Three runs of `build.yml` on the phase's final commit, with no change between them, all pass on the first attempt. (CIFL-01)
-**Plans**: 4/4 plans executed
+**Plans**: 4/4 plans complete
 Plans:
 **Wave 1**
 - [x] 24-01-PLAN.md — daemon: close the takeover share-server product race under startMu (regression test), DisconnectViewer viewer-list wait, Shutdown TempDir join, ShareExit verdict
@@ -134,6 +134,6 @@ Plans:
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 24. CI Reliability | v2.1 | 4/4 | In Progress | - |
+| 24. CI Reliability | v2.1 | 4/4 | Complete    | 2026-12-04 |
 | 25. Mac Shortcuts in Send Keys | v2.1 | 0/TBD | Not started | - |
 | 26. v2.1.0 Release | v2.1 | 0/TBD | Not started | - |

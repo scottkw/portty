@@ -9,7 +9,7 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 ### CI reliability
 
-- [ ] **CIFL-01**: A CI run on an unchanged commit passes without a flaky-test rerun. Covers the five tests seen in v2.0: TestHandoffDesktop_SessionsAndLinkSurvive, TestQualityShaped_SlowViewerDoesNotStallOthers, TestWatchdog_RetryProbeFailKeepsLapse, TestDesktopShareAPI_DisconnectViewer, and the setupTestServer cleanup gap. Each passes 60 runs in a row locally (`-race -cpu=1 -count=60`).
+- [x] **CIFL-01**: A CI run on an unchanged commit passes without a flaky-test rerun. Covers the five tests seen in v2.0: TestHandoffDesktop_SessionsAndLinkSurvive, TestQualityShaped_SlowViewerDoesNotStallOthers, TestWatchdog_RetryProbeFailKeepsLapse, TestDesktopShareAPI_DisconnectViewer, and the setupTestServer cleanup gap. Each passes 60 runs in a row locally (`-race -cpu=1 -count=60`).
 
 ### Mac reports its shortcuts
 
@@ -51,7 +51,7 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CIFL-01 | Phase 24 | Pending |
+| CIFL-01 | Phase 24 | Complete |
 | HKEY-01 | Phase 25 | Pending |
 | HKEY-02 | Phase 25 | Pending |
 | HKEY-03 | Phase 25 | Pending |

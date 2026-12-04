@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.1
 milestone_name: Host Shortcuts
-current_phase: 24
-current_phase_name: CI Reliability
-status: executing
-stopped_at: v2.1 roadmap created (Phases 24-26); next /gsd-discuss-phase 24
-last_updated: "2026-12-04T06:53:48.251Z"
+current_phase: 25
+current_phase_name: Mac Shortcuts in Send Keys
+status: planning
+stopped_at: Phase 24 complete, ready to plan Phase 25
+last_updated: "2026-12-04T11:08:19.200Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 24 execution started
-state_head: 6f0aa34ec23371b87e51ef9134bee128ffda84f3
+last_activity_desc: Phase 24 complete, transitioned to Phase 25
+state_head: 7830fcc4f81ff6b35f8483d0fce33509abf0e0ae
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
-  completed_plans: 0
-  percent: 0
+  completed_plans: 4
+  percent: 33
 ---
 
 # Project State
@@ -29,18 +29,18 @@ See: .planning/PROJECT.md (updated 2026-12-03)
 
 ## Current Position
 
-Phase: 24 (CI Reliability) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 24
-Last activity: 2026-12-04 — Phase 24 execution started
+Phase: 25 — Mac Shortcuts in Send Keys
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-04 — Phase 24 complete, transitioned to Phase 25
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 33%
 
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 102
+- Total plans completed: 106
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -60,6 +60,7 @@ Progress: [░░░░░░░░░░] 0%
 | 15 | 9 | - | - |
 | 16 | 4 | - | - |
 | 17 | 12 | - | - |
+| 24 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -587,7 +588,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-03
-Stopped at: v2.1 roadmap created (Phases 24-26); next /gsd-discuss-phase 24
+Stopped at: Phase 24 complete, ready to plan Phase 25
 Resume file: None
 
 ## Operator Next Steps
