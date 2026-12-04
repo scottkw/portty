@@ -584,7 +584,8 @@ func TestQualityShaped_MediumLinkPullsTheTargetDown(t *testing.T) {
 
 // TestQualityShaped_StillScreenDoesNotCollapseEstimate: after 10 s with no new
 // frames, motion starts again with the unshaped viewer's own estimate still at
-// least 80 percent of the ceiling: a still screen sends nothing, and an estimate
+// least 80 percent of its median during the motion before the pause: a still
+// screen sends nothing, and an estimate
 // that follows what was sent would have collapsed (RESEARCH Pitfall 1).
 //
 // The numbers are relative on purpose (the absolute 6.4 Mbps and 20 units/s were
