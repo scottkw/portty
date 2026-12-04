@@ -86,6 +86,14 @@ export interface DesktopCaps {
   version?: string
 }
 
+/** One of the Mac's system shortcuts: the key codes of its chord, and whether it is turned on. */
+export interface MacShortcut {
+  keys: string[]
+  enabled: boolean
+}
+/** The Mac's configured system shortcuts by stable action name (HOST-SHORTCUTS-SPEC.md section 3). */
+export type MacShortcuts = ReadonlyMap<string, MacShortcut>
+
 /** The daemon's unlock states (23-04 wire contract). The viewer holds no counters: failures, waits and the pause are the daemon's. */
 export type UnlockStateName =
   | 'idle' | 'unlocking' | 'retrying' | 'unlocked' | 'failed' | 'rate_limited' | 'paused' | 'refused' | 'unavailable' | 'error'
@@ -187,6 +195,8 @@ export interface DesktopEvents {
   rights: DesktopRights
   /** The server hello's capabilities, once per connection. */
   caps: DesktopCaps
+  /** The Mac's shortcuts: set at every hello (null when the hello has none); a guest's rights message sets them only when it carries the field. */
+  shortcuts: MacShortcuts | null
   /** The input data channel opened or closed. */
   input: { open: boolean }
   /** Own-account viewers only: the daemon's unlock progress (23-04). */
@@ -387,6 +397,23 @@ function cleanName(v: unknown): string {
   return [...v.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 128).join('')
 }
 
+const SHORTCUT_NAME = /^[A-Za-z0-9]{1,32}$/
+const SHORTCUT_CODE = /^[A-Za-z0-9]{1,16}$/
+
+/** The wire's shortcuts object as a bounded, validated Map (a Map, so a hostile key cannot reach a prototype); null when it is not an object. */
+export function parseShortcuts(v: unknown): MacShortcuts | null {
+  if (!isObj(v) || Array.isArray(v)) return null
+  const out = new Map<string, MacShortcut>()
+  for (const [name, e] of Object.entries(v).slice(0, 128)) {
+    if (!SHORTCUT_NAME.test(name) || !isObj(e)) continue
+    const keys = e.keys
+    if (!Array.isArray(keys) || keys.length > 6) continue
+    if (!keys.every((k) => typeof k === 'string' && SHORTCUT_CODE.test(k))) continue
+    out.set(name, { keys: [...keys] as string[], enabled: e.enabled === true })
+  }
+  return out
+}
+
 function parseRights(v: unknown): DesktopRights {
   const r = (isObj(v) ? v : {}) as Record<string, unknown>
   return { control: r.control === true, clipboard: r.clipboard === true, surface: r.surface === true }
@@ -420,7 +447,7 @@ export function createDesktopClient(opts: DesktopClientOptions = {}): DesktopCli
 
   const listeners: { [K in keyof DesktopEvents]: Set<(v: DesktopEvents[K]) => void> } = {
     track: new Set(), state: new Set(), size: new Set(), status: new Set(), wake: new Set(),
-    rights: new Set(), caps: new Set(), input: new Set(), unlock: new Set(), quality: new Set(), surface: new Set(), surfaces: new Set(), selectFailed: new Set(),
+    rights: new Set(), caps: new Set(), shortcuts: new Set(), input: new Set(), unlock: new Set(), quality: new Set(), surface: new Set(), surfaces: new Set(), selectFailed: new Set(),
     control: new Set(), cursor: new Set(), admission: new Set(), lease: new Set(),
   }
   function emit<K extends keyof DesktopEvents>(event: K, v: DesktopEvents[K]) {
@@ -817,6 +844,8 @@ export function createDesktopClient(opts: DesktopClientOptions = {}): DesktopCli
           if (hadHello) return
           hadHello = true
           helloTimer = cancel(helloTimer)
+          // Every connection starts from what its own hello says: a hello without the field clears them.
+          emit('shortcuts', parseShortcuts(m.shortcuts))
           emit('rights', parseRights(m.rights))
           const caps = m.caps as Record<string, unknown> | undefined
           helloInput = caps?.input === 1
@@ -846,7 +875,14 @@ export function createDesktopClient(opts: DesktopClientOptions = {}): DesktopCli
           break
         }
         case 'rights':
-          if (guest) emit('rights', parseRights(m.rights))
+          if (guest) {
+            // Without the field (control taken away) the shortcuts stay as they are; the menu is inert then anyway.
+            if (m.shortcuts !== undefined) {
+              const sc = parseShortcuts(m.shortcuts)
+              if (sc) emit('shortcuts', sc)
+            }
+            emit('rights', parseRights(m.rights))
+          }
           break
         case 'lease':
           // Own-account controllers hear it too: their input is dropped for the same reasons (WR-07).

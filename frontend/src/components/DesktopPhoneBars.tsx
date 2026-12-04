@@ -8,7 +8,7 @@ import {
   EllipsisHorizontalIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline'
-import type { DesktopClient, DesktopSurfacesMsg, SurfaceKind } from '../lib/desktopClient'
+import type { DesktopClient, DesktopSurfacesMsg, MacShortcuts, SurfaceKind } from '../lib/desktopClient'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { WINDOWS_CAPTION, barAvailability, type ControlMode, type SurfacePick } from './DesktopControlBar'
 import { DesktopSendKeysMenu } from './DesktopSendKeysMenu'
@@ -40,6 +40,8 @@ export interface DesktopPhoneBarsProps {
   onSelectSurface(pick: SurfacePick): void
   /** A guest page (22-07): Send Keys offers no Lock Screen…. */
   guest?: boolean
+  /** The Mac's reported shortcuts for Send Keys (Phase 25); absent or null means today's chords. */
+  shortcuts?: MacShortcuts | null
   /** The Sound item (23-08): the bottom bar's last, fixed 44 px icon-only item. Absent when the hello offered no audio. */
   sound?: Pick<DesktopSoundButtonProps, 'video' | 'failed' | 'onNotice' | 'onChange'>
   /** The Unlock field has focus: the 44 px slot is empty, neither bar, so the panel is the only thing above the keyboard. */
@@ -67,7 +69,7 @@ const noop = () => {}
  */
 export function DesktopPhoneBars({
   keyboardUp, zoom, onFit, onShowKeyboard, onKey, armed, onToggleArm, sendChord,
-  surfaceName, surface, canControl, canPickSurface, disabledReason, client, onSelectSurface, guest = false, sound, hidden = false,
+  surfaceName, surface, canControl, canPickSurface, disabledReason, client, onSelectSurface, guest = false, shortcuts, sound, hidden = false,
   mode = 'control', onModeChange = noop, swapOn = false, onSwapChange = noop, clipboard,
 }: DesktopPhoneBarsProps): React.ReactElement {
   const [down, setDown] = useState<string | null>(null)
@@ -279,6 +281,7 @@ export function DesktopPhoneBars({
           disabledReason={disabledReason ?? undefined}
           above
           guest={guest}
+          shortcuts={shortcuts}
         />
       )}
       {more && (

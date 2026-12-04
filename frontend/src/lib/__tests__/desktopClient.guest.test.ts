@@ -348,6 +348,26 @@ describe('guest rights and lease messages', () => {
     ])
   })
 
+  it('shortcuts (Phase 25): the guest hello clears them, a rights message with the field sets them, one without it or malformed leaves them', async () => {
+    const e = setup()
+    const seen: unknown[] = []
+    e.client.on('shortcuts', (s) => seen.push(s === null ? null : [...s]))
+    await hello(e)
+    expect(seen).toEqual([null])
+    lastT(e).recv({ type: 'admission', state: 'admitted' })
+    lastT(e).recv({
+      type: 'rights',
+      rights: { control: true, clipboard: false, surface: false },
+      shortcuts: { spaceLeft: { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true } },
+    })
+    expect(seen).toEqual([null, [['spaceLeft', { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true }]]])
+    // Control taken away: no field, so no event.
+    lastT(e).recv({ type: 'rights', rights: noRights })
+    lastT(e).recv({ type: 'rights', rights: { control: true, clipboard: false, surface: false }, shortcuts: 'spaceLeft' })
+    expect(seen).toHaveLength(2)
+    expect(e.events.filter(([k]) => k === 'rights')).toHaveLength(4)
+  })
+
   it('keeps the name only for the holder, as clean text, and drops an unknown state', async () => {
     const e = setup()
     await hello(e)
