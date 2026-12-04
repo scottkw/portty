@@ -12,9 +12,17 @@ A terminal session started on one Mac can be attached to from another Mac (or a 
 
 v2.0 Desktop Sharing shipped 2026-11-28 (Phases 17-23, 37/39 requirements, 2 partial on human-only checks), released as v2.0.0 and then v2.0.1. Portty now shares the whole desktop over WebRTC to the Portty app, a browser and an iPhone, in always-available and click-to-share modes, and updates install themselves. v1.2 Previews, Remote URLs, Mobile shipped 2026-11-23 (v1.2.0); v1.1 Hardening shipped 2026-11-19 as the first public release. See `.planning/MILESTONES.md`.
 
-## Next Milestone Goals
+## Current Milestone: v2.1 Host Shortcuts
 
-Not yet defined. Start with `/gsd-new-milestone`. Open inputs: the v2.0 owner checks below (SC4 install paths on both Macs, real iPhone and second-account checks), the v1.2.1 `dompurify` 3.4.17 → 3.4.18+ bump (todo `dompurify-3418`, due 2026-11-28), and the v2.0 audit's tech debt (`.planning/milestones/v2.0-MILESTONE-AUDIT.md`).
+**Goal:** Send Keys uses each Mac's own configured keyboard shortcuts, so items like Next Space work on a Mac whose shortcuts were changed. The CI suite also stops failing at random.
+
+**Target features:**
+- CI flaky tests fixed (owner decision 2026-11-28, item 1; todo `fix-ci-flaky-tests`)
+- The Mac reports its configured system shortcuts in the desktop hello (`HOST-SHORTCUTS-SPEC.md`): every known action, macOS defaults for missing ids, disabled ones reported as off, an optional additive field sent only to viewers that can send input
+- The Mac web viewer's Send Keys sends the Mac's real chord, falls back to today's chords for older Macs, and shows items the Mac turned off as disabled
+- Release v2.1.0 with release notes and a README pass
+
+**Out of this milestone:** installer follow-ups and clipboard sync (backlog, v2.2 candidates); the persistent-content-capture entitlement waits on Apple (request T558S9Q5B3, filed 2026-11-25). Portty Mobile's side lives in its own repo; this milestone only sends the field it expects.
 
 ## Requirements
 
@@ -58,7 +66,11 @@ Not yet defined. Start with `/gsd-new-milestone`. Open inputs: the v2.0 owner ch
 
 ### Active
 
-- [ ] v1.2.1 patch: `dompurify` 3.4.17 → 3.4.18+ (todo `dompurify-3418`, due 2026-11-28)
+v2.1 Host Shortcuts:
+
+- [ ] CI runs pass without flake reruns (todo `fix-ci-flaky-tests`)
+- [ ] The Mac reports its configured keyboard shortcuts to viewers (`HOST-SHORTCUTS-SPEC.md`)
+- [ ] Send Keys in the Mac web viewer uses the Mac's reported shortcuts, with today's defaults for older Macs
 
 Carried over:
 
@@ -159,4 +171,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-28 after v2.0 milestone*
+*Last updated: 2026-12-03 after starting milestone v2.1*

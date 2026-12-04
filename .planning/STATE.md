@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v2.0
-milestone_name: Desktop Sharing
-status: Awaiting next milestone
-stopped_at: Milestone v2.0 completed and archived (v2.0.0 and v2.0.1 published); next /gsd-new-milestone
-last_updated: "2026-11-29T03:51:43.730Z"
-last_activity: 2026-11-28
-last_activity_desc: Milestone v2.0 completed and archived
-state_head: f2abdebcad1c7318314e3c5e6f013b318c43bde1
+milestone: v2.1
+milestone_name: Host Shortcuts
+status: planning
+last_updated: "2026-12-04T04:25:12.938Z"
+last_activity: 2026-12-03
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 96
-  completed_plans: 96
-  percent: 100
-current_phase: 23
-current_phase_name: Audio, Adaptive Quality, Unlock and Release
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -29,10 +24,11 @@ See: .planning/PROJECT.md (updated 2026-11-28)
 
 ## Current Position
 
-Phase: Milestone v2.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-28 — Milestone v2.0 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-03 — Milestone v2.1 started
+
 
 ## Performance Metrics
 
