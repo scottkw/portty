@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.1
 milestone_name: Host Shortcuts
-current_phase: 25
-current_phase_name: Mac Shortcuts in Send Keys
+current_phase: 26
+current_phase_name: v2.1.0 Release
 status: planning
-stopped_at: Phase 24 complete, ready to plan Phase 25
-last_updated: "2026-12-04T11:08:19.200Z"
+stopped_at: Phase 25 complete, ready to plan Phase 26
+last_updated: "2026-12-04T14:04:37.000Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 24 complete, transitioned to Phase 25
-state_head: 7830fcc4f81ff6b35f8483d0fce33509abf0e0ae
+last_activity_desc: Phase 25 complete, transitioned to Phase 26
+state_head: 01e81df67c61e742efba30b7faa4c0ce69c52483
 progress:
   total_phases: 3
-  completed_phases: 1
-  total_plans: 4
-  completed_plans: 4
-  percent: 33
+  completed_phases: 2
+  total_plans: 8
+  completed_plans: 8
+  percent: 67
 ---
 
 # Project State
@@ -25,22 +25,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-03)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 24 — CI Reliability
+**Current focus:** Phase 26 — v2.1.0 Release
 
 ## Current Position
 
-Phase: 25 — Mac Shortcuts in Send Keys
+Phase: 26 — v2.1.0 Release
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-04 — Phase 24 complete, transitioned to Phase 25
+Last activity: 2026-12-04 — Phase 25 complete, transitioned to Phase 26
 
-Progress: [███░░░░░░░] 33%
+Progress: [███████░░░] 67%
 
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 106
+- Total plans completed: 110
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -61,6 +61,7 @@ Progress: [███░░░░░░░] 33%
 | 16 | 4 | - | - |
 | 17 | 12 | - | - |
 | 24 | 4 | - | - |
+| 25 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -588,11 +589,11 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-03
-Stopped at: Phase 24 complete, ready to plan Phase 25
+Stopped at: Phase 25 complete, ready to plan Phase 26
 Resume file: None
 
 ## Operator Next Steps
 
-- Start Phase 24 (CI Reliability) with /gsd-discuss-phase 24
+- Start Phase 26 (v2.1.0 Release) with /gsd-discuss-phase 26. Phase 25 verification was human_needed: M-241..M-244, the shortcuts read latency and IN-02 (F11 / keypad without Fn/NumericPad) are in 25-UAT.md for the Phase 26 VM and office-Mac check
 - Owner, home Mac with the installed v1.2.x: update to v2.0.1 through the universal name (M-93 step 3, M-172 step 4) and M-171 (Put Back), per TESTING.md; office Mac: self-install to v2.0.1. This closes v2.0 Phase 23 SC4
 - v1.2.1-style patch: bump dompurify 3.4.17 to 3.4.18+ (todo dompurify-3418, due 2026-11-28)

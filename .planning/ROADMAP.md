@@ -73,7 +73,7 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
 **Holds for every phase:** Reliability comes first, because nobody can get to the unattended office Mac to fix it. The desktop protocol version stays 1: every new field is optional, and older viewers ignore it. Links stay token-gated and tailnet-only, and the CSP is unchanged. Every phase that adds, renames or removes tests updates TESTING.md: the Section 2 manifest, Section 4 traceability rows (repo-relative paths, checked with `bash tests/check-traceability-paths.sh`), and Section 5 M-NN items for anything the Tart VMs cannot prove. Claude drives VM checks in `portty-test`, not on this host, and research never touches the host's live tailscaled. All work stays on `gsd/v2.1-host-shortcuts` and merges to main at milestone end.
 
 - [x] **Phase 24: CI Reliability** - The five timing-sensitive tests from v2.0 stop flaking, so a CI run on an unchanged commit passes without a rerun (completed 2026-12-04)
-- [ ] **Phase 25: Mac Shortcuts in Send Keys** - The Mac reports its configured system shortcuts to viewers that can send input; Send Keys sends the Mac's real chord, shows it as a hint, and disables items the Mac turned off
+- [x] **Phase 25: Mac Shortcuts in Send Keys** - The Mac reports its configured system shortcuts to viewers that can send input; Send Keys sends the Mac's real chord, shows it as a hint, and disables items the Mac turned off (completed 2026-12-04)
 - [ ] **Phase 26: v2.1.0 Release** - Checked on a remapped VM and then the office Mac, released as v2.1.0 with release notes and a README that match the build, published on the owner's decision
 
 ## Phase Details
@@ -108,17 +108,17 @@ Plans:
   3. The hello carries an optional `shortcuts` field. It lists every action in the spec's table (ids missing from the preferences get their macOS default) plus the fixed appSwitcher, lockScreen and forceQuit. Each entry is a key list in W3C codes, modifiers first in the order Control, Option, Shift, Command, with no Fn or keypad bits, plus an enabled flag. The hello `v` is unchanged. Fixture tests cover defaults, the Ctrl+Cmd+Arrow remap, a disabled id, a key with no code (dropped), and a corrupt entry (skipped while the rest are still reported). (HKEY-02, HKEY-03, HKEY-04)
   4. Own-account viewers and guests the sharer allows control get the shortcuts. A view-only guest never does. If the read fails, the field is left out, one debug line is logged, and the viewer connects and streams as normal. (HKEY-05, HKEY-06)
   5. A viewer that gets no shortcuts, such as the Portty app's Desktop tab on a v2.0.x Mac, sends exactly today's chords. So does a viewer on a Mac with default settings. `DesktopSendKeysMenu.test.tsx` runs its table once with no `shortcuts` (today's chords) and once with a remapped fixture. (SKEY-02)
-**Plans**: 4 plans
+**Plans**: 4/4 plans complete
 Plans:
 **Wave 1**
-- [ ] 25-01-PLAN.md — host read and parse (internal/screencap): Shortcut type, defaults table, ParseSymbolicHotKeys, CodeForVK, cgo CFPreferences read via NSJSONSerialization with sanitizer, !darwin stub, fixture suite
-- [ ] 25-02-PLAN.md — web viewer: parseShortcuts and the client's shortcuts event, DesktopView state to the control bar and the iPhone bars, Send Keys lookup, fallback, "Turned off on this Mac", hints
+- [x] 25-01-PLAN.md — host read and parse (internal/screencap): Shortcut type, defaults table, ParseSymbolicHotKeys, CodeForVK, cgo CFPreferences read via NSJSONSerialization with sanitizer, !darwin stub, fixture suite
+- [x] 25-02-PLAN.md — web viewer: parseShortcuts and the client's shortcuts event, DesktopView state to the control bar and the iPhone bars, Send Keys lookup, fallback, "Turned off on this Mac", hints
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 25-03-PLAN.md — desktop wire: Deps.Shortcuts defaulting to screencap.ReadShortcuts, shortcuts on the own-account hello and on control-granting rights messages, failure leaves it out with one debug line, golden lines checked in Go and vitest
+- [x] 25-03-PLAN.md — desktop wire: Deps.Shortcuts defaulting to screencap.ReadShortcuts, shortcuts on the own-account hello and on control-granting rights messages, failure leaves it out with one debug line, golden lines checked in Go and vitest
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 25-04-PLAN.md — merged-tree proof: full Go -race and vitest, repeated runs of the new tests, TESTING.md (manifest, HKEY/SKEY traceability, Category BP M-241..M-244)
+- [x] 25-04-PLAN.md — merged-tree proof: full Go -race and vitest, repeated runs of the new tests, TESTING.md (manifest, HKEY/SKEY traceability, Category BP M-241..M-244)
 **Notes**:
 - Guests and the hello: a guest's hello goes out view-only at the knock, before admission (`internal/desktop/guest_viewer.go`). Control arrives later in a `rights` message, either at admission or from `SetRights` (`internal/desktop/rights.go`). So the hello alone can never reach a guest who is allowed control. Settle at discuss how those guests get the field. The likely answer is the same optional `shortcuts` on the `rights` message that turns control on, with ProtocolVersion still 1. Portty Mobile reads `hello.shortcuts`, so own-account viewers must get it in the hello, as the spec says.
 - One `DesktopSendKeysMenu` serves the control bar (browser and Portty app Desktop tab) and the iPhone web viewer's bars, so one change covers all three. `sendChord` does not apply the Ctrl/Cmd swap, so a reported chord is sent exactly as reported. The browser and iPhone pages are served by the host Mac itself. Only the Portty app's Desktop tab (and Portty Mobile) can meet a Mac that sends no shortcuts.
@@ -145,5 +145,5 @@ Plans:
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 24. CI Reliability | v2.1 | 4/4 | Complete    | 2026-12-04 |
-| 25. Mac Shortcuts in Send Keys | v2.1 | 0/4 | Planned | - |
+| 25. Mac Shortcuts in Send Keys | v2.1 | 4/4 | Complete    | 2026-12-04 |
 | 26. v2.1.0 Release | v2.1 | 0/TBD | Not started | - |

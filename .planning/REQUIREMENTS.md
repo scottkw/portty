@@ -13,19 +13,19 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 ### Mac reports its shortcuts
 
-- [ ] **HKEY-01**: When a viewer connects, the Mac reads its configured system shortcuts from `com.apple.symbolichotkeys` for the logged-in user, freshly on every connect.
-- [ ] **HKEY-02**: The Mac reports every action in the spec's table under a stable action name, including ids missing from the preferences, which get the macOS default. That covers Mission Control, App Windows, Show Desktop, Spaces, desktops 1–9, Spotlight, Finder search, input sources, screenshots, Launchpad, Notification Center and Do Not Disturb. It also reports the fixed shortcuts: app switcher, lock screen and force quit.
-- [ ] **HKEY-03**: A shortcut the user turned off is reported as off, not as the default, and a remapped shortcut is reported with its new keys. The spec's Ctrl+Cmd+Arrow Spaces example is the test case.
-- [ ] **HKEY-04**: The shortcuts arrive in an optional `shortcuts` field of the desktop hello. Each entry is a key list (W3C codes, modifiers first in the order Control, Option, Shift, Command) plus an enabled flag. The hello protocol version is unchanged, and older viewers ignore the field.
-- [ ] **HKEY-05**: Only viewers that can send input get the field: own-account viewers, and guests who were allowed control. View-only viewers don't get it.
-- [ ] **HKEY-06**: If reading the shortcuts fails, the field is left out, one debug line is logged, and the viewer still connects normally.
+- [x] **HKEY-01**: When a viewer connects, the Mac reads its configured system shortcuts from `com.apple.symbolichotkeys` for the logged-in user, freshly on every connect.
+- [x] **HKEY-02**: The Mac reports every action in the spec's table under a stable action name, including ids missing from the preferences, which get the macOS default. That covers Mission Control, App Windows, Show Desktop, Spaces, desktops 1–9, Spotlight, Finder search, input sources, screenshots, Launchpad, Notification Center and Do Not Disturb. It also reports the fixed shortcuts: app switcher, lock screen and force quit.
+- [x] **HKEY-03**: A shortcut the user turned off is reported as off, not as the default, and a remapped shortcut is reported with its new keys. The spec's Ctrl+Cmd+Arrow Spaces example is the test case.
+- [x] **HKEY-04**: The shortcuts arrive in an optional `shortcuts` field of the desktop hello. Each entry is a key list (W3C codes, modifiers first in the order Control, Option, Shift, Command) plus an enabled flag. The hello protocol version is unchanged, and older viewers ignore the field.
+- [x] **HKEY-05**: Only viewers that can send input get the field: own-account viewers, and guests who were allowed control. View-only viewers don't get it.
+- [x] **HKEY-06**: If reading the shortcuts fails, the field is left out, one debug line is logged, and the viewer still connects normally.
 
 ### Web viewer uses them
 
-- [ ] **SKEY-01**: Each Send Keys item sends the Mac's reported chord for its action: Cmd+Tab → appSwitcher, Cmd+Space → spotlight, Mission Control → missionControl, Previous/Next Space → spaceLeft/spaceRight, Lock Screen → lockScreen.
-- [ ] **SKEY-02**: Connected to a Mac that doesn't report shortcuts (v2.0.x), Send Keys sends exactly today's chords.
-- [ ] **SKEY-03**: An item the Mac reports as off is shown disabled, with the caption "Turned off on this Mac".
-- [ ] **SKEY-04**: Each Send Keys item shows the Mac's chord as a hint, for example "Previous Space ⌃⌘←".
+- [x] **SKEY-01**: Each Send Keys item sends the Mac's reported chord for its action: Cmd+Tab → appSwitcher, Cmd+Space → spotlight, Mission Control → missionControl, Previous/Next Space → spaceLeft/spaceRight, Lock Screen → lockScreen.
+- [x] **SKEY-02**: Connected to a Mac that doesn't report shortcuts (v2.0.x), Send Keys sends exactly today's chords.
+- [x] **SKEY-03**: An item the Mac reports as off is shown disabled, with the caption "Turned off on this Mac".
+- [x] **SKEY-04**: Each Send Keys item shows the Mac's chord as a hint, for example "Previous Space ⌃⌘←".
 
 ### Release
 
@@ -52,16 +52,16 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | CIFL-01 | Phase 24 | Complete |
-| HKEY-01 | Phase 25 | Pending |
-| HKEY-02 | Phase 25 | Pending |
-| HKEY-03 | Phase 25 | Pending |
-| HKEY-04 | Phase 25 | Pending |
-| HKEY-05 | Phase 25 | Pending (guests get control after their hello; see Phase 25 notes) |
-| HKEY-06 | Phase 25 | Pending |
-| SKEY-01 | Phase 25 | Pending |
-| SKEY-02 | Phase 25 | Pending |
-| SKEY-03 | Phase 25 | Pending |
-| SKEY-04 | Phase 25 | Pending |
+| HKEY-01 | Phase 25 | Complete |
+| HKEY-02 | Phase 25 | Complete |
+| HKEY-03 | Phase 25 | Complete |
+| HKEY-04 | Phase 25 | Complete |
+| HKEY-05 | Phase 25 | Complete (guests get control after their hello; see Phase 25 notes) |
+| HKEY-06 | Phase 25 | Complete |
+| SKEY-01 | Phase 25 | Complete |
+| SKEY-02 | Phase 25 | Complete |
+| SKEY-03 | Phase 25 | Complete |
+| SKEY-04 | Phase 25 | Complete |
 | REL-02 | Phase 26 | Pending |
 
 **Coverage:**
