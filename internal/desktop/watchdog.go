@@ -66,13 +66,17 @@ func (w *watchdog) reset() { *w = watchdog{noAXLog: w.noAXLog} }
 
 // watchdogStep advances the machine one step.
 func (m *Manager) watchdogStep(ctx context.Context, now time.Time) {
+	// running first, the stall clock after: a start that finishes in between sets
+	// lastFrameAt under the same mu hold that publishes the source, so a clock read
+	// before running was read before that start (the previous session's frame, or
+	// none) and would make a source that has just started look stalled.
+	m.mu.Lock()
+	running := m.src != nil
+	m.mu.Unlock()
 	m.smu.Lock()
 	blocked := m.paused || m.permDenied || m.asleep || m.noDisplay || !m.wakeAt.IsZero()
 	last, frames, awaiting, awaitSeq := m.lastFrameAt, m.frames, m.awaiting, m.awaitSeq
 	m.smu.Unlock()
-	m.mu.Lock()
-	running := m.src != nil
-	m.mu.Unlock()
 	w := &m.wd
 	if !running || blocked || m.Viewers() == 0 {
 		w.reset()
@@ -313,7 +317,8 @@ func (m *Manager) lapseDueCheck(now time.Time) {
 // display back). A paused breaker or a sleeping display waits.
 func (m *Manager) ensureSource(now time.Time) {
 	m.mu.Lock()
-	dead := false // the source ended by itself (its frames channel closed)
+	dead := false       // the source ended by itself (its frames channel closed)
+	judged := m.fanDone // identifies the source judged here; a new start makes a new channel
 	if m.src != nil {
 		select {
 		case <-m.fanDone:
@@ -329,6 +334,8 @@ func (m *Manager) ensureSource(now time.Time) {
 	ready := !m.paused && !m.asleep && !now.Before(m.nextStartAt)
 	m.smu.Unlock()
 	if need && ready {
-		_ = m.restartSource() // a failure was classified and delays the next try
+		// Only if the source judged above is still the current one: a join that
+		// finished its start since is healthy and must not be restarted.
+		_ = m.restartSourceIf(func() bool { return m.fanDone == judged }) // a failure was classified and delays the next try
 	}
 }

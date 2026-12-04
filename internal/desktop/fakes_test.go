@@ -201,6 +201,14 @@ func (s *fakeSource) isStopped() bool {
 	return s.stopped
 }
 
+// isStarted reports whether Start completed: the factory records a fake when
+// the Manager asks for a source, before Start, and emit drops frames until then.
+func (s *fakeSource) isStarted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.started
+}
+
 func (s *fakeSource) ForceKeyframe() {
 	s.mu.Lock()
 	s.forced++
