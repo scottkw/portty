@@ -98,13 +98,13 @@ type hotKeyEntry struct {
 	vk, mask int64
 }
 
-// decodeHotKeyEntry decodes one entry; ok is false for a corrupt one.
+// decodeHotKeyEntry decodes one entry; ok is false for a corrupt one. A cleanly
+// decoded enabled false is never corrupt: whatever the value holds, the action
+// is off (hasValue false when the value is unreadable).
 func decodeHotKeyEntry(raw json.RawMessage) (e hotKeyEntry, ok bool) {
 	var v struct {
-		Enabled any `json:"enabled"`
-		Value   *struct {
-			Parameters []any `json:"parameters"`
-		} `json:"value"`
+		Enabled any             `json:"enabled"`
+		Value   json.RawMessage `json:"value"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -122,26 +122,31 @@ func decodeHotKeyEntry(raw json.RawMessage) (e hotKeyEntry, ok bool) {
 	default:
 		return e, false
 	}
-	if v.Value == nil {
+	if v.Value == nil || string(v.Value) == "null" {
 		return e, true
 	}
-	if len(v.Value.Parameters) != 3 {
-		return e, false
+	var val struct {
+		Parameters []any `json:"parameters"`
+	}
+	dec = json.NewDecoder(bytes.NewReader(v.Value))
+	dec.UseNumber()
+	if dec.Decode(&val) != nil || len(val.Parameters) != 3 {
+		return e, !e.enabled
 	}
 	var p [3]int64
-	for i, x := range v.Value.Parameters {
+	for i, x := range val.Parameters {
 		n, isNum := x.(json.Number)
 		if !isNum {
-			return e, false
+			return e, !e.enabled
 		}
 		i64, err := strconv.ParseInt(string(n), 10, 64)
 		if err != nil {
-			return e, false
+			return e, !e.enabled
 		}
 		p[i] = i64
 	}
 	if p[1] < 0 || p[1] > noKey || p[2] < 0 {
-		return e, false
+		return e, !e.enabled
 	}
 	e.hasValue, e.vk, e.mask = true, p[1], p[2]
 	return e, true

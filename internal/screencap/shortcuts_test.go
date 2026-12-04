@@ -148,6 +148,16 @@ func TestParseSymbolicHotKeys_CorruptEntrySkipped(t *testing.T) {
 	wantReport(t, parseFixture(t, "corrupt-entry"), want)
 }
 
+// A readable enabled false is off even when the value is malformed, so the
+// viewer does not fall back to a default chord the Mac has turned off.
+func TestParseSymbolicHotKeys_DisabledCorruptIsOff(t *testing.T) {
+	want := wantDefaults()
+	want["spaceLeft"] = off()
+	want["spaceRight"] = off()
+	want["spotlight"] = off()
+	wantReport(t, parseFixture(t, "disabled-corrupt"), want) // and no hotkey200
+}
+
 func TestParseSymbolicHotKeys_HostShapes(t *testing.T) {
 	want := wantDefaults()
 	want["desktop1"] = on("ControlLeft", "Digit1") // enabled with no value: the default chord
