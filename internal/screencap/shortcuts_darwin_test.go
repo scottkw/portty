@@ -2,7 +2,6 @@ package screencap
 
 import (
 	"encoding/json"
-	"reflect"
 	"testing"
 )
 
@@ -21,25 +20,11 @@ func sampleShortcuts(t *testing.T, kind int) (map[string]Shortcut, []byte) {
 	return m, b
 }
 
-func wantShortcut(t *testing.T, m map[string]Shortcut, name string, want Shortcut) {
-	t.Helper()
-	got, ok := m[name]
-	if !ok {
-		t.Errorf("%s: missing, want %+v", name, want)
-		return
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("%s = %+v, want %+v", name, got, want)
-	}
-}
-
-func on(keys ...string) Shortcut { return Shortcut{Keys: keys, Enabled: true} }
-
 func TestSymbolicHotKeysBridge_SpecRemapEndToEnd(t *testing.T) {
 	m, _ := sampleShortcuts(t, 0)
 	wantShortcut(t, m, "spaceLeft", on("ControlLeft", "MetaLeft", "ArrowLeft"))
 	wantShortcut(t, m, "spaceRight", on("ControlLeft", "MetaLeft", "ArrowRight"))
-	wantShortcut(t, m, "spotlight", offShortcut())
+	wantShortcut(t, m, "spotlight", off())
 	wantShortcut(t, m, "missionControl", on("ControlLeft", "ArrowUp"))
 	wantShortcut(t, m, "appSwitcher", on("MetaLeft", "Tab"))
 	wantShortcut(t, m, "lockScreen", on("ControlLeft", "MetaLeft", "KeyQ"))
