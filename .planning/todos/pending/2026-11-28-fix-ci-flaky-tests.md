@@ -2,10 +2,11 @@
 created: 2026-11-28
 title: Fix CI flaky tests (first item of the next milestone)
 area: testing
+resolves_phase: 24
 severity: major
 files:
   - internal/daemon (TestHandoffDesktop_SessionsAndLinkSurvive)
-  - internal/desktop (TestQualityShaped_SlowViewerDoesNotStallOthers, TestDesktopShareAPI_DisconnectViewer)
+  - internal/desktop (TestQualityShaped_SlowViewerDoesNotStallOthers, TestWatchdog_RetryProbeFailKeepsLapse); internal/daemon (TestDesktopShareAPI_DisconnectViewer)
   - TestWatchdog_RetryProbeFailKeepsLapse
   - internal/relay/server_test.go (setupTestServer)
 ---
