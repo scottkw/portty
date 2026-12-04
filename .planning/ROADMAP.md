@@ -89,9 +89,12 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
   4. The full Go suite under `-race` and the vitest suite pass locally in one clean run. Three runs of `build.yml` on the phase's final commit, with no change between them, all pass on the first attempt. (CIFL-01)
 **Plans**: 4 plans
 Plans:
+**Wave 1**
 - [ ] 24-01-PLAN.md — daemon: close the takeover share-server product race under startMu (regression test), DisconnectViewer viewer-list wait, Shutdown TempDir join, ShareExit verdict
 - [ ] 24-02-PLAN.md — desktop: watchdog single emit after start, shaped quality tests relative to an A-alone control, Surface verdict
 - [ ] 24-03-PLAN.md — relay: setupTestServer/setupInjectTestServer join their websocket handlers (regression test), NearCap verdict
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 24-04-PLAN.md — merged-tree proof: full Go -race and vitest clean run, 60-run of every named test, stressed and parallel runs, TESTING.md and todo
 **Notes**: Todo `2026-11-28-fix-ci-flaky-tests`. Its longer check, a week of CI runs with no flake rerun, carries on through Phases 25 and 26 and is read at milestone close. TestDesktopShareAPI_DisconnectViewer lives in `internal/daemon/desktop_share_api_test.go`, not in `internal/desktop` as the todo says.
 
