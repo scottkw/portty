@@ -638,6 +638,17 @@ func TestDesktopShareAPI_DisconnectViewer(t *testing.T) {
 	if code := own.waitClosed(t, 5*time.Second); code != 1001 {
 		t.Errorf("disconnected own viewer closed with %d, want 1001", code)
 	}
+	// The client saw the 4432 close, but the server drops the viewer from its
+	// list only when its serve handler's leave runs; a second disconnect before
+	// that finds it (a harmless 204).
+	eventually(t, 5*time.Second, "the revoked guest to leave the viewer list", func() bool {
+		for _, v := range e.api.shareState().Viewers {
+			if v.ID == gid {
+				return false
+			}
+		}
+		return true
+	})
 	if err := e.client.DisconnectDesktopViewer(gid); !isShareErr(err, "no_viewer") {
 		t.Errorf("disconnecting a gone viewer = %v; want no_viewer", err)
 	}

@@ -1376,7 +1376,9 @@ func (t *takeover) commit(withCommitted bool) int {
 		t.holdInputUntilOldExits() // before any viewer can reach these hubs
 	}
 	a.lock = t.lock
+	a.startMu.Lock() // the desktop poller that serveOn starts must not install a share server before this one
 	a.serveOn(t.ln, t.relayLn)
+	_ = handoffStep("new", "after-serve-before-install") // trace point for tests; its error means nothing
 	if t.ws != nil {
 		if err := t.ws.StartOn(t.shareLn); err != nil {
 			log.Printf("handoff: the share server did not start (%v); shares are off", err)
@@ -1385,6 +1387,7 @@ func (t *takeover) commit(withCommitted bool) int {
 			a.installShareServer(t.ws)
 		}
 	}
+	a.startMu.Unlock()
 	onExit := a.sessionOnExit()
 	for _, s := range t.sessions {
 		s.hub.Start()
