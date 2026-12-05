@@ -49,12 +49,23 @@ func TestHandoffDesktop_CaptureActiveClearedBeforeViewerHandshake(t *testing.T) 
 func TestShutdown_CaptureActiveClearedBeforeExit(t *testing.T) {
 	d, v := stalledDesktopViewer(t)
 	exited := make(chan bool, 1)
-	prev := shutdownExit
+	prev, prevStopped := shutdownExit, shutdownDesktopStopped
 	shutdownExit = func(int) {
 		a, _ := readCaptureActive(t, d.cfg)
 		exited <- a
 	}
-	t.Cleanup(func() { shutdownExit = prev; _ = v.conn.CloseNow() })
+	stopped := make(chan struct{})
+	shutdownDesktopStopped = func() { close(stopped) }
+	t.Cleanup(func() {
+		_ = v.conn.CloseNow() // lets Manager.Close, and so stopDesktop, finish
+		// stopDesktop writes into d.cfg; it must be done before TempDir's RemoveAll.
+		select {
+		case <-stopped:
+		case <-time.After(10 * time.Second):
+			t.Errorf("stopDesktop never finished after the viewer closed")
+		}
+		shutdownExit, shutdownDesktopStopped = prev, prevStopped
+	})
 
 	d.old.handleShutdown(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/shutdown", nil))
 	select {

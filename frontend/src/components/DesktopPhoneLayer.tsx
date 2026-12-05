@@ -34,7 +34,7 @@ export interface DesktopPhoneLayerProps {
   /** The Unlock field has focus: the bar slot stays empty (23-08). */
   slotHidden?: boolean
   /** The view's View Only / Control, Swap and Clipboard (the browser bar's state and handlers), for the bottom bar. */
-  bars?: Pick<DesktopPhoneBarsProps, 'mode' | 'onModeChange' | 'swapOn' | 'onSwapChange' | 'clipboard'>
+  bars?: Pick<DesktopPhoneBarsProps, 'mode' | 'onModeChange' | 'swapOn' | 'onSwapChange' | 'clipboard' | 'shortcuts'>
 }
 
 /** The fields whose keyboard shrinks the visual viewport: the hidden typing field and (23-08) the Unlock password field. */

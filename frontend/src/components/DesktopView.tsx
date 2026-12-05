@@ -39,6 +39,7 @@ import {
   type DesktopStateMsg,
   type DesktopSurfaceMsg,
   type DesktopUnlockMsg,
+  type MacShortcuts,
 } from '../lib/desktopClient'
 import { HINT_KEY, LINE_PX, createDesktopInput, type DesktopInput, type ReleaseReason } from '../lib/desktopInput'
 import { FIT, MIN_ZOOM, actualSizeScale, edgePanVelocity, panBy, videoTransform, zoomAround, zoomedRect, type ZoomState } from '../lib/desktopCoords'
@@ -455,6 +456,8 @@ export function DesktopView({
   const [hasAudio, setHasAudio] = useState(false)
   // The server hello carried caps unlock 1 (own-account viewers only; 23-04). Without it the Unlock panel is not in the DOM.
   const [hasUnlock, setHasUnlock] = useState(false)
+  // The Mac's reported shortcuts for Send Keys (Phase 25); null is a Mac that reports none, so today's chords.
+  const [shortcuts, setShortcuts] = useState<MacShortcuts | null>(null)
   // The daemon's last unlock message for this lock episode. The viewer keeps no counters of its own.
   const [unlockMsg, setUnlockMsg] = useState<DesktopUnlockMsg | null>(null)
   const wasLocked = useRef(false)
@@ -773,6 +776,7 @@ export function DesktopView({
         setHasAudio(audio)
         setHasUnlock(unlock && !guest)
       }),
+      client.on('shortcuts', setShortcuts),
       client.on('quality', ({ slow: s }) => setSlow(s)),
       client.on('unlock', (m) => {
         if (m.state === 'unlocked') {
@@ -1504,6 +1508,7 @@ export function DesktopView({
               swapOn,
               onSwapChange: toggleSwap,
               clipboard: phoneRights?.clipboard ? { onCopy: copyFromMac, onPaste: () => void pasteToMac(), busy: clipBusy } : undefined,
+              shortcuts,
             }}
           />
         )}
@@ -1639,6 +1644,7 @@ export function DesktopView({
             popoverOpen={popover !== null}
             releaseChord={releaseChord}
             guest={guest}
+            shortcuts={shortcuts}
             sound={soundBar ? { video: videoRef.current, failed: audioFailed, onNotice: soundNotice, onChange: setSoundOn } : undefined}
             zoom={
               phoneMode

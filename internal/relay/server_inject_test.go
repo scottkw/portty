@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -45,11 +46,19 @@ func setupInjectTestServer(t *testing.T) (*httptest.Server, *HubManager, string,
 	manager.Create(sessionID, ptyOutputR, countingWriter, nil)
 
 	srv := NewServer(manager, nil)
-	ts := httptest.NewServer(srv)
+	// httptest's Close does not wait for hijacked (websocket) handlers; wait for
+	// them so a handler's leave log can't land in a later test's log capture.
+	var handlers sync.WaitGroup
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
+		srv.ServeHTTP(w, r)
+	}))
 	t.Cleanup(func() {
 		ts.Close()
 		manager.Shutdown()
 		ptyOutputW.Close()
+		handlers.Wait()
 	})
 	return ts, manager, sessionID, &ptyWriteCount
 }

@@ -452,6 +452,10 @@ func (a *API) handleHealth(w http.ResponseWriter, r *http.Request) {
 // shutdownExit is how /shutdown ends the process; a test replaces it.
 var shutdownExit = os.Exit
 
+// shutdownDesktopStopped runs when /shutdown's stopDesktop returns; a test
+// replaces it to join that goroutine.
+var shutdownDesktopStopped = func() {}
+
 // shutdownDesktopGrace bounds how long /shutdown waits for the desktop to stop
 // (Manager.Close clears captureActive first, so a late exit still counts clean).
 // Short: a replacement daemon waits on the lock for this process to go.
@@ -464,7 +468,7 @@ func (a *API) handleShutdown(w http.ResponseWriter, r *http.Request) {
 	}
 	go func() {
 		stopped := make(chan struct{})
-		go func() { defer close(stopped); a.stopDesktop() }()
+		go func() { defer close(stopped); a.stopDesktop(); shutdownDesktopStopped() }()
 		select {
 		case <-stopped:
 		case <-time.After(shutdownDesktopGrace):

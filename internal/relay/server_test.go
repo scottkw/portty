@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,15 +36,45 @@ func setupTestServer(t *testing.T) (*httptest.Server, *HubManager, *io.PipeWrite
 	manager := NewHubManager()
 	manager.Create(sessionID, ptyOutputR, inputCaptureW, nil)
 
-	srv := httptest.NewServer(NewServer(manager, nil))
+	api := NewServer(manager, nil)
+	// httptest's Close does not wait for hijacked (websocket) handlers; wait for
+	// them so a handler's leave log can't land in a later test's log capture.
+	var handlers sync.WaitGroup
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
+		api.ServeHTTP(w, r)
+	}))
 	t.Cleanup(func() {
 		srv.Close()
 		manager.Shutdown()
 		ptyOutputW.Close()
 		inputCaptureW.Close()
+		handlers.Wait()
 	})
 
 	return srv, manager, ptyOutputW, inputCaptureR, sessionID
+}
+
+// TestServer_CleanupJoinsHandlers guards setupTestServer's cleanup: once the
+// subtest's cleanups have run, the websocket handler must have returned, so its
+// viewer-diag leave line is already logged and cannot land in the next test's
+// log capture. Without the handler join the leave line races the cleanup.
+func TestServer_CleanupJoinsHandlers(t *testing.T) {
+	buf := captureDiag(t)
+	var sid string
+	t.Run("serve", func(t *testing.T) {
+		var srv *httptest.Server
+		srv, _, _, _, sid = setupTestServer(t)
+		dialWS(t, srv.URL, sid)
+		join := "viewer-diag: join session=" + DiagID(sid) + " "
+		testutil.WaitFor(t, 2*time.Second, func() bool { return strings.Contains(buf.String(), join) },
+			"handler never subscribed:\n%s", buf.String())
+	}) // t.Run returns after the subtest's cleanups: client close, then server cleanup
+	leave := "viewer-diag: leave session=" + DiagID(sid) + " "
+	if !strings.Contains(buf.String(), leave) {
+		t.Fatalf("a websocket handler outlived its test server's cleanup (no leave line yet):\n%s", buf.String())
+	}
 }
 
 // dialWS dials a WebSocket connection to the given test server for the given session.

@@ -556,6 +556,18 @@ func handoffFDBaseline(t *testing.T, lockPath string) map[handoffFD]bool {
 	return handoffFDs(t, lockPath)
 }
 
+// waitOldHandoffEnded waits until the old daemon's serveHandoff has returned
+// (endHandoff). A takeover that got HELLO-OK returns while the old side may
+// still be sending; the old side set handoffDone before writing HELLO-OK.
+func waitOldHandoffEnded(t *testing.T, s *handoffScene) {
+	t.Helper()
+	waitFor(t, "the old daemon's handoff to end", 5*time.Second, func() bool {
+		s.old.handoffMu.Lock()
+		defer s.old.handoffMu.Unlock()
+		return s.old.handoffDone == nil
+	})
+}
+
 // checkNewHandoffFDs fails on receivable descriptors open now that were not
 // open at base: a leak. A baseline descriptor that closed meanwhile is fine
 // (another test's leftover, or a file finalized late); the callers prove the
@@ -927,6 +939,11 @@ func TestHandoff_RefusesPIDMismatch(t *testing.T) {
 			if s.idx("new:returned 4") < 0 {
 				t.Error("the takeover did not return the refusal")
 			}
+			// The refusal comes after HELLO-OK, so the old side is still running
+			// its half (freeze, GLOBAL, fdpass.Send's short-lived dups of the lock
+			// and listeners) until the broken pipe rolls it back. Measure once it
+			// has returned, or a dup still in flight reads as a leak.
+			waitOldHandoffEnded(t, s)
 			checkNewHandoffFDs(t, s.lockPath, base, "after the refusal")
 			checkOldServes(t, s, n, v, false)
 		})

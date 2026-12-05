@@ -46,6 +46,7 @@
 | v1.1 | 2 | 11 | 1 | 0 new |
 | v1.2 | 8 | 67 | 4 | 2 (real-Mac preview look, M-93 notarized delivery) |
 | v2.0 | 8 | 96 | 4 | many (SC4 install paths, real iPhone, second account, ~40 real-Mac rows) |
+| v2.1 | 3 | 8 | 2 | 1 optional (office-Mac / real-iPhone M-241, waived for VM checks) |
 
 ## Milestone: v1.1 — Hardening
 
@@ -123,3 +124,29 @@
 - Media-path state that viewers depend on (RTP sequence, timestamps) must outlive a source restart; restart paths need their own loopback test.
 - Tests that touch native state need injected fakes by default, or the host's lock state decides the result.
 - Close a milestone once the release is published and verified; carry owner-only install checks forward rather than holding the archive.
+
+## Milestone: v2.1 — Host Shortcuts
+
+**Shipped:** 2026-12-05 (released as v2.1.0, one rc)
+**Phases:** 3 (24-26) | **Plans:** 8
+
+### What Was Built
+- The five v2.0 CI flakes fixed at the root (tests wait on events), plus one product race in the takeover share server.
+- The Mac reads its own symbolic hot keys on each control-capable connect and sends them in an optional field. Send Keys uses them, shows them as hints and disables items turned off on the Mac, on all three viewer surfaces.
+- v2.1.0 released after one rc, with a v2.0.1 self-update proven in the VM.
+
+### What Worked
+- Putting CI reliability first made later red runs believable. The one tag-run failure was treated as a real fault and fixed in the test within hours, with no rerun.
+- Checking the VM's real `com.apple.symbolichotkeys` against the defaults table before tagging, as the plan required, confirmed the table without guessing.
+- Chrome DevTools (CDP) in the VM covered the browser and emulated-iPhone viewers after Safari WebDriver failed, which let the owner waive the office-Mac run.
+
+### What Was Inefficient
+- Old pre-v2.0 `~/ptest/Portty.app` bundles in the VMs were run by mistake twice and once replaced a daemon. Stale test builds in a VM are a trap.
+- A position-based click in the VM sidebar opened a Desktop tab to the owner's real Mac. Only scoped AX presses are safe in a list that can reflow.
+- `defaults write -dict-add` silently stored strings that WindowServer ignores, which cost a round before the typed plist route was used.
+
+### Key Lessons
+- A tag build runs on a different runner at a different time, so it is a free extra flake probe. Read its failures as seriously as branch failures.
+- "Fd count equal before and after" checks must wait until the other side's handoff has ended, not just until our side returned.
+- Phases that change shared files (TESTING.md, manager.go) make earlier phases' verification digests read stale. Expect that at milestone close, and record it as an override rather than re-running verifiers.
+

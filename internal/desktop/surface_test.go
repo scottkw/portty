@@ -699,6 +699,34 @@ func TestSurface_ResetOnCaptureStop(t *testing.T) {
 	}
 }
 
+// TestSurface_StaleSourceJudgementDoesNotRestart: the state loop's ensureSource
+// judges the source (gone, dead) from a snapshot and restarts it a moment later.
+// A join that finished its own start in between made a healthy source, and
+// restarting that was the third "source built" of TestSurface_ResetOnCaptureStop
+// on a starved host (24-02). A restart judged on a source that is no longer the
+// current one does nothing; one judged on the current source still restarts.
+func TestSurface_StaleSourceJudgementDoesNotRestart(t *testing.T) {
+	world := newSurfaceWorld(mainSurface(), termWindow(1280, 800))
+	env := newTracerServer(t, withSurfaces(world, &fakeInputBridge{}))
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	env.joinSurf(ctx, t, env.token(t, "g1"))
+
+	staleGone := any((chan struct{})(nil)) // the snapshot taken while the join's start was in flight
+	if err := env.mgr.RestartSourceIfMarkForTest(staleGone); err != nil {
+		t.Fatal(err)
+	}
+	if n := world.sourceCount(); n != 1 {
+		t.Fatalf("%d sources built after a restart judged on a stale snapshot, want 1", n)
+	}
+	if err := env.mgr.RestartSourceIfMarkForTest(env.mgr.SourceMarkForTest()); err != nil {
+		t.Fatal(err)
+	}
+	if n := world.sourceCount(); n != 2 {
+		t.Fatalf("%d sources built after a restart judged on the current source, want 2", n)
+	}
+}
+
 // TestSurface_RestartKeepsSurface: a stream restart while a viewer is still
 // there (a stall, a wake) captures the same window again.
 func TestSurface_RestartKeepsSurface(t *testing.T) {

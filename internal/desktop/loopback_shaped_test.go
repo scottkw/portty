@@ -344,7 +344,17 @@ type shapedScene struct {
 	// What the process looked like with the server and the link up and no viewer.
 	baseGoroutines int
 	baseHeap       uint64
+
+	// Medians of viewer A alone (before B joins) over a 5 s control window of the
+	// same run: what this host and this load let one viewer have right now.
+	ctlUnits  uint64
+	ctlEst    int
+	ctlTarget int
 }
+
+// controlWindow is how long viewer A is sampled alone. It always runs its full
+// length: it measures, it does not gate.
+const controlWindow = 5 * time.Second
 
 func newShapedScene(ctx context.Context, t *testing.T, shape linkShape) *shapedScene {
 	t.Helper()
@@ -360,9 +370,62 @@ func newShapedScene(ctx context.Context, t *testing.T, shape linkShape) *shapedS
 	sc.a = env.join(ctx, t, tok)
 	requireKeyframe(t, "A", sc.a.firstAU(t, 10*time.Second))
 	sc.aID = onlyViewerID(t, env.mgr)
+	sc.measureControl(t)
 	sc.b = env.join(ctx, t, tok, func(lc *loopbackClient) { lc.answerMunge = link.pointAt })
 	eventually(t, 20*time.Second, "both viewers counted", func() bool { return env.mgr.QualityViewersForTest() == 2 })
 	return sc
+}
+
+// measureControl samples A alone once its units are flowing (an event wait on
+// A's counter, not an assumed start) and keeps the medians. The floor is derived
+// from the ratios the tests use (a quarter of the units median must be at least
+// one unit, estimate and target above zero), not from a host speed. Below it
+// every relative check is vacuous, so the run fails rather than skipping: CI runs
+// -short and a skip would hide the signal.
+func (sc *shapedScene) measureControl(t *testing.T) {
+	t.Helper()
+	atKey := sc.a.lc.units.Load()
+	eventually(t, 10*time.Second, "A's units flowing", func() bool { return sc.a.lc.units.Load() > atKey })
+	ctl := sc.run(t, controlWindow)
+	units, est, target := make([]uint64, len(ctl)), make([]int, len(ctl)), make([]int, len(ctl))
+	for i, s := range ctl {
+		units[i], est[i], target[i] = s.aUnits, s.estA, s.target
+	}
+	slices.Sort(units)
+	slices.Sort(est)
+	slices.Sort(target)
+	sc.ctlUnits, sc.ctlEst, sc.ctlTarget = units[len(units)/2], est[len(est)/2], target[len(target)/2]
+	t.Logf("control (A alone, %v): median %d units/s, estimate %d, encoder target %d", controlWindow, sc.ctlUnits, sc.ctlEst, sc.ctlTarget)
+	if sc.ctlUnits < 4 || sc.ctlEst <= 0 || sc.ctlTarget <= 0 {
+		t.Fatalf("the host could not sustain viewer A alone (control medians: %d units/s, need at least 4 for the relative checks to mean anything; estimate %d and encoder target %d, need above 0); this run cannot judge whether B drags A down", sc.ctlUnits, sc.ctlEst, sc.ctlTarget)
+	}
+}
+
+// checkAUnits holds samples of A to the in-run control: the median is at least
+// half the control's, and A is never under a quarter of it for three seconds
+// running (a real stall; a one-second blip under load is tolerated).
+func (sc *shapedScene) checkAUnits(t *testing.T, samples []sample) {
+	t.Helper()
+	units := make([]uint64, len(samples))
+	for i, s := range samples {
+		units[i] = s.aUnits
+	}
+	slices.Sort(units)
+	if med := units[len(units)/2]; med < sc.ctlUnits/2 {
+		t.Errorf("viewer A's median was %d units/s, want at least half of its %d alone", med, sc.ctlUnits)
+	}
+	under := 0
+	for _, s := range samples {
+		if s.aUnits < sc.ctlUnits/4 {
+			under++
+		} else {
+			under = 0
+		}
+		if under == 3 {
+			t.Errorf("t=%v: viewer A received under %d units/s (a quarter of its %d alone) for 3 s running", s.at, sc.ctlUnits/4, sc.ctlUnits)
+			break
+		}
+	}
 }
 
 // estimateA is viewer A's own GCC estimate (not the encoder's target).
@@ -371,7 +434,7 @@ func (sc *shapedScene) estimateA() int {
 	return bps
 }
 
-func (sc *shapedScene) bSlow() bool { return slices.Contains(sc.b.qualityMsgs(), true) }
+func (sc *shapedScene) bSlow() bool { return sc.b != nil && slices.Contains(sc.b.qualityMsgs(), true) }
 
 // sample is one second of the run.
 type sample struct {
@@ -386,6 +449,12 @@ type sample struct {
 
 // run samples once a second for d and returns the samples.
 func (sc *shapedScene) run(t *testing.T, d time.Duration) []sample {
+	t.Helper()
+	return sc.runUntil(t, d, nil)
+}
+
+// runUntil is run that also ends as soon as stop (when set) is true after a sample.
+func (sc *shapedScene) runUntil(t *testing.T, d time.Duration, stop func() bool) []sample {
 	t.Helper()
 	var out []sample
 	start, last := time.Now(), sc.a.lc.units.Load()
@@ -402,6 +471,9 @@ func (sc *shapedScene) run(t *testing.T, d time.Duration) []sample {
 		out = append(out, s)
 		t.Logf("t=%2.0fs  A units/s=%2d  A estimate=%7d  encoder target=%7d  B slow=%-5v  heap=%3d MiB  link drops=%d",
 			s.at.Seconds(), s.aUnits, s.estA, s.target, s.bSlow, s.heap>>20, s.linkDrop)
+		if stop != nil && stop() {
+			break
+		}
 	}
 	return out
 }
@@ -432,12 +504,20 @@ func goroutinesSettled(t *testing.T, base int, within time.Duration) {
 // does not, a PLI storm from B costs nobody a keyframe (see the policy test), no
 // pacer queue grows without bound (heap stays under 64 MiB over the start) and
 // every goroutine ends when both viewers leave. Threats T-23-04, T-23-05.
+//
+// Viewer A's numbers are relative to an A-alone control measured in the same run
+// (newShapedScene), not absolute: one process hosts the Manager, two pion stacks,
+// the link shaper and the race detector, and on a starved CPU GCC reads
+// scheduling delay as congestion whether or not B is present. The absolute
+// 15 units/s and 4 Mbps thresholds were removed on purpose; B is judged by what
+// it costs A against what A had without it.
 func TestQualityShaped_SlowViewerDoesNotStallOthers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	sc := newShapedScene(ctx, t, slowLink)
 
-	samples := sc.run(t, 15*time.Second)
+	// Sample until B is told slow (an event), within the same 15 s budget as before.
+	samples := sc.runUntil(t, 15*time.Second, sc.bSlow)
 	if !sc.bSlow() {
 		t.Fatalf("B was not told slow within 15 s of joining on a 300 kbps link; link dropped %d of %d packets", sc.link.dropped.Load(), sc.link.dropped.Load()+sc.link.sent.Load())
 	}
@@ -446,23 +526,21 @@ func TestQualityShaped_SlowViewerDoesNotStallOthers(t *testing.T) {
 		t.Errorf("B was told %v, want one slow true and no flapping", got)
 	}
 
+	sc.checkAUnits(t, samples[3:])
 	var peak uint64
 	low := 0
-	for i, s := range samples {
+	for _, s := range samples {
 		peak = max(peak, s.heap)
-		if i >= 3 && s.aUnits < 15 {
-			t.Errorf("t=%v: viewer A received %d units in a second, want about 30 (stalled by the slow viewer)", s.at, s.aUnits)
-		}
-		// GCC on a clean loopback link jitters under -race and CPU load: a sample at
-		// or under 4 Mbps now and then is that, a viewer dragged down would be under
-		// it for most of the run.
-		if s.estA <= 4_000_000 || s.target <= 4_000_000 {
+		// GCC on a clean loopback link jitters under -race and CPU load: a sample
+		// under half of what A had alone now and then is that, a viewer dragged down
+		// would be under it for most of the run.
+		if s.estA < sc.ctlEst/2 || s.target < sc.ctlTarget/2 {
 			low++
-			t.Logf("t=%v: A's estimate %d, encoder target %d: at or under 4 Mbps", s.at, s.estA, s.target)
+			t.Logf("t=%v: A's estimate %d, encoder target %d: under half of the control's %d and %d", s.at, s.estA, s.target, sc.ctlEst, sc.ctlTarget)
 		}
 	}
 	if low*10 > len(samples) {
-		t.Errorf("%d of %d samples had A's estimate or the encoder target at or under 4 Mbps (B must not drag the others down)", low, len(samples))
+		t.Errorf("%d of %d samples had A's estimate or the encoder target under half of the control's (B must not drag the others down)", low, len(samples))
 	}
 	if grew := int64(peak) - int64(sc.baseHeap); grew > 64<<20 {
 		t.Errorf("heap in use grew %d MiB over the start, want under 64 (an unbounded pacer queue)", grew>>20)
@@ -476,7 +554,10 @@ func TestQualityShaped_SlowViewerDoesNotStallOthers(t *testing.T) {
 // estimates. Viewer B's link carries about 3 Mbps while the encoder starts at 8:
 // B's transport-cc feedback lowers its GCC estimate, the controller lowers the
 // encoder's bitrate within seconds, and viewer A, on a clean link, keeps its full
-// picture rate throughout.
+// picture rate throughout. A's picture rate is relative to the A-alone control of
+// the same run (the absolute units floor was removed on purpose, see
+// TestQualityShaped_SlowViewerDoesNotStallOthers); the target check is absolute
+// because a starved host only pushes the target the same way.
 func TestQualityShaped_MediumLinkPullsTheTargetDown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -485,10 +566,8 @@ func TestQualityShaped_MediumLinkPullsTheTargetDown(t *testing.T) {
 	lowest := samples[0].target
 	for _, s := range samples {
 		lowest = min(lowest, s.target)
-		if s.aUnits < 15 {
-			t.Errorf("t=%v: viewer A received %d units in a second, want about 30", s.at, s.aUnits)
-		}
 	}
+	sc.checkAUnits(t, samples)
 	if lowest > 4_000_000 {
 		t.Fatalf("lowest encoder target %d over 10 s with a 3 Mbps viewer, want it pulled under 4 Mbps", lowest)
 	}
@@ -505,13 +584,28 @@ func TestQualityShaped_MediumLinkPullsTheTargetDown(t *testing.T) {
 
 // TestQualityShaped_StillScreenDoesNotCollapseEstimate: after 10 s with no new
 // frames, motion starts again with the unshaped viewer's own estimate still at
-// least 80 percent of the ceiling: a still screen sends nothing, and an estimate
+// least 80 percent of its median during the motion before the pause: a still
+// screen sends nothing, and an estimate
 // that follows what was sent would have collapsed (RESEARCH Pitfall 1).
+//
+// The numbers are relative on purpose (the absolute 6.4 Mbps and 20 units/s were
+// removed, they failed CI on a starved host): the estimate after the pause is held
+// to the same run's estimate during the motion just before it, and the picture
+// rate to the A-alone control of newShapedScene.
 func TestQualityShaped_StillScreenDoesNotCollapseEstimate(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	sc := newShapedScene(ctx, t, slowLink)
-	sc.run(t, 6*time.Second)
+	motion := sc.run(t, 6*time.Second)
+	ests := make([]int, len(motion))
+	for i, s := range motion {
+		ests[i] = s.estA
+	}
+	slices.Sort(ests)
+	preStill := ests[len(ests)/2]
+	if preStill <= 0 {
+		t.Fatalf("the host could not sustain a nonzero estimate for A during motion (median %d); the check after the pause would be vacuous", preStill)
+	}
 
 	sc.src.Load().paused.Store(true)
 	t.Log("screen is still")
@@ -527,11 +621,11 @@ func TestQualityShaped_StillScreenDoesNotCollapseEstimate(t *testing.T) {
 	// The first seconds of motion are the ones that matter: a collapsed estimate
 	// would show right there, in both samples. GCC's jitter under load is not what
 	// this tests, so the better of the two counts.
-	if best := max(after[0].estA, after[1].estA); best < 6_400_000 {
-		t.Fatalf("A's estimate %d when motion resumed, want at least 80 percent of the ceiling (6400000)", best)
+	if best := max(after[0].estA, after[1].estA); best*10 < preStill*8 {
+		t.Fatalf("A's estimate %d when motion resumed, want at least 80 percent of its median %d during the motion before the pause", best, preStill)
 	}
-	if last := after[len(after)-1]; last.aUnits < 20 {
-		t.Fatalf("A received %d units in the last second of motion, want a full picture rate", last.aUnits)
+	if last := after[len(after)-1]; last.aUnits < sc.ctlUnits*2/3 {
+		t.Fatalf("A received %d units in the last second of motion, want at least two thirds of its %d alone", last.aUnits, sc.ctlUnits)
 	}
 	sc.leave()
 }

@@ -12,7 +12,7 @@ import {
   MagnifyingGlassPlusIcon,
   WindowIcon,
 } from '@heroicons/react/24/outline'
-import type { DesktopSurfacesMsg, SurfaceKind } from '../lib/desktopClient'
+import type { DesktopSurfacesMsg, MacShortcuts, SurfaceKind } from '../lib/desktopClient'
 import { MAX_ZOOM, MIN_ZOOM } from '../lib/desktopCoords'
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu'
 import { DesktopSendKeysMenu } from './DesktopSendKeysMenu'
@@ -144,6 +144,8 @@ export interface DesktopControlBarProps {
   releaseChord?: string
   /** A guest page (22-07): no display picker and no Lock Screen… in Send Keys. */
   guest?: boolean
+  /** The Mac's reported shortcuts for Send Keys (Phase 25); absent or null means today's chords. */
+  shortcuts?: MacShortcuts | null
   /**
    * Sound was negotiated (23-06): the Sound item sits before Full Screen in the last group. For a viewer
    * with no control right every other item is hidden, so the bar is the sound-only bar.
@@ -304,7 +306,7 @@ function BarButton({ label, avail, children, onActivate, ref, className, extra }
  */
 export function DesktopControlBar({
   state, surface, requestSurfaces, onSelectSurface, sendChord, onMenuOpenChange, onSendKeysDone,
-  swapOn, onSwapChange, onModeChange, fullscreen, onFullscreen, controlRef, onCopy, onPaste, clipBusy, clipboardRef, popoverOpen, releaseChord = DEFAULT_RELEASE_CHORD, guest = false, sound, zoom,
+  swapOn, onSwapChange, onModeChange, fullscreen, onFullscreen, controlRef, onCopy, onPaste, clipBusy, clipboardRef, popoverOpen, releaseChord = DEFAULT_RELEASE_CHORD, guest = false, shortcuts, sound, zoom,
 }: DesktopControlBarProps): React.ReactElement {
   const barRef = useRef<HTMLDivElement>(null)
   const sendKeysBtn = useRef<HTMLButtonElement>(null)
@@ -627,6 +629,7 @@ export function DesktopControlBar({
           invoker={sendKeysBtn.current}
           windowShare={windowShare}
           guest={guest}
+          shortcuts={shortcuts}
           disabledReason={avail.sendKeys.reason}
           sendChord={(codes) => {
             chose.current = true

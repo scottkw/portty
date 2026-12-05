@@ -1,5 +1,28 @@
 # Milestones
 
+## v2.1 Host Shortcuts (Shipped: 2026-12-05)
+
+**Phases completed:** 3 phases (24-26), 8 plans, 17 tasks
+
+**Delivered:** Send Keys uses each Mac's own configured system shortcuts (Next Space works on a Mac with Spaces remapped to Ctrl+Cmd+Arrow), and the CI suite no longer fails at random. Released as v2.1.0 (https://github.com/scottkw/portty/releases/tag/v2.1.0, tag on 28489bb2).
+
+**Closeout:** override_closeout. Audit tech_debt, 12/12 requirements, 3/3 phases, integration 7/7, flows 3/3. The override is for the verification digests only: 24-VERIFICATION and 25-VERIFICATION read "stale" because later commits legitimately edited files they cover (Phase 25 edited internal/desktop/manager.go, and the Phase 26 close edited TESTING.md's M-241..M-244 Last run lines). Both reports passed, and CI passed on every later commit, including the v2.1.0 tag. Known verification overrides: 0 newly acknowledged, 51 carried forward (audit-open was clear after Phase 25's UAT was closed with the Phase 26 VM results).
+
+### Known Gaps
+- Phase 26 SC2 (the owner's office-Mac rc check) was waived by the owner for the VM Chrome and emulated-iPhone checks. Optional follow-up: M-241 on the office Mac and a real iPhone (iOS Safari).
+- CIFL-01 one-week no-rerun watch still running (to about 2026-12-11). So far: one tag-run flake (TestHandoff_RefusesPIDMismatch, a sixth test) fixed in 8300155f, with no recovery rerun.
+- IN-02 (latent): F-key and keypad chords are posted without Fn/NumericPad and do not fire. No v2.1 Send Keys item uses one.
+- Phase 24 WR-01/IN-01 (stall clock stamped before src.Start; fanDone retry edge) and the @catch (id) follow-up for the sibling .m bridges. Full list: milestones/v2.1-MILESTONE-AUDIT.md.
+
+**Key accomplishments:**
+- The five v2.0 timing-sensitive tests (and the relay setupTestServer cleanup gap) wait on events instead of time and pass 60 runs in a row under -race -cpu=1. One product race was fixed: the takeover share server under startMu.
+- The Mac reads com.apple.symbolichotkeys fresh on every connect (a cgo CFPreferences bridge with a sanitizer, parsed in Go) and reports every action in the spec's table, with macOS defaults, remaps and disabled entries.
+- An optional `shortcuts` field goes on the own-account hello and on the rights message that grants a guest control. View-only guests never get it, a failed read leaves it out with one debug line, and the protocol stays v1.
+- Send Keys sends the Mac's reported chord, shows it as a hint (Previous Space ⌃⌘←), disables items the Mac turned off ("Turned off on this Mac"), and keeps today's chords for Macs that report nothing. This is shared by the Desktop tab, the browser and the iPhone viewer.
+- v2.1.0 published after VM proof on all three viewer surfaces. Both DMGs are notarized and stapled, and a v2.0.1 VM self-updated to v2.1.0 with its terminal session intact.
+
+---
+
 ## v2.0 Desktop Sharing (Shipped: 2026-11-28)
 
 **Phases completed:** 8 phases (17, 18, 18.1, 19-23), 96 plans, 37 tasks

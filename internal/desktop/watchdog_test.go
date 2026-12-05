@@ -169,6 +169,7 @@ func TestWatchdog_FrozenRestartRecovers(t *testing.T) {
 	}
 
 	// A delta first, then a keyframe: the viewer must see the keyframe first.
+	eventually(t, 3*time.Second, "the restarted source to start", func() bool { return r.src.last().isStarted() })
 	for len(v.lc.aus) > 0 {
 		<-v.lc.aus
 	}
@@ -279,8 +280,10 @@ func TestWatchdog_RetryProbeFailKeepsLapse(t *testing.T) {
 	r.settle(60 * time.Second)
 	eventually(t, 3*time.Second, "restart retry", func() bool { return r.src.count() > n })
 	before := r.env.mgr.FramesSeenForTest()
+	eventually(t, 3*time.Second, "the restarted source to start", func() bool { return r.src.last().isStarted() })
+	// Exactly one frame: a second one still queued would land after the retry ends and end the lapse.
+	r.src.last().emit(true)
 	eventually(t, 3*time.Second, "the restarted stream's own frame", func() bool {
-		r.src.last().emit(true)
 		return r.env.mgr.FramesSeenForTest() > before
 	})
 	r.w.set(func() { r.w.perms.AX = false })
@@ -306,6 +309,7 @@ func TestWatchdog_NoAXNeverAwaiting(t *testing.T) {
 	r.settle(6 * time.Second)
 	eventually(t, 3*time.Second, "one restart", func() bool { return r.src.count() == 2 })
 	before := r.env.mgr.FramesSeenForTest()
+	eventually(t, 3*time.Second, "the restarted source to start", func() bool { return r.src.last().isStarted() })
 	r.src.last().emit(true)
 	eventually(t, 3*time.Second, "frame handled", func() bool { return r.env.mgr.FramesSeenForTest() > before })
 	r.settle(30 * time.Second)

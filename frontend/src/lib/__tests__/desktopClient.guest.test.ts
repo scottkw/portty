@@ -348,6 +348,26 @@ describe('guest rights and lease messages', () => {
     ])
   })
 
+  it('shortcuts (Phase 25): the guest hello clears them, a rights message with the field sets them, one without it or malformed leaves them', async () => {
+    const e = setup()
+    const seen: unknown[] = []
+    e.client.on('shortcuts', (s) => seen.push(s === null ? null : [...s]))
+    await hello(e)
+    expect(seen).toEqual([null])
+    lastT(e).recv({ type: 'admission', state: 'admitted' })
+    lastT(e).recv({
+      type: 'rights',
+      rights: { control: true, clipboard: false, surface: false },
+      shortcuts: { spaceLeft: { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true } },
+    })
+    expect(seen).toEqual([null, [['spaceLeft', { keys: ['ControlLeft', 'MetaLeft', 'ArrowLeft'], enabled: true }]]])
+    // Control taken away: no field, so no event.
+    lastT(e).recv({ type: 'rights', rights: noRights })
+    lastT(e).recv({ type: 'rights', rights: { control: true, clipboard: false, surface: false }, shortcuts: 'spaceLeft' })
+    expect(seen).toHaveLength(2)
+    expect(e.events.filter(([k]) => k === 'rights')).toHaveLength(4)
+  })
+
   it('keeps the name only for the holder, as clean text, and drops an unknown state', async () => {
     const e = setup()
     await hello(e)
@@ -413,6 +433,25 @@ describe('signal-guest-v1.jsonl golden lines', () => {
       ['rights', { control: true, clipboard: true, surface: false }],
     ])
     expect(lastT(e).types()).toEqual(['hello', 'offer'])
+  })
+
+  it('decodes shortcuts-rights-control to the control rights and a shortcuts Map (Phase 25)', async () => {
+    const e = setup()
+    const seen: unknown[] = []
+    e.client.on('shortcuts', (s) => seen.push(s))
+    e.client.start()
+    lastT(e).open()
+    const line = (name: string) => lines.find((l) => l.name === name)!.wire
+    for (const n of ['hello-guest', 'admission-admitted', 'shortcuts-rights-control']) lastT(e).recv(line(n))
+    await settle()
+    expect(e.events[e.events.length - 1]).toEqual(['rights', { control: true, clipboard: false, surface: false }])
+    // The guest hello carries no field (null); the rights message that grants control sets them.
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toBeNull()
+    const m = seen[1] as Map<string, { keys: string[]; enabled: boolean }>
+    expect(m).toBeInstanceOf(Map)
+    expect(m.get('spotlight')).toEqual({ keys: [], enabled: false })
+    expect(m.get('spaceRight')).toEqual({ keys: ['ControlLeft', 'MetaLeft', 'ArrowRight'], enabled: true })
   })
 
   it('decodes each lease line to its state, with a name only for the other holder', async () => {

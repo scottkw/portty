@@ -95,7 +95,7 @@ describe('guest bar by grant', () => {
     render(p)
     await act(async () => btn('Send Keys')!.click())
     expect(menuItems()).toEqual(['Cmd+Tab', 'Cmd+Space', 'Mission Control', 'Previous Space', 'Next Space'])
-    expect(document.querySelector('.desktop-menu__hint')).toBeNull()
+    expect(Array.from(document.querySelectorAll('.desktop-menu__hint')).map((e) => e.textContent)).toEqual(['⌘⇥', '⌘Space', '⌃↑', '⌃←', '⌃→'])
   })
 
   it('a guest who chooses View Only keeps the segment and gets Send Keys greyed with its reason', () => {

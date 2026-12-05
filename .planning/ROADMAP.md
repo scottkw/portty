@@ -6,6 +6,7 @@
 - ✅ **v1.1 Hardening** — Phases 7-8 (shipped 2026-11-19)
 - ✅ **v1.2 Previews, Remote URLs, Mobile** — Phases 9-16 (shipped 2026-11-23)
 - ✅ **v2.0 Desktop Sharing** — Phases 17-23 (shipped 2026-11-28)
+- ✅ **v2.1 Host Shortcuts** — Phases 24-26 (shipped 2026-12-05)
 
 ## Phases
 
@@ -65,6 +66,13 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
 
 </details>
 
-## Next
+<details>
+<summary>✅ v2.1 Host Shortcuts (Phases 24-26) — SHIPPED 2026-12-05</summary>
 
-No milestone in progress. Start one with `/gsd-new-milestone`.
+- [x] Phase 24: CI Reliability (4/4 plans) — completed 2026-12-04
+- [x] Phase 25: Mac Shortcuts in Send Keys (4/4 plans) — completed 2026-12-04 (human checks passed in the VM in Phase 26)
+- [x] Phase 26: v2.1.0 Release (no plans; run from the roadmap notes) — completed 2026-12-05 (office-Mac SC2 waived by the owner for VM checks)
+
+Full details: `.planning/milestones/v2.1-ROADMAP.md`. Audit: `.planning/milestones/v2.1-MILESTONE-AUDIT.md`. Released as v2.1.0.
+
+</details>
