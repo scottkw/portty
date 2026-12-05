@@ -1,8 +1,9 @@
 ---
 phase: 25-mac-shortcuts-in-send-keys
 verified: 2026-12-04T08:05:00Z
-status: human_needed
-score: 10/12 must-haves verified
+status: passed
+score: 12/12 must-haves verified (the 2 human truths passed in the VM in Phase 26; re-verified 2026-12-05)
+re_verified: 2026-12-05T18:20:00Z
 covered_files: [".planning/phases/25-mac-shortcuts-in-send-keys/25-01-PLAN.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-01-SUMMARY.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-02-PLAN.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-02-SUMMARY.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-03-PLAN.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-03-SUMMARY.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-04-PLAN.md", ".planning/phases/25-mac-shortcuts-in-send-keys/25-04-SUMMARY.md", "HOST-SHORTCUTS-SPEC.md", "TESTING.md", "frontend/src/components/DesktopControlBar.tsx", "frontend/src/components/DesktopPhoneBars.tsx", "frontend/src/components/DesktopPhoneLayer.tsx", "frontend/src/components/DesktopSendKeysMenu.tsx", "frontend/src/components/DesktopView.tsx", "frontend/src/components/__tests__/DesktopControlBar.guest.test.tsx", "frontend/src/components/__tests__/DesktopPhoneBars.test.tsx", "frontend/src/components/__tests__/DesktopSendKeysMenu.test.tsx", "frontend/src/components/__tests__/DesktopView.test.tsx", "frontend/src/lib/__tests__/desktopClient.guest.test.ts", "frontend/src/lib/__tests__/desktopClient.test.ts", "frontend/src/lib/desktopClient.ts", "internal/desktop/export_test.go", "internal/desktop/guest_viewer.go", "internal/desktop/manager.go", "internal/desktop/protocol_test.go", "internal/desktop/rights.go", "internal/desktop/shortcuts.go", "internal/desktop/shortcuts_test.go", "internal/desktop/testdata/signal-guest-v1.jsonl", "internal/desktop/testdata/signal-v1.jsonl", "internal/screencap/keytable.go", "internal/screencap/keytable_test.go", "internal/screencap/shortcuts.go", "internal/screencap/shortcuts_darwin.go", "internal/screencap/shortcuts_darwin.m", "internal/screencap/shortcuts_darwin_test.go", "internal/screencap/shortcuts_other.go", "internal/screencap/shortcuts_test.go", "internal/screencap/testdata/symbolichotkeys.jsonl"]
 covered_digest: "v4:sha256:76a9c264e9923594735fcf857c6e6d641fe63316e7a51dbffa2f14c680d95890"
 behavior_unverified: 0
@@ -159,3 +160,15 @@ No gaps. Everything that can be checked in this codebase holds. The host reads t
 
 _Verified: 2026-12-04T08:05:00Z_
 _Verifier: Claude (gsd-verifier)_
+
+## Re-verification 2026-12-05 (human items, run in Phase 26)
+
+The two truths that needed a real Mac passed in the `portty-test` VMs on v2.1 builds (26-VM-CHECK.md, 26-VM-BROWSER-CHECK.md; results in 25-UAT.md):
+
+- M-241: PASS in the Desktop tab (scratch v2.1.0), the Chrome browser viewer and Chrome iPhone emulation (v2.1.0-rc.1 release DMG). The VM's real `com.apple.symbolichotkeys` matched `hotKeyDefaults` and the fixtures.
+- M-242, M-243, M-244: PASS. Read latency: PASS (indirect).
+- IN-02: confirmed latent (F11 without Fn does not fire). No current Send Keys item is affected. Carried to the next milestone.
+- Office Mac and real iPhone: waived by the owner in favour of the VM checks (Phase 26 SC2); optional follow-up.
+
+Status moves from human_needed to passed.
+
