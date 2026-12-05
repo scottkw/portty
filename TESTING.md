@@ -3021,7 +3021,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. From another Mac open the remote Mac's desktop in the browser viewer (display share, Control) and open Send Keys. Then do the same in the Portty app's Desktop tab, then in the iPhone web viewer.
   4. On each, choose Previous Space, Next Space, Cmd+Tab, Cmd+Space, Mission Control and Lock Screen… (through its confirm).
   PASS when: on all three viewers Previous Space reads ⌃⌘← and Next Space reads ⌃⌘→, and choosing each moves the remote Mac to the previous and next Space while the viewer Mac's own Spaces stay put; Cmd+Tab, Cmd+Space, Mission Control and Lock Screen each do what they say on the remote Mac; step 1 found every id and default matching, or the table and fixtures were updated before tagging.
-  - _Last run:_ not yet run (Phase 26 runs it).
+  - _Last run:_ VM PASS 2026-12-04 in the Portty app's Desktop tab (scratch v2.1.0 of e837c178: step 1 found every id and default on the VM matching the table, no change; ⌃⌘← / ⌃⌘→ shown, Space 1→4→1, Cmd+Tab, Cmd+Space, Mission Control and Lock Screen did what they say). VM PASS 2026-12-05 in Chrome 158 and in Chrome iPhone emulation (390×844, touch) on the v2.1.0-rc.1 release DMG (bottom bar and key row, Space 1→4→1). Office Mac and real iPhone (iOS Safari): not run, waived by the owner for the VM checks; optional follow-up. Evidence: 26-VM-CHECK.md, 26-VM-BROWSER-CHECK.md.
   - _Why not automatable:_ the real WindowServer acting on symbolic hot keys, a real System Settings write and a real macOS dictionary; the parse (`internal/screencap/shortcuts_test.go`), the cgo bridge on in-memory dictionaries (`shortcuts_darwin_test.go`), the wire (`internal/desktop/shortcuts_test.go`) and the menu (`DesktopSendKeysMenu.test.tsx`) are unit-tested, and a test never reads the host's preferences or posts real keys.
 
 - **M-242** A shortcut change is seen at the next connect, without restarting Portty (HKEY-01; Claude runs it in the portty-test VM, then the owner on the office Mac).
@@ -3029,7 +3029,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Disconnect the viewer and connect again. Do not restart Portty on the remote Mac.
   3. Open Send Keys and choose Next Space.
   PASS when: Next Space's hint reads the new chord (⌃⌥→) and choosing it moves the remote Mac to the next Space; setting it back and reconnecting shows the previous chord again.
-  - _Last run:_ not yet run (Phase 26 runs it).
+  - _Last run:_ VM PASS 2026-12-04 (Desktop tab, scratch v2.1.0: Next Space read ⌃⌥→ after the change and ⌃⌘→ after setting it back, each moved the Space; office daemon pid unchanged). Office Mac: not run (owner waiver). Evidence: 26-VM-CHECK.md.
   - _Why not automatable:_ System Settings writing through cfprefsd into the long-running daemon's next read; the fresh read on every hello and every control-granting rights message is unit-tested (`TestShortcuts_FreshReadPerHello`, `TestShortcuts_GuestGrantedControlBySetRights`).
 
 - **M-243** A shortcut turned off on the Mac shows as off in Send Keys (HKEY-03, SKEY-03; Claude runs it in the portty-test VM, then the owner on the office Mac).
@@ -3037,14 +3037,14 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Reconnect the viewer (display share, Control) and open Send Keys. Choose Cmd+Space.
   3. Turn the shortcut back on, reconnect and open Send Keys again.
   PASS when: with it off, Cmd+Space is greyed, its hint reads "Turned off on this Mac" and choosing it does nothing on the remote Mac; with it back on, Cmd+Space is enabled, reads ⌘Space and opens Spotlight.
-  - _Last run:_ not yet run (Phase 26 runs it).
+  - _Last run:_ VM PASS 2026-12-04 (Desktop tab, scratch v2.1.0: with 64 off, Cmd+Space read "Turned off on this Mac", AX disabled, no Spotlight; back on, ⌘Space opened it). Office Mac: not run (owner waiver). Evidence: 26-VM-CHECK.md.
   - _Why not automatable:_ a real System Settings toggle and the real WindowServer; the off entry (`TestParseSymbolicHotKeys_DisabledIsOff`) and the greyed item with its caption (`DesktopSendKeysMenu.test.tsx`, `DesktopPhoneBars.test.tsx`) are unit-tested.
 
 - **M-244** Older Macs and default settings keep today's chords (SKEY-02; Claude runs it in the portty-test VM, then the owner on the office Mac).
   1. From the v2.1 Portty app's Desktop tab connect to a Mac still on v2.0.1 (the VM) with default shortcuts, open Send Keys and choose each item.
   2. Then connect to a v2.1 Mac with default shortcut settings and do the same.
   PASS when: against the v2.0.1 Mac every item sends today's chord (Previous Space ⌃←, Next Space ⌃→, Mission Control ⌃↑) and each works; the v2.1 Mac with default settings gives the same chords and the same hints.
-  - _Last run:_ not yet run (Phase 26 runs it).
+  - _Last run:_ VM PASS 2026-12-04 (Desktop tab: v2.1 app against a v2.0.1 Mac and against a v2.1 Mac with defaults, same six hints ⌘⇥ ⌘Space ⌃↑ ⌃← ⌃→ ⌃⌘Q, each item worked). Office Mac: not run (owner waiver). Evidence: 26-VM-CHECK.md.
   - _Why not automatable:_ two real Portty builds of different versions on real Macs; the fallback chords with no report or with the defaults are unit-tested (`DesktopSendKeysMenu.test.tsx`, "a Mac that reports none keeps today's Ctrl+Left" in `DesktopView.test.tsx`, and the null shortcuts event for a hello without the field in `desktopClient.test.ts`).
 
 ---

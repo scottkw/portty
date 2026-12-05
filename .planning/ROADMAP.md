@@ -74,7 +74,7 @@ Full details: `.planning/milestones/v2.0-ROADMAP.md`. Audit: `.planning/mileston
 
 - [x] **Phase 24: CI Reliability** - The five timing-sensitive tests from v2.0 stop flaking, so a CI run on an unchanged commit passes without a rerun (completed 2026-12-04)
 - [x] **Phase 25: Mac Shortcuts in Send Keys** - The Mac reports its configured system shortcuts to viewers that can send input; Send Keys sends the Mac's real chord, shows it as a hint, and disables items the Mac turned off (completed 2026-12-04)
-- [ ] **Phase 26: v2.1.0 Release** - Checked on a remapped VM and then the office Mac, released as v2.1.0 with release notes and a README that match the build, published on the owner's decision
+- [x] **Phase 26: v2.1.0 Release** - Checked on a remapped VM and then the office Mac, released as v2.1.0 with release notes and a README that match the build, published on the owner's decision (completed 2026-12-05; office-Mac SC2 waived by the owner for VM browser and emulated-iPhone checks)
 
 ## Phase Details
 
@@ -135,7 +135,7 @@ Plans:
   2. On the office Mac, running the v2.1.0 rc with Spaces remapped to Ctrl+Cmd+Arrow, the owner switches Spaces from Previous Space and Next Space. (REL-02)
   3. `docs/releases/v2.1.0.md` says what changed and passes the CI release-notes check. The README matches the shipped build, and the owner has read both before the final tag. (REL-02)
   4. On the owner's publish decision, v2.1.0 becomes the latest GitHub release, signed and notarized under both DMG names. A VM on v2.0.1 finds, verifies and installs it through its own updater, and its terminal sessions stay intact. (REL-02)
-**Plans**: TBD
+**Plans**: No PLAN.md files; run from these notes. Evidence: 26-VM-CHECK.md, 26-CI-FLAKE.md, 26-RC1-INSTALL-CHECK.md, 26-VM-BROWSER-CHECK.md, 26-UPDATER-CHECK.md; 26-SUMMARY.md, 26-VERIFICATION.md
 **Notes**: Order: the VM check; Claude pushes `v2.1.0-rc.N` once CI is green; the owner's office-Mac check; the release notes, drafted together with the README pass and shown to the owner; then the owner's publish decision and the final tag, which Claude does not push unasked. Every command the owner is asked to run on a real Mac is run in the VM first, exactly as given. `gsd/v2.1-host-shortcuts` merges to main at milestone end. The CI runs in this phase add to CIFL-01's week of runs with no flake rerun.
 
 ## Progress
@@ -146,4 +146,4 @@ Plans:
 |-------|-----------|----------------|--------|-----------|
 | 24. CI Reliability | v2.1 | 4/4 | Complete    | 2026-12-04 |
 | 25. Mac Shortcuts in Send Keys | v2.1 | 4/4 | Complete    | 2026-12-04 |
-| 26. v2.1.0 Release | v2.1 | 0/TBD | Not started | - |
+| 26. v2.1.0 Release | v2.1 | n/a | Complete    | 2026-12-05 |

@@ -4,18 +4,18 @@ milestone: v2.1
 milestone_name: Host Shortcuts
 current_phase: 26
 current_phase_name: v2.1.0 Release
-status: planning
-stopped_at: Phase 25 complete, ready to plan Phase 26
-last_updated: "2026-12-04T14:04:37.000Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 25 complete, transitioned to Phase 26
-state_head: 01e81df67c61e742efba30b7faa4c0ce69c52483
+status: complete
+stopped_at: Phase 26 complete, v2.1.0 published, milestone ready to close
+last_updated: "2026-12-05T18:00:00.000Z"
+last_activity: 2026-12-05
+last_activity_desc: Phase 26 complete (v2.1.0 published), milestone v2.1 audit and close
+state_head: bf084e39eaf76eb701e9135e18035e71edff24ff
 progress:
   total_phases: 3
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 8
   completed_plans: 8
-  percent: 67
+  percent: 100
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-03)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 26 — v2.1.0 Release
+**Current focus:** Milestone v2.1 close-out (all phases complete, v2.1.0 published)
 
 ## Current Position
 
 Phase: 26 — v2.1.0 Release
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-04 — Phase 25 complete, transitioned to Phase 26
+Plan: n/a (release phase, no PLAN.md)
+Status: Phase complete
+Last activity: 2026-12-05 — Phase 26 complete: v2.1.0 published as Latest; office-Mac SC2 waived by the owner for VM browser and emulated-iPhone checks
 
-Progress: [███████░░░] 67%
+Progress: [██████████] 100%
 
 
 ## Performance Metrics
@@ -588,12 +588,13 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-03
-Stopped at: Phase 25 complete, ready to plan Phase 26
+Last session: 2026-12-05
+Stopped at: Phase 26 complete, v2.1.0 published, milestone ready to close
 Resume file: None
 
 ## Operator Next Steps
 
-- Start Phase 26 (v2.1.0 Release) with /gsd-discuss-phase 26. Phase 25 verification was human_needed: M-241..M-244, the shortcuts read latency and IN-02 (F11 / keypad without Fn/NumericPad) are in 25-UAT.md for the Phase 26 VM and office-Mac check
+- Optional (owner waiver of Phase 26 SC2): run M-241 on the office Mac and a real iPhone (iOS Safari) on v2.1.0
+- Next milestone: IN-02 KeyFlags Fn/NumericPad widening; Phase 24 WR-01/IN-01 (stall clock stamped before src.Start); @catch(id) in the sibling .m bridges
 - Owner, home Mac with the installed v1.2.x: update to v2.0.1 through the universal name (M-93 step 3, M-172 step 4) and M-171 (Put Back), per TESTING.md; office Mac: self-install to v2.0.1. This closes v2.0 Phase 23 SC4
 - v1.2.1-style patch: bump dompurify 3.4.17 to 3.4.18+ (todo dompurify-3418, due 2026-11-28)

@@ -29,7 +29,7 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 ### Release
 
-- [ ] **REL-02**: v2.1.0 ships with written release notes (`docs/releases/v2.1.0.md`) and a README that matches the shipped build. A Mac with Spaces remapped to Ctrl+Cmd+Arrow switches Spaces from Send Keys, checked in the VM first and then on the office Mac.
+- [x] **REL-02**: v2.1.0 ships with written release notes (`docs/releases/v2.1.0.md`) and a README that matches the shipped build. A Mac with Spaces remapped to Ctrl+Cmd+Arrow switches Spaces from Send Keys, checked in the VM first and then on the office Mac.
 
 ## Future Requirements
 
@@ -62,7 +62,7 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 | SKEY-02 | Phase 25 | Complete |
 | SKEY-03 | Phase 25 | Complete |
 | SKEY-04 | Phase 25 | Complete |
-| REL-02 | Phase 26 | Pending |
+| REL-02 | Phase 26 | Complete (office-Mac check waived by the owner for VM browser and emulated-iPhone checks) |
 
 **Coverage:**
 - v2.1 requirements: 12 total
@@ -72,4 +72,4 @@ Input spec: `HOST-SHORTCUTS-SPEC.md` (repo root).
 
 ---
 *Requirements defined: 2026-12-03*
-*Last updated: 2026-12-03 after roadmap creation (traceability filled, Phases 24-26)*
+*Last updated: 2026-12-05 after Phase 26 (REL-02 complete, v2.1.0 published)*
