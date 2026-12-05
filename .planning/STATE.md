@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v2.1
 milestone_name: Host Shortcuts
-current_phase: 26
-current_phase_name: v2.1.0 Release
-status: complete
+status: Awaiting next milestone
 stopped_at: Phase 26 complete, v2.1.0 published, milestone ready to close
-last_updated: "2026-12-05T18:00:00.000Z"
+last_updated: "2026-12-05T17:03:28.522Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 26 complete (v2.1.0 published), milestone v2.1 audit and close
-state_head: bf084e39eaf76eb701e9135e18035e71edff24ff
+last_activity_desc: Milestone v2.1 completed and archived
+state_head: b35a91d3ecc1846a22c5c45db2797aee425e4a68
 progress:
   total_phases: 3
   completed_phases: 3
   total_plans: 8
   completed_plans: 8
   percent: 100
+current_phase: 26
+current_phase_name: v2.1.0 Release
 ---
 
 # Project State
@@ -29,12 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-03)
 
 ## Current Position
 
-Phase: 26 — v2.1.0 Release
-Plan: n/a (release phase, no PLAN.md)
-Status: Phase complete
-Last activity: 2026-12-05 — Phase 26 complete: v2.1.0 published as Latest; office-Mac SC2 waived by the owner for VM browser and emulated-iPhone checks
-
-Progress: [██████████] 100%
+Phase: Milestone v2.1 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-05 — Milestone v2.1 completed and archived
 
 
 ## Performance Metrics
@@ -594,7 +592,7 @@ Resume file: None
 
 ## Operator Next Steps
 
-- Optional (owner waiver of Phase 26 SC2): run M-241 on the office Mac and a real iPhone (iOS Safari) on v2.1.0
-- Next milestone: IN-02 KeyFlags Fn/NumericPad widening; Phase 24 WR-01/IN-01 (stall clock stamped before src.Start); @catch(id) in the sibling .m bridges
-- Owner, home Mac with the installed v1.2.x: update to v2.0.1 through the universal name (M-93 step 3, M-172 step 4) and M-171 (Put Back), per TESTING.md; office Mac: self-install to v2.0.1. This closes v2.0 Phase 23 SC4
-- v1.2.1-style patch: bump dompurify 3.4.17 to 3.4.18+ (todo dompurify-3418, due 2026-11-28)
+- Start the next milestone with /gsd-new-milestone. Candidates: IN-02 KeyFlags Fn/NumericPad widening; Phase 24 WR-01/IN-01 (stall clock stamped before src.Start); @catch (id) in the sibling .m bridges; the REQUIREMENTS Future list (installer follow-ups, clipboard sync, capture entitlement, new Send Keys items)
+- CIFL-01 watch: read the Build runs on main through about 2026-12-11 and confirm none needed a flake rerun
+- Optional (owner waiver of v2.1 Phase 26 SC2): run M-241 on the office Mac and a real iPhone (iOS Safari) on v2.1.0
+- Owner, if not yet done: v2.0 Phase 23 SC4 (installed copies on the home and office Macs updating through their updaters, M-93 step 3, M-172 step 4, M-171 Put Back), per TESTING.md
