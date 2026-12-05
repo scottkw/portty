@@ -84,6 +84,9 @@ func TestHandoffFault_EveryStep(t *testing.T) {
 			}
 			s.setFault(nil)
 			waitFor(t, "old daemon thawed", 5*time.Second, func() bool { return !s.old.frozen.Load() })
+			// After new:after-hello the old side may not have frozen yet, so
+			// "thawed" holds while it is still sending its dups.
+			waitOldHandoffEnded(t, s)
 			checkNewHandoffFDs(t, s.lockPath, base, "after the outcome")
 			checkOldServes(t, s, n, v, postServe(step))
 			if !postServe(step) {
