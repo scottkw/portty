@@ -32,7 +32,7 @@ It is used in:
 | TestHandoff_RefusesPIDMismatch, after, `-cpu=1 -count=60` | 60/60 pass, 95.5 s | 467 / 340 |
 | Whole `internal/daemon`, `-race -short -count=1` (CI's flags) | run 1: one FAIL in an unrelated test, `TestGetSessionStyledTailLines_UnstrippedQueryNeverHangs` (its 10 s wall-clock hang guard tripped on a 192 KiB random blob); run 2: ok, 167.9 s | run 1: 324 / ~250; run 2: 169 / 87 |
 | TestHandoffFault_EveryStep, after, `-cpu=1 -count=20` | 20/20 pass, 161.4 s | ~250 / 187 |
-| Build (CI) on the fix commit | PLACEHOLDER_CI | |
+| Build (CI) on the fix commit `8300155f` | run 47470829047: success, attempt 1 (no rerun) | n/a |
 
 ## Not changed: TestGetSessionStyledTailLines_UnstrippedQueryNeverHangs
 
