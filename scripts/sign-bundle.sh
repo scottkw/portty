@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Inside-out signer: signs every Mach-O in a Portty.app, then the bundle itself.
-# Usage: SIGN_IDENTITY=<identity> [ENTITLEMENTS=<plist>] scripts/sign-bundle.sh APP
+# Usage: SIGN_IDENTITY=<identity> [ENTITLEMENTS=<plist>] [PROFILE=<provisionprofile>] scripts/sign-bundle.sh APP
 # Called by build.sh (--sign) and release.yml. Never signs with the deep option: one codesign
 # call per item, nested code first, so every Mach-O carries its own hardened-runtime signature
 # and timestamp. Verify the result with scripts/verify-bundle.sh APP --signed.
@@ -10,7 +10,7 @@ set -euo pipefail
 BUNDLE_ID="app.portty.Portty"
 
 if [[ $# -ne 1 || ! -d "${1%/}" ]]; then
-  echo "Usage: SIGN_IDENTITY=<identity> [ENTITLEMENTS=<plist>] scripts/sign-bundle.sh APP" >&2
+  echo "Usage: SIGN_IDENTITY=<identity> [ENTITLEMENTS=<plist>] [PROFILE=<provisionprofile>] scripts/sign-bundle.sh APP" >&2
   exit 2
 fi
 APP="${1%/}"
@@ -24,6 +24,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENTITLEMENTS="${ENTITLEMENTS:-$ROOT/build/entitlements.plist}"
 if [[ ! -f "$ENTITLEMENTS" ]]; then
   echo "ERROR: entitlements file not found: $ENTITLEMENTS" >&2
+  exit 1
+fi
+if [[ -n "${PROFILE:-}" && ! -f "$PROFILE" ]]; then
+  echo "ERROR: provisioning profile not found: $PROFILE" >&2
   exit 1
 fi
 
@@ -68,9 +72,13 @@ sign() { # sign PATH [extra codesign args...]
   codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$@" "$path"
 }
 
-# R-3: once Apple grants request T558S9Q5B3, copy the provisioning profile to
-# Contents/embedded.provisionprofile here and add the one entitlement to build/entitlements.plist;
-# nothing else changes.
+# R-3: PROFILE is the one profile slot, filled before anything is signed so the bundle seals it.
+# release.yml passes build/Portty.provisionprofile from Phase 32 on, together with the new
+# entitlements. When Apple grants request T558S9Q5B3, the same profile is regenerated to carry
+# that entitlement too.
+if [[ -n "${PROFILE:-}" ]]; then
+  cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+fi
 for rel in ${NESTED[@]+"${NESTED[@]}"}; do
   sign "$APP/$rel"
 done
