@@ -31,12 +31,12 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 
 | Check | Result | When (UTC) | Evidence | Notes |
 |-------|--------|------------|----------|-------|
-| Canary exit | PENDING | | | |
-| `csrutil status` line | PENDING | | | |
-| Launch: command `--version` | PENDING | | | |
-| Launch: symlink | PENDING | | | |
-| Launch: daemon | PENDING | | | |
-| Launch: app | PENDING | | | |
+| Canary exit | 0, it survived | 2026-12-28 19:52 | evidence/runner-launch-gate.log | The runner ran an app macOS should kill; the gate failed the build for exactly this |
+| `csrutil status` line | System Integrity Protection status: disabled. | 2026-12-28 19:52 | evidence/runner-launch-gate.log | macOS 26.7.3 |
+| Launch: command `--version` | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
+| Launch: symlink | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
+| Launch: daemon | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
+| Launch: app | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
 | Owner's decision, if one was needed | PENDING | | | |
 
 ## Launch with the new entitlements

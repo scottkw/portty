@@ -1,0 +1,7 @@
+GitHub Build run 52371063935, commit f94d7d8f, runner macos-latest, 2026-12-28 (UTC times)
+First run 52361930409 (6823b567), two tries: no machine was free, no step ran.
+macOS 26.7.3
+System Integrity Protection status: disabled.
+canary: exit=0
+FAIL: canary survived: this Mac ran a copy with an entitlement nobody gave Portty, so the launch checks prove nothing here and only the static profile checks count
+##[error]Process completed with exit code 1.
