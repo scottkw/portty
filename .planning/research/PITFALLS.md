@@ -1,362 +1,290 @@
 # Pitfalls Research
 
-**Domain:** Adding WebRTC desktop sharing (ScreenCaptureKit, VideoToolbox H.264, CGEvent input, clipboard, audio, multi-viewer, remote unlock) and DMG self-install to an existing macOS Go daemon + Wails v2 GUI app (milestone v2.0)
-**Researched:** 2026-11-24
-**Confidence:** MEDIUM overall. Apple DTS statements and Apple Developer Forums threads give HIGH confidence on the permission, lock-screen and code-signing facts they cover. Several macOS 26/27 behaviours come from beta-era forum threads and vendor docs (MEDIUM-LOW) and MUST be re-verified on the release macOS in a Tart VM. Anything tagged `[spike]` is a question research cannot answer from a desk.
+**Domain:** Adding SSH terminals, two-pane SFTP, a synced connection catalog and Keychain credentials to an existing macOS Go daemon + Wails v2 app (milestone v3.0)
+**Researched:** 2026-12-28
+**Confidence:** MEDIUM overall
 
-Confidence tags used below: **[H]** Apple DTS or Apple docs. **[M]** consistent third-party or forum evidence, or established engineering practice. **[L]** single anecdote or inference. Tiers were assigned by judgement. The `classify-confidence` seam was not run because only built-in WebSearch and WebFetch were available.
+Tags: **[H]** Apple or OpenSSH documentation or source, or read in this repo. **[M]** established practice or consistent third-party reports. **[L]** inference; prove it in a spike. Tags were assigned by judgement; the GSD `classify-confidence` and research-cache seams were not run.
+
+Nothing here was tested on a running build. No Keychain, `~/.ssh`, iCloud data or remote host was touched.
 
 ---
 
 ## Read This First: Facts That Change the Plan
 
-### F1. The repo does not use tsnet (the milestone brief assumes it does)
-
-`grep` finds no `tsnet` import. Portty talks to the **system `tailscaled` through LocalAPI** (`internal/tailnet`, `lc.GetCertificate`) and binds the share server with `net.Listen("tcp", BindIP:port)`, guarded by `CheckListener` / `assertTailnetBindIP`. The daemon dials peers through the OS network. So:
-- "WebRTC over tsnet userspace networking" is **not** the risk. pion will run on the kernel network stack and see the `utun` Tailscale interface plus Wi-Fi/LAN interfaces.
-- The real risks are: (a) pion gathers candidates and binds UDP on **every** interface unless restricted, which breaks the "tailnet-only" trust boundary; (b) the viewer's browser must put the tailnet interface into its candidate list; (c) UDP sockets are not covered by the v1.2 fd handoff.
-- If the office Mac ever runs Tailscale in userspace-networking mode, a kernel-bound pion socket will not reach the tailnet at all. Detect and refuse with a clear message.
-
-### F2. The "always-available unattended" Mac is a locked, display-asleep Mac most of the time
-
-A corporate MDM Mac normally enforces screen-saver / display-sleep / lock timeouts. After those fire, three things hold:
-1. ScreenCaptureKit cannot capture while the display is asleep (Apple DTS: "still impossible" [H], thread 827059).
-2. The wake lands on the lock screen.
-3. A lid-closed MacBook Air with no external display sleeps entirely. Nothing in user space runs, so the terminal sessions and Portty are unreachable too. [M]
-
-So remote unlock is the **default case** for unattended mode, not an edge case. If unlock proves infeasible, "always-available" really means "available while the Mac is awake and unlocked". That changes the product claim. **The lock-screen spike must come first, before UI or share-mode work.**
-
-### F3. Hard limits (cannot be engineered around in user space)
-
-| Limit | Evidence | Consequence |
-|-------|----------|-------------|
-| No monthly-consent exemption without Apple's restricted entitlement `com.apple.developer.persistent-content-capture` | MacRumors/9to5Mac: monthly prompt, "no way to grant permanent access"; entitlement is request-gated and reported 2+ months pending [M] | Plan for a monthly re-consent, apply for the entitlement now, treat it as upside |
-| macOS 27 betas show a separate "Remote Desktop" privacy category; `CGPreflightScreenCaptureAccess()` does not reflect it and `SCShareableContent` shows an alert on every probe | Apple forum 841530 (Quinn: "no API that specifically returns the state") [H for "no API", L for release behaviour] | Cannot silently health-check the grant on macOS 27 |
-| Pre-login / logged-out / FileVault pre-boot: needs a root pre-login agent. Apple says ScreenCaptureKit works there on 14.4+, but Sequoia reports say it fails. CGEvent taps do not work pre-login (rdar 5636091) and the workaround is DTS-incident only | Forum 814152, 768146, 726470 [H/M] | Out of scope. A reboot or logout can never be recovered remotely by Portty. |
-| ScreenCaptureKit in a daemon or a process without a window-server connection does not work | Quinn: "Daemons should not be messing around with GUI stuff, and that includes ScreenCaptureKit" [H] | Capture and input must live in a process in the user's Aqua session |
-| Lid closed, no external display, no AC: the Mac sleeps | Apple clamshell requirements (display + power + input) [M] | "Always-available" cannot hold for a closed MacBook Air. Document it. |
-| An overwritten running Mach-O or a modified bundle breaks code-signature validation | Standard code-signing behaviour [M] | Update by building a new bundle and atomically swapping, never copying over |
-
-### F4. Remote unlock verdict (feasibility): MAYBE, narrowly, and only for "locked, user still logged in"
-
-| Scenario | Capture | Typing the password | Needs root daemon? | Verdict |
-|----------|---------|---------------------|--------------------|---------|
-| Screen locked, user session alive (the realistic case) | Apple DTS: ScreenCaptureKit "should work in GUI login sessions, but the unlock UI has special security restrictions that may interfere" [H, 756908] | Stack Overflow report: `CGEventPost(kCGHIDEventTap)` works on the lock screen but not at the pre-login window [L]. Accessibility is required. | No. An in-session process with Screen Recording and Accessibility. | **MAYBE `[spike]`**, provable in a Tart VM |
-| Logged out / after reboot / FileVault pre-boot | Pre-login agent running as root; Sequoia regression reports [M] | Fails by default (rdar 5636091), DTS incident for the workaround [H] | Yes (root pre-login agent plus daemon) | **NO** for Portty |
-| Corporate lock UI (Jamf Connect, Platform SSO, `SFAuthorizationPluginView`) | The lock UI is a plug-in. A macOS 27 beta regression showed a black screen with `screenUnlockMode=2`, fixed in beta 5, still broken with PSSO [M, forum 838847] | Synthetic events into a custom plug-in UI are unproven | n/a | **Unknown on the office Mac**. Check whether it uses a custom lock plug-in. |
-
-What other tools do:
-- RustDesk: login-window access requires its installed service/helper; without it the login screen is black [M, RustDesk docs and blog]. It needs Screen Recording plus Accessibility, and Input Monitoring on newer macOS.
-- Chrome Remote Desktop: the host shows offline when nobody is logged in, and Google calls the login screen "not a security boundary" [L/M].
-- Jump Desktop and Apple Screen Sharing: not found documented. TeamViewer and AnyDesk reportedly use a LoginWindow-session LaunchAgent (forum poster's claim, unconfirmed by Apple) [L].
-- Apple's recommended architecture [H]: a **daemon** for global tasks (network) and an **agent** for GUI work (capture, input), joined by XPC. For pre-login the agent has `LimitLoadToSession` = Aqua + LoginWindow and runs as root. Not realistic on an MDM Mac where the user cannot install root daemons.
-
-Recommended scope: ship unlock as "type your password through the viewer into the lock screen of a still-logged-in session". Never store the macOS password and never keep an auto-unlock credential. Gate it behind the early spike. If the spike fails, cut it and say "unattended works while awake".
+1. **The desktop app has no script CSP.** `frontend/index.html` sets only `frame-src blob:; child-src blob:; worker-src 'self'`, on purpose, so Wails' injected scripts keep working. The strict `default-src 'none'` policy (`internal/webserver/csp_mw.go`) covers only pages served to browsers. Any script injection in SFTP preview, editor or file list in the Mac app reaches every Wails binding, which means full control of the Mac. [H, read in repo]
+2. **A restricted entitlement without a matching profile gets the app killed at launch, and every current release gate still passes.** `verify-bundle.sh`, notarization, `spctl`, `updater.Verify` and `VerifyApp` check signatures and notarization, not profile authorization. [H for the profile rule, TN3125; M that all gates pass]
+3. **Keychain sync forces the profile.** Synchronizable items live only in the data protection keychain, whose access groups come from entitlements that "must be authorized by a provisioning profile" (TN3137). [H]
+4. **Developer ID does support the capabilities** (Keychain sharing, iCloud key-value storage, CloudKit) per Apple's capability table. But the `NSUbiquitousKeyValueStore` reference page says "you must distribute your app through the App Store or Mac App Store". These conflict. **Spike before designing sync on it.** [H that both statements exist]
+5. **SSH sessions survive app updates only if `ssh` is a child process on a PTY.** The handoff passes PTY file descriptors (`internal/daemon/handoff.go`). The crypto state of an in-process Go SSH client cannot be passed, so every update would drop every SSH tab. Use `/usr/bin/ssh` for terminals. [H for the handoff, L that no workaround exists]
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Screen Recording / Accessibility granted to the wrong binary (TCC attribution)
-
-**What goes wrong:** The grant is requested for, or attributed to, a different process than the one that captures. Examples: the daemon respawned by `portty` over SSH or from Terminal is attributed to `sshd`/Terminal; a bare executable never appears in the Screen Recording list (Tahoe 26.1 reports: non-bundled executables get the prompt and capture works, but are not listed, so the user cannot revoke or re-add) [M, forum 807898]; macOS 27.3 beta reports `CGRequestScreenCaptureAccess()` showing no prompt and no list entry, so the user must press "+" and add the app by hand [M, forum 858698].
-**Why it happens:** The daemon is today the same `Portty` executable started with `exec.Command(exe, "daemon")` and `Setsid`, from the GUI poller, the CLI, or an opt-in launchd agent. Three launch paths mean three possible "responsible processes". TCC attributes a child to its responsible process, so the app bundle is attributed when the GUI spawned it but Terminal or sshd when the CLI did. `[spike]`
-**How to avoid:**
-- Pick ONE capture host with a fixed identity: either the GUI app process, or a helper inside `Portty.app/Contents/MacOS` started by LaunchServices or `SMAppService` (never `exec` from a CLI/SSH context). Make the daemon an orchestrator (WebRTC signaling, tokens) that asks the capture host over a Unix socket. This is also Apple's recommended split.
-- If a child must be spawned from ambiguous contexts, test `responsibility_spawnattrs_setdisclaim` (private, used by Chromium and Firefox). Do not make it the plan.
-- Ship an onboarding panel that deep-links to Privacy_ScreenCapture and Privacy_Accessibility and shows "not in the list? click + and choose Portty.app".
-- A grant usually takes effect only after the process restarts. Use the existing v1.2 takeover handoff to restart the capture host without losing sessions, never kill it.
-**Warning signs:** `SCShareableContent` returns "user declined TCCs" while System Settings shows the toggle on; the prompt names "Terminal" or "sshd-keygen-wrapper"; capture works from the GUI but not after a CLI-spawned daemon respawn.
-**Phase to address:** P2 (spike with all three launch paths in a Tart VM before any pion work).
-
----
-
-### Pitfall 2: Grants reset on every update (unstable code identity)
-
-**What goes wrong:** After an update the user is re-prompted or capture silently fails, and nobody is at the office Mac.
-**Why it happens:** TCC tracks identity by **designated requirement**. Ad-hoc code has no stable DR, so a new build looks like a different app and the grant is not carried over [H, Quinn on forum 795739]. Release builds are Developer ID signed (stable DR from Team ID plus bundle ID), but the Tart test flow uses "ad-hoc or notarized builds installed with `rm -rf` and `ditto`" (TESTING.md), and the helper or daemon may be signed differently from the app. Release signing uses `codesign --deep --force` with one entitlements file, so a nested helper inherits the same entitlements and identity, but a helper added later with a different identifier changes what TCC sees.
-**How to avoid:**
-- Keep every Mach-O in the bundle signed with the same Developer ID and a stable `--identifier`. Do not rename the bundle ID or helper identifier between releases.
-- In the VM, sign test builds with a **stable self-signed code-signing certificate** (the DR is leaf-cert based and survives rebuilds) so grants persist. Otherwise every build re-prompts and the TCC DB cannot be edited with SIP on.
-- Add a release-time check that dumps `codesign -d -r-` for the app and every nested executable and diffs against the previous release's DR.
-**Warning signs:** Screen Recording listed but capture denied after an update; the same app appearing twice in the list.
-**Phase to address:** P2 (test-build signing), P1 (updater verifies the DR matches before swapping), P7 (release gate).
-
----
-
-### Pitfall 3: Monthly Screen Recording re-consent kills unattended capture, and you cannot see the prompt
-
-**What goes wrong:** Capture stops roughly monthly. The system alert ("bypass the system private window picker / Allow For One Month") appears on the office Mac's screen, and capture is blocked while it shows. The remote viewer sees a black or empty stream, and cannot click the prompt it cannot see.
-**Why it happens:** macOS 15 added a recurring reminder for apps that capture without `SCContentSharingPicker`; it was weekly in betas, monthly in release, and reduced in 15.1 for regularly used apps. There is no permanent opt-out [M]. Apple's answer for VNC-style products is the restricted entitlement `com.apple.developer.persistent-content-capture` (macOS 14.4+), granted through a request form. Developers report requests pending 2+ months with no word [M, forums 770675, 816646]. Enterprises cannot pre-grant it through MDM yet [M, forum 831795]. macOS 27 betas add a separate "Remote Desktop" category [L].
-**How to avoid:**
-- **Start the entitlement request at milestone start**, in parallel, as a non-blocking upside. If granted it adds a provisioning profile to the signing pipeline: embed the profile, sign with the restricted entitlement, and re-run notarization. Budget that as its own plan.
-- Design for the monthly prompt even if the entitlement arrives: a viewer state "Host is waiting for Screen Recording approval at the Mac", a host-side native notification, and no black video. Detect "SCStream started but zero frames and display awake" as this state.
-- Do not poll for permission health on macOS 27 (each `SCShareableContent` probe can raise an alert). Probe only after a user action, cache the result, and never loop.
-- Tell the user plainly in docs: once a month someone must be at the office Mac.
-**Warning signs:** Frames stop at day ~30; the stream starts but delivers zero frames; first-launch onboarding differs between macOS 15, 26 and 27.
-**Phase to address:** P2 (detection, onboarding, notification), P5 (viewer state), P7 (entitlement packaging if granted).
-
----
-
-### Pitfall 4: Capture/input hosted in the wrong process context (daemon, SSH session, no WindowServer)
-
-**What goes wrong:** ScreenCaptureKit returns nothing, or `CGEventPost` is dropped, because the process has no window-server connection (a daemon, or a process spawned from an SSH session that runs in a Background bootstrap session).
-**Why it happens:** `portty daemon` is spawned detached with `Setsid` from whatever invoked it. When no GUI is running (the interesting unattended case), the respawn comes from the CLI, possibly over SSH. Quinn's guidance is explicit that GUI work belongs in an agent in the Aqua session [H]. Also, `Wails` toggles `NSApplicationActivationPolicy` (LSUIElement plus Accessory), and an Accessory app may not surface TCC prompts in front.
-**How to avoid:**
-- The capture host must be started in the Aqua session: the GUI app itself (login item via `SMAppService.mainApp`, which a Portty user must enable for unattended mode), or an `SMAppService.agent` plist in the bundle. The daemon never links ScreenCaptureKit or posts CGEvents.
-- Make unattended mode explicit: "Start Portty at login" is a prerequisite shown in the share UI. If the GUI is not running, the daemon reports "desktop sharing unavailable: Portty app not running".
-- Do not let a CLI-over-SSH respawn start a capture-capable process.
-**Warning signs:** works when Portty launched from Finder, fails after `portty` respawned the daemon over SSH; `launchctl managername` prints `Background`.
-**Phase to address:** P2.
-
----
-
-### Pitfall 5: Display asleep, lid closed, no display, lock: frames stop and nobody says why
+### Pitfall 1: Signing change kills the app at launch
 
 **What goes wrong:**
-- Display sleeps: `SCStream` delivers nothing; `SCScreenshotManager` fails [H, forum 827059].
-- Lid closed on a MacBook Air without a display: the whole Mac sleeps, so no capture and no terminal either.
-- External display unplugged/replugged or clamshell docking: the display list changes and the stream errors.
-- ScreenCaptureKit delivers frames **only on change** (`idle` status). A static desktop yields no frames, so a new viewer sees nothing until something moves, and jitter-buffer "frozen video" logic misfires.
-**How to avoid:**
-- On viewer connect, wake the display with a user-activity power assertion (`IOPMAssertionDeclareUserActivity`, the `caffeinate -u` mechanism) `[spike]`, and hold a prevent-display-sleep assertion only while at least one viewer is connected. Release it when the last viewer leaves, since the office Mac's idle policy is the user's.
-- Never promise lid-closed access. Say so in docs and in the host-status line.
-- Cache the last frame. On each new viewer or PLI, re-submit it to the encoder to force an IDR. Send a periodic refresh frame (for example every 2 s idle) so Safari does not mark the stream stalled.
-- Subscribe to `CGDisplayRegisterReconfigurationCallback` and rebuild the stream on change. Surface "no display attached" as a state.
-- Mac mini/headless (not the target): a zero-display `SCShareableContent` needs a dummy plug or a virtual display. Out of scope unless the user adds such a Mac.
-**Warning signs:** viewer black after the Mac idles; works while you sit at the Mac; stream drops after docking.
-**Phase to address:** P2 (spike), P5 (display reconfiguration and idle refresh).
+`keychain-access-groups` or an iCloud entitlement is added to `build/entitlements.plist` without `Contents/embedded.provisionprofile`, or the profile does not list that entitlement, team, bundle ID or signing certificate. The kernel (AMFI) kills the process. The GUI, the daemon (same main executable), the LaunchAgent and `portty` on the PATH all die together.
 
----
-
-### Pitfall 6: pion binds and gathers on every interface; tailnet-only trust boundary leaks
-
-**What goes wrong:** pion's default gathers host candidates from all interfaces and listens on `0.0.0.0` UDP ephemeral ports. The Mac then exposes an ICE/DTLS endpoint on the office LAN and Wi-Fi, outside the "tailnet-only, token-gated" promise that the TCP share server upholds with `CheckListener`.
-**How to avoid:**
-- Configure `webrtc.SettingEngine` explicitly: `SetInterfaceFilter` + `SetIPFilter` to the Tailscale `utun` and CGNAT/ULA ranges (100.64.0.0/10, fd7a:115c:a1e0::/48), `SetNetworkTypes` (UDP only), `SetICEMulticastDNSMode(Disabled)`, and a fixed UDP range or `SetICEUDPMux` on one socket bound to the tailnet IP. Add an `assertTailnetBindIP` analogue plus a test that no UDP socket is bound to 0.0.0.0 or a LAN address.
-- Pass empty `ICEServers` on both sides. Add a test that the PeerConnection never sends to a public IP (no STUN/TURN, no public mDNS).
-- Reuse the capability token for signaling and bind the DTLS fingerprint to the token so a port scanner cannot complete a session.
-- Keep a `vmpreview`-tagged override for the interface filter (the repo already uses `*_vmpreview.go`) so Tart VM-to-VM tests can use the VM LAN while production stays tailnet-only.
-**Warning signs:** `lsof -i UDP` shows the Portty process on `*:port` or 192.168.x.
-**Phase to address:** P3.
-
----
-
-### Pitfall 7: Viewer cannot connect: candidate gaps, mDNS, DERP, MTU
-
-**What goes wrong:**
-- Browsers hide host IPs behind mDNS names (`xxxx.local`) unless capture permission was granted. Over a tailnet there is no multicast, so the Mac cannot resolve them.
-- The viewer may not offer a candidate on its `utun` interface. Under restrictive IP-handling policies (a "default public interface only" policy), the browser uses only the default-route interface. A packet sourced from the Wi-Fi IP toward 100.x is dropped by WireGuard cryptokey routing. `[spike]` for Safari, iOS Safari and WKWebView.
-- If Tailscale falls back to DERP, UDP media runs over a relay. Tailscale says DERP is not designed for media [M] and throughput and latency fall off a cliff.
-- Tailscale MTU is 1280. Anything above about 1230-1250 UDP payload fragments or drops. pion's default RTP MTU of 1200 plus SRTP overhead fits; do not raise it. Keep DTLS and SCTP at their 1200 defaults. Do not enable jumbo SCTP messages for clipboard payloads over the data channel (chunk them).
-**How to avoid:**
-- Make the Mac ICE-lite (`SetLite(true)`) advertising only its tailnet IP:port host candidate. Browsers (full ICE) then connect to it and the Mac learns the viewer's peer-reflexive address, so mDNS names never need resolving. Wait for gathering before answering (non-trickle) to keep signaling one round trip.
-- Plan B transport if a viewer class cannot produce a working candidate: H.264 over the existing token-gated WSS plus WebCodecs `VideoDecoder`. It rides the TCP path that already works for every viewer. Keep the capture/encode pipeline transport-agnostic so this is a swap.
-- Show path quality in the UI: read connection type (direct vs relay) from LocalAPI status and warn "Relayed connection: video will be poor".
-- Test the join matrix: Chrome, Safari macOS, iOS Safari, Wails WKWebView, on-LAN and off-LAN.
-**Warning signs:** ICE stuck in `checking`; works from Chrome on the same Mac but not from the iPhone; works on LAN, fails from home.
-**Phase to address:** P3 (spike the join matrix before building viewer UI).
-
----
-
-### Pitfall 8: H.264 that VideoToolbox emits is not what pion or Safari expects
-
-**What goes wrong:** Black video, frozen first frame, or a Safari decode failure.
 **Why it happens:**
-- VideoToolbox outputs **AVCC** (length-prefixed). pion's H.264 payloader expects **Annex B** with SPS/PPS before each IDR. Forgetting the conversion, or sending SPS/PPS only once, means late joiners never decode.
-- Profile negotiation: Safari and WKWebView require the SDP `profile-level-id` and `packetization-mode=1` to match what is encoded. A negotiated Constrained Baseline `42e01f` carrying High-profile bitstream fails on WebKit [M, WebKit bug 195124; Wowza thread]. Level must cover the resolution: a 2560x1600 Retina capture needs Level 5.0+, not 3.1.
-- B-frames and reordering add latency and break strict decoders. VideoToolbox defaults may enable them.
-- Setting `RequireHardwareAcceleratedVideoEncoder` fails in a macOS VM (no media engine) and on some machines; use "enable", not "require".
-- Color: untagged BT.601/709 produces washed-out colors in Safari.
+`codesign` accepts any entitlement. Notarization and Gatekeeper do not check the profile. CI never executes the signed build.
+
 **How to avoid:**
-- Register the codec in pion's `MediaEngine` explicitly with the exact fmtp the encoder emits (profile-level-id derived from the real SPS, `packetization-mode=1`, `level-asymmetry-allowed=1`). Prefer Constrained Baseline or Main at a level derived from the capture size.
-- VideoToolbox settings: `RealTime=true`, `AllowFrameReordering=false`, `ProfileLevel` set explicitly, `MaxKeyFrameInterval` of a few seconds, explicit color-primaries/transfer/matrix tags (BT.709), bitrate via `AverageBitRate` plus `DataRateLimits`.
-- Unit-test the Annex B converter with golden bitstreams; test the SDP against the real SPS at runtime and log a mismatch.
-- Downscale Retina captures (`SCStreamConfiguration.width/height`) to a sane maximum (for example 1920 px wide) for bandwidth and decoder level.
-**Warning signs:** works in Chrome, black in Safari; first frame only; viewer needs a screen change to start; profile in `chrome://webrtc-internals` differs from SDP.
-**Phase to address:** P2 (encoder output), P3 (SDP, viewers).
+- Create a Developer ID profile for `app.portty.Portty`. In `scripts/sign-bundle.sh` (the R-3 comment at line 71 already marks the spot) copy it to `Contents/embedded.provisionprofile` **before** signing, so it is sealed. The profile has no private key and can be committed.
+- `codesign` does not add what Xcode adds. The plist needs `com.apple.application-identifier` (`S2K7P43927.app.portty.Portty`), `com.apple.developer.team-identifier`, `keychain-access-groups` with the team prefix, and the iCloud entitlement if used.
+- **Add a launch gate to `release.yml` and `build.sh --sign`:** after signing, execute `Portty.app/Contents/MacOS/Portty --version`, once directly and once through a symlink, and fail on a kill. This is the cheapest check that catches the whole class.
+- Extend `verify-bundle.sh --signed`: profile present, every restricted entitlement is in the profile's allowlist, `ProvisionsAllDevices` true, expiry far in the future, signing certificate listed in `DeveloperCertificates`.
+- Keep entitlements off dev, ad-hoc and `vmpreview` builds. Ad-hoc signing cannot use the profile. Those builds take an explicit "no sync" keychain path, not a silent fallback from `errSecMissingEntitlement` (-34018).
+- Request T558S9Q5B3 (persistent content capture) would go into the **same** profile. If Apple grants it, regenerate one profile holding both.
+
+**Profile expiry and rotation:** Developer ID profiles are long-lived (18 years for those made after Feb 2017) but are evaluated **at every launch**; an expired one stops the app launching. A profile is also tied to specific certificates, so renewing the Developer ID certificate (which leaves the designated requirement unchanged) needs a new profile in the same release. [H for launch-time evaluation and the certificate list; M for 18 years]
+
+**Effect on the updater and TCC:**
+- Self-update: the installer runs from a copy of the *old* bundle and rolls back if the new GUI or daemon is not healthy (`installer.go`, `rollback("open"|"gui-exited"|"health")`), so a killed build should recover [M]. A drag install or the DMG mover has **no** rollback.
+- Screen Recording and Accessibility: grants follow the designated requirement, which entitlements do not change and which `verify-bundle.sh` pins. They should survive [M]. Never edit `DESIGNATED_REQUIREMENT` or the bundle ID to make signing work.
+
+**Warning signs:** `zsh: killed` / exit 137; Console shows AMFI "No matching profile found" (-413); update reports "didn't take"; daemon restart loop.
+
+**Phase to address:** Phase 1 (signing spike), before any code depends on it. Acceptance: VM upgrade from v2.1.0 with TCC granted and live sessions to the entitled build; grants and sessions intact; a deliberately broken profile rolls back.
 
 ---
 
-### Pitfall 9: Multi-viewer fan-out and keyframe storms
-
-**What goes wrong:** One encoder feeds N viewers. Each viewer's PLI/FIR triggers an IDR, so three viewers that join together or lose a packet produce an IDR storm (huge bitrate spikes, stutter for everyone). One slow viewer (iPhone on cellular via Tailscale DERP) forces quality down for all, or is starved.
-**How to avoid:**
-- Coalesce keyframe requests: at most one IDR per 500-1000 ms regardless of how many viewers asked. Read RTCP via `RTPSender.ReadRTCP` and route PLI/FIR into one rate-limited `RequestKeyframe()`. Use `kVTEncodeFrameOptionKey_ForceKeyFrame` on the next frame; on a static screen re-encode the cached frame (Pitfall 5).
-- One encoder, one `TrackLocalStaticSample`, many PeerConnections (pion fans out). Drive the bitrate from the minimum of per-peer estimates, or cap the viewer count. A second low-bitrate encoder tier is a later optimisation, not v2.0.
-- Use pion's congestion-control interceptor (TWCC/GCC) per PeerConnection for estimates, and apply hysteresis so bitrate does not flap.
-- Per-viewer teardown must not touch the shared encoder: close the PeerConnection, decrement a refcount, stop the encoder and the SCStream when it reaches zero.
-- Use wall-clock sample durations for variable frame rate, or A/V drift appears.
-**Warning signs:** CPU spikes on each join; viewer A stutters when viewer B joins.
-**Phase to address:** P3 (keyframe coalescing), P5 (multi-viewer, adaptive quality).
-
----
-
-### Pitfall 10: Wails WKWebView as a WebRTC viewer
-
-**What goes wrong:** The in-app viewer connects but is unusable.
-**Why it happens and fixes:**
-- **Keyboard capture:** the Wails menu owns Cmd+Q, Cmd+W, Cmd+C, and the system owns Cmd+Tab and Cmd+Space. A viewer forwarding "Cmd+C" gets the menu action instead. Add a "control mode" that disables menu key equivalents while the viewer has focus, plus a modifier bar for combos the OS will not deliver (the iPhone key bar exists and can be reused).
-- **Clipboard:** `navigator.clipboard` needs a secure context and user gesture. The Wails page origin (custom scheme) may not qualify. Use Wails `runtime.ClipboardGetText/SetText` from Go for the app viewer and the Clipboard API only on the HTTPS tailnet page. `[spike]`
-- **Media permissions:** receive-only WebRTC needs no `getUserMedia`, so Wails' lack of a WKUIDelegate media-capture handler does not matter. WebRTC in WKWebView has a history of prompt and audio regressions [M], so test on the exact macOS used. Host candidates are mDNS-masked without capture permission, so the ICE-lite design in Pitfall 7 is what makes WKWebView work.
-- **Autoplay audio:** WebKit blocks unmuted autoplay. Start muted and enable on a click.
-- **Reachability:** the WKWebView reaches 127.0.0.1 and the OS network. The existing code notes "the webview can only reach 127.0.0.1:<relayPort>, never the peer, so the daemon must proxy" for the TCP/WSS path. For WebRTC, signaling should go through the daemon proxy (capability stays server-side, Origin handled as in `remote_ws_proxy.go`) while UDP media flows direct from WKWebView to the peer through the system Tailscale. Verify the WKWebView picks the `utun` candidate.
-- **CSP:** a `<video>` with `srcObject = MediaStream` is not fetched, so `media-src` should not apply, but the current CSP is `default-src 'none'` and Safari behaviour is `[spike]`. CSP does not govern ICE/UDP traffic at all, so it will not stop a compromised viewer page from exfiltrating through a PeerConnection. Keep `script-src 'self'` strict, add no `blob:` to script/worker, and avoid AudioWorklet and canvas-based decoders, which would need `worker-src`/`blob:`. Signaling uses the existing `connect-src 'self' wss://host`. Add the viewer page to the existing `browser_csp_e2e` tests, assert zero violations, and add a `TestCSPHeaders_*` regression for any delta (the file's history shows every delta was argued and guarded).
-**Phase to address:** P3 (viewer, CSP), P4 (clipboard, keys).
-
----
-
-### Pitfall 11: Input injection that is wrong, stuck, or escapes its sandbox
-
-**What goes wrong:** Stuck modifier keys after a dropped connection; wrong characters from a different keyboard layout; clicks off by 2x on Retina; negative display origins; events leaking outside a shared window.
-**How to avoid:**
-- Send `KeyboardEvent.code` (physical) for shortcuts and the Unicode string for text (`CGEventKeyboardSetUnicodeString`); map Cmd/Ctrl explicitly per viewer platform.
-- **Release all keys and buttons on data-channel close, peer failure, or viewer switch.** Add a dead-man timer.
-- Normalize pointer coordinates to the captured display's point space, honouring per-display origin and scale; rebuild the mapping on display-switch or reconfiguration events.
-- **Window-share mode:** CGEvent posts are global. Drop pointer events outside the shared window frame, and before keystrokes confirm the frontmost app is the shared window's owner. Otherwise a viewer typing into a "shared terminal window" types into the password manager.
-- Rate-limit and size-limit input messages (the existing `input_limit` and bounded-queue patterns from v1.2 are the model).
-- Accessibility must be trusted for the process that posts. A distinct `AXIsProcessTrusted` check per process.
-**Warning signs:** a key repeats forever after Wi-Fi drops; clicks land in the wrong place after a display change.
-**Phase to address:** P4.
-
----
-
-### Pitfall 12: Clipboard sync triggers privacy prompts and leaks secrets
-
-**What goes wrong:** macOS pasteboard privacy (introduced in 15.4, opt-in via defaults on some versions [L]) shows an "allow paste" alert when an app reads the pasteboard programmatically without a paste gesture. That alert would hang on an unattended Mac. Polling `changeCount` and copying every change ships password-manager contents to every viewer, including click-to-share guests.
-**How to avoid:**
-- Sync only on an explicit viewer action ("Paste to host", "Copy from host") or on viewer focus, never continuous. Use `NSPasteboard.changeCount` for cheap change detection and the "detect patterns" APIs before reading.
-- Mark and respect `org.nspasteboard.ConcealedType` and `TransientType` (password managers). Skip them.
-- Cap size (for example 1 MB), text-only first, chunk over the data channel.
-- Prevent echo loops: tag outbound clipboard writes with a sequence ID and ignore the resulting change.
-- Disable clipboard in click-to-share (guest) mode by default.
-**Phase to address:** P4 (basic), P5 (guest-mode policy).
-
----
-
-### Pitfall 13: Click-to-share for other tailnet people widens the trust model to a whole desktop
-
-**What goes wrong:** MOB-05 limited browser links to the host's Tailscale account. The user decided on 2026-11-24 that click-to-share desktop links may be opened by other people on the tailnet, with full mouse/keyboard control. A leaked link, a wrong tailnet member, or a long-lived token equals a full desktop on the corporate Mac, including the open terminal and any logged-in apps.
-**How to avoid:**
-- Per-session **host consent** for guests ("Alex (alex@…) wants to view your screen: Allow view / Allow control / Deny") that needs someone at the Mac. Bind the token to the caller's tailnet identity with LocalAPI `WhoIs`, not only to the link.
-- Default guests to view-only. Control is a separate, revocable, visible state with a persistent menu-bar indicator and a one-click stop. Short expiry (minutes to hours), single-use join.
-- Unattended mode is **only** for the host's own tailnet identity (reuse the existing account-limit check). Guests never get unlock capability or clipboard by default.
-- Audit log of joins and control grants.
-- Revoking a link tears down its PeerConnections (mirror `revoke_test`/`portproxy_revoke_test`).
-**Phase to address:** P5 (design), P7 (security review, `gsd-secure-phase`).
-
----
-
-### Pitfall 14: First launch from the mounted DMG: translocation, busy volume, dangling paths
+### Pitfall 2: Synced catalog becomes command execution, or steals a saved password
 
 **What goes wrong:**
-- `os.Executable()` returns a randomized read-only AppTranslocation path (or `/Volumes/…`) and "move to /Applications" fails or moves the wrong thing. Translocation hits a quarantined app first run from where it arrived, and only a Finder move reliably clears it [M, Eclectic Light, Apple forum 724969].
-- **The daemon pins the volume.** The GUI spawns `exe daemon` (Setsid, outlives the GUI) from `/Volumes/Portty/Portty.app/...`. The long-lived daemon keeps the DMG busy, so eject fails with "disk in use", and later its binary path vanishes.
-- `Install Command-Line Tool` writes `/usr/local/bin/portty` pointing at `os.Executable()`. Run from the DMG or a translocated path, it dangles after eject.
-- The updater deliberately quarantines the DMG (`Verify`, UPD-03: "so Gatekeeper still checks the app on first run"). That is a Chesterton's Fence: it exists for the reveal-in-Finder flow, not for self-install.
+- A host or user value starting with `-` is parsed as an ssh option (`-oProxyCommand=...` runs a local shell command). Shell metacharacters in a host or user reach `ProxyCommand` / `Match exec` in the user's own `~/.ssh/config` through `%h` / `%r` (the CVE-2023-51385 class; ssh does no quoting).
+- A catalog record that can carry free-form options, `ProxyCommand` or `LocalCommand` turns anyone who can write the iCloud data (or a merge bug) into code execution on the other Mac.
+- A synced edit changes only the **hostname** of a connection. The password is looked up by connection ID, so Portty hands it to the new host.
+
+**Why it happens:**
+The catalog is treated as the user's own trusted input. After sync it is remote input.
+
 **How to avoid:**
-- At startup detect "running from a volume under /Volumes" or a translocated path (path contains `/AppTranslocation/`) **before** touching the daemon, tray, CLI link or settings. In that mode: copy to `/Applications` (or `~/Applications` if not writable), strip quarantine from the copy after verifying, `open` the installed copy, then quit. The installed copy starts the daemon.
-- Only after the installed copy is up: `hdiutil detach` (retry with backoff; `-force` only as a last resort and never while any Portty process holds files there), then move the DMG to the Trash only if it lives in `~/Downloads`/`~/Desktop` and its SHA/identifier matches the running build. Never delete an arbitrary path the user pointed at.
-- Compute the CLI link and daemon path from a "canonical install path" helper, not `os.Executable()`. Refuse to install the CLI link from a non-canonical location.
-- Handle "already installed, older version present, daemon running" by going through the v1.2 version-mismatch handoff, not by killing the daemon.
-**Phase to address:** P1.
+- Structured fields only: label, host, user, port, jump host, identity file path, auth method. **No "extra options" field.** Power users have `~/.ssh/config`, which is never synced.
+- Validate on save **and again at spawn** (records arrive by sync): host and user match a strict allowlist, no leading `-`, port is an integer. Apply to jump hosts too.
+- Build argv as a slice, no shell: `/usr/bin/ssh -p N -l user ... -- host`. The `--` matters: ssh otherwise keeps parsing options after the destination. Use the absolute path, because `AugmentServicePath` puts Homebrew first.
+- Bind each saved credential to `(user, host, port, jump)`. If the record no longer matches, do not send it; ask the user to re-confirm.
+
+**Warning signs:** `fmt.Sprintf` or `sh -c` near ssh; a catalog schema with a string-array field; Keychain account keyed only by UUID.
+
+**Phase to address:** Catalog/SSH engine phase. Table tests with `-oProxyCommand=x`, `a;b`, `$(x)`, `u@h`, newline; a test that a changed host blocks credential use.
 
 ---
 
-### Pitfall 15: Replacing the installed bundle: overwrite, permissions, quarantine, Gatekeeper dialog
-
-**What goes wrong:** The update copies over a running bundle and the app crashes with a code-signature error; or `/Applications` is not writable; or the relaunch shows "downloaded from the Internet, are you sure?" on an unattended Mac.
-**How to avoid:**
-- Stage the verified new bundle **next to** the old one on the same volume (`/Applications/.Portty.new`), verify (`codesign --verify --deep --strict`, Team ID, identifier, `spctl`), then swap with `rename`/`renamex_np(RENAME_SWAP)`, keeping the old bundle as `Portty.app.prev`. Never `cp` over files of a running executable.
-- Reuse the existing verify chain (`updater.Verify`: Team ID, signing identifier, notarized spctl) on the **installed** bundle, not only the DMG, and compare DR with the running app (Pitfall 2).
-- Check writability first. `/Applications` is `root:admin` 775: an admin user can swap, a standard user (possible on the MDM Mac) cannot replace a bundle someone else owns. Fall back to `~/Applications` or ask once, and never prompt for admin from the headless path. `[spike]` on the office Mac's account type. Same-Team-ID self-update normally avoids the App Management prompt, but verify in a clean VM. [M]
-- After verification, remove `com.apple.quarantine` from the **installed** bundle so relaunch does not raise a Gatekeeper dialog or translocation. This is safe only because Portty verified Team ID, identifier and notarization itself, and is what Sparkle does. Keep the DMG quarantine as is.
-- Copy with `ditto` (preserves symlinks and xattrs); never `cp -r` or archive tools that follow symlinks (breaks the seal).
-**Phase to address:** P1.
-
----
-
-### Pitfall 16: Relaunch races, the quit modal, rollback, and session survival
+### Pitfall 3: Secrets leak between Keychain and ssh
 
 **What goes wrong:**
-- `open Portty.app` runs while the old process is still alive: LaunchServices activates the old instance and nothing relaunches; or the old instance exits after the new one saw it and quit.
-- The updater calls the normal quit path and the **quit-confirm modal** (`beforeClose` always prevents default) waits forever on a hidden window. `QuitAll` ends all sessions.
-- The new build crashes at launch on an unattended Mac, with no previous version to fall back to.
-- The daemon: `UPGR` takeover hands PTYs and TCP listeners to the new daemon. **UDP/WebRTC sockets and live PeerConnections cannot be handed over**, so every desktop viewer drops during an update.
+- Password put in argv (`sshpass`) or env: visible to other same-user processes, inherited by `ProxyCommand` children, and copied into the takeover daemon's env.
+- Password "typed" into the PTY when output matches `password:`. The remote server controls that text, and it lands in a shared terminal.
+- A daemon socket route such as `GET /credential` lets any same-user process (including a program in a Portty shell) read secrets, bypassing Keychain access control.
+- The askpass helper answers **every** prompt with the saved secret. With `ProxyJump` the target's password goes to the jump host; a wrong saved password is retried until a corporate account locks out.
+- `SSH_ASKPASS` points at Portty, ssh passes the prompt as argv[1], and `main.go` treats an unknown first argument as a usage error (exit 2) or, worse, a launch starts the GUI.
+
 **How to avoid:**
-- A small standalone helper (Apple's recommended shape): the app spawns it detached (own process group), the helper waits for the app pid to exit (poll with timeout), then swaps (Pitfall 15), then `open`s the new app, then verifies a **healthy marker** (the new GUI writes a file or answers a socket within N seconds). If not healthy, swap back to `.prev` and relaunch it. Keep `.prev` until the next successful launch.
-- Quit with the GUI-only semantics (`app.quitting` set, as `onTerminate` does). Never `QuitAll`. Add a test that an update relaunch leaves daemon sessions alive and the new GUI re-attaches through the handoff.
-- Tell desktop viewers about the restart ("Host updating, reconnecting") and make viewers auto-reconnect with backoff and a fresh keyframe.
-- Provide a user-visible "Install and relaunch" confirm with a count of connected desktop viewers; the unattended path (auto-install) must be opt-in because failure has no human recovery.
-- Single-instance guard: Wails `SingleInstanceLock` is not in use today (the daemon uses a flock). Without a guard, a double relaunch yields two GUIs. Add one for the GUI or rely on the helper to launch exactly once.
-**Warning signs:** after update there is no menu-bar icon; two icons; `.prev` accumulates; viewers hang after update.
-**Phase to address:** P1, with P3 for viewer reconnect.
+- Daemon reads the Keychain; no API ever returns a secret. The UI sends a secret in once to save it. No "reveal password" (a desktop-share viewer would see it).
+- Askpass = the Portty binary, detected by an env marker **before** normal dispatch. The env carries only a one-time random token, never a secret. It asks the daemon over the 0600 unix socket; the daemon checks the token and that the peer's parent is the ssh pid it spawned (`fdpass.PeerPID` exists).
+- Match prompts exactly and anchored (`user@host's password:`, `Enter passphrase for key '...':`), each answered **once** per spawn. Keyboard-interactive prompts are server text; OpenSSH prefixes them with `(user@host) `, so never match them as a key passphrase.
+- With `SSH_ASKPASS_REQUIRE=force`, ssh does not fall back to the terminal, and host-key questions also go to askpass. The helper needs a path for unknown prompts (ask the user on `/dev/tty` or in the GUI). **Never auto-answer yes.** Set askpass only when a saved credential exists; otherwise let ssh prompt in the terminal.
+- **Private keys saved in the Keychain:** do not write temp key files and do not `ssh-add` into the user's agent. Serve the key from a short-lived in-process agent (`x/crypto/ssh/agent`) on a private socket given as `-o IdentityAgent=`, closed after authentication.
+- Do not log argv env, bridge arguments or prompts. Check the Wails log level does not print bound-method arguments.
+
+**Warning signs:** `ps eww` on the ssh child shows a secret; grep of `daemon.log` for the test password hits; a secret-returning method in `wailsjs/go`.
+
+**Phase to address:** Spike askpass prompt handling early in the SSH phase; credentials phase enforces the rest.
 
 ---
 
-### Pitfall 17: Notarization, signing, and build pipeline for new code
+### Pitfall 4: Host keys weakened or bypassed
 
-**What goes wrong:** A new helper, ScreenCaptureKit/VideoToolbox cgo code, or libopus breaks the universal build or notarization.
-**Why it happens:** Release builds are `darwin/universal` DMGs signed with `codesign --deep --force` and one `entitlements.plist` (network client/server only). `--deep` is deprecated guidance and signs nested code with the same flags; hardened runtime and a secure timestamp are required for every Mach-O or `notarytool` rejects the upload. A universal cgo build needs each dependency built for arm64 and x86_64 (libopus, if used for audio). `LSMinimumSystemVersion` is 10.13 but ScreenCaptureKit needs 12.3+, system-audio capture 13+, the picker 14+, the persistent-capture entitlement 14.4+.
+**What goes wrong:**
+`StrictHostKeyChecking=no` added to make SFTP or tests work (no tty to answer the question); a user's `~/.ssh/config` already sets `no` or `UserKnownHostsFile /dev/null`, silently breaking the promise "always warns when a host key changes"; a one-click "remove old key and reconnect" button.
+
 **How to avoid:**
-- Decide early: **arm64-only** (both target Macs are Apple Silicon MacBook Airs) removes the universal-cgo burden and halves test surface. If Intel stays, build libopus statically for both and `lipo`.
-- Sign nested executables inside-out explicitly (helper first, app last) with hardened runtime, timestamp, and a stable identifier. Add `codesign --verify --deep --strict` and `spctl -a -t exec` on the final app plus a check that no Mach-O in the bundle is unsigned (a find-based test in CI).
-- Raise `LSMinimumSystemVersion` to the lowest macOS that actually supports the used APIs (14.4 if the entitlement is pursued) and gate the UI on it.
-- Put helper plists (if `SMAppService.agent`) in `Contents/Library/LaunchAgents`; test registration in a clean VM.
-- No JIT or library-validation exceptions should be needed. If a PR adds `com.apple.security.cs.disable-library-validation`, challenge it.
-- Entitlements for screen recording/Accessibility are TCC, not entitlements; do not add fake keys.
-**Phase to address:** P2 (arch decision, helper signing), P7 (pipeline gates).
+- Always pass `-o StrictHostKeyChecking=ask` (command line beats config).
+- Decide explicitly what to do when the config discards known_hosts: warn on the connection.
+- SFTP has no terminal: the first-connect fingerprint needs its own GUI dialog through askpass.
+- Changed key: hard stop, show both facts and the file and line. Editing `known_hosts` stays a manual act.
+- Never write `known_hosts` yourself; let ssh do it.
+
+**Warning signs:** `StrictHostKeyChecking=no` or `accept-new` anywhere in source; SFTP to a new host succeeds with no dialog.
+
+**Phase to address:** SSH terminal phase (terminal), SFTP phase (dialog).
 
 ---
 
-### Pitfall 18: Tart VM testing limits for ScreenCaptureKit, audio and lock screen
+### Pitfall 5: Remote server output drives features that act on the local Mac
 
-**What goes wrong:** Tests pass in the VM and the feature fails on real hardware (or the reverse), and VM TCC state cannot be scripted.
-**Known limits (several `[spike]`, none verified for Tart specifically):**
-- **TCC cannot be pre-granted** with SIP on (the system TCC DB is protected) and the user DB approach broke on a macOS 27 beta [M, forum 834560]. Grant once through the GUI, then snapshot the disk. Cloning a running VM duplicates its ephemeral tailnet node identity, so snapshot **before** joining the tailnet and re-key after. A stable test-signing identity keeps the grant across builds (Pitfall 2).
-- **No hardware video encoder** is expected in a macOS guest, so VideoToolbox uses software or fails if hardware is required. CPU, latency and thermals measured in the VM are meaningless.
-- **Audio:** Virtualization.framework provides a virtio sound device and audio drifts relative to video in guests [M, Eclectic Light]. ScreenCaptureKit system-audio capture inside a guest is unproven. Treat audio as a real-Mac test.
-- **Displays:** one virtual display. Display switching, hot-plug, Retina scale changes and clamshell cannot be tested. A private `CGVirtualDisplay` can fake a second display for tests only.
-- **Display sleep and lid:** the virtual display does not behave like a panel; display-sleep, clamshell and wake-for-viewer need real-Mac manual items.
-- **Lock screen:** the VM does have a real lock screen, so lock-screen capture and typing **can** be spiked there. Check the same macOS version as the office Mac, and its lock plug-in if any.
-- **Network:** per the repo rule, no live tailnet from subagents. WebRTC tests use VM-to-VM on Tart's LAN with the `vmpreview` interface-filter override. Real-tailnet and DERP-path behaviour goes to manual VM rows or real-Mac rows.
-- **DMG self-install** is a good fit for the VM: Quinn recommends a clean VM, install N then upgrade to N+1, because dev machines hide Launch Services, Gatekeeper and background-task state [H].
-- Add manual M-NN items to TESTING.md Section 5 for everything unautomatable and a traceability row for each new test file (standing rule in CLAUDE.md).
-**Phase to address:** every phase, with the rig defined in P2.
+**What goes wrong:**
+An SSH tab looks like any session to the hub, but its output now comes from another machine:
+- **Path click** (`relay/pathclick.go`) previews `/...` or `~/...` from the **local** disk if the session printed it. A hostile server, or a shared viewer of an SSH tab who types into the *remote* shell, can print a local path, click it, and read local images, PDF, SVG or Markdown.
+- **Port links** (`relay/portprinted.go`, peer port proxy): `http://localhost:3000` printed by the server grants access to port 3000 on the **host Mac**.
+- **OSC 7** with an empty or `localhost` host is accepted as a local directory (the code says the host check "is not a security boundary").
+- **OSC 52 read:** `ClipboardAddon` is on by default and its stock provider answers `?` with `navigator.clipboard.readText()`, typed back into the session. Replays strip this query (`hub.go`); live output does not appear to. A server could read a viewer's clipboard. [M: from upstream addon source; WKWebView/browser permission prompts may block it, test it]
+
+**How to avoid:**
+- Give sessions a `kind` (local/ssh). For ssh, refuse path click and port grant **in the host code**, not only the UI, and do not record OSC 7.
+- Pass the addon a provider whose `readText` returns `''` (for all sessions; writes still work).
+- Carry `kind` through the handoff struct. An older daemon after a rollback drops unknown gob fields and would treat the tab as local; the default for an unknown kind should be safe.
+
+**Warning signs:** Cmd-click in an SSH tab opens a preview.
+
+**Phase to address:** SSH terminal phase, same plan that creates the session type. One negative test per feature.
 
 ---
 
-## Moderate Pitfalls
+### Pitfall 6: "Reconnect" fights the existing session lifecycle
 
-### Pitfall 19: Audio capture and encode
-**What goes wrong:** No Go Opus encoder in the stdlib; cgo libopus adds build and signing weight. ScreenCaptureKit captures the app's own audio unless excluded (`excludesCurrentProcessAudio`), which can echo viewer audio. Audio needs Screen Recording permission too. iPhone Safari needs a user gesture and obeys the mute switch; A/V sync drifts if timestamps are not wall-clock based.
-**Prevention:** Make audio a separate toggle shipped after video works; exclude current process audio; unmute on tap; start silent. If libopus is a burden, defer audio rather than dragging it into the first phase.
-**Phase:** P4.
+**What goes wrong:**
+Today an exited process means a finished session: `watchSessionExit` marks it stopped, the share is removed after a 10 s grace (`sessionOnExit`), `handoffEntries` **drops stopped sessions**, and the hub reads one PTY for its whole life. Built naively, a dropped link cuts off remote viewers, loses the Reconnect button and history at the next update, or creates a new tab instead.
+Also: the dead remote program leaves alt screen, mouse reporting and bracketed paste on; the tab spews mouse codes.
 
-### Pitfall 20: cgo callbacks and CVPixelBuffer lifetime
-**What goes wrong:** ScreenCaptureKit and VideoToolbox call back on their own threads. Holding Go pointers across cgo, forgetting `CFRelease`, or skipping autorelease pools leaks IOSurface-backed buffers (hundreds of MB) and crashes the capture host. The v1.1 hardening work (bounded memory) is the standard to keep.
-**Prevention:** Hand off through a bounded channel with drop-oldest, retain/release buffers symmetrically, wrap each callback in an autorelease pool, run a long soak test (RSS stays flat over 1 h of idle and motion), and cap `queueDepth`.
-**Phase:** P2, P7.
+**How to avoid:**
+- Design a "disconnected" state: session ID, hub, history and share stay; Reconnect attaches a new PTY to the same hub. Include it in the handoff (an fd-less session frame), or state plainly that updates discard disconnected tabs.
+- Write a terminal-mode reset into the stream on disconnect.
+- ssh exits 255 on connection errors; a clean `exit` closes the tab as a shell does.
+- Reconnect is idempotent (two viewers clicking must spawn one ssh). Decide whether remote viewers may trigger it, since it uses a stored credential.
 
-### Pitfall 21: Adaptive quality "sharp when still, smooth when moving"
-**What goes wrong:** Because idle frames are not delivered, there is no "still" signal except the absence of frames. Re-encoding at higher quality after idle needs the cached frame; bitrate changes mid-stream cause visible pumping; changing resolution or display needs a new SPS plus IDR and a track renegotiation or at least a resolution-change message.
-**Prevention:** State machine: moving (target fps, bitrate cap, QP up) vs idle (after ~300 ms with no frames, one high-quality refinement frame, then hold); update bitrate only through VideoToolbox properties, not by recreating the session; on display/window switch, recreate the SCStream, emit SPS/PPS+IDR, and notify viewers via data channel.
-**Phase:** P5.
+**Warning signs:** a disconnected tab vanishes after 10 s for browser viewers; two ssh processes after a double click.
 
-### Pitfall 22: Cursor and pointer
-**What goes wrong:** `showsCursor` bakes a cursor into the video and the viewer sees it late; a viewer's own cursor lags too, so control feels rubbery.
-**Prevention:** Send the host cursor position and shape over the data channel and draw it client-side; disable `showsCursor`.
-**Phase:** P4/P5.
+**Phase to address:** SSH terminal phase; this is its largest design item.
 
-### Pitfall 23: pion version and dependency drift
-**What goes wrong:** pion/webrtc is at v4.2.x; a v5 major was mentioned but not found. Interceptor APIs (`gcc`, `intervalpli`) and `SettingEngine` signatures move between releases.
-**Prevention:** Pin v4, read source before relying on blog snippets, and wrap pion behind one internal package so the rest of Portty does not import it. Run `go mod tidy` and the existing license/brand/grep gates, since pion pulls many transitive modules.
-**Phase:** P3.
+---
 
-### Pitfall 24: Health and state honesty
-**What goes wrong:** The UI says "Sharing" while capture is blocked (TCC), display is asleep, or no viewer can connect.
-**Prevention:** One state machine surfaced in the tray and the share view: Permission missing, Needs approval, Display asleep, No display, Waiting for viewer, Streaming (N viewers, direct|relayed). Never show a black video as "connected".
-**Phase:** P2/P5.
+### Pitfall 7: Keychain unavailable on the unattended, locked Mac
+
+**What goes wrong:**
+The office Mac is usually locked. Items with the default accessibility (`WhenUnlocked`) fail with `errSecInteractionNotAllowed`, so Reconnect from home fails. Code treats the error as "no password" and overwrites or deletes it. A file-based keychain item with a mismatched access list raises a modal prompt nobody can click, and the daemon blocks forever.
+
+**How to avoid:**
+- `AfterFirstUnlock` (`...ThisDeviceOnly` when not synced) for items the daemon reads.
+- Daemon reads with UI disabled and a timeout; surface "Keychain is locked" distinctly; never write on a read error.
+- The data protection keychain needs a user login context. Portty's LaunchAgent has one; a fallback daemon spawned by the CLI from an SSH login does not [H for the rule in TN3137, L for this codebase path]. Report that case, do not treat it as empty.
+- Tests never touch the real keychain (follow the existing `testing.Testing()` refusal seams).
+
+**Warning signs:** works at the desk, fails with the screen locked; a Keychain dialog after an update; -25308 in logs.
+
+**Phase to address:** Credentials phase. VM row: lock the screen, reconnect from a browser.
+
+---
+
+### Pitfall 8: Sync and Keychain deletion spread data loss to every Mac
+
+**What goes wrong:**
+"Updating or deleting items using `kSecAttrSynchronizable` affects all copies" (Apple). So "turn sync off" implemented as delete-synced-then-add-local removes the password from the other Mac. A new or signed-out Mac uploads an empty catalog over the good one; an account change replaces local data; whole-file last-writer-wins drops edits; deleted connections come back. Queries without `kSecAttrSynchronizableAny` miss items and create duplicates.
+
+**How to avoid:**
+- The local catalog file is the source of truth; iCloud is a replica. Merge per record with `updatedAt` and tombstones. An empty or unavailable cloud never deletes local records.
+- Turning sync off: copy to local first, keep the cloud copy by default, make removal a separate confirmed action naming "your other Macs". Same wording when deleting a synced connection.
+- KVS limits are 1 MB and 1024 keys, stored unencrypted on disk: never put secrets there.
+- Corporate Mac: iCloud or iCloud Keychain may be disabled, or signed into a corporate Apple Account, which would put personal hosts and keys into it. Opt-in per Mac, both off by default, and show "sync unavailable" without breaking local use. Sync success cannot be assumed or polled.
+
+**Warning signs:** sync tests only cover two populated, online Macs.
+
+**Phase to address:** iCloud sync phase, after local catalog and credentials are solid.
+
+---
+
+### Pitfall 9: Malicious or odd remote file names
+
+**What goes wrong:**
+- A server returns `../../.ssh/authorized_keys` or `a/b` as a name and recursive download writes outside the target (the CVE-2019-6111 class).
+- **Wails bridge:** names are bytes; JSON turns non-UTF-8 bytes into U+FFFD, so rename or delete sends a different name back.
+- Local APFS is case-insensitive and normalization-insensitive: `A`/`a` or NFC/NFD pairs silently overwrite each other on download.
+- Control or bidirectional characters disguise a name in a confirm dialog.
+
+**How to avoid:**
+- Reject names that are empty, `.`, `..`, or contain `/` or NUL. Write under an `os.Root` for the destination (AgentHub's sandbox already uses it; go.mod is 1.26).
+- Go keeps the listing; the frontend refers to entries by ID, never by sending names back. Display invalid bytes and controls escaped.
+- Open download targets with `O_EXCL` and treat "exists" as a conflict prompt.
+- Do not copy remote setuid/setgid bits. Set `com.apple.quarantine` on downloads (`updater.Quarantine` shows how).
+
+**Warning signs:** `filepath.Join(dest, name)` with no check; a `name string` parameter on a delete binding.
+
+**Phase to address:** SFTP core phase. Test against an in-process SFTP server that returns hostile names.
+
+---
+
+### Pitfall 10: Transfers corrupt or destroy files
+
+**What goes wrong:**
+- Writing straight to the destination leaves it truncated after sleep or a drop.
+- SFTP rename fails when the target exists; "delete then rename" loses the file if the link drops between. `posix-rename@openssh.com` is an extension a server may lack.
+- Temp-and-rename replaces a symlink with a regular file and loses mode, owner, group and hard links.
+- `pkg/sftp` `UseConcurrentWrites` can leave holes after an error (its own documentation).
+- Following symlinked directories during recursion loops forever or escapes the tree; a delete that `Stat`s instead of `Lstat`s removes the target's contents.
+- Recursive delete stops at the first error, leaving half a tree. There is no remote Trash.
+
+**How to avoid:**
+- Both directions: transfer to `name.portty-part`, check size, then rename. Upload: resolve a symlink target with `RealPath` first, `Chmod` the temp to the original mode, use `PosixRename` when `HasExtension` says so; otherwise ask before a non-atomic replace. If the directory is not writable, ask before writing in place.
+- Do not enable concurrent writes without truncating on error. No resume in v3.0.
+- `Lstat` for delete and recursion; never descend into a symlinked directory; bound depth.
+- Delete confirmation shows the count and full path; refuse `/` and the home directory; report what was and was not removed.
+
+**Warning signs:** `.portty-part` leftovers never cleaned; target mode changes after an upload.
+
+**Phase to address:** SFTP core phase.
+
+---
+
+### Pitfall 11: Hangs, lost transfers, lost edits
+
+**What goes wrong:**
+- After sleep or a Wi-Fi change the TCP link is half-open: the tab looks alive, transfers sit at 40% forever.
+- Cancel does nothing: a Go context does not interrupt an `io.Copy` blocked on the pipe.
+- A user's `ControlMaster`/`ControlPersist` leaves a background master that holds the pipes or hands Reconnect a dead connection. `RemoteCommand` or `RequestTTY` in their config breaks SFTP outright.
+- **Update install kills work in progress.** `startInstaller` calls `a.onTerminate()`, which sets `quitting` and so bypasses the quit confirmation.
+
+**How to avoid:**
+- Terminal and SFTP: `-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o ControlMaster=no -o ControlPath=none`.
+- SFTP also: `-o ForwardAgent=no -o ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no -o PermitLocalCommand=no`, run as `ssh ... -s -- host sftp` wrapped by `sftp.NewClientPipe`, so config, keys and known_hosts behave exactly as in the terminal.
+- Cancel closes the file or kills that ssh process. One ssh process per browser tab at least, so cancel does not take down other work.
+- Install, Quit and tab close check for active transfers and unsaved edits and ask.
+
+**Warning signs:** spinner after lid close and reopen; leftover `ssh` processes after closing tabs.
+
+**Phase to address:** SSH terminal phase (keepalives), SFTP phase (cancel, quit/update gate).
+
+---
+
+### Pitfall 12: "Open in Mac editor" misses saves, loses edits, or runs the file
+
+**What goes wrong:**
+- **Running it:** `open file` uses the default handler. A remote `.command`, `.tool`, `.terminal` or app bundle **executes**.
+- Many editors save by writing a new file and renaming over the old one; a watcher on the file or inode sees nothing afterwards.
+- Truncate-then-write editors get an empty or partial file uploaded.
+- The remote file changed since download; upload silently overwrites it.
+- Upload fails (link dropped, app updated) and the temp copy is cleaned up. The edit is gone.
+
+**How to avoid:**
+- Always `open -a <chosen editor>` or `open -t`, never bare `open`; quarantine the copy.
+- Poll the **path** (mtime, size, hash) every second or two and upload only after it is stable. This survives atomic saves and needs no watcher library.
+- Record remote mtime and size at download; re-`Stat` before upload; on mismatch offer overwrite, save as copy, or cancel (SFTP mtime has 1 s resolution, hash small files).
+- Keep working copies in a 0700 folder under Portty's Application Support (not `$TMPDIR`, which macOS purges), with a small manifest so a restarted app offers to upload. Delete only after a confirmed upload or an explicit discard; sweep old clean copies.
+- Upload through Pitfall 10's atomic path.
+
+**Warning signs:** tested only with TextEdit, or only with one save.
+
+**Phase to address:** Preview/edit phase. Test vim, VS Code and TextEdit, two saves each, plus a save while offline.
+
+---
+
+### Pitfall 13: Untrusted remote files rendered in the Mac app
+
+**What goes wrong:**
+See fact 1: there is no script CSP to catch mistakes. Porting AgentHub's Markdown, text or image preview brings a second rendering pipeline; HTML or inline SVG injected into the DOM runs with Wails access.
+
+**How to avoid:**
+- Reuse Portty's pipeline only: `previewfile.MIME` on the downloaded bytes (content sniffing), `MarkdownPreview` (worker, time limit, DOMPurify allowlist, link confirmation), SVG and images only as `<img src=blob:>`, PDF in the existing iframe.
+- Enforce `relay.PreviewMaxBytes` (20 MB) while reading with a `LimitReader`; do not trust the server's size. `previewfile.Open` takes a local path, so either download to the work folder first or factor out the checks.
+- Text and code display as text nodes or a text editor component. No `dangerouslySetInnerHTML`, no HTML preview.
+- Editor: refuse non-UTF-8 or NUL-containing files (saving would corrupt them); keep CRLF and the trailing newline.
+- SFTP previews must not go through a session hub, which broadcasts to every shared viewer.
+- A stricter desktop CSP would be a welcome extra, but test Wails bindings first [L].
+
+**Warning signs:** `react-markdown`/`rehype-raw` or `innerHTML` appearing in the ported files.
+
+**Phase to address:** Preview/edit phase, with a security review.
 
 ---
 
@@ -364,178 +292,122 @@ Recommended scope: ship unlock as "type your password through the viewer into th
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Capture inside the existing daemon process | No new IPC | TCC misattribution, no window server in SSH respawns, ScreenCaptureKit unsupported in daemons | Never |
-| Rely on the monthly prompt, skip the entitlement request | No signing-profile work | Capture silently dies monthly on an unattended Mac | Acceptable if the viewer shows an honest state and the request is filed |
-| `cp -R` the new app over the old one | 3 lines | Code-signature crash, half-updated bundle, no rollback | Never |
-| Auto-install without opt-in or rollback | "Just works" | A bad build bricks the only remote path to the Mac | Never. Opt-in plus `.prev` rollback. |
-| Ad-hoc signed VM builds | Fast iteration | Grants reset per build, unreliable TCC tests | Only for non-TCC tests |
-| One global encoder bitrate | Simple | One slow viewer degrades all | OK for v2.0 with a viewer cap |
-| Poll the pasteboard every 50 ms | Feels instant | Privacy prompts, secrets leak, CPU | Never |
-| Store the macOS password for auto-unlock | One-click unlock | Credential on a corporate Mac, trivially abused | Never |
-| Universal (arm64+x86_64) with cgo deps | Matches current packaging | libopus/VT/SCK dual-arch build and test cost | Only if an Intel Mac must be supported |
-| pion `ICEServers` left default or interfaces unfiltered | Works on LAN | Leaks beyond the tailnet, public STUN traffic | Never |
+| In-process Go SSH client for terminals | Easy prompts and reconnect | Updates drop sessions; `ssh_config` only partly reimplemented | Never for terminals |
+| `StrictHostKeyChecking=no` | SFTP works without a dialog | Silent interception | Never |
+| Store the whole catalog as one iCloud blob | Trivial sync | Lost edits and resurrected deletes | Never without per-record merge |
+| Skip atomic replace | Less code | Truncated config files on servers | Never |
+| No transfer resume | Much simpler | Large files restart | Fine for v3.0 |
+| File-based keychain for local items, data protection for synced | Local works without profile | Two backends, migration, duplicate lookups | Only if the signing spike fails; otherwise one backend in release builds |
 
 ## Integration Gotchas
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| ScreenCaptureKit | Treating `SCShareableContent` as a free permission probe | One probe per user action; on macOS 27 each call can alert |
-| ScreenCaptureKit | Expecting steady frames | Frames only on change; cache last frame for IDR/refresh |
-| VideoToolbox to pion | Sending AVCC, SPS/PPS once | Annex B, SPS/PPS before every IDR |
-| pion | Default SettingEngine | Interface/IP filter, UDP only, ICE-lite, no mDNS, no ICE servers |
-| Browsers | Waiting for the browser's host candidate | Let the browser connect to the Mac's candidate; learn prflx |
-| Wails | Web Clipboard API in `wails://` page | Wails runtime clipboard from Go |
-| Wails menu | Cmd+key combos eaten by menu | Control mode disables key equivalents |
-| Daemon handoff | Assuming UDP/PeerConnections migrate | Reconnect viewers after takeover; fds handed over are TCP/PTY only |
-| `updater.Verify` | Reusing its quarantine behaviour for installs | Quarantine the DMG for reveal; strip quarantine from the verified installed bundle |
-| Quit path | Using Quit All or the modal for relaunch | GUI-only quit with `quitting` set, helper waits on pid |
-| `portty` CLI link | Pointing at `os.Executable()` | Canonical install path helper |
-| MDM | Assuming profile can pre-grant the persistent-capture entitlement | It cannot yet; plain PPPC Screen Capture grants may exist but are not guaranteed to cover new categories |
+| SSH agent | Assuming the daemon sees what the user's shell sees; agents exported in `.zshrc` are invisible, and `SSH_AUTH_SOCK` depends on how the daemon was started (launchd, GUI, CLI over SSH, takeover) [M] | Rely on `IdentityAgent` in config; show which agent is used; clear "no agent" error |
+| Agent forwarding | A "forward agent" checkbox in the catalog, synced | Off; honor only the user's local `ssh_config`; always off for SFTP |
+| Locale | Daemon env has no `LANG`, so ssh sends none and remote UTF-8 drawing breaks [M] | Set `LANG` for ssh sessions when unset |
+| `~C` escape | A shared viewer opens port forwards | `-o EnableEscapeCommandline=no` |
+| Daemon API | Adding SFTP or catalog routes to the relay or share-server mux | Unix socket only. `files_removed_test.go` (daemon and webserver) exists to keep file routes off; extend it, do not delete it |
+| Older peers | Assuming the other Mac knows the new session kind | Additive fields only |
+| TESTING.md | New suites not listed | Update Sections 2, 4, 5; SSH tests use an in-process or VM sshd, never a real host |
 
 ## Performance Traps
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Full Retina capture at 60 fps | High CPU/heat on MacBook Air, throttling | Cap resolution (about 1920 wide), 30 fps when moving, idle refresh | Immediately on a 2560x1664 panel |
-| Per-viewer encode | CPU scales with viewers | One encoder, fan-out | 2+ viewers |
-| IDR storms from PLI | Bandwidth spikes, stutter | Coalesce to 1 per 0.5-1 s | 2+ viewers or any packet loss |
-| DERP-relayed UDP | Lag, low fps | Show direct/relay, warn | When direct path fails |
-| Fragmented RTP over MTU 1280 | Loss, jitter | Keep 1200 MTU, chunk data channel | Any large clipboard/data message |
-| IOSurface buffer leaks | RSS grows, daemon killed | Autorelease pool, bounded queue, soak test | Hours of uptime |
-| Display held awake for hours | Battery/thermal on the office Mac | Assertion only while a viewer is connected | Unattended overnight |
+| File bytes over the Wails bridge | Memory spike, frozen UI (base64 JSON) | Transfers are path to path in Go; bridge carries only metadata and capped previews | Tens of MB |
+| Whole huge directory rendered | UI freeze | `ReadDirContext` with cancel, virtualized list, show count | Thousands of entries |
+| Progress event per packet | Janky UI | Throttle to 100 ms, as the updater does | Any fast link |
+| One goroutine or ssh per file in a tree | Server refuses sessions | Small fixed queue | Above `MaxSessions` (default 10) |
+| Counting a whole tree before transfer | Long silent start | Stream the walk, show running totals | Large trees |
 
 ## Security Mistakes
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| UDP bound on all interfaces | LAN/internet exposure of a desktop-control endpoint | Tailnet-only bind with test (Pitfall 6) |
-| Guest link grants control without host consent | Full desktop takeover by a tailnet colleague | Consent, view-only default, `WhoIs`-bound token (Pitfall 13) |
-| Remote unlock available to guests or via stored credential | Account takeover | Owner identity only, password typed by the owner, never stored or logged |
-| Logging key events or clipboard | Password capture in `daemon.log` | Never log input payloads |
-| CSP loosened for the viewer (`unsafe-eval`, `blob:` script) | XSS to desktop control | Keep strict CSP; guard with regression tests |
-| Window-share input escaping the window | Typing into other apps | Frontmost-app and bounds checks (Pitfall 11) |
-| Updater trusts any DMG or the quarantine strip is applied before verification | Malicious app replaces Portty | Strip only after Team ID, identifier, notarization and DR checks |
-| Token reuse after revoke | Ghost viewers | Revoke tears down PeerConnections |
-| Persistent unattended mode with no indicator | User unaware of being viewed | Menu-bar indicator while any viewer is connected |
+| Returning secrets over any API | Any local process reads them | Pitfall 3 |
+| Free-form ssh options in synced data | Remote code execution | Pitfall 2 |
+| Local features on remote output | Local file, port and clipboard exposure | Pitfall 5 |
+| Bare `open` on a downloaded file | Code execution | Pitfall 12 |
+| Private keys synced to a corporate account | Key leaves user's control | Separate opt-in, plain warning |
+| Script injection in the Mac app | Full Mac control | Pitfall 13 |
 
 ## UX Pitfalls
 
 | Pitfall | User Impact | Better Approach |
 |---------|-------------|-----------------|
-| Black video when permission is missing/asleep/locked | User thinks the app is broken | Explicit state messages (Pitfall 24) |
-| No guidance for "app not in Screen Recording list" | Stuck at onboarding | Show the click-+ instructions with a deep link |
-| Update restarts the app with no warning | Desktop viewers drop | Warn with viewer count; auto-reconnect |
-| DMG first-launch asks the user to drag, eject, delete manually | Friction and stale DMGs | Self-install flow with progress and a failure fallback |
-| Remote unlock presented as always possible | False trust | Label: "Works when the Mac is locked, not after a restart" |
-| Silent monthly capture failure | No remote access discovered at the worst time | Notification at the Mac plus a viewer state; docs |
-| Cmd-key combos do nothing in the in-app viewer | Unusable control | Control mode plus modifier bar |
+| Exit code 255 shown as "session ended" | Cannot tell why | Keep ssh's own error text in the tab |
+| "Sync" toggle that silently does nothing | Believes data is backed up | State: on, unavailable (why), last change |
+| Password prompts that appear in a shared tab with no context | Viewer types a password | Normal ssh behavior (no echo); for saved credentials, never show a prompt |
+| Two panes with ambiguous delete | Deletes the remote file meaning local | Name side and host in every confirmation; local delete goes to Trash |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Permissions:** Often missing the update path. Verify grants survive an N to N+1 upgrade in a clean VM with the stable test identity.
-- [ ] **Capture:** Often missing the CLI/SSH respawn case. Verify capture after the daemon is respawned over SSH.
-- [ ] **Lock/sleep:** Often missing wake-on-viewer. Verify lock screen visible and typeable, display sleep recovery, and a clear message when the lid is closed.
-- [ ] **Join matrix:** Often only Chrome. Verify Chrome, Safari, iOS Safari, WKWebView, on and off the LAN.
-- [ ] **Late joiner:** Often missing an immediate IDR on a static screen. Verify a viewer joining to an unchanged desktop gets video within about 1 s.
-- [ ] **Multi-viewer:** Verify three viewers joining at once do not storm IDRs and one slow viewer does not break others.
-- [ ] **UDP binding:** Verify no UDP socket on non-tailnet addresses and no packets to public IPs.
-- [ ] **Input:** Verify keys are released on disconnect, Retina and multi-display coordinates, window-share confinement.
-- [ ] **Clipboard:** Verify no prompt on an unattended Mac, concealed types skipped, no echo loop.
-- [ ] **CSP:** Verify zero violations on the viewer page in Chromium and WebKit e2e, and guarded deltas.
-- [ ] **Self-install:** Verify first launch from DMG, eject succeeds with the daemon running from `/Applications`, the DMG trashed, CLI link correct, no quarantine dialog on relaunch.
-- [ ] **Update relaunch:** Verify the helper relaunches exactly once, rollback works when the new build refuses to start, sessions survive, the `.prev` copy is cleaned after success.
-- [ ] **Release:** Verify every nested Mach-O is signed and notarized, DR unchanged versus the previous release, `LSMinimumSystemVersion` correct.
-- [ ] **Memory:** Verify flat RSS over a long soak with and without viewers.
-- [ ] **TESTING.md:** Verify new automated files are in the manifest and traceability map and the new M-NN items exist (standing rule).
+- [ ] **Signing:** signed binary actually executed in CI; upgrade from v2.1.0 keeps TCC and sessions
+- [ ] **Credentials:** reconnect works with the screen locked; secret absent from argv, env, logs
+- [ ] **SSH tab:** survives an app update; disconnected tab also survives (or the loss is stated)
+- [ ] **SSH tab:** path click, port proxy, OSC 52 read all refused
+- [ ] **Host keys:** changed key blocks both terminal and SFTP, even with `StrictHostKeyChecking no` in config
+- [ ] **Sync:** new empty Mac, signed-out Mac, offline delete, sync toggled off
+- [ ] **SFTP:** hostile names, non-UTF-8 names, symlink loop, upload cut mid-way, mode preserved
+- [ ] **Editor:** second save uploads; offline save is not lost; update install asks first
 
 ## Recovery Strategies
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| TCC grant lost/stale | MEDIUM (needs someone at the Mac) | Notification plus onboarding panel; `tccutil reset ScreenCapture app.portty.Portty` then re-grant |
-| Monthly prompt blocks capture | MEDIUM | Click Allow at the Mac; honest viewer state |
-| Bad update, new build won't start | HIGH if no rollback | Helper swaps back to `.prev`; otherwise the user must reinstall from the DMG at the Mac |
-| Update interrupted mid-swap | MEDIUM | Stage-then-rename leaves either old or new complete; startup reconciles stray `.Portty.new`/`.prev` |
-| Viewer cannot connect (ICE) | LOW | Fall back to Plan B WSS transport; show path diagnostics |
-| IDR storm | LOW | Raise the coalesce interval remotely via settings; restart the stream |
-| Capture host crash | LOW | Daemon respawns it via the Aqua-session launcher; sessions unaffected because terminals live in the daemon |
-| Unlock infeasible on the office Mac | LOW (scope change) | Cut the feature; keep unattended-while-awake |
-| Daemon pinned DMG | LOW | Detach after relaunch; if busy, report which process holds it (`lsof +D`) |
+| Bad profile shipped, self-updated | LOW | Installer rollback; publish a fixed release |
+| Bad profile, manual install on the unattended Mac | HIGH | Needs someone at the Mac or SSH access to reinstall |
+| Secret leaked to logs | MEDIUM | Ship fix, delete logs, user rotates the password |
+| Synced deletion | HIGH for passwords (no undo) | Re-enter; keep a local catalog backup before each merge |
+| Truncated remote file | HIGH | None from Portty; prevent |
 
 ## Pitfall-to-Phase Mapping
 
-Phase names are suggestions for the roadmapper. P2 should start immediately, in parallel with P1, because it contains the go/no-go spikes and the long-lead entitlement request.
+Suggested order: signing spike, SSH sessions, catalog and credentials, sync, SFTP, preview/edit.
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| 1 TCC attribution | P2 | VM: grant works for GUI-, CLI- and SSH-spawned paths; list shows Portty.app |
-| 2 Unstable code identity | P2, P1, P7 | Upgrade N to N+1 keeps grants; DR diff gate |
-| 3 Monthly re-consent | P2, P5, P7 | Simulated zero-frame state shows the viewer message; entitlement request filed |
-| 4 Wrong process context | P2 | Capture works with no GUI window; daemon contains no ScreenCaptureKit |
-| 5 Sleep/lid/display/idle | P2, P5 | Wake on viewer; static-screen late joiner gets IDR |
-| 6 Interface binding | P3 | Test asserts tailnet-only UDP and no public egress |
-| 7 ICE/MTU/DERP | P3 | Join matrix; direct/relay indicator; Plan B documented |
-| 8 H.264 compatibility | P2, P3 | Golden Annex B tests; Safari and iOS decode; SDP equals SPS |
-| 9 Fan-out/keyframes | P3, P5 | 3-viewer join test; coalesced IDR count |
-| 10 WKWebView/CSP | P3, P4 | Wails viewer M-item; CSP e2e zero violations |
-| 11 Input correctness | P4 | Release-all-on-drop test; coordinate and window-confinement tests |
-| 12 Clipboard | P4, P5 | No-prompt test on unattended VM; concealed-type test |
-| 13 Click-to-share trust | P5, P7 | Consent flow, WhoIs binding, revoke test, secure-phase review |
-| 14 First launch from DMG | P1 | Clean-VM walkthrough: eject succeeds, CLI link valid |
-| 15 Bundle replacement | P1 | Atomic swap, writable and non-writable cases, no quarantine dialog |
-| 16 Relaunch/rollback/sessions | P1, P3 | Helper tests, forced bad build rolls back, sessions survive |
-| 17 Signing/notarization/build | P2, P7 | CI checks for nested signing, arch, minimum OS |
-| 18 Tart limits | all | Documented rig; real-Mac M-items for audio, displays, sleep, encoder perf |
-| 19 Audio | P4 | Mute and gesture on iPhone; A/V sync check on a real Mac |
-| 20 cgo/memory | P2, P7 | 1 h soak, flat RSS |
-| 21 Adaptive quality | P5 | Motion/still transitions without pumping |
-| 22 Cursor | P4, P5 | Cursor via data channel |
-| 23 pion drift | P3 | Single wrapper package, pinned v4 |
-| 24 State honesty | P2, P5 | State machine unit tests and UI |
-| Remote unlock | P2 (spike), P6 | Spike result recorded; feature only if the in-session lock screen works on the office macOS and lock plug-in |
+| 1 Signing/AMFI, KVS doubt (facts 3, 4) | 1 Signing and iCloud spike | CI exec gate; VM upgrade; two-Mac sync proof on a signed build |
+| 4, 5, 6 Host keys, remote output, reconnect | 2 SSH terminal | Negative tests; VM drop and update rows |
+| 2, 3, 7 Injection, secrets, locked keychain | 2-3 SSH engine, catalog and credentials | Hostile-input table tests; locked-screen row |
+| 8 Sync data loss | 4 iCloud sync | Merge unit tests; two-Mac rows |
+| 9, 10, 11 Names, transfers, hangs | 5 SFTP | Fake SFTP server tests; sleep row |
+| 12, 13 External editor, rendering | 6 Preview and edit | Editor matrix; security review |
 
-## Open Questions (unverified, need spikes or the user)
+## Open Questions (scope risks)
 
-1. Does ScreenCaptureKit capture the lock screen and does `CGEventPost` type into it for a logged-in locked session on the target macOS (including with the office Mac's lock plug-in, if any)? Only anecdotal evidence found.
-2. Which process do TCC and the "responsible process" rules attribute for the GUI-spawned vs CLI-spawned daemon on the target macOS? Not documented; test it.
-3. Does the persistent-content-capture entitlement stop the monthly prompt and map to the new "Remote Desktop" category on release macOS 27? Forum speculation only; the entitlement's own docs were not retrievable.
-4. Do Safari, iOS Safari and WKWebView offer a candidate on the Tailscale interface and can they reach the Mac's 100.x ICE-lite candidate?
-5. Is a hardware H.264 encoder available in Tart guests, and does system-audio capture produce samples there?
-6. Is the office Mac user an admin (can swap `/Applications/Portty.app`), and is the Mac's Tailscale a network extension rather than userspace mode?
-7. How RustDesk and Jump Desktop actually implement unlock was not verified from primary sources.
+1. Does `NSUbiquitousKeyValueStore` work for a Developer ID app? If not: CloudKit (more work) or synchronizable keychain items for the catalog (needs iCloud Keychain, no change notification).
+2. Will MDM on the office Mac allow iCloud or iCloud Keychain at all? If not, sync helps only between personal Macs.
+3. Does a disconnected SSH tab need to survive updates? It costs a handoff protocol change.
+4. Askpass prompt routing with `force` (unknown prompts, two-factor codes, jump hosts) needs a spike.
 
 ## Sources
 
-Apple Developer Forums and Apple docs (HIGH where Apple DTS speaks):
-- Capturing screen buffer at macOS Login Window with ScreenCaptureKit and PrivilegedHelper: https://developer.apple.com/forums/thread/814152
-- New security feature prevents remote access apps from working: https://developer.apple.com/forums/thread/756908
-- Capture Screen pre-login context on macOS 15 Sequoia: https://developer.apple.com/forums/thread/768146
-- Interacting with Login Window using third party screen share app (rdar 5636091): https://developer.apple.com/forums/thread/726470
-- Keyboard and Mouse simulation not working in pre-login window: https://developer.apple.com/forums/thread/62687
-- ScreenCaptureKit and the persistent-content-capture entitlement: https://developer.apple.com/forums/thread/761641 , https://developer.apple.com/forums/thread/770675 , https://developer.apple.com/forums/thread/816646
-- MDM: Persistent Content Capture (aka Remote Desktop): https://developer.apple.com/forums/thread/831795
-- Public API to silently query "Remote Desktop" TCC status: https://developer.apple.com/forums/thread/841530
-- Plain executables not listed under Screen & System Audio Recording (26.1): https://developer.apple.com/forums/thread/807898
-- Screen Recording popup not shown (27.3 beta 2): https://developer.apple.com/forums/thread/858698
-- Why does my app lose Screen Recording permission after updating (ad hoc): https://developer.apple.com/forums/thread/795739
-- Daemon in an app with a self-update feature: https://developer.apple.com/forums/thread/758329
-- SCScreenshotManager.captureImage and display sleep: https://developer.apple.com/forums/thread/827059
-- screenUnlockMode black screen on macOS 27 beta: https://developer.apple.com/forums/thread/838847
-- User TCC DB inaccessible for CI setups: https://developer.apple.com/forums/thread/834560
-- App Translocation Notes: https://developer.apple.com/forums/thread/724969
+Apple (read 2026-12-28):
+- TN3125, provisioning profiles, restricted entitlements: https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles
+- TN3137, Mac keychains: https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains
+- kSecAttrSynchronizable: https://developer.apple.com/documentation/security/ksecattrsynchronizable
+- Accessibility classes: https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlock
+- Capability support for Developer ID: https://developer.apple.com/help/account/reference/supported-capabilities-macos/
+- NSUbiquitousKeyValueStore: https://developer.apple.com/documentation/foundation/nsubiquitouskeyvaluestore
+- Developer ID profile expiry (search summary, not read in full): https://developer.apple.com/support/developer-id
 
-Press and third-party (MEDIUM/LOW):
-- Monthly Screen Recording prompt: https://www.macrumors.com/2024/08/15/macos-sequoia-screen-recording-app-permissions/ , https://macrumors.com/2024/10/07/apple-screen-recording-popup-update
-- Pasteboard privacy in macOS 15.4: https://mjtsai.com/blog/2025/05/12/pasteboard-privacy-preview-in-macos-15-4
-- App Translocation: https://eclecticlight.co/2023/05/09/what-causes-app-translocation , https://eclecticlight.co/2024/05/14/lost-in-translocation/
-- N-able macOS remote desktop permissions: https://documentation.n-able.com/takecontrol/userguide/Content/system-requirements/macOS-security-settings.htm
-- RustDesk macOS docs and unattended setup: https://rustdesk.com/docs/en/client/mac/ , https://rustdesk.com/blog/rustdesk-unattended-access-setup
-- WebKit bug 195124 (negotiated Baseline, encoded High): https://bugs.webkit.org/show_bug.cgi?id=195124
-- pion/webrtc SettingEngine (v4.2.x): https://pkg.go.dev/github.com/pion/webrtc/v4#SettingEngine
-- Tailscale connection types and performance (DERP not for media): https://tailscale.com/docs/reference/connection-types
+OpenSSH and SFTP:
+- Local `man ssh`, `man ssh_config` (OpenSSH 10.6p1)
+- Keyboard-interactive prompt prefix: https://github.com/openssh/openssh-portable/blob/master/sshconnect2.c
+- CVE-2023-51385: https://github.com/advisories/GHSA-5mq4-x9g5-4vc4
+- CVE-2019-6111: https://lwn.net/Articles/776745/
+- pkg/sftp client source (concurrent writes, RemoveAll, PosixRename): https://github.com/pkg/sftp/blob/master/client.go
+- xterm.js clipboard addon: https://github.com/xtermjs/xterm.js/blob/master/addons/addon-clipboard/src/ClipboardAddon.ts
 
-Repo evidence read for this file: `internal/daemon/process_unix.go` (detached `exe daemon` spawn), `internal/daemon/handoff.go` (fd handoff scope), `internal/daemon/remote_ws_proxy.go` (webview reaches loopback only), `internal/webserver/server.go` and `csp_mw.go` (tailnet bind, CSP history), `internal/updater/install.go` (Verify and quarantine), `app_cli_install.go` (`os.Executable` link), `app.go` and `main.go` (quit modal, `quitting`), `build/entitlements.plist`, `build/darwin/Info.plist`, `.github/workflows/release.yml` (universal build, `--deep` signing), `TESTING.md` (Tart rig).
+Community [M]:
+- AMFI kill from keychain-access-groups without a profile: https://github.com/TelegramMessenger/telegram-macos/issues/48
+- Atomic saves and inodes: https://eclecticlight.co/2020/04/17/how-apps-save-changed-files/
+- errSecInteractionNotAllowed while locked: https://github.com/stozo04/Mac-Toolbox/pull/96
+
+Repository: `scripts/sign-bundle.sh`, `scripts/verify-bundle.sh`, `build/entitlements.plist`, `.github/workflows/release.yml`, `internal/updater/{install,installer,appinstall}.go`, `app_install.go`, `internal/previewfile/previewfile.go`, `internal/relay/{pathclick,portprinted,cwd,hub}.go`, `internal/daemon/{handoff,engine,launchd,path}.go`, `internal/pty/native.go`, `internal/webserver/csp_mw.go`, `frontend/index.html`, `frontend/src/components/{MarkdownPreview,PdfPreview,TerminalPanel}.tsx`.
 
 ---
-*Pitfalls research for: desktop sharing (WebRTC) and DMG self-install in Portty v2.0*
-*Researched: 2026-11-24*
+*Pitfalls research for: v3.0 SSH & SFTP*
+*Researched: 2026-12-28*

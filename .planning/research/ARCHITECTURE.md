@@ -1,391 +1,236 @@
-# Architecture Research: v2.0 Desktop Sharing + DMG Self-Install
+# Architecture Research: v3.0 SSH & SFTP
 
-**Domain:** macOS terminal app (Go daemon + Wails GUI) gaining WebRTC desktop sharing over the tailnet and in-app DMG self-install
-**Researched:** 2026-11-24
-**Confidence:** MEDIUM overall. Repo-derived integration facts are HIGH (read in code). macOS TCC/Aqua-session behavior and browser ICE-over-utun behavior are MEDIUM/LOW (thin Apple documentation, web-only sources) and are deliberately turned into spike exit criteria below.
+**Domain:** macOS terminal app (Go daemon + Wails GUI) gaining SSH sessions, a two-pane SFTP browser, a synced connection catalog and Keychain credentials
+**Researched:** 2026-12-28
+**Confidence:** HIGH for repo integration points (read in code). MEDIUM/LOW for OpenSSH, Keychain and iCloud runtime behavior; each such claim is listed under "Spikes".
 
-Confidence legend: **HIGH** = read in this repo's code. **MEDIUM** = web source cross-checked or strong prior. **LOW** = single/unverified web source or inference; must be proven in the spike.
+Confidence legend: **HIGH** read in this repo or an Apple/system file. **MEDIUM** official doc plus inference, or strong prior. **LOW** unverified; prove before planning on it.
 
 ---
 
-## 0. Corrections to the brief (read first)
+## 0. Findings that change the brief
 
-1. **There is no tsnet in this codebase (HIGH).** `grep tsnet` over all `.go` files returns nothing. The share server (`internal/webserver/server.go` `listenTCP`/`StartOn`) does `net.Listen("tcp", "<tailnet-ip>:7444")` on the **OS Tailscale interface** (utun), takes the IP/MagicDNS name from the system tailscaled via `tailscale.com/client/local` (`webserver/tailscale.go` `CheckHealth`), and gets its TLS cert from `lc.GetCertificate`. Peers are dialed the same way (`daemon/peer_client.go` dials `peerIP:7444` with the cert verified against the MagicDNS name). So the "can pion use tsnet's PacketConn" question is moot: **pion uses ordinary `net.ListenUDP` bound to the tailnet IPv4 address**, exactly like the TCP listener. This removes the hardest networking risk the brief feared.
-2. **The share server only exists while something is shared (HIGH).** `share.go` starts it on the first share and `unshareLocked` stops it when `len(a.shares)==0`. "Always-available" desktop mode breaks that invariant, and the handoff code (`handoff.go` `global()`, `finalize()`) hard-codes it. This is the biggest change to existing code (see section 6).
-3. **Binary/process facts that drive the design (HIGH).** One Mach-O (`Portty.app/Contents/MacOS/portty`) is GUI, CLI and daemon, chosen by `launchMode` in `main.go`. The daemon is a `Setsid` child of whichever process ran `EnsureDaemon` (GUI poller **or a CLI call, possibly over SSH**), not a launchd job (`process_unix.go` `startDetachedDaemon`). The optional `portty daemon install` LaunchAgent (`kardianos/service`, `KeepAlive=false`) is not part of the normal path. `LSUIElement=true`; `LSMinimumSystemVersion` is 10.13; release is `darwin/universal` signed with `codesign --deep` (`release.yml:206`).
+1. **There is no separate daemon binary (HIGH).** The launchd agent runs `<app executable> daemon` (`internal/daemon/launchd.go:87-104`); GUI, daemon and CLI are one Mach-O. `scripts/sign-bundle.sh:77-78` signs it with `build/entitlements.plist`, so any entitlement added there applies to the daemon and to every helper mode too. The provisioning-profile slot is already noted at `sign-bundle.sh:71-73`. The risk is not "daemon lacks entitlements" but "a bad profile stops the GUI and the daemon from launching at all".
+2. **`app.go` deletes every exited session (HIGH).** `checkExits` (`app.go:1127-1152`) kills any session whose state is `stopped`; the frontend does the same on restore (`App.tsx:419-423`) and closes the tab on `session:exit` (`App.tsx:488-497`); the daemon drops the share 10 s after exit (`api.go:529-545`). Do not fight these four paths. **Keep the PTY process alive across link drops** with a small supervisor (Pattern 1).
+3. **An old daemon would turn "SSH to prod" into a local shell (HIGH).** `CreateRequest` (`types.go:18-25`) is decoded leniently, so a daemon kept running after an upgrade ("Not Now") ignores an unknown `connectionId` field and spawns a local zsh under the server's name. Use a **new route** (`POST /ssh-sessions`), which an old daemon 404s, and gate in `app.go` as `OpenRemotePort` does (`app.go:1805-1815`).
+4. **Three existing terminal features are unsafe on SSH output (HIGH).** Path click opens **local** files named in session output (`relay/pathclick.go:57-100`), OSC 7 from the remote host feeds its relative-path resolution (`relay/cwd.go`), and the localhost-port grant proxies **this Mac's** ports that the session printed (`relay/portprinted.go:21`, `webserver/portproxy.go:110-113`). A remote server controls all of that text. All three must be off for SSH hubs.
 
 ---
 
 ## 1. Standard Architecture
 
-### System overview (target state)
+### System overview
 
 ```
- VIEWERS (any of the three speak the same protocol)
- ┌────────────────────┐ ┌────────────────────┐ ┌──────────────────────┐
- │ Wails app tab      │ │ Browser /app/?desk │ │ iPhone Safari (same  │
- │ (WKWebView, same   │ │ link (Chrome/Safari│ │ SPA, touch input)    │
- │ React DesktopView) │ │ /Firefox)          │ │                      │
- └───┬───────────┬────┘ └───┬───────────┬────┘ └───┬───────────┬──────┘
-     │signal     │media     │signal     │media     │signal     │media
-     │(loopback  │(UDP,     │(WSS)      │(UDP)     │(WSS)      │(UDP)
-     │ proxy via │ direct)  │           │          │           │
-     │ local     │          │           │          │           │
-     │ daemon)   │          │           │          │           │
-═════╪═══════════╪══════════╪═══════════╪══════════╪═══════════╪═══ tailnet (utun, WireGuard; DERP fallback is transparent)
-     ▼           ▼          ▼           ▼          ▼           ▼
- HOST MAC (office)
- ┌──────────────────────────────────────────────────────────────────────┐
- │ portty DAEMON (Go; owns PTYs; NOT given Screen Rec/Accessibility)    │
- │  webserver (TCP 7444, TLS, tailnet IP)   internal/desktop (pion)     │
- │   /desktop/{id}        page+CSP           ICE UDP mux (udp4, tailnet │
- │   /desktop/{id}/ws     signaling WSS       IP:7444, host cand only)  │
- │   /api/peer/desktop/cap same-user cap     PeerConnection per viewer  │
- │   /api/sessions/meta   +X-Portty-Desktop  1 shared H.264 track       │
- │  capability: desktop HKDF key + grants    data channels: input/move/ │
- │  consent + viewer registry + quality ctl   clip/ctl;  Opus audio     │
- │  unix socket API (GUI/CLI)  ◄─ GUI binds: enable/disable/share/list  │
- └──────────────▲───────────────────────────────────────────────────────┘
-                │ unix socket  ~/Library/Application Support/Portty/desktop-helper.sock (0600)
-                │ framed: H.264 AUs + Opus in; control/input/clipboard out (helper dials the daemon)
- ┌──────────────┴───────────────────────────────────────────────────────┐
- │ PorttyDesktop HELPER (launchd LaunchAgent, gui/<uid>, in the .app)   │
- │  ScreenCaptureKit → VideoToolbox H.264 (Annex-B, SPS/PPS on IDR)     │
- │  SCK audio → Opus   CGEventPost input   NSPasteboard   lock/idle     │
- │  holds TCC: Screen Recording + Accessibility.  NO network sockets.   │
- └──────────────────────────────────────────────────────────────────────┘
- Wails GUI (menu-bar app): settings, permission status, share popover, viewer list,
- desktop tab (viewer only), updater/installer.   Terminal relay path is untouched.
+┌──────────────────────────── Mac app only ────────────────────────────┐
+│ React: Connections list, editor, SFTP tab, built-in editor, prompts  │
+│        │ Wails bindings (no HTTP route anywhere)                     │
+│ GUI process: catalog (only writer), iCloud sync, Keychain writes,    │
+│              SFTP clients, transfers, edit watcher, prompt socket    │
+│        │ spawns: /usr/bin/ssh -s host sftp  (stdin/stdout pipes)     │
+└────────┼─────────────────────────────────────────────────────────────┘
+         │ unix socket: POST /ssh-sessions {connectionId}
+┌────────▼─────────────── daemon (launchd, may have no GUI) ───────────┐
+│ SessionEngine ── PTY ── `portty ssh-run <id>` ── /usr/bin/ssh        │
+│      │ Hub (history, offsets, viewers, share)        │ askpass       │
+│      ▲ PUT /sessions/{id}/link (socket only)         ▼               │
+│                                        `portty` in askpass mode      │
+└──────────────────────────────────────────────────────────────────────┘
+   reads (never writes): catalog file, Keychain items
+   viewers (app, browser, iPhone, peers, CLI attach): unchanged relay
 ```
 
-### Component responsibilities
+### Process ownership
 
-| Component | Responsibility | Why here |
-|-----------|----------------|----------|
-| **Helper** (`cmd/portty-desktop`, new, in-bundle) | Capture, encode, input injection, pasteboard, audio, lock/permission state | TCC identity + Aqua session + crash isolation (section 2) |
-| **Daemon `internal/desktop`** (new) | pion PeerConnections, fan-out of one encode to N viewers, per-viewer permissions, quality policy, helper supervision | Reuses the daemon's tailnet listener, tokens, peer discovery and WhoIs gating |
-| **Share server routes** (modified `internal/webserver`) | Auth + signaling transport, page, meta advertisement | Same listener/cert/origin/CSP stack as terminal shares |
-| **`internal/capability` desktop token** (new file) | Separately-keyed desktop capability | Terminal cap must never open a desktop and vice versa |
-| **GUI + `frontend/`** (modified) | Settings, permission UX, viewer tab, share/consent UI | Viewer is the existing React SPA |
-| **Updater/installer** (modified `internal/updater`, new `app_install.go`) | Mount, verify, swap, relaunch, clean up | Runs in the GUI, hands sessions off via the existing takeover |
-
----
-
-## 2. Key decision: which process captures/encodes/injects
-
-**Decision: a dedicated helper process, registered as a LaunchAgent inside the signed `.app`; pion stays in the daemon.** Not the daemon, not the GUI.
-
-Reasons, strongest first:
-
-1. **Crash isolation protects terminal sessions (HIGH, project priority "rock-solid").** The daemon owns every PTY master fd. ScreenCaptureKit and VideoToolbox are cgo/ObjC with a record of stalls and error states. A SIGSEGV or `fatalerror` in cgo in the daemon ends every terminal session on a remote Mac nobody can log into. In a helper, launchd just restarts it.
-2. **TCC attribution depends on how the process was spawned, and the daemon's spawn path is uncontrolled (MEDIUM).** Apple DTS: a launchd agent that is a helper embedded in an app is attributed to that app ("responsible code"), and the grant and alert name the app (forum threads 694948, 731504). A process spawned by Terminal, `sshd` or another app is attributed through the **responsible-process** chain, so a daemon respawned by `portty` typed over SSH would be checked against the wrong identity (Qt "responsible process" write-up; Apple forum 805245 shows grants not inherited by children). The daemon's spawn path today is "whoever called `EnsureDaemon`". A launchd-owned helper removes the variable.
-3. **Aqua session (MEDIUM).** Capture needs the logged-in user's WindowServer session. A `gui/<uid>` LaunchAgent is in it by construction; an SSH-spawned child is in a background session. The unattended case (office Mac, daemon respawned from a remote shell) is exactly where it would silently fail.
-4. **Least privilege.** The process holding Screen Recording + Accessibility has **no network listener**; the network-facing process (daemon) holds neither grant. Compromise of the daemon still needs the helper socket to reach capture/inject.
-5. **Daemon stays unattended-capable.** GUI closed is fine: helper and daemon don't depend on the GUI.
-
-Why not the GUI: it fails the "GUI closed" requirement. Why pion in the daemon rather than the helper: one place for tokens/WhoIs/consent/ICE-bind/handoff, helper remains a small replaceable "media device" (could be rewritten in Swift later with zero protocol change).
-
-### Helper packaging (build, sign, register)
-
-- Source: `cmd/portty-desktop/` Go `main` + cgo ObjC (`capture_darwin.m`, `encode_darwin.m`, `input_darwin.m`, `pasteboard_darwin.m`, `audio_darwin.m`). Matches the inherited stack (root package already compiles `.m` files). It is a **small separate binary** (no Wails/tailscale), not a second copy of the 60 MB+ `portty` Mach-O.
-- Location: `Portty.app/Contents/Helpers/PorttyDesktop.app` (own `Info.plist`, `LSUIElement`, bundle id `app.portty.Portty.Desktop`), plus `Contents/Library/LaunchAgents/app.portty.desktop-helper.plist` with `BundleProgram`, registered by `SMAppService.agent(plistName:)` called from the GUI (small cgo ObjC wrapper). `BundleProgram` is bundle-relative, so it survives the DMG-to-/Applications move and in-place updates (hard-coded `ProgramArguments` paths, as `kardianos/service` writes, would not).
-- Needs macOS 13+ (`SMAppService`; SCK audio capture is also 13+). Raise `LSMinimumSystemVersion` from 10.13 (**user decision needed: 13.0 vs 14.0**). Release build is universal, so the helper must be built for arm64+x86_64 and `lipo`'d; sign **inside-out** (helper, then app) instead of today's single `codesign --deep`.
-- Start policy: helper runs while the desktop feature is on (Always-available) or while a click-to-share is active; the daemon starts it with `launchctl kickstart gui/<uid>/app.portty.desktop-helper` and it dials the daemon socket (daemon never dials out to the helper). Capture is **demand-driven**: SCStream starts on first viewer, stops on last (so the macOS purple recording indicator only shows during real use).
-- **TCC entry name is unknown until spiked** (it may list "Portty" or "Portty Desktop"). So the **helper is the only authority on permission state**: it calls `CGPreflightScreenCaptureAccess()` / `AXIsProcessTrusted()` and reports over IPC; the GUI shows status and deep-links to `Privacy_ScreenCapture` / `Privacy_Accessibility`. The GUI/daemon never call those APIs themselves (they would answer for the wrong identity).
-- Updating: after the app bundle is swapped (section 8), the running helper still executes the old inode. The daemon sends `quit` when idle and launchd restarts it on the new binary; protocol version in the helper `hello` mismatching triggers the same.
-
-**Spike exit criteria for this decision (must pass before phase 19):** (a) grant lands on the expected TCC entry when the helper is launchd-started and the daemon was spawned from `ssh host portty ...`; (b) capture works with the GUI closed; (c) capture survives lock/unlock; (d) `launchctl procinfo` shows the helper as its own responsible process.
+| Concern | Owner | Why |
+|---------|-------|-----|
+| SSH terminal process | daemon (PTY) running `ssh-run` | Survives GUI quit, shareable, handoff unchanged |
+| Secret **read** for SSH | `ssh-run` / askpass child, directly from Keychain | Same signed executable; secrets never cross the socket or HTTP; reconnect works with no GUI |
+| Secret **write** | GUI | Only the Mac app edits connections |
+| Catalog file | GUI writes; `ssh-run` reads | One writer, no daemon catalog API to leak |
+| iCloud sync | GUI | Needs a run loop and notifications; catalog only changes there. No GUI means no sync until it opens, which is acceptable |
+| SFTP connection, transfers, local pane | GUI | Makes "Mac app only" structural; local file access prompts attribute to the app. Window hidden in the menu bar keeps it running (`app.go:1004`) |
 
 ---
 
-## 3. WebRTC over the existing tailnet path
+## 2. Integration points
 
-### ICE: use the OS tailscale interface (HIGH for pion API, MEDIUM for browser behavior)
+### 2.1 SSH sessions: system ssh in the existing PTY
 
-pion/webrtc v4.2.x (pkg.go.dev lists v4.2.29; a v5 major is tagged, verify before pinning). The relevant `SettingEngine` surface exists: `SetICEUDPMux`, `NewICEUDPMux(logger, net.PacketConn)`, `SetInterfaceFilter`, `SetIPFilter`, `SetNetworkTypes`, `SetICEMulticastDNSMode`, `SetNAT1To1IPs`, `SetLite`.
+The assumption holds, with the supervisor added. Checked against the code:
 
-```go
-// internal/desktop/ice.go (sketch)
-udp, _ := net.ListenUDP("udp4", &net.UDPAddr{IP: tailnetIPv4, Port: 7444})   // same IP the share server bound
-se := webrtc.SettingEngine{}
-se.SetICEUDPMux(webrtc.NewICEUDPMux(nil, udp))                  // one fixed port, host candidates only
-se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-se.SetIPFilter(func(ip net.IP) bool { return tailscaleCGNAT.Contains(ip) })  // belt and braces = assertTailnetBindIP
-se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)         // never resolve/advertise .local over a tailnet
-cfg := webrtc.Configuration{ICEServers: nil}                    // no STUN, no TURN, no cloud
-```
+| Area | Finding | Change |
+|------|---------|--------|
+| Spawn path | `spawnCommand` is fixed to `/bin/zsh -l` (`engine.go:197-198`); "callers never supply process arguments" (`engine.go:207-208`). `pty.CreateRequest` already takes any CLI/Args (`pty/native.go:34`). | Factor the body of `CreateSession` (`engine.go:206-275`) into `spawn(...)`; add `CreateSSHSession(connectionID, ...)` spawning `cliExecutable()` (`clilink.go`, not the symlink) with `ssh-run <id>`. Daemon validates only the ID's shape, so the fixed-argv rule survives. `zshEnv` is already skipped for non-zsh (`engine.go:229`). Pass an empty `WorkDir` to the session record (`engine.go:259-271` would otherwise store the home dir). |
+| Entry point | `main.go` routes by `launchMode` (`main.go:89`); unknown words are errors. | Add `ssh-run` beside `daemon` (before `EnsureDaemon`). Add an **env-var check for askpass mode before `launchMode`**: ssh calls `SSH_ASKPASS` with only the prompt as argv. `ParseGUIPids` already ignores processes with other args (`updater/installer.go:356`), so the installer will not signal them. |
+| Exit watcher / Reconnect | See finding 2. | `ssh-run` loop: run ssh; exit status other than 255 means the remote shell ended, so exit with it and the tab closes like any shell tab. On 255 or death by signal: reset terminal modes (leave alt screen, mouse, bracketed paste, show cursor; never RIS or clear), print "Connection lost. Press Return to reconnect.", flush pending input, report `link=down`, wait for Return. **No change to `watchSessionExit`, `checkExits`, share grace or tab removal.** A first-connect failure lands in the same state with ssh's own error on screen. |
+| History ring / offsets | Hub reads one PTY for its whole life (`relay/hub.go:719`). | Nothing. Same hub, same ring, same resume offsets, same share across reconnects. |
+| Handoff | `hsSession` carries ID, name, workDir, CLI, pid, hub state (`handoff.go:203-208`); the PTY fds move (`handoff.go:675-685`); ssh stays a child of the supervisor. | Works as is. Add gob fields `ConnID`, `LinkDown` (additive) and set them in `importSession` (`engine.go:345`, call at `handoff.go:986`), or the upgraded daemon re-enables path click on an SSH hub. A running supervisor is the **old** binary; its askpass children are the **new** one, so the askpass env contract and catalog schema must stay backward compatible. |
+| Naming / status | Name is `shell N` (`App.tsx:585`); status is running/exited/errored (`engine.go:477-486`). | Name = connection label. Add `ConnectionID`, `Link` to `SessionInfo` (`types.go:4-16`) and **copy them in `ListSessionsChecked`** (`app.go:1175-1192` copies field by field and silently drops new ones). State stays `running` while the link is down. |
+| Reconnect button | Meta frames already carry per-hub facts (`relay/protocol.go:101-118`). | Add `Link` to `MetaPayload`; broadcast on change and include in the replay meta for late joiners. The button in `TerminalPanel` sends `\r` as ordinary input. It therefore works in the app, browser, iPhone, peer proxy and `portty attach` with **no new remote endpoint**. |
+| Link detection | ssh default `ServerAliveInterval` is 0, so a dead link after sleep can hang for minutes. | Pass `ServerAliveInterval=15`, `ServerAliveCountMax=3` unless `ssh -G` shows the user already set one. |
+| Host keys | Native prompt and changed-key refusal already appear in the terminal. | Pass `-o StrictHostKeyChecking=ask` so a user config of `no` cannot silence the warning. |
+| `SSH_AUTH_SOCK` | The system agent publishes it via `SecureSocketWithKey` (`/System/Library/LaunchAgents/com.openssh.ssh-agent.plist`), and `launchctl getenv SSH_AUTH_SOCK` is non-empty in this user's session (HIGH). A detached fallback daemon or one started from an SSH login can inherit nothing or a dead forwarded socket (MEDIUM). | `ssh-run`: if unset or not a live socket, take `launchctl getenv SSH_AUTH_SOCK`. 1Password-style `IdentityAgent` in ssh config needs nothing. Agent variables exported only in `.zshrc` will not be seen; document it. |
+| Locale / PATH | launchd env has no `LANG`; macOS ssh sends `LANG LC_*`. PATH is augmented with Homebrew only (`daemon/path.go`), which `ProxyCommand` inherits. | Set `LANG=en_US.UTF-8` if unset. Do not wrap ssh in a login shell unless a real `ProxyCommand` needs it. |
 
-- **Tailnet-only is enforced by the bind**, not by trust: UDP socket on the 100.x address, plus the IP filter, plus `CheckListener`-style assertion (reuse `webserver.tailscaleCGNAT`). Never bind `0.0.0.0` (the macOS app firewall prompt and LAN exposure both follow).
-- **No STUN/TURN needed:** Tailscale already does NAT traversal and DERP relaying below the interface; to ICE it is a flat network. A single host candidate is the whole candidate set.
-- **UDP port: 7444/udp**, same number as the TCP share port. Default Tailscale ACLs cover both protocols; document that a restrictive ACL must allow `:7444` for udp (MEDIUM).
-- **Non-trickle, viewer offers, daemon answers.** With one host candidate, gathering is instant; the viewer waits for `iceGatheringState==complete`, POSTs the offer over the signaling WS, the daemon returns the complete answer. Removes candidate-ordering races and half the signaling states.
-- **Browser side (LOW, spike):** browsers hide their own host candidates behind mDNS names; the daemon (mDNS disabled) ignores them and learns the viewer as a **peer-reflexive** candidate from its first STUN check, which pion supports. That requires the browser to *gather a candidate on its utun interface*. Chromium's WebRTC classifies `utun*` as a VPN adapter (commit "Detect Tailscale interfaces as VPN", chromium:474435503) but nothing found says VPN interfaces are skipped; one discuss-webrtc thread reports stuck gathering on macOS with VPN. Must verify in Chrome, Safari, **WKWebView (Wails)** and iOS Safari during the spike. If a browser does not gather a utun candidate, advertising extra host addresses on the daemon side does not help; the only real fallback is a WSS-tunnelled media transport (a large change), so this is a go/no-go item.
-- **Rebind on IP change:** the tailnet IP can change or vanish (tailscaled restart, `wakewatch`). `internal/desktop` re-reads `CheckHealth` on the same triggers the share server uses and rebuilds the mux; viewers see a drop and ICE-restart through signaling.
+**Native `x/crypto/ssh` instead.** The TCP socket could be passed to a new daemon, but cipher state, sequence numbers and channels cannot, so every app upgrade would drop every SSH session, breaking the validated UPGR requirement (`handoff.go:5-19`). A per-session helper process would fix that and is the same supervisor with ssh reimplemented inside it, plus `ssh_config`, `ProxyJump`, `known_hosts`, agent and FIDO keys. Use system ssh. Add `golang.org/x/crypto` directly only for the in-memory key agent (option B, below).
 
-### Signaling: rides the share server's authenticated WebSocket (new routes, same middleware stack)
+### 2.2 Credentials and Keychain
 
-| Route | Gate (outermost first) | Purpose |
-|-------|------------------------|---------|
-| `GET /desktop/{id}` | `cspHeaders` → peer gate → desktop-cap page | Static viewer entry; redirects into `/app/?desktop={id}&cap=…` so the **one** SPA bundle serves terminal and desktop (see `lib/webMode.ts`) |
-| `GET /desktop/{id}/ws` | `requireAllowedOrigin` → peer gate → desktop-cap | JSON signaling: `hello` → (`pending`/`approved{perms,displays}`) → `offer`/`answer` → `bye`; host-initiated `revoked`/`stopped` close reasons mirror `relay.CloseReason*` |
-| `POST /api/peer/desktop/cap` | `requireSameUser` | Same-account peer gets the **always-available** token with nothing to type (mirror of `handlePeerCap`) |
-| `GET /api/sessions/meta` | unchanged | Add response header `X-Portty-Desktop: always\|share` (do **not** change the JSON array shape: older peers parse a bare array, `tailnet/sessions.go`); `GET /api/desktop/info` for detail on demand |
+New `internal/secrets` (cgo `SecItem`, same pattern as the existing `.m` bridges); never the `security` CLI (secret in argv).
 
-After connect, everything except teardown rides data channels, so the WS can drop without killing media.
+- **Local items:** file-based login keychain. Needs no entitlement, works in unsigned builds. This is the baseline.
+- **Synced items:** `kSecAttrSynchronizable` forces the data protection keychain, which needs entitlements authorized by an embedded provisioning profile and is only available in a user login context ([TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains), HIGH). The daemon here is a gui-domain LaunchAgent, which should count as user context (MEDIUM, spike). Use accessibility **after first unlock**, or reconnect from the iPhone fails while the office Mac is locked.
+- Every Keychain error falls back to a terminal prompt. Tests use a fake; no test touches the real keychain.
+- **Bind each secret to its target.** Store `user@host:port` with the item and release it only if the connection still resolves to that target. Otherwise a synced catalog edit redirects a stored password to another server.
+- **Passwords and passphrases (option A):** set `SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=force` only when a secret is stored for the connection.
+- **Private keys too (option B):** `ssh-run` (and the GUI for SFTP) serves the stored key from an in-process `x/crypto/ssh/agent` keyring on a socket in a 0700 directory and passes `-o IdentityAgent=`. The key is never written to disk and never added to the user's own agent.
 
-**Wails viewer signaling** must go through the local daemon, as terminal peer tabs do: the webview origin is `wails://…`, and the peer's `requireAllowedOrigin` demands `Origin == BaseURL` byte-for-byte. Add `GET /api/relay/remote-desktop/{id}/ws` to the relay loopback mux (Origin allowlist `relay.LoopbackOriginPatterns`) next to `handleRemoteSessionWS`; the daemon holds the desktop token server-side (extend `RemoteCapStore` or add a sibling store; no on-disk persistence, same invariant as `remote_caps.go`) and dials `wss://peer:7444/desktop/{id}/ws` with the verified `peerClient` (+ injected Origin). **Only signaling is proxied; media flows UDP directly webview → host** (WebRTC cannot be proxied this way). The WKWebView must expose `RTCPeerConnection` and decode H.264 receive-only without a capture prompt: forum reports of `RTCPeerConnection` being undefined in some Mac WKWebView contexts make this a **spike item (LOW)**. Fallback: viewer tab hosts the SPA in the Wails `AssetServer` with the WebKit preference enabled.
+### 2.3 How prompts reach the user
 
----
-
-## 4. Capability/token model
-
-Follow the Phase 13 **port-token precedent** (`capability/porttoken.go`): a separately keyed token so one type can never authenticate as another.
-
-- New `capability/desktoptoken.go`: `DesktopClaims{ID, Kind ("always"|"share"), Perms ("view","control","clipboard","audio"), IAT, GrantID, V}`; key = `hkdf(sessionKey, info="portty/desktop-token/v1")`. **Reason is concrete:** `capability.Verify` ignores unknown fields and the session routes only check `sid`/grant, so a desktop token signed under the session key could open `/sessions/{id}/ws`, a **shell**. The HKDF split makes `Verify` fail on desktop tokens and `VerifyDesktop` fail on session tokens. Regenerate-key (panic button) kills both.
-- Grant registry in `internal/desktop` (not in `a.shares`: desktop is not a session). `webserver` gets `AddDesktopGrant/ClearDesktopGrants/isDesktopGrantActive` + revoke signals mirroring `AddGrant/ClearGrants/revokeSignal`.
-
-| | **Always-available (unattended)** | **Click-to-share** |
-|---|---|---|
-| Who may connect | Same Tailscale user only: `requireSameUser` (WhoIs numeric user, refuses tagged/shared-in nodes) **plus** token | Any non-tagged tailnet node with the link: new `requireTailnetPeer` (WhoIs must resolve to a node; ACLs still apply) **plus** token |
-| Token | Standing; `GrantID` **persisted** in daemon settings so the iPhone Home Screen link / bookmark survives daemon restart, upgrade and respawn (terminal shares do not persist; unattended desktop must). Revoked by disabling the mode or regenerate-key | Ephemeral random `GrantID`, memory only, dies with the share, daemon restart, or Stop |
-| Consent | None (unattended by definition); notify host on connect | **Per-viewer host approval** on first connect: daemon uses WhoIs to show "Alice (alice@corp), Alice's MacBook wants to view your screen" in the GUI (menu-bar notification + sheet), defaults **view-only**, host may grant control/clipboard per viewer; `pending` state held in signaling until approved/denied/timeout |
-| Browser/iPhone link | "Copy link / QR" in the app, standing | Generated per share |
-| Perms | Full | Chosen by host per viewer |
-
-- **Widening MOB-05 is scoped to desktop-share routes only.** `requireSameUser` stays on every terminal route, `/app/` stays same-user-gated for terminal links. The desktop SPA entry for **share** links needs the peer gate instead of same-user; `/app/` static bundle is shared, so give the desktop page its own route (`/desktop/{id}`) and let it load the bundle assets (`/assets/` is already open) rather than loosening `/app/`. Add a regression test that a share-kind token on `/sessions/*`, and a session cap on `/desktop/*`, are both 401.
-- Re-check on **every WS upgrade and every ICE restart** (WhoIs again, grant active), and close PCs on revoke. Per-viewer permissions are enforced in the daemon before anything reaches the helper (the helper trusts the daemon).
-- Host-side indicators are mandatory for share mode: persistent "Your screen is shared with N" in the tray and window, one-click Stop (also `portty desktop stop`), and macOS's own recording indicator.
-
----
-
-## 5. CSP
-
-**Expected delta: none (MEDIUM).** Current policy: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://<host>; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; …` (`csp_mw.go`, Amendment 4).
-
-- Signaling is the existing `wss://<host>` → inside `connect-src`.
-- `RTCPeerConnection` with `iceServers: []` has no URL to check (the WebRTC spec ties `connect-src` to ICE server URLs only); UDP media is not a CSP-governed fetch.
-- `<video srcObject=stream>` does not fetch a URL, so `media-src` (falls back to `default-src 'none'`) is not consulted. **No blob: video, no MediaSource.**
-- Keep `'unsafe-eval'` absent; do not use WebCodecs/canvas rendering (that would pull in workers/blob).
-- Process: add a **Chromium e2e + Safari manual check** to the existing CSP harness (`browser_csp_e2e_test.go`) asserting zero CSP violations on a desktop session, and a unit test `TestCSPHeaders_DesktopDelta` pinning "no new directive". If Safari insists, the single permitted addition is `media-src 'self'` (document as Amendment 5). The Wails page has no CSP.
-- Clipboard (`navigator.clipboard`) and Fullscreen are Permissions-Policy/user-gesture matters, not CSP. Wails WKWebView clipboard needs a user gesture; use Wails runtime clipboard as the fallback.
-
----
-
-## 6. Share-server lifetime and the upgrade handoff
-
-**Problem (HIGH):** `unshareLocked` stops the server at `len(a.shares)==0`; `handoff.go` `global()` passes the share listener only `if ws != nil && len(g.Shares) > 0`; `finalize()` calls `dropShares()` when no imported session was shared; `shareOn` is the only starter. Always-available desktop needs a live server with no terminal share.
-
-**Decision:** keep **one** server/port/origin (separate port would force a second probe, second cert warm-up and a second origin for peers) and generalize its lifetime:
-
-- `serverNeeded() = len(a.shares)>0 || desktop.AlwaysOn() || desktop.ShareActive()`; `unshareLocked` consults it instead of `len(a.shares)==0`. Desktop enable/disable calls the same `startShareServer`/`startMu` path (lock order startMu → a.mu preserved).
-- `handoff.go` touch points: `global()` passes the listener whenever `ws != nil`; `finalize()` keeps `shareLn` when present and the new daemon's desktop settings say always-on (even with zero shares); `commit()` starts the server and **then** desktop; `closeListenerCopies` unchanged. `hsGlobal` gains an optional field; because frames are JSON-ish structs, an older old-daemon simply omits it, so **do not bump `HandoffVersion`** (a bump would force the DEBT-08 consent path for every upgrade).
-- **Desktop sessions are not handed off.** The UDP mux is closed by the old daemon at `finish` and opened by the new daemon after COMMIT; the helper keeps running, redials the new daemon's `desktop-helper.sock` with backoff; viewers see a drop and auto-reconnect (signaling WS close → SPA re-offers). The UDP bind is new on the new side, so retry the bind briefly until the old daemon exits (same shape as share `port_in_use` handling). Persisted always-grant means links survive.
-- **Must not regress terminal handoff:** all desktop work after COMMIT runs in a goroutine started after `serveOn` and never blocks `commit`; any desktop failure logs and leaves terminals untouched (hard rule: a desktop fault never changes a handoff outcome code). Extend `handoff_it_test.go` and the VM two-build chain (M-155 style) with a case "always-on desktop, zero shares" and "desktop session active during upgrade".
-- Freeze gate: desktop mutating routes use `enterWrite()` like share routes so a frozen daemon answers 503 `frozen` rather than racing the handoff.
-
----
-
-## 7. GUI: the desktop tab
-
-- `Tab.type` gains `'desktop'` (`TabBar.tsx`); id `desktop:<host>`; icon `ComputerDesktopIcon`; fields reuse `peerHost`, `baseURL`, `capToken`-less (token stays in the daemon for Wails).
-- Sidebar: each reachable same-user peer group gets a **Desktop** row when its meta response carries `X-Portty-Desktop` (parsed in `tailnet/sessions.go` into `PeerSessionMetaGroup.Desktop`; `lib/sidebarPeers.ts` renders it). Click → binding `ConnectPeerDesktop(host)` → daemon `POST /peers/desktop` (twin of `POST /peers/connect`, calls `/api/peer/desktop/cap`) → tab opens `DesktopView` pointing at the loopback signaling proxy.
-- `frontend/src/components/DesktopView.tsx` + `lib/desktopClient.ts` (RTCPeerConnection, signaling, data channels), `lib/desktopInput.ts` (pointer/wheel/key mapping), shared by Wails, browser and iPhone. Mounted like terminal panels (kept mounted when the tab is hidden so a tab switch does not renegotiate).
-- Browser/iPhone: `webMode.ts` gets a `desktopId` param; `detectMode` still `'web'`. iPhone: touch to pointer (tap, long-press = right click, two-finger scroll, pinch zoom), hidden input for the soft keyboard; autoplay policy means audio starts muted with an unmute control.
-- Host side: Settings section "Desktop Sharing" (Always-available switch, permission status rows from helper, display picker, copy link/QR), share popover entry "Share my desktop…" (display/window picker built from the helper's `list` reply, not `SCContentSharingPicker`, which needs a UI-bearing process and per-use user pick), viewer list with Disconnect, tray state. Optional `portty desktop status|on|off|share|stop` CLI (same pattern as `cmd_share.go`; `launchMode` already routes subcommands to the CLI).
-- Keyboard pitfalls to design for: Cmd-chords are intercepted by the Wails menu/browser (Cmd+W/Q/T); use the Keyboard Lock API where available (Chromium, fullscreen) and a "send to remote" capture mode in the Wails tab.
-
----
-
-## 8. DMG self-install (independent of desktop except one coupling)
-
-Lives in the **GUI process** (updater service is GUI-owned: `app_update.go`), not the daemon. Existing flow `available → downloading → verifying → revealed`; add `installing → relaunching`, keeping reveal-in-Finder as the fallback for every failure (M-93 path stays valid).
-
-**Update flow**
-1. Reuse verified cached DMG (digest + codesign + Team ID + identifier + notarization already done in `updater.Verify`).
-2. `hdiutil attach -nobrowse -readonly -noverify -mountpoint <private dir>`; locate `Portty.app`; verify the **app inside**: `codesign --verify --deep --strict`, TeamIdentifier, identifier `app.portty.Portty`, `spctl -a -t exec`, and version ≥ running (downgrade guard), nested helper signed.
-3. Copy with `ditto` to a sibling temp dir **on the same volume** (`/Applications/.Portty-update-XXXX/Portty.app`), then **atomic directory swap** (`renamex_np(RENAME_SWAP)` or rename old aside → rename new in). **Never overwrite files in place:** the running daemon/GUI are executing the old inodes, and an in-place write invalidates the code signature and macOS SIGKILLs them (the terminal sessions with them). A whole-bundle rename leaves old inodes valid.
-4. If `/Applications/Portty.app` is not writable (root-owned): stop and fall back to reveal.
-5. Relaunch the **new** app with LaunchServices (`NSWorkspace` `createsNewApplicationInstance`, or `open -n`) from a small detached relauncher, then quit the old GUI with the normal GUI-only quit (daemon keeps running, UPGR-05). Do **not** pass a new CLI flag: `launchMode` (Phase 16) makes any unknown leading flag a usage error by design, so use a **marker file** (`pending-install.json` in the config dir: dmg path, mountpoint, old version) read at startup.
-6. The new GUI's startup `EnsureDaemon` sees `StaleVersion` and runs the existing **takeover handoff**; sessions survive with zero new daemon code. Verify the takeover path uses the new bundle's executable (it does: `os.Executable()` of the new process).
-7. New instance finishes the marker: `hdiutil detach`, delete the cached DMG, restart the desktop helper (the one coupling) once the daemon is idle on the new build, re-link the CLI symlink if it pointed at an old path (`app_cli_install.go` resolves via `EvalSymlinks`, so a link into `/Applications/Portty.app` keeps working; one made from a DMG path does not).
-
-**First launch from the mounted DMG**
-- Detect: bundle path under `/Volumes/` (read-only image) or an `AppTranslocation` path. Offer "Move to Applications" (native dialog, same pattern as `a.dialog`), copy/swap as above (if an older Portty exists in `/Applications`, treat as update; refuse a downgrade), write the marker including the **DMG source file and mount**, launch the installed copy, quit. The installed copy ejects the volume and **trashes** (`NSFileManager trashItemAtURL`, recoverable) the user's downloaded DMG; the updater's own cache DMG is simply deleted.
-- Eject only works after the first instance exits (it has files open on the volume), hence the new-instance finish step. The daemon must never be started from the DMG path: skip `EnsureDaemon` and Desktop registration while running from a read-only volume, or the daemon pins the volume and, worse, would be the old-version daemon the handoff then has to replace.
-
-**Dependency note for roadmap:** because the helper lives inside the bundle, self-install must ship before (or together with) the first release that contains the helper; otherwise the first helper-bearing update is the one that cannot restart it safely.
-
----
-
-## 9. Data flow
-
-### Viewing a desktop (always-available, Wails tab)
-
-```
-click "Desktop" on peer row
-  GUI binding ConnectPeerDesktop ─► local daemon POST /peers/desktop
-     └─► peer :7444 POST /api/peer/desktop/cap   (requireSameUser, WhoIs)  ─► desktop token (kept in daemon)
-  DesktopView ─► ws://127.0.0.1:<relay>/api/relay/remote-desktop/{id}/ws   (loopback, Origin allowlist)
-     └─► daemon dials wss://peer:7444/desktop/{id}/ws?cap=…   (Origin = peer BaseURL; peer client verified)
-  viewer: createOffer(recvonly video/audio + 3 data channels) → gather (1 host cand) → send offer
-  host daemon: verify (origin→WhoIs→desktop cap→grant) → pion answer → ICE over udp4 100.x:7444 (direct, webview→host)
-  daemon ► helper: StartCapture{display|window, bitrate}   helper ► daemon: Annex-B AUs (+Opus)
-  daemon: TrackLocalStaticSample.WriteSample → SRTP to every viewer PC
-  viewer input: "move" (unordered, maxRetransmits 0) / "input" (ordered reliable) channel
-     → daemon validates perm + rate + epoch/display id → helper → CGEventPost
-```
-
-### Adaptive quality ("sharp when still, smooth when moving")
-- One encode shared by all viewers. pion `interceptor/pkg/cc` (GCC) + TWCC extension per PC; **daemon target bitrate = min over viewers' estimates** (floor/ceiling clamps), pushed to the helper as `SetBitrate`. PLI/FIR from any viewer → one rate-limited `RequestKeyframe` (≥500 ms apart); a new viewer triggers an IDR.
-- Helper policy (it sees the pixels): SCK only emits frames on change; low-latency realtime VT session (no B-frames, no reorder, long GOP) while moving; after ~300 ms idle emit one high-quality refresh frame. Resolution/FPS caps come from the daemon's estimate and viewer window size.
-- SPS/PPS must be re-emitted with every IDR (display switch changes resolution mid-stream; browsers handle a new SPS at an IDR). Advertise H.264 packetization-mode=1 and offer both Constrained Baseline (`42e01f`) and High (`640c1f`) so SDP picks per viewer; verify per browser (LOW).
-
-### Display/window switch
-Viewer (or host) sends `select{displayID|windowID}` on the control channel → daemon checks perm → helper `updateContentFilter` (no renegotiation), bumps an **epoch** carried in input messages so a mouse event aimed at the old display is dropped. Click-to-share: only the host may switch unless granted.
-
-### Clipboard / audio / lock
-- Clipboard: helper watches `NSPasteboard.changeCount`; text only (size cap ~1 MiB) both ways over the reliable channel, gated by the `clipboard` perm; images deferred.
-- Audio: SCK system audio (13+) → Opus. Opus encode path is **LOW**: either AudioToolbox `kAudioFormatOpus` via `AudioConverter` (no dependency, needs spike) or a vendored static libopus in the helper. Decide in the spike; do audio last.
-- Lock/unlock: helper reports `locked` (distributed notification/`CGSessionCopyCurrentDictionary`) and permission-lapse states to the viewer over `ctl`. **Remote unlock needs no extra component**: if `CGEventPost` reaches the lock screen and SCK still delivers frames, it is ordinary typing; reports say synthetic input works on a locked session but not on the logged-out login window (single LOW source). The spike must test both facts on a real Mac before any unlock UI is planned. **Never store a password in Portty.** Declare "wake display on viewer connect" via `IOPMAssertionDeclareUserActivity` (pairs with `wakewatch`).
-
----
-
-## 10. New vs modified components
-
-### New
-
-| Path | What |
+| Case | Path |
 |------|------|
-| `cmd/portty-desktop/` (+ `.m` files) | Helper: SCK, VideoToolbox, CGEvent, NSPasteboard, audio, permissions, lock state; dials daemon socket |
-| `internal/desktopproto/` | Wire protocol shared by daemon and helper (frame types: `hello`, `caps`, `start`, `stop`, `bitrate`, `keyframe`, `select`, `list`, `video`, `audio`, `input`, `clipboard`, `state`; version byte) |
-| `internal/desktop/` | `service.go` (state, grants, viewers, consent), `ice.go` (UDP mux), `rtc.go` (PeerConnection per viewer, track fan-out), `signal.go`, `helperlink.go` (socket server + `launchctl kickstart` supervision), `quality.go`, `input.go` (validation, key map) |
-| `internal/capability/desktoptoken.go` | HKDF-keyed desktop token |
-| `internal/daemon/desktop_api.go`, `peer_desktop.go` | Socket routes (`/desktop/*`: enable, disable, share start/stop, list, status, viewers, kick), `POST /peers/desktop`, loopback signaling proxy |
-| `internal/webserver/desktop_routes.go` | `/desktop/{id}`, `/desktop/{id}/ws`, `/api/peer/desktop/cap`, `/api/desktop/info`, `requireTailnetPeer` |
-| `app_install.go` + `internal/updater/mount.go` | Mount/verify/swap/relaunch/cleanup, first-launch move |
-| `frontend/src/components/DesktopView.tsx`, `DesktopSharePopover.tsx`, `lib/desktopClient.ts`, `lib/desktopInput.ts` | Viewer and host UI |
-| `build/darwin/helper/` (Info.plist, LaunchAgent plist) | Bundle assets |
+| Terminal, nothing saved | No askpass. ssh prompts in the PTY: password, 2FA, host key. No new UI, identical on every viewer. |
+| Terminal, secret saved | Askpass answers **only** an exact `user@host's password:` or `Enter passphrase for key '...'` for this connection, once per ssh run. Everything else (2FA, host key, jump host, wrong-password retry) is read from `/dev/tty` with echo off (`x/term`), so it also appears in the terminal. |
+| SFTP (no TTY) | Askpass with `force` connects to a 0600 socket the GUI owns; Wails event opens a dialog; the reply returns on the socket. Host key change shows ssh's own text. |
 
-### Modified
+Remote viewing: a prompt in the PTY is answered by whoever has write access, over the existing tailnet TLS, and is not echoed into history. SFTP prompts never leave the Mac. A remote Return on a down link reauthenticates with the saved secret; that viewer already had a live shell on that server, but it is a user-visible decision to confirm in requirements.
 
-| Path | Change |
-|------|--------|
-| `internal/daemon/share.go` | `serverNeeded()` lifetime predicate; `wireShareServer` wires desktop; `unshareLocked` no longer stops on `len(a.shares)==0` alone |
-| `internal/daemon/handoff.go` | `global()`, `finalize()`, `commit()` as in section 6; optional `hsGlobal` field; no version bump |
-| `internal/daemon/api.go` | Register desktop socket routes (socket mux only) and the relay-mux signaling proxy; settings load/save for desktop state |
-| `internal/daemon/remote_caps.go` | Desktop token store or sibling store |
-| `internal/webserver/server.go`, `whois.go`, `capability_mw.go` | Routes, `requireTailnetPeer`, desktop verify; meta response header |
-| `internal/tailnet/sessions.go` | Parse `X-Portty-Desktop` into the peer group |
-| `internal/updater/service.go`, `install.go`, `app_update.go` | New states and install steps; reveal fallback kept |
-| `app.go`, `tray.go`, `frontend/src/App.tsx`, `TabBar.tsx`, `Sidebar.tsx`, `SettingsSheet.tsx`, `SharePopover.tsx`, `lib/webMode.ts`, `lib/sidebarPeers.ts` | Bindings, desktop tab, settings, discovery |
-| `build/darwin/Info.plist`, `build.sh`, `.github/workflows/release.yml` | Min OS bump, build helper (universal), inside-out signing, notarize unchanged |
-| `TESTING.md` (+ `tests/check-traceability-paths.sh`) | Project standing rule: new suites, M-NN manual items (TCC prompts, real displays, remote unlock, DMG on a real Mac), traceability rows |
+Keyboard-interactive prompt text is server-controlled. OpenSSH 8.5+ prefixes it with `(user@host)`, so match anchored patterns only and never substring "password" (MEDIUM; spike that the prefix is present under `force`).
 
-### Deliberately unchanged
-`internal/relay` (terminal hub/replay, input queue), `internal/fdpass`, `launchMode`, the terminal share routes and their same-user gating, the CSP (expected).
+### 2.4 Trust boundaries
+
+Guarantee by construction, then test it:
+
+1. **SFTP, catalog, secrets: Wails bindings only.** No daemon, relay or share-server route exists, so peers and browsers have nothing to call. The web bundle is the same React app, so also hide the UI when `mode === 'web'`.
+2. **Exactly two new daemon routes**, both on the unix-socket mux (`api.go:232-278`): `POST /ssh-sessions`, `PUT /sessions/{id}/link`. Never add them to `RelayHandler` (`api.go:339-342`, `relay_remote_files.go:28-37`, reachable by browser pages per `api.go:260`) or `webserver.setupRoutes` (`webserver/server.go:544+`). Both are writes, so `freezeGate` (`api.go:191-204`) covers them without edits.
+3. **Tests:** request every new path against the relay handler and the share server and expect 404; fail if `internal/webserver`, `internal/relay` or `internal/daemon` imports the sftp, secrets or catalog packages (`go list -deps`).
+4. **No binding returns a secret.** `SetSecret`, `HasSecret`, `DeleteSecret` only. SFTP previews put hostile server bytes into a webview that holds bindings; reuse the existing sanitizers.
+5. **SSH hubs:** a flag that makes `PathClick` and `PortPrinted` return false and leaves the `pathClick` meta bit off.
+6. **Argv injection:** the catalog arrives from iCloud. Validate host and user against a strict character set, reject a leading `-`, pass `-l` and `-p` separately, and keep `ProxyCommand` or raw options out of the schema.
+7. **Sharing an SSH tab gives the viewer a shell on a third machine.** Say so in the share popover.
+
+### 2.5 SFTP transport
+
+Run `ssh -s <host> sftp` with `ForwardAgent=no`, `ClearAllForwardings=yes`, `RemoteCommand=none`, `RequestTTY=no`, `PermitLocalCommand=no`, and feed the pipes to `github.com/pkg/sftp` `NewClientPipe` (new dependency). Terminal and SFTP then share one auth, config and known-hosts path. A second 2FA prompt for SFTP is expected; `ControlMaster` reuse can wait.
+
+### 2.6 Porting from AgentHub (`~/dev/agenthub`)
+
+| Source | Verdict |
+|--------|---------|
+| `internal/files/handler.go`, `write.go`, `sandbox.go` | **Do not port.** They are an HTTP surface over a sandboxed session workdir; there is no HTTP here and the local pane is not sandboxed. Reuse only the ideas: `FileEntry` shape (`types.go`), 10,000-entry cap, conflict check before save. |
+| `lib/filesApi.ts` | Replace. Keep the client interface and `FileEntry`; back it with Wails bindings. Drop caps, URLs, 403/405 peer logic. Fix `mode` (Go sends a string, TS declares number) and add numeric `perm` for chmod. |
+| `lib/useFilesWrite.ts` | Port the save-state and conflict logic; drop expired/peer-outdated arms. |
+| `FileBrowserTab.tsx` (1486 lines) | **Split, do not copy.** Extract one `FilePane({fs})` and mount it twice. Drop `useFilesCapability`, the takeover screens, web-sharing and join-code paths, `DownloadButton`. |
+| `FileBrowser/FileListPane`, `FileRow`, `BreadcrumbBar`, `StatusLine`, `InlineNameInput`, `sortEntries`, delete/collision/conflict/unsaved modals, `UploadQueuePanel` (becomes transfer queue) | Port and restyle to Portty CSS (light/dark only). Rename `agenthub.*` storage keys (brand gate). |
+| `FileBrowser/*Preview`, `PreviewPane` | Drop; Portty's preview tabs replace them. |
+| `components/Editor.tsx` (270 lines, CodeMirror 6), `EditorHeader`, `SaveIndicator`, `lib/languageFor.ts` | Port. Re-adds CodeMirror packages that Portty does not have. |
+
+Backend: one Go interface (`List, Stat, Open, Create, Mkdir, Rename, Remove, Chmod`) with two implementations, local `os` and `pkg/sftp`; a transfer is a copy between two of them. Local delete goes to the Trash (`trash_darwin.go:23`).
+
+**Preview tabs:** no daemon involvement. A binding returns bytes (cap `PreviewMaxBytes`, 20 MB) and the MIME from `previewfile.MIME`; the frontend builds the Blob and feeds `previewStore.handle(sftpTabId, start)` then `complete` (`lib/previewStore.ts`, `lib/previewAssembler.ts:21-25`). Tab insertion, limits and URL release come from `handlePreview` (`App.tsx:670`) and `removeTabState` (`App.tsx:637`). Only the "run portty open again" copy in `PreviewPanel.tsx` needs an SFTP variant.
+
+**Open in Mac editor:** download into a private temp dir, launch with `open -t` (or a chosen editor), **never plain `open`**: a remote `.command` or `.terminal` file would execute. Poll mtime and size by path (catches atomic-rename saves; no watcher dependency), compare the remote mtime/size with the download's before uploading, upload to a temp name then rename, keep the mode. Reject remote names containing `/` or `..` in recursive transfers.
+
+### 2.7 Catalog and sync
+
+Location: `~/Library/Application Support/portty/connections.json` (next to `settings.json`, `engine.go:58-91`), 0600, temp-file-plus-rename like `refreshZshShim`.
+
+```json
+{ "schemaVersion": 1, "connections": {
+  "<uuid>": { "label": "", "host": "", "port": 22, "user": "",
+    "identityFile": "", "jumpHost": "", "remotePath": "",
+    "secretKind": "none|password|key", "syncSecret": false,
+    "updatedAt": "RFC3339", "deletedAt": null } } }
+```
+
+- `host` may be an `~/.ssh/config` alias. Whether a secret exists is asked of the Keychain, never stored.
+- Merge: per record, newest `updatedAt` wins. Deletion is a tombstone, kept permanently (tiny), so an offline Mac cannot resurrect it.
+- Preserve unknown fields on rewrite; never rewrite a file with a higher `schemaVersion`.
+- Transport: `NSUbiquitousKeyValueStore`, **one key per record**, which fits its 1 MB / 1024-key limits; CloudKit is unnecessary. The local file is the source of truth; turning sync off stops mirroring and deletes nothing.
+- Without the entitlement KVS fails silently: check the entitlement at runtime and disable the toggle with a reason.
+- On a tombstone, delete that Mac's local secret. Deleting a synced secret propagates by iCloud Keychain.
+- On an iCloud account change, never wipe the local file.
 
 ---
 
-## 11. Suggested build order (de-risk first)
+## 3. New vs modified
 
-1. **Spike A: capture to browser (timeboxed, throwaway shell around kept pieces).** Helper skeleton (SCK → VT H.264 Annex-B → unix socket) → daemon-side pion with the UDP mux bound to the tailnet IP → one HTML page. Exit criteria: the four helper/TCC items in section 2; H.264 plays in Chrome, Safari, WKWebView (Wails) and iOS Safari; ICE connects over utun in each (peer-reflexive path); latency and CPU on a **real** Mac (a Tart VM may only have software H.264 and gives non-representative numbers; use VM rows only for connectivity); lock-screen frame/input behavior; behavior of the macOS 15+ monthly screen-recording re-approval for a SCK helper; Opus path choice. Real-tailnet measurements go to VM rows, never the host tailscaled (project rule).
-2. **DMG self-install** (phase of its own, low risk, independent, and prerequisite for shipping a bundle-embedded helper safely). Includes the real two-build upgrade check in the VM.
-3. **Desktop core:** productionize helper (supervision, version handshake, permission reporting), `internal/desktop` single viewer, desktop token, **share-server lifetime + handoff changes with tests**, signaling routes, browser viewer for Always-available same-user, Settings + permission UX, CSP e2e. Highest-leverage phase for correctness; it is where terminal-handoff regressions would be introduced.
-4. **Control:** input (key map, pointer, scroll, epoch/display id), clipboard, display/window switch.
-5. **Wails desktop tab:** loopback signaling proxy, `POST /peers/desktop`, sidebar discovery header, tray.
-6. **Click-to-share + tailnet people:** `requireTailnetPeer`, ephemeral grants, consent sheet, per-viewer perms, indicators, security tests (cross-token matrix).
-7. **Multi-viewer, adaptive quality, audio:** shared track fan-out, GCC min-of-viewers, refine-on-idle, Opus.
-8. **iPhone touch viewer.**
-9. **Hardening:** two-build upgrade with an active desktop session, helper restart after update, sleep/wake and display-wake, monthly re-approval UX, optional remote-unlock only if the spike proved both required facts.
+| New | Responsibility |
+|-----|----------------|
+| `internal/catalog` | schema, validation, atomic store, merge (pure, unit-testable) |
+| `internal/secrets` | Keychain bridge behind an interface |
+| `internal/sshrun` (+ `cmd_ssh.go`) | supervisor loop, argv/env building (shared with SFTP), askpass, key agent |
+| `internal/sftpfs` | pipe client, local/remote FS, transfers, edit watcher |
+| iCloud bridge (GUI only, `.m`) | KVS read/write/notify |
+| `app_ssh.go`, `app_sftp.go`, `app_catalog.go` | Wails bindings, prompt socket |
+| Frontend: `ConnectionsSection`, `ConnectionEditor`, `SftpTab`, `FilePane`, `TransferQueue`, `EditorTab`, `PromptDialog` | UI |
 
-Ordering rationale: spike first because its answers (helper vs in-daemon, ICE over utun in WKWebView, TCC attribution) can invalidate the architecture; self-install second because it is independent and de-risks shipping the bundle; the token model's *types* (kind, perms) land in step 3 so click-to-share (step 6) adds policy, not a schema change; the Wails tab waits until the protocol is stable because it adds the proxy hop.
+| Modified | Change |
+|----------|--------|
+| `daemon/engine.go`, `api.go`, `types.go`, `client.go` | `CreateSSHSession`, two routes, `APIVersion` 6 (`types.go:64`) |
+| `daemon/handoff.go` | `ConnID`, `LinkDown` in `hsSession` |
+| `relay/hub.go`, `protocol.go`, `pathclick.go`, `portprinted.go`, `handoff_state.go` as needed | link meta; SSH flag |
+| `main.go` | `ssh-run`, askpass mode |
+| `app.go` | new fields in the copy (`:1175-1192`), API gate, transfer guard on `QuitAll` (`:1026`), `onTerminate` (`:966`) and update install |
+| `TabBar.tsx` (`Tab.type`, line 25) | add `sftp`, `editor`. **SSH tabs stay untyped terminal tabs**, so they inherit restore, sidebar, share and close behavior |
+| `App.tsx:1501` | exclude new tab types from the terminal map |
+| `Sidebar.tsx`, `TerminalPanel.tsx` | Connections group (app only), Reconnect banner |
+| `build/entitlements.plist`, `sign-bundle.sh:71-78`, `verify-bundle.sh:104-109`, `release.yml`, Info.plist local-network string | sync phase only |
+| `TESTING.md` | per standing convention |
+
+`NewSessionModal.tsx` can stay as is; "new SSH tab" starts from the connection list.
 
 ---
 
-## 12. Patterns to follow
+## 4. Patterns to follow
 
-1. **Derived-key token per capability type** (precedent: `porttoken.go`). Next types do the same.
-2. **Fail toward the old behavior in handoff** (precedent: Phase 15 checks): any desktop error during takeover logs and is dropped; terminals win.
-3. **Authority at the edge that knows the truth:** permission state from the helper, tailnet IP from `CheckHealth`, identity from WhoIs. No cached assumptions.
-4. **Demand-driven media:** capture, encoder and indicator exist only while a viewer is attached.
-5. **One SPA, three viewers:** desktop viewer is a component in the existing bundle; `webMode` selects it.
-6. **Server-side secrets for the app viewer:** the Wails webview never sees the desktop token (same as remote terminal caps).
+**Pattern 1: supervisor owns the link, daemon owns the terminal.** A process that outlives ssh turns reconnect into ordinary terminal I/O. Cost: one Go process per SSH tab (tens of MB). Trade-off accepted against rewriting exit handling in three layers.
 
-## 13. Anti-patterns to avoid
+**Pattern 2: pass identifiers, not commands or secrets.** The socket and iCloud carry a connection ID; the process that needs argv or a password resolves it locally.
 
-| Anti-pattern | Why bad | Instead |
-|--------------|---------|---------|
-| Capture/encode (cgo) inside the daemon | A crash kills every PTY; TCC attribution depends on spawn path | Helper process |
-| Signing desktop tokens with the session key | A desktop token could pass `verifyCapability` on `/sessions/{id}/ws` (shell) | HKDF-separate key |
-| Loosening `requireSameUser` globally for click-to-share | Reopens terminal routes to other accounts (MOB-05) | New peer gate on desktop routes only |
-| Binding the UDP mux to `0.0.0.0` | LAN exposure, app-firewall prompt, breaks "tailnet only" | Bind tailnet IPv4 + IP filter |
-| STUN/TURN servers | Violates "no cloud" and is unnecessary | `ICEServers: nil` |
-| Trickle ICE | More states for one candidate | Non-trickle, viewer offers |
-| Changing `/api/sessions/meta` array shape | Older peers' parsers break | Response header + separate info route |
-| Overwriting the `.app` in place | Invalidates running binaries' signatures; SIGKILL | Whole-bundle atomic rename |
-| New GUI launch flag for post-install | Breaks Phase 16 invariant | Marker file |
-| Per-viewer encoders | CPU/thermal on an Air | One encode, min-of-viewers bitrate |
-| Forwarding raw viewer events to CGEvent | Remote synthetic input is shell-equivalent | Typed, rate-limited, perm-checked, epoch-checked events |
-| Storing a Mac password for unlock | Credential at rest on the machine being protected | Viewer types it live |
-| Hard-coded `ProgramArguments` path in a LaunchAgent | Breaks after the DMG move or update | `SMAppService` + `BundleProgram` |
+**Pattern 3: absent capability is the default state.** Sync features probe their entitlement and disable themselves; local storage never depends on them.
 
-## 14. Scalability
+## 5. Anti-patterns to avoid
 
-| Concern | 1 viewer (typical) | 3 to 5 viewers | Note |
-|---------|-------------------|----------------|------|
-| Encode | one VT hardware session | same session | Shared track |
-| Egress | 2 to 8 Mbps (adaptive) | N x that (SRTP per PC) | Tailnet LAN or DERP |
-| Bitrate policy | that viewer's GCC | min over viewers | Slowest viewer limits all; acceptable at this scale |
-| Daemon CPU | RTP packetize/encrypt trivial | linear, still small | No simulcast needed |
-| Helper | demand-driven | same | Idle = no capture |
+- **Marking the session stopped on link loss** and special-casing `checkExits`, restore and share grace: four places that must agree, plus a PTY swap under a live hub.
+- **Daemon-side SFTP or catalog endpoints "for later"**: every one is a new thing to keep off the share server.
+- **Temp files for private keys**, or `ssh-add` into the user's agent.
+- **Integration tests that reach real state.** ssh resolves `~` from the password database, not `$HOME`: tests need `-F /dev/null`, a temp `UserKnownHostsFile`, `IdentityAgent=none`, against an in-process loopback server.
 
-Realistic ceiling is a handful of viewers on one Mac; do not design simulcast/SFU.
+---
 
-## 15. Integration points
+## 6. Suggested build order
 
-### External services
+1. **Signing and iCloud spike** (first, because it can change scope and needs owner actions in the Apple portal): profile embedded, designated requirement unchanged, GUI + launchd daemon + `ssh-run`/askpass all launch, synced item readable from each, KVS round trip. Blocks only phase 7.
+2. **Catalog and local secrets**: `catalog` (with IDs and tombstones from day one), `secrets` local backend, connection list and editor, `~/.ssh/config` aliases.
+3. **SSH terminal**: `sshrun`, askpass, new route and API gate, SSH hub flag, handoff fields. Needs 2. Verify upgrade handoff with a live SSH tab here.
+4. **Dropped link and Reconnect**: link meta, banner on all viewers, keepalives, terminal reset. Needs 3. May merge with 3.
+5. **SFTP browse and manage**: `sftpfs`, prompt socket and dialog, two panes, ops, chmod. Needs 2 and the argv builder from 3.
+6. **Transfers, then files**: queue, preview, built-in editor, Mac editor with upload on save. Needs 5.
+7. **iCloud sync**: catalog mirror, synced secrets, then entitlements and release pipeline. Needs 1 and 2.
 
-| Service | Pattern | Notes |
-|---------|---------|-------|
-| System tailscaled (LocalAPI) | `CheckHealth`, WhoIs, `GetCertificate` | Already used; the only network authority. No tsnet |
-| macOS TCC / SCK / VideoToolbox / CGEvent / NSPasteboard | In the helper only | Monthly re-approval on macOS 15+ is a standing unattended-mode risk (single-source reports of SCK apps being prompted too) |
-| launchd / `SMAppService` | Helper registration; user may need to approve in Login Items | Approval state surfaced in Settings |
-| GitHub Releases | Existing updater | Unchanged |
+Option B (stored private keys) fits in 3 or as a small follow-up; it does not move other work.
 
-### Internal boundaries
+## 7. Spikes and open questions
 
-| Boundary | Communication | Notes |
-|----------|---------------|-------|
-| helper to daemon | Unix socket `desktop-helper.sock` 0600, helper dials, versioned frames | Socket only, never the relay port (browser-reachable) |
-| daemon `desktop` to webserver | Narrow interface (grant registry, signaling callbacks) as `SetShareTokenProvider` does | Avoid daemon-webserver-daemon import cycle (existing note in `server.go`) |
-| webview to daemon | Loopback relay mux + Origin allowlist | Signaling only |
-| desktop service to share lifetime | `serverNeeded()` | Only coupling into `share.go`/`handoff.go` |
-| updater to daemon | None new; existing `EnsureDaemon` takeover | Helper restart is the only post-swap action |
-
-## 16. Open questions for phase-level research
-
-| Question | Where it is answered | Confidence now |
-|----------|----------------------|----------------|
-| Which TCC identity does the launchd helper get (app vs helper bundle), and is the SSH-respawned-daemon path actually mis-attributed? | Spike A | LOW/MEDIUM |
-| Do Chrome/Safari/WKWebView/iOS gather and use a utun candidate with mDNS obfuscation? | Spike A | LOW |
-| Is `RTCPeerConnection` + H.264 recv available in Wails' WKWebView on target macOS? | Spike A | LOW |
-| Opus: AudioToolbox vs vendored libopus | Spike A / phase 7 | LOW |
-| Does SCK deliver frames on the lock screen; does `CGEventPost` reach it? | Spike A | LOW |
-| Monthly screen-recording re-approval cadence and any supported suppression for an unattended SCK helper on the user's current macOS (dev machine reports a newer Darwin than the research covers) | Spike A + phase 9 | LOW |
-| Minimum macOS: 13 or 14 | User decision | n/a |
-| pion v4 vs v5 | Pin at phase 3 start | MEDIUM |
+| Question | Confidence now | Phase |
+|----------|----------------|-------|
+| Developer ID profile + data protection keychain works from the launchd daemon's children; a detached daemon started over SSH degrades to prompting | MEDIUM | 1 |
+| Restricted entitlements do not break the `bin/portty` symlink, the copied installer process or the updater's signature checks | LOW | 1 |
+| Askpass child can open `/dev/tty`; exact prompt strings (alias vs resolved host) and `(user@host)` prefix under `force` | MEDIUM | 3 |
+| Does exit 255 cover every link-loss case on macOS's OpenSSH 10.x | MEDIUM | 3 |
+| macOS Local Network permission for LAN hosts reached from a daemon session (an unattended Mac cannot click Allow) | LOW | 3, VM |
+| Remote OSC 52 clipboard writes reach the viewer's clipboard: same as any shell today, but now from third-party servers | open decision | 3 |
 
 ## Sources
 
-- Repo (HIGH): `internal/webserver/{server,whois,capability_mw,csp_mw,origin_mw,tailscale}.go`, `internal/daemon/{share,handoff,process,process_unix,api,remote_ws_proxy,remote_caps,peer_client,service}.go`, `internal/capability/{capability,porttoken}.go`, `internal/updater/{install,service}.go`, `app_update.go`, `app_cli_install.go`, `main.go`, `build/darwin/Info.plist`, `.github/workflows/release.yml`, `frontend/src/components/{TabBar,WebShareSessionView}.tsx`, `frontend/src/lib/webMode.ts`.
-- [Apple DTS: Screen capture with LaunchAgent (embedded helper attributed to enclosing app)](https://developer.apple.com/forums/thread/694948) (MEDIUM)
-- [Apple Developer Forums: What is a responsible process?](https://developer.apple.com/forums/thread/731504), [TCC inheritance failure, Swift parent to child](https://developer.apple.com/forums/thread/805245), [Qt: the curious case of the responsible process](https://www.qt.io/blog/the-curious-case-of-the-responsible-process) (MEDIUM)
-- [9to5Mac](https://9to5mac.com/2024/08/14/macos-sequoia-screen-recording-prompt-monthly/), [TidBITS](https://tidbits.com/2024/08/19/apple-reduces-excessive-sequoia-permission-requests-shifts-to-monthly): Sequoia monthly screen-recording prompt, applies to SCK apps per developer reports (MEDIUM); [launch-agent re-prompt report](https://developer.apple.com/forums/thread/762532) (LOW)
-- [pion/webrtc v4 on pkg.go.dev](https://pkg.go.dev/github.com/pion/webrtc/v4): SettingEngine method list (MEDIUM); [ice-single-port example / UDP mux notes](https://pkg.go.dev/github.com/pion/webrtc/v3@v3.1.7/examples/ice-single-port), [pion/ice issue 400: UDPMux host candidates only](https://github.com/pion/ice/issues/400) (MEDIUM); [pion/interceptor gcc/cc packages](https://pkg.go.dev/github.com/pion/interceptor@v0.1.12/pkg/gcc) (MEDIUM)
-- [WebRTC: Detect Tailscale interfaces as VPN](https://webrtc.googlesource.com/src/+/6f37672d35); [Chrome mDNS host-candidate obfuscation PSA](https://groups.google.com/g/discuss-webrtc/c/4Yggl6ZzqZk) (MEDIUM for classification; consequence for gathering is LOW)
-- [Apple forums: RTCPeerConnection undefined in Mac WKWebView](https://developer.apple.com/forums/thread/695871) (LOW; spike)
-- [Apple forums: keyboard/mouse simulation in macOS pre-login window](https://developer.apple.com/forums/thread/62687) and related lock-screen threads (LOW)
+- Repo at branch `gsd/v3.0-ssh-sftp`; AgentHub checkout at `~/dev/agenthub` (file:line above).
+- [TN3137: On Mac keychain APIs and implementations](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) (HIGH).
+- `/System/Library/LaunchAgents/com.openssh.ssh-agent.plist` (HIGH).
+- OpenSSH askpass behavior: [release notes](https://www.openssh.com/releasenotes.html), [mindrot bug 3224](https://lists.mindrot.org/pipermail/openssh-bugs/2020-November/022096.html) (MEDIUM, search summaries only).
+- `NSUbiquitousKeyValueStore` limits and `pkg/sftp` API: prior knowledge, not re-checked (MEDIUM).
 
 ---
-*Architecture research for: Portty v2.0 Desktop Sharing + DMG self-install*
-*Researched: 2026-11-24*
+*Architecture research for: SSH terminals, SFTP, synced catalog, Keychain credentials*
+*Researched: 2026-12-28*
