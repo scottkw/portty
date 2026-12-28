@@ -22,7 +22,7 @@ Find out, with signed and notarized builds, which iCloud route works for Portty 
 
 ### Test machines
 - The two real Macs are this one and the office Mac, on one Apple Account. The owner installs the test app on the office Mac and runs commands that Claude rehearsed in the VM first.
-- The Tart VMs were gone on 2026-12-28. Rebuild them on the owner's external drive `Sandisk-2TB`, not on the internal disk. If the drive is not mounted, wait for it; never fall back to the internal disk.
+- The Tart VMs were gone on 2026-12-28. Rebuild them on the owner's external drive, not on the internal disk. The owner first named `Sandisk-2TB`, then swapped it for `Extreme Pro` the same day. That drive is exFAT, so the VMs live in an APFS sparsebundle on it (no reformat), with `TART_HOME` inside the mounted image. If the drive is not mounted, wait for it; never fall back to the internal disk.
 
 ### Decided autonomously
 - [Release gate] Q: "How does the pipeline check that the app launches?" → Selected: "A script run in sign-macos after stapling and before the artifact upload runs the signed app, `daemon` and CLI, and checks the profile against the entitlements" — it is one script and one workflow step
