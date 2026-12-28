@@ -1,0 +1,18 @@
+Test VM portty-test, made on 2026-12-28 (UTC times)
+image: ghcr.io/cirruslabs/macos-golden-gate-vanilla:27.3
+digest: sha256:3ca4faf51c09368c83e633f9d0d0c35792ab8551088d4a1752bf367ae3646bd5
+tart 2.43.0, stored in an APFS sparsebundle on the external drive (USB 2 link, about 35 MB/s)
+guest: made (cloned from the never-started base portty-base)
+ProductName:		macOS
+ProductVersion:		27.3
+BuildVersion:		26C62
+System Integrity Protection status: enabled.
+assessments disabled
+Portty in /Applications: 0
+code signing identities: 0 valid identities found
+Apple Account rows: 0
+screen lock: screenLock is off
+sleep 0 (sleep prevented by SubmitDiagInfo, powerd, runningboardd, runningboardd, runningboardd, runningboardd, runningboardd, runningboardd, runningboardd, runningboardd) displaysleep 0
+screen access: `tart run --no-graphics --vnc-experimental` (no window on the host) and a small client in spike/icloud/build/vm (ignored by git). Proven: menu click seen in the next screenshot; text typed and saved with Command-S, read back over ssh. The guest's own Screen Sharing was tried first and dropped: lost clicks, refused connections, then a hang.
+no permission was granted in the guest: the ssh chain has no Screen Recording or Accessibility, so screencapture and the older click and axmenu helpers do not work over ssh.
+known: the first shutdown hung for about two minutes, `tart stop` ended it, and the guest left a kernel panic report (Debugger synch pending). Not seen again yet; it was one shutdown.
