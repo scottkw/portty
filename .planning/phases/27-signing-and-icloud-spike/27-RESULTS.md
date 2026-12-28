@@ -17,8 +17,8 @@
 | Same certificate as this Mac's signing identity | yes | 2026-12-28 | `security find-identity -v -p codesigning`, compared by fingerprint | The only Developer ID Application identity of the team on this Mac. Both profiles name the same certificate |
 | New certificate (both profiles name this one) | serial 725F2CF0618EC1576EEE573C31271BF0, issuer Developer ID G2, valid 2026-12-28 to 2028-01-27T18:46:44Z | 2026-12-28 | `security find-certificate` read with `openssl`; listed as a valid signing identity on this Mac | Replaces the row above for all signing in this phase; the old one stays installed and is not revoked |
 | Notary login `portty-notarize` present | no | 2026-12-28 | `xcrun notarytool history --keychain-profile portty-notarize`, exit 69, output discarded | 27-03 asks the owner for the one-time `store-credentials` command |
-| Probe profile (27-03) | PENDING | | | |
-| Portty profile (27-03) | PENDING | | | |
+| Probe profile (27-03) | "Portty Probe Developer ID", expires 2044-12-23, names the new certificate | 2026-12-28 | `security cms -D` | Allows app ID S2K7P43927.app.portty.iCloudProbe, key-value and Keychain groups S2K7P43927.*; all devices; kept out of git |
+| Portty profile (27-03) | "Portty Developer ID", expires 2044-12-23, names the new certificate | 2026-12-28 | `security cms -D` | Allows app ID S2K7P43927.app.portty.Portty, same groups; all devices; build/Portty.provisionprofile |
 
 ### Certificate expiry
 

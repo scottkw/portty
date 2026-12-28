@@ -2,8 +2,8 @@
 # build.sh: sign and, with --notarize, notarize Portty Probe (Phase 27, SIGN-01).
 # Usage: PROBE_PROFILE=<Developer ID profile> bash spike/icloud/build.sh [--notarize]
 #
-# Signing identity: PROBE_SIGN_ID, default the Developer ID Application identity of team
-# S2K7P43927. Ad-hoc ("-") and any other team are refused, as is a missing profile (exit 2).
+# Signing identity: PROBE_SIGN_ID, default the certificate the profile names, by hash: an old and
+# a renewed certificate share one name, which codesign calls ambiguous. Ad-hoc ("-") and any other team are refused, as is a missing profile (exit 2).
 # The static launch gate runs before notarization, so a wrong profile costs none. --notarize
 # uses the stored portty-notarize login and writes build/PorttyProbe.zip from the stapled app.
 # It never asks for a password, installs nothing and launches nothing.
@@ -15,7 +15,7 @@ BUILD="$HERE/build"
 APP="$BUILD/Portty Probe.app"
 ZIP="$BUILD/PorttyProbe.zip"
 TEAM=S2K7P43927
-ID="${PROBE_SIGN_ID:-Developer ID Application: Ken Scott ($TEAM)}"
+ID="${PROBE_SIGN_ID:-}"
 PROFILE="${PROBE_PROFILE:-}"
 
 refuse() {
@@ -24,8 +24,10 @@ refuse() {
 }
 [[ $# -eq 0 || ($# -eq 1 && "$1" == "--notarize") ]] || refuse "usage: build.sh [--notarize]"
 [[ "$ID" != "-" ]] || refuse "refusing an ad-hoc signature; a profile needs a Developer ID signature"
-[[ "$ID" == *"($TEAM)" ]] || refuse "the signing identity is not of team $TEAM"
+[[ -z "$ID" || "$ID" == *"($TEAM)" ]] || refuse "the signing identity is not of team $TEAM"
 [[ -f "$PROFILE" && -r "$PROFILE" ]] || refuse "set PROBE_PROFILE to the probe's Developer ID profile"
+[[ -n "$ID" ]] || ID=$(security cms -D -i "$PROFILE" | plutil -extract DeveloperCertificates.0 raw -o - - |
+  base64 -D | shasum | cut -c1-40 | tr a-f A-F)
 
 GOTOOLCHAIN=go1.26.11 CGO_ENABLED=1 GOARCH=arm64 go -C "$HERE" build -trimpath -o build/portty-probe .
 
