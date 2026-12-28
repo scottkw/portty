@@ -16,3 +16,5 @@ sleep 0 (sleep prevented by SubmitDiagInfo, powerd, runningboardd, runningboardd
 screen access: `tart run --no-graphics --vnc-experimental` (no window on the host) and a small client in spike/icloud/build/vm (ignored by git). Proven: menu click seen in the next screenshot; text typed and saved with Command-S, read back over ssh. The guest's own Screen Sharing was tried first and dropped: lost clicks, refused connections, then a hang.
 no permission was granted in the guest: the ssh chain has no Screen Recording or Accessibility, so screencapture and the older click and axmenu helpers do not work over ssh.
 known: the first shutdown hung for about two minutes, `tart stop` ended it, and the guest left a kernel panic report (Debugger synch pending). Not seen again yet; it was one shutdown.
+27-05 task 2, 2026-12-28 22:08: guest reused as it was: SIP enabled, assessments enabled (developer id), no Portty
+in /Applications, no /usr/local/bin. Results in vm-update.log.
