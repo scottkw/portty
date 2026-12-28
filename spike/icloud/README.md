@@ -1,6 +1,6 @@
 # Portty Probe: iCloud sync test (Phase 27)
 
-Status: built and tested unsigned; not yet signed, installed on a Mac or run against iCloud.
+Status: signed and notarized; install, launch and commands rehearsed in a VM without iCloud. Sync between two Macs is not tested yet.
 
 This is throwaway code that answers SIGN-01: whether a Developer ID build can sync between two Macs by iCloud key-value storage, by synced Keychain items, or both. One Go and Objective-C binary is an app with a window, a launchd daemon and a command through a symlink, which is Portty's shape.
 
@@ -80,6 +80,8 @@ Open the app:
 Open Portty Probe from Applications.
 ```
 
+If macOS says it was downloaded from the internet, click Open. The window says to run the install command first.
+
 Install:
 
 ```
@@ -92,7 +94,7 @@ Status:
 "$HOME/Library/Application Support/PorttyProbe/portty-probe" status
 ```
 
-Remove, only when asked to (it also removes this Mac's synced values), then drag Portty Probe from Applications to the Trash:
+Remove, only when asked to (it also removes this Mac's synced values). Afterwards close the Portty Probe window, which quits the app, and drag Portty Probe from Applications to the Trash (Finder refuses while the app is open):
 
 ```
 "$HOME/Library/Application Support/PorttyProbe/portty-probe" uninstall

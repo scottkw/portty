@@ -1,20 +1,81 @@
-Phase 27, plan 04, task 3: rehearsal of the office Mac steps in the VM. NOT PASSED: stopped at opening the app.
-2026-12-28 (UTC). Guest: macOS 27.3, SIP enabled. Zip SHA-256 7d6c20fd51502829d60becda1098ef482e6d947e8698675187279e34ea30a565, same as the delivery zip.
+Phase 27, plan 04, task 3: rehearsal of the office Mac steps in the VM. PASSED, with two changes to the written steps.
+2026-12-28 (guest clock, UTC). Guest: macOS 27.3 (26C62), SIP enabled, no Apple Account.
+Zip SHA-256 7d6c20fd51502829d60becda1098ef482e6d947e8698675187279e34ea30a565, same as the delivery zip.
+spctl --status --verbose: assessments enabled, developer id enabled (the same as this Mac)
 
-Start state: ~/p27 removed; no probe app, job or folder. Zip placed in ~/Downloads with a com.apple.quarantine flag.
-spctl --status --verbose: assessments enabled, developer id disabled
-(this Mac, and so the office Mac: assessments enabled, developer id enabled)
+This run proves install, launch and the commands only. The VM has no iCloud, so sync (and delivery by
+iCloud Drive) is not tested here; that needs two real Macs.
 
-Done as written, seen on screen:
-  double-click PorttyProbe.zip in Finder: "Portty Probe" appears beside it
-  drag Portty Probe to Applications in the sidebar: moved, no prompt, quarantine flag kept
-  double-click it in Applications: blocked. "Portty Probe" can't be opened because it was not downloaded from
-  the App Store. Your security settings allow installation of only apps from the App Store. Buttons OK, Show in Finder.
+Start state: no probe app, job, LaunchAgent or support folder. Zip placed in ~/Downloads with
+com.apple.quarantine "0083;<time>;Safari;<uuid>". The VM has no iCloud Drive, so Downloads stands in for it.
 
-`spctl --global-enable` alone leaves this image on "App Store", which is stricter than the office Mac.
-`sudo spctl --enable --label "Developer ID"`: "This operation is no longer supported" (exit 4).
-System Settings, Privacy & Security, Allow applications from, "App Store & Known Developers": asks for the
-guest account's password. None was typed; Cancel. The setting is unchanged.
+Owner steps, in order, as seen on screen
 
-Not run: the "downloaded from the Internet" question, the window, install, status, a new login, uninstall.
-The guest was reset (app, zip removed).
+  21:43  double-click PorttyProbe.zip in Finder: "Portty Probe" appears beside it.
+  21:44  drag Portty Probe to Applications in the sidebar: moved, no prompt, quarantine flag kept.
+  21:44  double-click it in Applications: "“Portty Probe” is an app downloaded from the Internet. Are you sure
+         you want to open it?" ... "Apple checked it for malicious software and none was detected."
+         Buttons Cancel, Open. Clicked Open.
+  21:45  window "Portty Probe": "Run the install command first." Left open.
+         Running from /Applications (no AppTranslocation).
+  21:47  Terminal app, pasted and Return:
+           "/Applications/Portty Probe.app/Contents/MacOS/portty-probe" install office
+         Output:
+           Installed as office. Now run:
+           "$HOME/Library/Application Support/PorttyProbe/portty-probe" status
+         Notice "App Background Activity": "Software from “<developer name>” can run in the background. You can
+         manage background activity in Login Items & Extensions." No password prompt.
+  21:48  the open window shows values by itself: "Portty Probe on the office Mac. Leave this window open.",
+         "Last look: 21:48:16", then the four verdict lines below.
+  21:48  same Terminal window, pasted and Return:
+           "$HOME/Library/Application Support/PorttyProbe/portty-probe" status
+         Output:
+           command: ~/Library/Application Support/PorttyProbe/portty-probe
+           bundle ID: none
+           key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+           Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+           label: office
+           window: last 30 min, 2026-12-28T21:18:36Z to 2026-12-28T21:48:36Z
+           latest app record: {"ts":"2026-12-28T21:48:16Z","mode":"app","mac":"office","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"application.app.portty.iCloudProbe.134765.134771","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":false,"kv":{"nonce":"dc25bbbc3b151093","issued":1798494435,"peer":"","syncReturned":true,"osstatus":0},"kc":{"nonce":"c152f1620742032e","issued":1798494435,"peer":"","osstatus":-25300,"osstatusText":"The specified item could not be found in the keychain."}}
+           latest daemon record: {"ts":"2026-12-28T21:48:15Z","mode":"daemon","mac":"office","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"app.portty.iCloudProbe.daemon","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":false,"kv":{"nonce":"30b77ca82ceb7c6c","issued":1798494435,"peer":"","syncReturned":true,"osstatus":0},"kc":{"nonce":"f6b355afeb34e173","issued":1798494435,"peer":"","osstatus":-25300,"osstatusText":"The specified item could not be found in the keychain."}}
+           kv app: not-arrived (waited 1 min)
+           kv daemon: not-arrived (waited 1 min)
+           kc app: not-arrived (waited 1 min)
+           kc daemon: not-arrived (waited 1 min)
+
+  As expected without an Apple Account: app, daemon and symlinked command start, both entitlements present,
+  icloudToken false, every sync line not-arrived, none pass.
+
+  Checks over ssh at the same time:
+    codesign: Identifier=app.portty.iCloudProbe, TeamIdentifier=S2K7P43927
+    spctl -a -vv /Applications/Portty Probe.app: accepted, source=Notarized Developer ID
+    launchctl print gui/<uid>/app.portty.iCloudProbe.daemon: state = running
+
+New login (guest restarted once with `sudo -n shutdown -r now`; boot 21:49:28, automatic login 21:50:39)
+  21:51:40  daemon started by itself: launchctl print: state = running, runs = 1, last exit code = (never
+            exited), program = /Applications/Portty Probe.app/Contents/MacOS/portty-probe. About one minute after
+            the login. status 5 from the symlinked command: label office, both entitlements, four lines not-arrived.
+            macOS also reopened the app.
+
+Removal
+  pasted and Return:
+    "$HOME/Library/Application Support/PorttyProbe/portty-probe" uninstall
+  Output:
+    Removed the launchd job and the PorttyProbe folder.
+    Removed this Mac's synced values. Now drag Portty Probe to the Trash.
+  After it: daemon job not found, ~/Library/LaunchAgents empty, support folder (with the symlink) gone, still
+  gone 40 s later with the window open. The window says "Run the install command first." again.
+  drag Portty Probe to the Trash with its window open: REFUSED by Finder, "The item “Portty Probe” can't be
+  moved to the Trash because it's open." Button OK.
+  close the Portty Probe window (red button): the app quits.
+  drag Portty Probe to the Trash again: moved. After it: /Applications has no probe, no launchd entry with
+  icloudprobe, LaunchAgents empty, no support folder.
+
+Changes made to the written steps (spike/icloud/README.md, 27-05-PLAN.md Task 1, 27-06-PLAN.md removal)
+  1. "If macOS says it was downloaded from the internet, click Open" (a zip without the quarantine flag asks
+     nothing), and the background notice is named "App Background Activity".
+  2. Close the Portty Probe window before dragging the app to the Trash. Re-run above: works.
+  The command's own message "Now drag Portty Probe to the Trash." is unchanged: changing it would change the zip.
+
+Earlier attempt the same day stopped at opening the app, because the guest allowed only App Store apps. The
+owner then changed that guest setting; the run above is a full run from the start.

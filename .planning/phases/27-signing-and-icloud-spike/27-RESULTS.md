@@ -57,6 +57,8 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 
 The `portty` command of success criterion 1 is proven on the two real Macs by `portty-probe` (CONTEXT, Test build identity: the real App ID never runs there with new entitlements) and as the real `portty` in the VM.
 
+**VM rehearsal of the office Mac steps (2026-12-28, evidence/vm-probe-rehearsal.log).** It proves install, launch and the commands of the probe only, on a Mac without an Apple Account. It says nothing about sync, which needs the two real Macs, and nothing about delivery by iCloud Drive.
+
 ## Sync
 
 Allowed words per direction: PENDING, ARRIVED, OPEN, NOT ARRIVED, NOT PROVEN. Before the recheck of 27-06 an absent value is always OPEN, never NOT ARRIVED. Per pair: PENDING, PASS, OPEN, FAIL, NOT PROVEN.
