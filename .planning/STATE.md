@@ -425,6 +425,7 @@ Recent decisions affecting current work:
 - [Phase 27]: Every restricted claim needs a Developer ID profile of the team that allows it, lasts a year and lists the signing certificate
 - [Phase 27]: Portty Probe writes to iCloud and the Keychain only when its signature carries the entitlement
 - [Phase 27]: A new value of the other Mac with an old echo is one-way, never a pass
+- [Phase 27]: The release certificate and its issuer (Developer ID G1) expire 2027-02-01; a new G2 certificate comes before the profiles, and the CI certificate secrets must be replaced before that date and before the first v3.0 tag (27-03 amendment)
 
 ### Pending Todos
 
