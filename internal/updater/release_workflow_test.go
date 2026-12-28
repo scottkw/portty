@@ -353,6 +353,7 @@ func TestReleaseWorkflow_LaunchGate(t *testing.T) {
 		"bash scripts/verify-launch.sh build/bin/Portty.app",
 		`EXPECTED_VERSION="$GITHUB_REF_NAME"`,
 		`SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME"`,
+		"CANARY_SURVIVOR=report", // GitHub's runners have SIP off; only the two workflows set it
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the launch gate step lacks %q:\n%s", want, s)
@@ -381,7 +382,7 @@ func TestBuildWorkflow_LaunchGate(t *testing.T) {
 		t.Errorf("the launch gate tests step does not run tests/verify-launch.test.sh:\n%s", s)
 	}
 	s := step(t, b, launchGate)
-	if !strings.Contains(s, "run: EXPECTED_VERSION=dev SIGN_IDENTITY=- bash scripts/verify-launch.sh build/bin/Portty.app") ||
+	if !strings.Contains(s, "run: EXPECTED_VERSION=dev SIGN_IDENTITY=- CANARY_SURVIVOR=report bash scripts/verify-launch.sh build/bin/Portty.app") ||
 		strings.Contains(s, "continue-on-error") {
 		t.Errorf("the launch gate step does not run the gate ad-hoc:\n%s", s)
 	}

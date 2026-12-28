@@ -7,7 +7,9 @@
 # on any Mac. Needs codesign, plutil, security, jq.
 # Without it, a temp copy is started as the app, `daemon`, the command and a symlink to the
 # command, after a canary copy that claims an entitlement Portty was never given. If the canary
-# survives, this machine does not enforce entitlements and the launch checks prove nothing.
+# survives, this machine does not enforce entitlements and the launch checks prove nothing, so
+# the gate fails. CANARY_SURVIVOR=report prints that and goes on instead; only build.yml and
+# release.yml set it, because GitHub's runners have SIP off (SIGN-02 note in REQUIREMENTS.md).
 # The launch half needs EXPECTED_VERSION (the exact --version output) and SIGN_IDENTITY (signs
 # the canary, "-" for ad-hoc), runs only under CI or with VERIFY_LAUNCH_OK=1, and refuses while
 # Portty's background service is loaded. LAUNCH_WAIT (seconds, default 30) is for the fixture
@@ -219,6 +221,7 @@ app_pid() {
 launch_checks() {
   local copy="$T/app/Portty.app" canary="$T/canary/Portty.app" open_bin dpid pid end v got="" \
     sock="$T/Library/Application Support/portty/daemon.sock"
+  CANARY="the canary was killed"
   BIN="$copy/Contents/MacOS/Portty"
   # env -i: the release job's environment holds the signing and notary secrets.
   CLEAN=(env -i "HOME=$T" PATH=/usr/bin:/bin:/usr/sbin:/sbin "USER=${USER:-$(id -un)}" "TMPDIR=$T")
@@ -239,7 +242,10 @@ launch_checks() {
       --entitlements "$T/canary.plist" "$canary" >/dev/null 2>&1; then
     run "${CLEAN[@]}" "$canary/Contents/MacOS/Portty" --version
     echo "canary: exit=$RC"
-    if ((!TIMED_OUT && RC == 0)); then
+    if ((!TIMED_OUT && RC == 0)) && [[ "${CANARY_SURVIVOR:-}" == report ]]; then
+      CANARY="the canary survived, so only the static profile checks count"
+      echo "NOTE: this Mac does not enforce entitlements (the canary survived); only the static profile checks guard this build"
+    elif ((!TIMED_OUT && RC == 0)); then
       fail "canary survived: this Mac ran a copy with an entitlement nobody gave Portty, so the launch checks prove nothing here and only the static profile checks count"
     elif ((TIMED_OUT || RC != 137)); then
       fail "canary: $(why), want exit 137, so the launch checks prove nothing here"
@@ -298,4 +304,4 @@ launch_checks() {
 if [[ $FAILED -ne 0 ]]; then
   exit 1
 fi
-echo "OK: $([[ -n "$MODE" ]] && echo "static checks passed" || echo "app, daemon, command and symlink launch; the canary was killed")"
+echo "OK: $([[ -n "$MODE" ]] && echo "static checks passed" || echo "app, daemon, command and symlink launch; $CANARY")"

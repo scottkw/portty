@@ -77,7 +77,11 @@ if [[ " $* " == *" --force "* ]]; then
     [[ "$1" == --entitlements ]] && cp "$2" "$FAKE_LOG.canary"
     shift
   done
-  [[ "${FAKE_CANARY:-}" == survive ]] || printf '#!/bin/bash\nkill -9 $$\n' >"$target/Contents/MacOS/Portty"
+  case "${FAKE_CANARY:-}" in
+    survive) ;;
+    exit3) printf '#!/bin/bash\nexit 3\n' >"$target/Contents/MacOS/Portty" ;;
+    *) printf '#!/bin/bash\nkill -9 $$\n' >"$target/Contents/MacOS/Portty" ;;
+  esac
   exit 0
 fi
 [[ -z "${FAKE_UNSIGNED:-}" ]] || exit 1
@@ -141,7 +145,7 @@ gate() {
   local d="$1"
   shift
   OUT=$(env PATH="$WORK/bin:$PATH" FAKE_LOG="$d/calls" VERIFY_LAUNCH_OK=1 EXPECTED_VERSION=v1.2.3 \
-    SIGN_IDENTITY=- LAUNCH_WAIT=3 "$@" /bin/bash "$GATE" "$d/Portty.app" 2>&1)
+    SIGN_IDENTITY=- LAUNCH_WAIT=3 CANARY_SURVIVOR= "$@" /bin/bash "$GATE" "$d/Portty.app" 2>&1)
   RC=$?
 }
 
@@ -234,6 +238,47 @@ D=$(make_case good)
 gate "$D" FAKE_CANARY=refuse
 check "canary that cannot be signed fails" 1 "FAIL: canary could not be signed"
 only_tag "unsignable canary is the only failure" "canary"
+
+# CANARY_SURVIVOR=report is for GitHub's runners, which run with SIP off (SIGN-02 note).
+SURVIVED="does not enforce entitlements"
+D=$(make_case good)
+gate "$D" FAKE_CANARY=survive CANARY_SURVIVOR=report
+check "report mode: a surviving canary passes and says only the static checks guard" 0 "canary: exit=0" \
+  "NOTE: this Mac $SURVIVED" "only the static profile checks guard this build" "OK:"
+if grep -qF 'canary was killed' <<<"$OUT"; then
+  fail "report mode: the OK line does not claim the canary was killed" "$OUT"
+else
+  pass "report mode: the OK line does not claim the canary was killed"
+fi
+
+D=$(make_case good)
+gate "$D" FAKE_CANARY=survive CANARY_SURVIVOR=yes
+check "any other CANARY_SURVIVOR value stays strict" 1 "FAIL: canary survived"
+
+D=$(make_case good)
+gate "$D" CANARY_SURVIVOR=report
+check "report mode: a killed canary is still reported as killed" 0 "canary: exit=137" "the canary was killed"
+if grep -qF "$SURVIVED" <<<"$OUT"; then
+  fail "report mode: no note where the canary dies" "$OUT"
+else
+  pass "report mode: no note where the canary dies"
+fi
+
+D=$(make_case good)
+gate "$D" FAKE_CANARY=refuse CANARY_SURVIVOR=report
+check "report mode: a canary that cannot be signed still fails" 1 "FAIL: canary could not be signed"
+
+D=$(make_case good)
+gate "$D" FAKE_CANARY=exit3 CANARY_SURVIVOR=report
+check "report mode: a canary that ends another way still fails" 1 "FAIL: canary: exit 3, want exit 137"
+
+D=$(make_case killed)
+gate "$D" FAKE_CANARY=survive CANARY_SURVIVOR=report
+check "report mode: a launch failure still fails" 1 "FAIL: launch command" "FAIL: launch app"
+
+D=$(make_case good)
+gate "$D" FAKE_CANARY=survive CANARY_SURVIVOR=report FAKE_UNSIGNED=1
+check "report mode: a static failure still fails" 1 "FAIL: signature"
 
 D=$(make_case good "$WORK/jobfile")
 gate "$D" FAKE_JOBFILE="$WORK/jobfile"

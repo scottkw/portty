@@ -10,6 +10,7 @@
 
 - [ ] **SIGN-01**: The owner has a recorded pass/fail result, from a signed and notarized test build outside the release channel, for each of: iCloud key-value sync, synced Keychain items, and the app, daemon and `portty` command all launching with the new entitlements
 - [ ] **SIGN-02**: A build that macOS would refuse to launch cannot be published: the release pipeline runs the signed app, daemon and CLI before publishing
+  - Note 2026-12-28: GitHub's runners have SIP off and start a copy that a normal Mac would kill. The owner chose "GitHub + VM check (Recommended)": releases keep building on GitHub, where the static profile checks block a wrong profile and the launch run only shows that the build starts; before each final release the release candidate is also opened in a VM with SIP on, where the canary must be killed.
 - [ ] **SIGN-03**: User keeps existing Screen Recording and Accessibility permissions, and live sessions, when updating from v2.1.0 to v3.0
 
 ### Connections

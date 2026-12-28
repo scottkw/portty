@@ -253,9 +253,11 @@ jobs:
           bash scripts/verify-bundle.sh build/bin/Portty.app --notarized
 
       # Notarization and Gatekeeper pass an app that macOS kills at launch for its entitlements.
-      # Runs while build.keychain still exists (it signs the canary).
+      # Runs while build.keychain still exists (it signs the canary). GitHub's runners have SIP
+      # off, so a surviving canary is reported, not failed; the release candidate is opened in a
+      # Mac with SIP on before every final release (SIGN-02).
       - name: App, background service and command launch (SIGN-02)
-        run: EXPECTED_VERSION="$GITHUB_REF_NAME" SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" bash scripts/verify-launch.sh build/bin/Portty.app
+        run: EXPECTED_VERSION="$GITHUB_REF_NAME" SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" CANARY_SURVIVOR=report bash scripts/verify-launch.sh build/bin/Portty.app
 
       - name: Create and sign DMG
         run: |
