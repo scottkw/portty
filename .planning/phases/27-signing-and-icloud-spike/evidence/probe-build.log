@@ -1,0 +1,39 @@
+Portty Probe, notarized build of 2026-12-28 (commit f94d7d8f); zip SHA-256 7d6c20fd51502829d60becda1098ef482e6d947e8698675187279e34ea30a565
+~/dev/portty/spike/icloud/build/Portty Probe.app: valid on disk
+~/dev/portty/spike/icloud/build/Portty Probe.app: satisfies its Designated Requirement
+OK: static checks passed
+Conducting pre-submission checks for PorttyProbe-submit.zip and initiating connection to the Apple notary service...
+Successfully uploaded file
+  path: ~/dev/portty/spike/icloud/build/PorttyProbe-submit.zip
+Waiting for processing to complete.
+Current status: Accepted......Processing complete
+  status: Accepted
+
+Processing: ~/dev/portty/spike/icloud/build/Portty Probe.app
+Processing: ~/dev/portty/spike/icloud/build/Portty Probe.app
+The staple and validate action worked!
+Processing: ~/dev/portty/spike/icloud/build/Portty Probe.app
+The validate action worked!
+~/dev/portty/spike/icloud/build/Portty Probe.app: accepted
+source=Notarized Developer ID
+delivery zip: spike/icloud/build/PorttyProbe.zip
+rc 0
+command: spike/icloud/build/Portty Probe.app/Contents/MacOS/portty-probe
+bundle ID: app.portty.iCloudProbe
+key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+label: not installed
+
+status on this Mac, without install:
+command: spike/icloud/build/Portty Probe.app/Contents/MacOS/portty-probe
+bundle ID: app.portty.iCloudProbe
+key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+label: not installed
+window: last 30 min, 2026-12-28T19:03:38Z to 2026-12-28T19:33:38Z
+latest app record: none
+latest daemon record: none
+kv app: no record
+kv daemon: no record
+kc app: no record
+kc daemon: no record
