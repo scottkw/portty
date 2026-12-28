@@ -277,7 +277,7 @@ No connection was made to any SSH server, and nothing was read from or written t
 
 - OpenSSH portable V_10_3_P1 / V_10_6_P1: `readpass.c`, `sshconnect2.c`, `ssh.c`, `sftp.c`; local `ssh -V`, `ssh -G`, `ssh-keygen` askpass test, `otool`/`strings` on `ssh` and `ssh-sk-helper`, `man ssh-keychain`, `man sc_auth`, `man ssh_config` (HIGH)
 - proxy.golang.org, pkg/sftp GitHub releases and `client.go`, vuln.go.dev (HIGH)
-- registry.npmjs.org; `/Users/ken/dev/agenthub/frontend` `package.json`, `Editor.tsx`, `languageFor.ts` (HIGH)
+- registry.npmjs.org; the predecessor app's frontend `package.json`, `Editor.tsx`, `languageFor.ts` (HIGH)
 - Apple: TN3125, TN3137, Signing a daemon with a restricted entitlement, Supported capabilities (macOS), Developer ID support page, `NSUbiquitousKeyValueStore`, `kSecAttrSynchronizable`, `kSecUseDataProtectionKeychain`, access groups, keychain accessibility (URLs above)
 - Repo: `go.mod`, `internal/pty`, `internal/daemon` (`handoff.go`, `engine.go`, `clilink.go`, `launchd.go`), `scripts/sign-bundle.sh`, `scripts/verify-bundle.sh`, `release.yml`, `build/entitlements.plist`, `frontend/index.html`
 
