@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 27
 current_phase_name: Signing and iCloud Spike
 status: executing
-stopped_at: Completed 27-01-PLAN.md
-last_updated: "2026-12-28T18:07:56.254Z"
+stopped_at: Completed 27-02-PLAN.md
+last_updated: "2026-12-28T18:20:37.054Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 27 execution started
-state_head: dcbf2266bc3519910b0b254b4cb352c56bf1abf7
+state_head: bac13fdf830c024372590cd80d6a679f842cc3dc
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 6
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 27 (Signing and iCloud Spike) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 27 execution started
 
@@ -172,6 +172,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 17 P11 | 30min | 3 tasks | 12 files |
 | Phase 17 P12 | 43min | 3 tasks | 9 files |
 | Phase 27 P01 | 11min | 3 tasks | 10 files |
+| Phase 27 P02 | 12min | 4 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -422,6 +423,8 @@ Recent decisions affecting current work:
 - [Phase 27]: The launch gate is one script in both workflows; build.yml signs the canary ad-hoc
 - [Phase 27]: release.yml does not pass PROFILE until Phase 32, and build/entitlements.plist is unchanged
 - [Phase 27]: Every restricted claim needs a Developer ID profile of the team that allows it, lasts a year and lists the signing certificate
+- [Phase 27]: Portty Probe writes to iCloud and the Keychain only when its signature carries the entitlement
+- [Phase 27]: A new value of the other Mac with an old echo is one-way, never a pass
 
 ### Pending Todos
 
@@ -469,6 +472,7 @@ Recent decisions affecting current work:
 - [Phase 5]: On a remote `portty attach`, the status bar shows `[reconnecting]` after 5 s with no output, because the host sends no heartbeat frame and the cmd_attach.go watcher keys on received frames. That misleads on any idle session (UAT gap 1 diagnosis, 04-07). Phase 5's reconnect/idle work owns the fix.
 - [Phase 5]: The office Mac must not sleep overnight. Keep-awake (CONV-01) is v2, so the overnight test needs manual `caffeinate`/Energy settings. The home Mac sleeping overnight needs reconnect-on-wake.
 - ~~05-14 R6 FAIL~~ resolved by 05-16 (daemon respawn; R6 PASS on VMs)
+- Developer ID certificate expires 2027-02-01: decide before 27-03 creates the profiles whether to make a new one first
 
 ### Quick Tasks Completed
 
@@ -600,8 +604,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-28T18:07:56.220Z
-Stopped at: Completed 27-01-PLAN.md
+Last session: 2026-12-28T18:20:37.028Z
+Stopped at: Completed 27-02-PLAN.md
 Resume file: None
 
 ## Operator Next Steps
