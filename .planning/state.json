@@ -1,12 +1,43 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v3.0",
-  "phases": [],
+  "milestone": "v3.0 — SSH & SFTP",
+  "phases": [
+    {
+      "number": "27",
+      "name": "Signing and iCloud Spike",
+      "status": "pending"
+    },
+    {
+      "number": "28",
+      "name": "SSH Terminal from Saved Connections",
+      "status": "pending"
+    },
+    {
+      "number": "29",
+      "name": "Reconnect and Saved Credentials",
+      "status": "pending"
+    },
+    {
+      "number": "30",
+      "name": "SFTP Browser and Transfers",
+      "status": "pending"
+    },
+    {
+      "number": "31",
+      "name": "Remote File Preview and Editing",
+      "status": "pending"
+    },
+    {
+      "number": "32",
+      "name": "iCloud Sync and v3.0.0 Release",
+      "status": "pending"
+    }
+  ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 6 · 0% · executing"
   },
-  "updated_at": "2026-12-28T14:09:01.161Z"
+  "updated_at": "2026-12-28T17:54:00.294Z"
 }

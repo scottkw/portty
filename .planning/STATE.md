@@ -2,13 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
-status: planning
-last_updated: "2026-12-28T16:14:16.000Z"
+current_phase: 27
+current_phase_name: Signing and iCloud Spike
+status: executing
+stopped_at: v3.0 roadmap approved (Phases 27-32), ready to discuss Phase 27
+last_updated: "2026-12-28T17:54:00.273Z"
 last_activity: 2026-12-28
+last_activity_desc: Phase 27 execution started
+state_head: a0f4dffa72fd7cb2673c3adf01c0de00c60615ab
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 0
+  total_plans: 6
   completed_plans: 0
   percent: 0
 ---
@@ -20,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** v3.0 SSH & SFTP, Phase 27 Signing and iCloud Spike (Phase 28 can run beside it)
+**Current focus:** Phase 27 — Signing and iCloud Spike
 
 ## Current Position
 
-Phase: 27 of 32 (Signing and iCloud Spike); v3.0 runs Phases 27-32 (6 phases)
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-28 — v3.0 roadmap created (6 phases, 50/50 requirements mapped)
+Phase: 27 (Signing and iCloud Spike) — EXECUTING
+Plan: 1 of 6
+Status: Executing Phase 27
+Last activity: 2026-12-28 — Phase 27 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
