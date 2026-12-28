@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Launch gate (SIGN-02): proves macOS will run a signed Portty.app before it is published.
 # Usage: scripts/verify-launch.sh APP [--static]
-# --static checks the signature only: it starts nothing and is safe on any Mac.
+# Static half: every restricted entitlement the signature claims must be allowed by
+# Contents/embedded.provisionprofile, which must be a Developer ID profile of the team, valid for
+# a year and listing the signing certificate. --static stops there: it starts nothing and is safe
+# on any Mac. Needs codesign, plutil, security, jq.
 # Without it, a temp copy is started as the app, `daemon`, the command and a symlink to the
 # command, after a canary copy that claims an entitlement Portty was never given. If the canary
 # survives, this machine does not enforce entitlements and the launch checks prove nothing.
 # The launch half needs EXPECTED_VERSION (the exact --version output) and SIGN_IDENTITY (signs
 # the canary, "-" for ad-hoc), runs only under CI or with VERIFY_LAUNCH_OK=1, and refuses while
 # Portty's background service is loaded. LAUNCH_WAIT (seconds, default 30) is for the fixture
-# tests. Needs codesign, plutil, ditto, curl, open, launchctl, csrutil, sw_vers.
+# tests. Also needs ditto, curl, open, launchctl, csrutil, sw_vers.
 # Exit: 0 ok, 1 gate failed, 2 usage or refused.
 set -uo pipefail
 
-# shellcheck disable=SC2034 # the profile checks use it; pinned by TestVerifyLaunch_PinsTeam
 TEAM_ID="S2K7P43927" # equals updater.TeamID
 LABEL="app.portty.Portty.daemon"
 WAIT="${LAUNCH_WAIT:-30}"
@@ -81,7 +83,92 @@ cleanup() {
 trap cleanup EXIT
 
 # --- Static checks: nothing is started ---
-codesign -d "$APP" >/dev/null 2>&1 || fail "signature of the app cannot be read (codesign -d): $WOULD"
+profile_get() { plutil -extract "$1" "$2" -o - "$T/profile.plist" 2>/dev/null; }
+
+static_checks() {
+  local t claims restricted app_id want allow bad line got limit cert="" i=0 listed=0 \
+    embedded="$APP/Contents/embedded.provisionprofile"
+  for t in codesign plutil security jq; do
+    command -v "$t" >/dev/null 2>&1 || {
+      fail "entitlement checks need $t on PATH (not found)"
+      return
+    }
+  done
+  if ! codesign -d "$APP" >/dev/null 2>&1 ||
+    ! claims="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null)"; then
+    fail "signature of the app cannot be read (codesign -d): $WOULD"
+    return
+  fi
+  # Empty output means no claims. Restricted is any key outside com.apple.security. (a few inside
+  # it, such as application-groups, need a profile too; Portty claims none of them).
+  if [[ -z "$claims" ]]; then
+    claims='{}'
+  else
+    claims="$(plutil -convert json -o - - <<<"$claims" 2>/dev/null)"
+  fi
+  restricted="$(jq -rn --argjson c "$claims" \
+    '[$c | keys[] | select(startswith("com.apple.security.") | not)] | join(" ")' 2>/dev/null)" || {
+    fail "entitlement claims of the signature cannot be read: $WOULD"
+    return
+  }
+  if [[ -n "$restricted" ]]; then
+    app_id="$(jq -rn --argjson c "$claims" '$c["com.apple.application-identifier"] // ""')"
+    want="$TEAM_ID.$(plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist" 2>/dev/null)"
+    [[ "$app_id" == "$want" ]] ||
+      fail "entitlement com.apple.application-identifier is '$app_id', want $want; $WOULD"
+  fi
+
+  if [[ ! -f "$embedded" ]]; then
+    [[ -z "$restricted" ]] ||
+      fail "profile Contents/embedded.provisionprofile is missing, and the signature claims $restricted; $WOULD"
+    return
+  fi
+  # Single keys only: the whole profile holds dates and data, which have no JSON form.
+  if ! security cms -D -i "$embedded" >"$T/profile.plist" 2>/dev/null ||
+    ! allow="$(profile_get Entitlements json)"; then
+    fail "profile cannot be decoded (security cms -D): $WOULD"
+    return
+  fi
+  [[ "$(profile_get ProvisionsAllDevices raw)" == true ]] ||
+    fail "profile ProvisionsAllDevices is not true, so it is not a Developer ID profile; $WOULD"
+  got="$(profile_get TeamIdentifier json)" || got=""
+  [[ "$got" == *"\"$TEAM_ID\""* ]] ||
+    fail "profile TeamIdentifier is ${got:-missing}, want $TEAM_ID; $WOULD"
+  got="$(profile_get ExpirationDate raw)" || got=""
+  limit="$(date -u -v+1y +%Y-%m-%dT%H:%M:%SZ)" # same format, so the strings compare as times
+  [[ "$got" == 2???-* && "$got" > "$limit" ]] ||
+    fail "profile expires ${got:-at an unreadable date}, want at least a year from now; after that date $WOULD"
+
+  # A claim is allowed when the profile's value, or one element of it, equals it or is a
+  # wildcard that it starts with. Arrays are checked element by element.
+  if ! bad="$(jq -rn --argjson claims "$claims" --argjson allow "$allow" '
+    def allowed($c): . == $c or
+      (type == "string" and ($c | type) == "string" and endswith("*") and (.[:-1] as $p | $c | startswith($p)));
+    $claims | to_entries[]
+    | select(.key | startswith("com.apple.security.") | not)
+    | .key as $k
+    | if ($allow | has($k) | not) then "\($k) (no such key)"
+      else (.value | if type == "array" then .[] else . end) as $c
+        | select([$allow[$k] | if type == "array" then .[] else . end | allowed($c)] | any | not)
+        | "\($k) = \($c)"
+      end' 2>/dev/null)"; then
+    fail "entitlement claims cannot be compared with the profile: $WOULD"
+  fi
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || fail "entitlement $line is not allowed by the profile; $WOULD"
+  done <<<"$bad"
+
+  if codesign -d --extract-certificates="$T/cert" "$APP" >/dev/null 2>&1 && [[ -s "$T/cert0" ]]; then
+    cert="$(base64 -i "$T/cert0")"
+  fi
+  while got="$(profile_get "DeveloperCertificates.$i" raw)"; do
+    [[ -n "$cert" && "$got" == "$cert" ]] && listed=1
+    i=$((i + 1))
+  done
+  ((listed)) ||
+    fail "certificate that signed the app is not among the profile's DeveloperCertificates; $WOULD"
+}
+static_checks
 
 # --- Launch checks, all on copies ---
 # await PID SECONDS: sets RC and TIMED_OUT (macOS has no timeout command). A process this kills

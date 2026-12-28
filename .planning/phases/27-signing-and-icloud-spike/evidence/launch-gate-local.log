@@ -1,0 +1,14 @@
+# 27-01 local signing proof: --static verdict against the fixture binary's exit code (2026-12-28)
+# Fixture bundle app.portty.launchgate-fixture, run directly, never through LaunchServices.
+# Rows a to c: Developer ID (team S2K7P43927), row d: ad-hoc (build.yml's canary). All --timestamp=none.
+macOS 27.3.1
+System Integrity Protection status: enabled.
+row=a static=OK exit=0
+row=b static=FAIL exit=137
+  FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.application-identifier com.apple.developer.team-identifier com.apple.developer.ubiquity-kvstore-identifier; Portty.app, its background service and the portty command would not launch
+row=c static=FAIL exit=137
+  FAIL: entitlement com.apple.application-identifier is '', want S2K7P43927.app.portty.launchgate-fixture; Portty.app, its background service and the portty command would not launch
+  FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.developer.endpoint-security.client; Portty.app, its background service and the portty command would not launch
+row=d static=FAIL exit=137
+  FAIL: entitlement com.apple.application-identifier is '', want S2K7P43927.app.portty.launchgate-fixture; Portty.app, its background service and the portty command would not launch
+  FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.developer.endpoint-security.client; Portty.app, its background service and the portty command would not launch
