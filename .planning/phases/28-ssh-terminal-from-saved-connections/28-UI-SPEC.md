@@ -195,7 +195,7 @@ Caption under the segmented control:
 | Choice | Caption | Behavior |
 |--------|---------|----------|
 | Automatic | **Uses your SSH config, SSH agent and keys, then asks for a password.** | Nothing forced |
-| Key File | **Uses this key. If it has a passphrase, ssh asks for it in the tab.** | That identity only |
+| Key File | **Tries this key first. If it has a passphrase, ssh asks for it in the tab.** | That identity before any `IdentityFile` in the SSH config; other keys in the agent aren't offered |
 | Password | **ssh asks for the password in the tab. Keys aren't tried.** | Public-key authentication off; password and keyboard-interactive (one-time codes) allowed |
 
 Footnote (caption): **Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config.**
