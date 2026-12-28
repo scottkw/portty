@@ -49,9 +49,11 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 | Probe on office: app | PENDING | | | |
 | Probe on office: daemon | PENDING | | | |
 | Probe on office: command through the symlink | PENDING | | | |
-| Real App ID in the VM: app | PENDING | | | |
-| Real App ID in the VM: daemon | PENDING | | | |
-| Real App ID in the VM: command through the symlink | PENDING | | | |
+| Real App ID in the VM: app | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | Process still alive 10 s after `open`; canary exit 137 in the same run |
+| Real App ID in the VM: daemon | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | `/health` answered v2.9.0 and `portty list` worked |
+| Real App ID in the VM: command through the symlink | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | `--version` printed v2.9.0, also without the symlink |
+
+**A wrong-App-ID profile is not killed by macOS (finding, 2026-12-28).** The same build signed with the probe's profile was refused by the static checks (exit 1), but in the VM (macOS 27.3, SIP enabled, canary killed in the same run) its command, symlink, daemon and app all ran. The guest log shows `taskgated-helper` disallowing `com.apple.application-identifier` and `amfid` calling it a "Soft-restriction provisioning profile validation failure". So for this mismatch only the static checks stop a release, on GitHub and on a Mac with SIP on. Not tried: a mismatch in any other entitlement. Plan 27-04 Task 2 expected exit 137 here.
 
 The `portty` command of success criterion 1 is proven on the two real Macs by `portty-probe` (CONTEXT, Test build identity: the real App ID never runs there with new entitlements) and as the real `portty` in the VM.
 

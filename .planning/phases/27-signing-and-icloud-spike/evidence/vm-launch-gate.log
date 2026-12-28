@@ -1,0 +1,45 @@
+Phase 27, plan 04, task 2: the full launch gate in the VM portty-test, 2026-12-28 (UTC)
+Both builds: branch a4227e09 as v2.9.0, app.portty.Portty, new certificate, spike/icloud/portty-real.entitlements.plist.
+good: build/Portty.provisionprofile, notarized and stapled. mismatched: the probe's profile, never notarized.
+Built with Wails CLI v2.16.0 (go.mod pins v2.10.2), accepted for these test builds; vmpreview and wailsassets tags.
+Gate: VERIFY_LAUNCH_OK=1 EXPECTED_VERSION=v2.9.0 SIGN_IDENTITY=-, no CANARY_SURVIVOR (strict), script of 3f478f73.
+
+ProductName:		macOS
+ProductVersion:		27.3
+BuildVersion:		26C62
+System Integrity Protection status: enabled.
+gate=good exit=0
+macOS 27.3
+System Integrity Protection status: enabled.
+shell: Killed: 9
+canary: exit=137
+OK: app, daemon, command and symlink launch; the canary was killed
+gate=mismatched exit=1
+FAIL: entitlement com.apple.application-identifier = S2K7P43927.app.portty.Portty is not allowed by the profile; Portty.app, its background service and the portty command would not launch
+macOS 27.3
+System Integrity Protection status: enabled.
+shell: Killed: 9
+canary: exit=137
+
+FINDING: the mismatched build was refused by the static half only. It has no 'FAIL: launch' line:
+macOS 27.3 with SIP enabled ran its command, symlink, daemon (/health and list) and app. The plan expected exit 137.
+
+Guest log during the mismatched run (/usr/bin/log show, amfid and taskgated-helper):
+21:11:54.904 Df amfid /private/tmp/pg.4du7GA/canary/Portty.app/Contents/MacOS/Portty not valid: Error Domain=AppleMobileFileIntegrityError Code=-424 "The file is adhoc signed but contains restricted entitlements"
+21:11:55.708 Df taskgated-helper Checking profile: Portty Probe Developer ID
+21:11:55.708 Df taskgated-helper allowing entitlement(s) for app.portty.Portty due to provisioning profile (isUPP: 1)
+21:11:55.711 Df taskgated-helper Checking profile: Portty Probe Developer ID
+21:11:55.711 E  taskgated-helper ProfileGrantsEntitlement matchEntitlement failed value match for entitlement: com.apple.application-identifier
+21:11:55.711 E  taskgated-helper app.portty.Portty: Unsatisfied entitlements: com.apple.application-identifier
+21:11:55.711 E  taskgated-helper Disallowing: app.portty.Portty
+21:11:55.711 E  amfid Soft-restriction provisioning profile validation failure: Error Domain=AppleMobileFileIntegrityError Code=-413 "No matching profile found"
+
+after:
+portty processes: 0
+portty jobs: 0
+pg folders: 0
+LaunchAgents naming portty: 0
+
+Host, same build: verify-launch.sh mismatched/Portty.app --static
+FAIL: entitlement com.apple.application-identifier = S2K7P43927.app.portty.Portty is not allowed by the profile; Portty.app, its background service and the portty command would not launch
+exit=1
