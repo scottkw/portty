@@ -12,9 +12,22 @@ A terminal session started on one Mac can be attached to from another Mac (or a 
 
 v2.1 Host Shortcuts shipped 2026-12-05 (Phases 24-26, 12/12 requirements), released as v2.1.0: Send Keys sends each Mac's own configured system shortcuts, and the CI flakes from v2.0 are fixed. v2.0 Desktop Sharing shipped 2026-11-28 (Phases 17-23, 37/39 requirements, 2 partial on human-only checks), released as v2.0.0 and then v2.0.1. Portty now shares the whole desktop over WebRTC to the Portty app, a browser and an iPhone, in always-available and click-to-share modes, and updates install themselves. v1.2 Previews, Remote URLs, Mobile shipped 2026-11-23 (v1.2.0); v1.1 Hardening shipped 2026-11-19 as the first public release. See `.planning/MILESTONES.md`.
 
-## Next Milestone
+## Current Milestone: v3.0 SSH & SFTP
 
-Not started. Start with `/gsd-new-milestone`. Candidates are in Active below and in `.planning/milestones/v2.1-MILESTONE-AUDIT.md`.
+**Goal:** Connect to any SSH server from Portty, with a terminal that works like today's Portty sessions, a two-pane file browser, and saved connections that can sync through iCloud.
+
+**Target features:**
+- Connection catalog: saved SSH/SFTP connections, with opt-in iCloud sync
+- Credentials in the Keychain, opt-in per connection, with a separate opt-in for iCloud sync. The user chooses passwords and passphrases only, or private keys too
+- SSH terminal with the same look, settings and behavior as a Portty shell; when the link drops, the tab and history stay and a Reconnect button appears
+- Two-pane SFTP browser (local left, remote right), starting from AgentHub's file browser: transfer, rename, move, delete, new folder, permissions
+- Files over SFTP: preview, open in a Mac editor with upload on save, built-in text editor
+
+**Key context:**
+- SSH tabs run in the daemon like other sessions: they survive quitting Portty and can be shared to the other Mac, a browser or the iPhone
+- SFTP and the catalog appear only in the Mac app, not in the browser or iPhone view
+- Portty reads the existing `~/.ssh/config`, ssh-agent and `known_hosts`, and always warns when a host key changes
+- Main risk: the current signing setup has no iCloud or Keychain-sharing entitlements. Local-only storage must work without them
 
 ## Requirements
 
@@ -62,7 +75,15 @@ Not started. Start with `/gsd-new-milestone`. Candidates are in Active below and
 
 ### Active
 
-Next-milestone candidates (from v2.1):
+v3.0 SSH & SFTP (detailed in `.planning/REQUIREMENTS.md` once defined):
+
+- [ ] Saved connection catalog with opt-in iCloud sync
+- [ ] Opt-in Keychain storage of credentials per connection, with separate opt-in iCloud sync and a choice of passwords/passphrases only or private keys too
+- [ ] SSH terminal sessions that match Portty shell sessions, with a Reconnect button after a dropped link
+- [ ] Two-pane SFTP browser with transfers and file management, including permissions
+- [ ] SFTP preview, open in a Mac editor with upload on save, and a built-in text editor
+
+Later candidates, not in v3.0 (from v2.1):
 
 - [ ] IN-02: post F-key and keypad chords with Fn/NumericPad (`KeyFlags`), needed before new Send Keys items (desktops 1-9, screenshots, Show Desktop) built on the reported shortcuts
 - [ ] Desktop stall clock stamped at first publish, not before `src.Start` (v2.1 Phase 24 WR-01/IN-01)
@@ -86,7 +107,7 @@ Carried over:
 
 - AI agent CLI management (detection, picker, agent status, agent bridge): commoditized; Portty is a plain terminal
 - Hub session grid: replaced by a simpler tabs + sidebar model
-- File browser/editor: not needed for remote terminal control
+- File browser for Portty shares and peers: the v3.0 browser is for SFTP connections, in the Mac app only (narrowed 2026-12-28; was "File browser/editor: not needed")
 - Session chat: not needed (user decision 2026-11-15; removed in Phase 2)
 - Windows and Linux: both target machines are Macs; removing them cuts maintenance a lot
 - Claude Code Remote Control as the solution: needs a full terminal, not just the Claude session
@@ -111,7 +132,7 @@ Carried over:
 - **License**: MIT. Keep the root `LICENSE` (MIT, "Copyright (c) 2026 Ken Scott"). README and package metadata (e.g. `frontend/package.json` `license`) state MIT — the user requires the code to be MIT licensed
 - **Platform**: macOS only, Apple Silicon only, minimum macOS 14 (since v2.0). Both target machines are Apple Silicon MacBook Airs.
 - **Tech stack**: Keep the inherited stack (Go/Wails/React, system tailscaled). v2.0 adds pion/webrtc and native macOS capture (ScreenCaptureKit, VideoToolbox, CGEvent).
-- **Network**: Remote access only over the user's tailnet. No new relay servers or cloud dependencies.
+- **Network**: Remote access to Portty's own Macs only over the user's tailnet. No new relay servers or cloud dependencies. Two exceptions since v3.0: outgoing SSH/SFTP to any host the user adds, and opt-in iCloud sync.
 - **Security**: Keep token-gated, tailnet-only share links and the CSP intact through the refactor. Remote write access to a shell is powerful.
 - **Deletion discipline**: Chesterton's Fence. Read each piece and know why it exists before removing it, especially in daemon, relay, and capability code shared between kept and removed features.
 
@@ -154,6 +175,9 @@ Carried over:
 | Mac-reported shortcuts ride an optional field on the hello and on control-granting rights, protocol version unchanged | Older viewers ignore it; guests get control after their hello, so rights must carry it too | ✓ Good — v2.1 Phase 25; three viewer surfaces proven in the VM |
 | Owner's office-Mac rc check replaced by VM browser and emulated-iPhone checks | The owner asked "Can't you do this with the VMs?" | ⚠️ Revisit — real iPhone (iOS Safari) not covered; optional follow-up |
 | `portty kill`/`rename`/`unshare` resolve names like share/attach, but need at least 8 characters for an ID prefix | A one-letter abbreviation of a name must never kill or unshare an unrelated session | ✓ Good — Phase 16 (code review WR-01); unshare added by quick 261123-kcr (audit W-2) |
+| Add SSH and SFTP to any host; bring back a file browser and editor for SFTP only | User wants SSH servers and their files in the same app as Portty shells (user decision 2026-12-28) | — Pending (v3.0) |
+| iCloud sync of connections and credentials is opt-in and off by default | Credentials leave the Mac only when the user asks; Portty must work without iCloud (user decision 2026-12-28) | — Pending (v3.0) |
+| A dropped SSH link waits for the user to click Reconnect; no auto-reconnect or tmux | User decision 2026-12-28 | — Pending (v3.0) |
 
 ## Evolution
 
@@ -173,4 +197,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-05 after v2.1 milestone*
+*Last updated: 2026-12-28 at the start of milestone v3.0*

@@ -1,38 +1,33 @@
 ---
 gsd_state_version: "1.0"
-milestone: v2.1
-milestone_name: Host Shortcuts
-status: Awaiting next milestone
-stopped_at: Phase 26 complete, v2.1.0 published, milestone ready to close
-last_updated: "2026-12-05T17:03:28.522Z"
-last_activity: 2026-12-05
-last_activity_desc: Milestone v2.1 completed and archived
-state_head: b35a91d3ecc1846a22c5c45db2797aee425e4a68
+milestone: v3.0
+milestone_name: SSH & SFTP
+status: planning
+last_updated: "2026-12-28T14:09:01.152Z"
+last_activity: 2026-12-28
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 8
-  completed_plans: 8
-  percent: 100
-current_phase: 26
-current_phase_name: v2.1.0 Release
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-03)
+See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Milestone v2.1 close-out (all phases complete, v2.1.0 published)
+**Current focus:** Milestone v3.0 SSH & SFTP (defining requirements)
 
 ## Current Position
 
-Phase: Milestone v2.1 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-05 — Milestone v2.1 completed and archived
+Status: Defining requirements
+Last activity: 2026-12-28 — Milestone v3.0 started
 
 
 ## Performance Metrics
