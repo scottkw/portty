@@ -116,7 +116,7 @@ Plans:
 
 - [x] 27-01-PLAN.md — Launch gate: profile checks, launch checks and canary, in build.yml and release.yml; PROFILE= in sign-bundle.sh (wave 1)
 - [x] 27-02-PLAN.md — Portty Probe test app with its own App ID, its signing script and owner command sheet, results sheet (wave 1)
-- [ ] 27-03-PLAN.md — One owner stop (Apple portal, notary login, push OK); profile committed, gate run on a GitHub runner, probe notarized (wave 2)
+- [x] 27-03-PLAN.md — One owner stop (Apple portal, notary login, push OK); profile committed, gate run on a GitHub runner, probe notarized (wave 2)
 - [x] 27-04-PLAN.md — Test VM on the external drive; real App ID passes the gate, mismatched build refused, owner steps rehearsed; probe started on the home Mac (wave 3)
 - [ ] 27-05-PLAN.md — Office Mac step, VM update test from v2.1.0, first sync window (wave 4)
 - [ ] 27-06-PLAN.md — Next-day recheck only if a route is still open, route for Phase 32, SIGN-02's remaining gap and TESTING.md records (wave 5)

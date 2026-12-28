@@ -37,6 +37,7 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 | Launch: symlink | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
 | Launch: daemon | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
 | Launch: app | started, no failure line | 2026-12-28 19:52 | evidence/runner-launch-gate.log | Proves that it starts, not that macOS accepts its entitlements |
+| Build with the decision applied | green, Build run 52387218834 (8b3527ad), second try | 2026-12-28 22:11 | evidence/runner-launch-gate.log | canary: exit=0 is reported, app, daemon, command and symlink start; first try found no free machine |
 | Owner's decision, if one was needed | "GitHub + VM check (Recommended)" | 2026-12-28 | the main session's question card, relayed to the executor | The plan's static-guard option: keep building on GitHub, where the file checks block a wrong profile; before each final release Claude also opens the release candidate in the virtual Mac, where macOS protection is on; this needs the external drive for each release |
 
 ## Launch with the new entitlements

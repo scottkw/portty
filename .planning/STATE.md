@@ -5,7 +5,7 @@ milestone_name: SSH & SFTP
 current_phase: 27
 current_phase_name: Signing and iCloud Spike
 status: executing
-stopped_at: Completed 27-04-PLAN.md; 27-03 still to be closed
+stopped_at: Completed 27-04-PLAN.md; 27-05 waits for the owner (office Mac, VM password)
 last_updated: "2026-12-28T22:06:59.843Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 27 execution started
@@ -14,7 +14,7 @@ progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 27 (Signing and iCloud Spike) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 27 execution started
 

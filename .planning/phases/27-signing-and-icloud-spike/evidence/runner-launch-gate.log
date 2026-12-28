@@ -5,3 +5,10 @@ System Integrity Protection status: disabled.
 canary: exit=0
 FAIL: canary survived: this Mac ran a copy with an entitlement nobody gave Portty, so the launch checks prove nothing here and only the static profile checks count
 ##[error]Process completed with exit code 1.
+
+GitHub Build run 52387218834, commit 8b3527ad (CANARY_SURVIVOR=report), second try, 2026-12-28 22:11
+macOS 26.7.3
+System Integrity Protection status: disabled.
+canary: exit=0
+NOTE: this Mac does not enforce entitlements (the canary survived); only the static profile checks guard this build
+OK: app, daemon, command and symlink launch; the canary survived, so only the static profile checks count
