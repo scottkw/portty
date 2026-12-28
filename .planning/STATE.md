@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
 status: planning
-last_updated: "2026-12-28T14:09:01.152Z"
+last_updated: "2026-12-28T16:14:16.000Z"
 last_activity: 2026-12-28
 progress:
-  total_phases: 0
+  total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,14 +20,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Milestone v3.0 SSH & SFTP (defining requirements)
+**Current focus:** v3.0 SSH & SFTP, Phase 27 Signing and iCloud Spike (Phase 28 can run beside it)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-28 — Milestone v3.0 started
+Phase: 27 of 32 (Signing and iCloud Spike); v3.0 runs Phases 27-32 (6 phases)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-28 — v3.0 roadmap created (6 phases, 50/50 requirements mapped)
+
+Progress: [░░░░░░░░░░] 0%
 
 
 ## Performance Metrics
@@ -168,6 +170,7 @@ Last activity: 2026-12-28 — Milestone v3.0 started
 ## Accumulated Context
 
 ### Roadmap Evolution
+- v3.0 SSH & SFTP roadmap created 2026-12-28: Phases 27-32 (signing and iCloud spike, SSH terminal, reconnect and saved credentials, SFTP browser, remote file editing, sync and v3.0.0 release); 50/50 requirements mapped
 - v2.1 Host Shortcuts roadmap created 2026-12-03: Phases 24-26 (CI reliability, Mac shortcuts in Send Keys, v2.1.0 release); 12/12 requirements mapped
 - v2.0 Desktop Sharing roadmap created 2026-11-24: Phases 17-23 (spike, self-install, unattended viewing, control, app and iPhone viewers, click-to-share, audio/quality/unlock/release); 39/39 requirements mapped
 - Phase 15 added: v1.2 Hardening (close pending v1.2 todos and flakes before milestone close; 2026-11-22)
@@ -178,6 +181,11 @@ Last activity: 2026-12-28 — Milestone v3.0 started
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [Roadmap v3.0]: Phase 27 (signed test build) blocks only Phase 32 and can run beside Phase 28. Sync route: iCloud key-value if it passes, else synced Keychain items (owner decision 2026-12-28); if both fail, stop and ask the owner
+- [Roadmap v3.0]: The SSH terminal (28) comes before saved credentials (29), unlike the research order: typing secrets at ssh's own prompts needs no Keychain or askpass, so a usable SSH tab does not wait on the unproven parts
+- [Roadmap v3.0]: The per-tab ssh supervisor and the sync-ready catalog format (stable IDs, modified times, tombstones) are built in Phase 28, so Phases 29 and 32 need no rework or migration
+- [Roadmap v3.0]: Any viewer may press Reconnect (owner decision 2026-12-28); a disconnected tab must survive an update (SSHT-08)
+- [Roadmap v3.0]: The new entitlements enter the shipping app only in Phase 32; Phases 28-31 must work on a build without them
 - [Roadmap v2.1]: Phase 24 (flaky CI tests) runs first, by the owner's decision of 2026-11-28
 - [Roadmap v2.1]: The Mac side (HKEY-01..06) and the web viewer (SKEY-01..04) are one phase, 25: a vertical slice proven end to end on a remapped Mac, not a server phase followed by a client phase
 - [Roadmap v2.1]: A guest's hello goes out view-only before admission, and control arrives in a later `rights` message, so HKEY-05's allowed-control guests need the field outside the hello (likely on the `rights` message); settle at Phase 25 discuss
@@ -417,6 +425,8 @@ Recent decisions affecting current work:
 
 ### Blockers/Concerns
 
+- [v3.0 Phase 27]: needs owner steps in the Apple portal (iCloud capability on the App ID, a Developer ID profile) and two Macs on one Apple Account. Apple's pages disagree on key-value sync for Developer ID apps
+- [v3.0 Phase 29]: askpass at a real sign-in and Keychain reads from the launchd daemon (screen locked, after an update) are unproven; prove them before building on them
 - [v2.0 Phase 20 M-05, RESOLVED 2026-11-27]: the window-share key gate limit (non-activating launcher panels can receive keys), accepted for Phase 20 only, is implemented in Phase 22 (d18a8e04: window-share keys also require the shared window to hold keyboard focus); VM G-11 PARTIAL (keys dropped by the raising check first), real-panel check M-214 deferred
 - [v2.0 Phase 18, RESOLVED 2026-11-26]: RC-WR04-stall was not a session stall: the portty-test guest clock was stepped forward 17 min by NTP (timed) mid-row, so wall-clock deltas showed a fake gap; ticks ran steadily (0.985/s) and nothing was held. Evidence: phases/18-self-installing-updates/evidence/RC-WR04-clockstep.log, debug/resolved/rc-wr04-stall.md (c06f8b65). Rig lesson: check the timed log or use monotonic/tick counts before calling a VM time gap a hang.
 - [v2.0]: Apple's persistent-content-capture entitlement request: filed, awaiting Apple (filed 2026-11-25, Request ID T558S9Q5B3, App ID app.portty.Portty; reported waits weeks to 2+ months); until it is granted, someone at the office Mac approves Screen Recording about monthly (DPRM-03 surfaces it)
@@ -581,13 +591,14 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-05
-Stopped at: Phase 26 complete, v2.1.0 published, milestone ready to close
+Last session: 2026-12-28
+Stopped at: v3.0 roadmap approved (Phases 27-32), ready to discuss Phase 27
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone. Candidates: IN-02 KeyFlags Fn/NumericPad widening; Phase 24 WR-01/IN-01 (stall clock stamped before src.Start); @catch (id) in the sibling .m bridges; the REQUIREMENTS Future list (installer follow-ups, clipboard sync, capture entitlement, new Send Keys items)
+- Run /gsd-discuss-phase 27; /gsd-discuss-phase 28 can run beside it
+- Later candidates, not in v3.0: IN-02 KeyFlags Fn/NumericPad widening; Phase 24 WR-01/IN-01 (stall clock stamped before src.Start); @catch (id) in the sibling .m bridges; the REQUIREMENTS Future list (installer follow-ups, clipboard sync, capture entitlement, new Send Keys items)
 - CIFL-01 watch: read the Build runs on main through about 2026-12-11 and confirm none needed a flake rerun
 - Optional (owner waiver of v2.1 Phase 26 SC2): run M-241 on the office Mac and a real iPhone (iOS Safari) on v2.1.0
 - Owner, if not yet done: v2.0 Phase 23 SC4 (installed copies on the home and office Macs updating through their updaters, M-93 step 3, M-172 step 4, M-171 Put Back), per TESTING.md

@@ -107,10 +107,67 @@
 
 ## Traceability
 
-Filled in by the roadmap.
+Each requirement maps to the phase that can verify all of it.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| SIGN-01 | Phase 27 | Pending |
+| SIGN-02 | Phase 27 | Pending |
+| SIGN-03 | Phase 32 | Pending (early evidence in Phase 27) |
+| CONN-01 | Phase 28 | Pending |
+| CONN-02 | Phase 30 | Pending (SSH half built in Phase 28) |
+| CONN-03 | Phase 28 | Pending |
+| CONN-04 | Phase 28 | Pending |
+| CONN-05 | Phase 28 | Pending |
+| CRED-01 | Phase 28 | Pending |
+| CRED-02 | Phase 29 | Pending |
+| CRED-03 | Phase 29 | Pending |
+| CRED-04 | Phase 29 | Pending |
+| CRED-05 | Phase 29 | Pending |
+| CRED-06 | Phase 29 | Pending |
+| CRED-07 | Phase 29 | Pending |
+| SSHT-01 | Phase 28 | Pending |
+| SSHT-02 | Phase 28 | Pending |
+| SSHT-03 | Phase 28 | Pending |
+| SSHT-04 | Phase 28 | Pending |
+| SSHT-05 | Phase 30 | Pending (SSH half built in Phase 28) |
+| SSHT-06 | Phase 29 | Pending |
+| SSHT-07 | Phase 29 | Pending |
+| SSHT-08 | Phase 29 | Pending |
+| SSHT-09 | Phase 28 | Pending |
+| SFTP-01 | Phase 30 | Pending |
+| SFTP-02 | Phase 30 | Pending |
+| SFTP-03 | Phase 30 | Pending |
+| SFTP-04 | Phase 30 | Pending |
+| SFTP-05 | Phase 30 | Pending |
+| SFTP-06 | Phase 30 | Pending |
+| SFTP-07 | Phase 30 | Pending |
+| SFTP-08 | Phase 30 | Pending |
+| SFTP-09 | Phase 30 | Pending |
+| SFTP-10 | Phase 30 | Pending |
+| SFTP-11 | Phase 30 | Pending |
+| SFTP-12 | Phase 30 | Pending |
+| SFTP-13 | Phase 30 | Pending |
+| FILE-01 | Phase 31 | Pending |
+| FILE-02 | Phase 31 | Pending |
+| FILE-03 | Phase 31 | Pending |
+| FILE-04 | Phase 31 | Pending |
+| FILE-05 | Phase 31 | Pending |
+| FILE-06 | Phase 31 | Pending |
+| FILE-07 | Phase 31 | Pending |
+| SYNC-01 | Phase 32 | Pending |
+| SYNC-02 | Phase 32 | Pending |
+| SYNC-03 | Phase 32 | Pending |
+| SYNC-04 | Phase 32 | Pending |
+| SYNC-05 | Phase 32 | Pending |
+| REL-03 | Phase 32 | Pending |
+
+**Coverage:**
+- v3.0 requirements: 50 total
+- Mapped to phases: 50
+- Unmapped: 0
+- Per phase: 27 (2), 28 (10), 29 (9), 30 (15), 31 (7), 32 (7)
 
 ---
 *Requirements defined: 2026-12-28*
+*Last updated: 2026-12-28 after roadmap creation (traceability filled, Phases 27-32)*
