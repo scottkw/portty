@@ -208,7 +208,7 @@ gate "$D"
 check "killed binary fails command, symlink, daemon and app" 1 \
   "FAIL: launch command: portty --version: killed by macOS at launch (exit 137)" \
   "FAIL: launch symlink" "FAIL: launch daemon" "FAIL: launch app" \
-  "Portty.app, its background service and the portty command would not launch"
+  "macOS may refuse to launch Portty.app, its background service and the portty command"
 
 D=$(make_case wrongversion)
 gate "$D"

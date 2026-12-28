@@ -43,3 +43,28 @@ LaunchAgents naming portty: 0
 Host, same build: verify-launch.sh mismatched/Portty.app --static
 FAIL: entitlement com.apple.application-identifier = S2K7P43927.app.portty.Portty is not allowed by the profile; Portty.app, its background service and the portty command would not launch
 exit=1
+
+Follow-up, 2026-12-28: what macOS itself kills. Guest, SIP enabled, `Portty --version` with HOME=/tmp/vt.
+All four signed with the new Developer ID certificate; noprofile and ungranted are not notarized.
+noprofile: the new entitlements, no embedded profile. ungranted: Portty's profile plus com.apple.developer.endpoint-security.client.
+
+Run by the main session with Gatekeeper off (assessments disabled), and again with it on (assessments enabled),
+with the same results both times:
+  new         off: exit=0 v2.9.0   on: exit=0 v2.9.0
+  mismatched  off: exit=0 v2.9.0   on: exit=0 v2.9.0
+  noprofile   off: exit=137        on: exit=137
+  ungranted   off: exit=137        on: exit=137
+
+Run again by the plan's executor, assessments enabled:
+  new: exit=0 v2.9.0
+  mismatched: exit=0 v2.9.0
+  noprofile: exit=137
+  ungranted: exit=137
+
+Host, verify-launch.sh --static (wording of that time):
+  noprofile exit=1: FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.application-identifier com.apple.developer.team-identifier com.apple.developer.ubiquity-kvstore-identifier keychain-access-groups
+  ungranted exit=1: FAIL: entitlement com.apple.developer.endpoint-security.client (no such key) is not allowed by the profile
+
+So macOS kills a missing profile and an entitlement the profile does not grant. It tolerates the profile of another
+App ID of the same team, which only the static check stops.
+Not tried: whether iCloud or Keychain access works in the mismatched build. Nor a profile of another team.

@@ -20,7 +20,7 @@ set -uo pipefail
 TEAM_ID="S2K7P43927" # equals updater.TeamID
 LABEL="app.portty.Portty.daemon"
 WAIT="${LAUNCH_WAIT:-30}"
-WOULD="Portty.app, its background service and the portty command would not launch"
+WOULD="macOS may refuse to launch Portty.app, its background service and the portty command"
 
 usage() {
   echo "Usage: scripts/verify-launch.sh APP [--static]" >&2
