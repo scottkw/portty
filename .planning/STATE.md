@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 27
 current_phase_name: Signing and iCloud Spike
 status: executing
-stopped_at: v3.0 roadmap approved (Phases 27-32), ready to discuss Phase 27
-last_updated: "2026-12-28T17:54:00.273Z"
+stopped_at: Completed 27-01-PLAN.md
+last_updated: "2026-12-28T18:07:56.254Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 27 execution started
-state_head: a0f4dffa72fd7cb2673c3adf01c0de00c60615ab
+state_head: dcbf2266bc3519910b0b254b4cb352c56bf1abf7
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 27 (Signing and iCloud Spike) — EXECUTING
-Plan: 1 of 6
-Status: Executing Phase 27
+Plan: 2 of 6
+Status: Ready to execute
 Last activity: 2026-12-28 — Phase 27 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -171,6 +171,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 17 P10 | 35 min | 2 tasks | 10 files |
 | Phase 17 P11 | 30min | 3 tasks | 12 files |
 | Phase 17 P12 | 43min | 3 tasks | 9 files |
+| Phase 27 P01 | 11min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -418,6 +419,9 @@ Recent decisions affecting current work:
 - [Phase 23]: 23-14/23-15: owner waived the office-Mac one-hour soak (M-232): "Go with the VM soak as proof and move on"; VM H-03 is the SC5 soak evidence
 - [Phase 23]: 23-15: owner decided "Let's go ahead and publish v2.0.0"; Claude pushed the v2.0.0 tag at 17406ffb on that approval (the plan said only the user pushes it); rc numbering ran to rc.9
 - [Phase 23]: 23-16: R-21 covers R-08..R-11 (R-11 via Checker.Latest on the real releases/latest JSON, not TestReleaseJSON); V-01, V-02, M-93 step 3, M-172 step 4 and M-171 not run, human_needed; M-169 part 2 waits for the release after v2.0
+- [Phase 27]: The launch gate is one script in both workflows; build.yml signs the canary ad-hoc
+- [Phase 27]: release.yml does not pass PROFILE until Phase 32, and build/entitlements.plist is unchanged
+- [Phase 27]: Every restricted claim needs a Developer ID profile of the team that allows it, lasts a year and lists the signing certificate
 
 ### Pending Todos
 
@@ -596,8 +600,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-28
-Stopped at: v3.0 roadmap approved (Phases 27-32), ready to discuss Phase 27
+Last session: 2026-12-28T18:07:56.220Z
+Stopped at: Completed 27-01-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

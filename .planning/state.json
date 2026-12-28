@@ -6,7 +6,7 @@
     {
       "number": "27",
       "name": "Signing and iCloud Spike",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "28",
@@ -39,5 +39,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 1 of 6 · 0% · executing"
   },
-  "updated_at": "2026-12-28T17:54:00.294Z"
+  "updated_at": "2026-12-28T18:07:55.577Z"
 }
