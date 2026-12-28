@@ -148,6 +148,8 @@ mkdir -p "$WORK/bin"
 cat >"$WORK/bin/codesign" <<'FAKE'
 #!/usr/bin/env bash
 echo "$*" >>"${FAKE_LOG:-/dev/null}"
+# FAKE_SEE: record, per call, whether that file is already there (the profile before signing).
+[[ -n "${FAKE_SEE:-}" ]] && { [[ -f "$FAKE_SEE" ]] && echo present || echo absent; } >>"$FAKE_LOG.seen"
 target="${*: -1}"
 if [[ -n "${FAKE_BAD_PATH:-}" && "$target" == *"$FAKE_BAD_PATH"* ]]; then
   FAKE_VERIFY_RC="${FAKE_BAD_VERIFY_RC:-${FAKE_VERIFY_RC:-0}}"
@@ -356,6 +358,49 @@ for key in CFBundleIdentifier CFBundleExecutable; do
     fail "plist without $key exits 1 with a clear ERROR naming $key and signs nothing (WR-03)" "rc $RC, out: $OUT, log: $(cat "$LOG")"
   fi
 done
+
+# PROFILE= (SIGN-02): optional, copied to Contents/embedded.provisionprofile before signing.
+EMBEDDED=Contents/embedded.provisionprofile
+if [[ ! -e "$WORK/order/Portty.app/$EMBEDDED" ]]; then
+  pass "PROFILE unset embeds no profile (the four calls above are today's signature)"
+else
+  fail "PROFILE unset embeds no profile"
+fi
+
+printf 'profile\0bytes\n' >"$WORK/test.provisionprofile"
+APP="$WORK/profile/Portty.app"
+mkdir -p "$WORK/profile"
+cp -R "$WORK/order/Portty.app" "$APP"
+LOG="$WORK/profile.log"
+: >"$LOG"
+env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" FAKE_SEE="$APP/$EMBEDDED" SIGN_IDENTITY="Test Identity" \
+  PROFILE="$WORK/test.provisionprofile" bash "$SIGNER" "$APP" >/dev/null 2>&1
+RC=$?
+if [[ $RC -eq 0 && $(grep -c -- '--force' "$LOG") -eq 4 && $(grep -c . "$LOG") -eq 4 &&
+  $(grep -c '^present$' "$LOG.seen") -eq 4 ]] && cmp -s "$WORK/test.provisionprofile" "$APP/$EMBEDDED"; then
+  pass "PROFILE is embedded byte for byte before the same four codesign calls"
+else
+  fail "PROFILE is embedded byte for byte before the same four codesign calls" "rc $RC, log: $(cat "$LOG")"
+fi
+
+# refused_profile NAME BUNDLE_ID PROFILE WANT_TEXT: exit 1, nothing copied, no codesign call.
+refused_profile() {
+  local app log out rc
+  app=$(make_app "refused$PASS$FAIL" 14.0 14.0 "$2" arm64)
+  log="$WORK/refused$PASS$FAIL.log"
+  : >"$log"
+  out=$(env PATH="$WORK/bin:$PATH" FAKE_LOG="$log" SIGN_IDENTITY="Test Identity" PROFILE="$3" bash "$SIGNER" "$app" 2>&1)
+  rc=$?
+  if [[ $rc -eq 1 && "$out" == *"$4"* && ! -s "$log" && ! -e "$app/$EMBEDDED" ]]; then
+    pass "$1"
+  else
+    fail "$1" "rc $rc, out: $out, log: $(cat "$log")"
+  fi
+}
+refused_profile "PROFILE naming a missing file exits 1, copies and signs nothing" app.portty.Portty \
+  "$WORK/no.provisionprofile" "ERROR: provisioning profile not found"
+refused_profile "PROFILE with a wrong CFBundleIdentifier copies and signs nothing" app.portty.Other \
+  "$WORK/test.provisionprofile" "nothing signed"
 
 GOT_ENT=$(plutil -convert json -o - "$ENT" | jq -S -c .)
 if [[ "$GOT_ENT" == '{"com.apple.security.network.client":true,"com.apple.security.network.server":true}' ]]; then
