@@ -110,7 +110,17 @@ Full details: `.planning/milestones/v2.1-ROADMAP.md`. Audit: `.planning/mileston
   3. A signed build whose entitlements do not match its profile stops the release pipeline before anything is published, with a message naming what would not launch. A good build passes the same gate, which runs the signed app, daemon and CLI. (SIGN-02)
   4. In a VM, updating v2.1.0 to the test build shows whether a live shell session and the Screen Recording and Accessibility permissions survive. The result is recorded as early evidence for SIGN-03, which closes in Phase 32. (SIGN-01)
 
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+
+- [ ] 27-01-PLAN.md — Launch gate: profile checks, launch checks and canary, in build.yml and release.yml; PROFILE= in sign-bundle.sh (wave 1)
+- [ ] 27-02-PLAN.md — Portty Probe test app with its own App ID, its signing script and owner command sheet, results sheet (wave 1)
+- [ ] 27-03-PLAN.md — One owner stop (Apple portal, notary login, push OK); profile committed, gate run on a GitHub runner, probe notarized (wave 2)
+- [ ] 27-04-PLAN.md — Test VM on the external drive; real App ID passes the gate, mismatched build refused, owner steps rehearsed; probe started on the home Mac (wave 3)
+- [ ] 27-05-PLAN.md — Office Mac step, VM update test from v2.1.0, first sync window (wave 4)
+- [ ] 27-06-PLAN.md — Next-day recheck only if a route is still open, route for Phase 32, SIGN-02's remaining gap and TESTING.md records (wave 5)
+
 **Notes**:
 - Owner steps first: in the Apple portal, the iCloud capability on the App ID and a Developer ID profile. Claude writes each step out and tries what it can in the VM before handing it over. The test build must not replace the installed Portty on the office Mac.
 - This phase can run beside Phase 28 and blocks only Phase 32. The launch gate ships whatever the iCloud result is.
@@ -234,7 +244,7 @@ Full details: `.planning/milestones/v2.1-ROADMAP.md`. Audit: `.planning/mileston
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 27. Signing and iCloud Spike | v3.0 | 0/TBD | Not started | - |
+| 27. Signing and iCloud Spike | v3.0 | 0/6 | Not started | - |
 | 28. SSH Terminal from Saved Connections | v3.0 | 0/TBD | Not started | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 0/TBD | Not started | - |
 | 30. SFTP Browser and Transfers | v3.0 | 0/TBD | Not started | - |
