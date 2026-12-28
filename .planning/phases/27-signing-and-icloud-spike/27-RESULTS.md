@@ -1,0 +1,125 @@
+# Phase 27: results (SIGN-01, SIGN-02)
+
+## Rules
+
+- The only Mac labels are `home` and `office`. No account names, e-mail addresses, host names or home paths.
+- A nonce of this Mac that the other Mac echoes back inside a named window is conclusive for PASS, even from one window. The echo may be read from either Mac's `status` output.
+- A value that is absent is never conclusive from one window: FAIL needs a 15 minute window and a recheck at least 18 hours later.
+- A one-way arrival, a same-Mac read or a stale nonce is never a pass.
+- Nothing from the VM, and no Mac's read of its own value, counts as sync.
+
+## Setup facts
+
+| Fact | Result | When (UTC) | Evidence | Notes |
+|------|--------|------------|----------|-------|
+| Release certificate serial | 2E47997D90B13B39 | 2026-12-28 | `codesign -d --extract-certificates` of the installed Portty 2.1.0 (`spctl`: Notarized Developer ID), read with `openssl` | Developer ID Application, team S2K7P43927. This is the one to pick in the portal |
+| Release certificate expiry | 2027-02-01T22:12:15Z | 2026-12-28 | same | **35 days from 2026-12-28.** See "Certificate expiry" below |
+| Same certificate as this Mac's signing identity | yes | 2026-12-28 | `security find-identity -v -p codesigning`, compared by fingerprint | The only Developer ID Application identity of the team on this Mac. Both profiles name the same certificate |
+| Notary login `portty-notarize` present | no | 2026-12-28 | `xcrun notarytool history --keychain-profile portty-notarize`, exit 69, output discarded | 27-03 asks the owner for the one-time `store-credentials` command |
+| Probe profile (27-03) | PENDING | | | |
+| Portty profile (27-03) | PENDING | | | |
+
+### Certificate expiry
+
+Signing anything new after 2027-02-01 needs a new Developer ID Application certificate, a new profile that lists it (both App IDs), and new certificate secrets for `release.yml`. Apps already signed with a secure timestamp are expected to keep launching. Not checked: whether a profile created with the expiring certificate still gets an expiry a year or more out (the launch gate requires that), and whether the CI secret holds this same certificate. The owner may prefer to make the new certificate before creating the profiles in 27-03.
+
+## Runner (launch gate on GitHub)
+
+| Check | Result | When (UTC) | Evidence | Notes |
+|-------|--------|------------|----------|-------|
+| Canary exit | PENDING | | | |
+| `csrutil status` line | PENDING | | | |
+| Launch: command `--version` | PENDING | | | |
+| Launch: symlink | PENDING | | | |
+| Launch: daemon | PENDING | | | |
+| Launch: app | PENDING | | | |
+| Owner's decision, if one was needed | PENDING | | | |
+
+## Launch with the new entitlements
+
+| Build and role | Result | When (UTC) | Evidence | Notes |
+|----------------|--------|------------|----------|-------|
+| Probe on home: app | PENDING | | | |
+| Probe on home: daemon | PENDING | | | |
+| Probe on home: command through the symlink | PENDING | | | |
+| Probe on office: app | PENDING | | | |
+| Probe on office: daemon | PENDING | | | |
+| Probe on office: command through the symlink | PENDING | | | |
+| Real App ID in the VM: app | PENDING | | | |
+| Real App ID in the VM: daemon | PENDING | | | |
+| Real App ID in the VM: command through the symlink | PENDING | | | |
+
+The `portty` command of success criterion 1 is proven on the two real Macs by `portty-probe` (CONTEXT, Test build identity: the real App ID never runs there with new entitlements) and as the real `portty` in the VM.
+
+## Sync
+
+Allowed words per direction: PENDING, ARRIVED, OPEN, NOT ARRIVED, NOT PROVEN. Before the recheck of 27-06 an absent value is always OPEN, never NOT ARRIVED. Per pair: PENDING, PASS, OPEN, FAIL, NOT PROVEN.
+
+| Pair | home to office | office to home | Pair result | Window start and end (UTC) | Minutes to arrive | Evidence |
+|------|----------------|----------------|-------------|----------------------------|-------------------|----------|
+| kv-app | PENDING | PENDING | PENDING | | | |
+| kv-daemon | PENDING | PENDING | PENDING | | | |
+| kc-app | PENDING | PENDING | PENDING | | | |
+| kc-daemon | PENDING | PENDING | PENDING | | | |
+
+### Route tables
+
+"Both" means both directions of that pair arrived, shown by an echoed nonce. "One way" means only that direction arrived. Every cell is one of the 16 states a route can be in.
+
+**Key-value route** (the app pair decides, because Portty's key-value store will live in the app):
+
+| app pair \ daemon pair | both | home to office only | office to home only | none |
+|---|---|---|---|---|
+| both | PASS | PASS | PASS | PASS |
+| home to office only | FAIL | FAIL | FAIL | FAIL |
+| office to home only | FAIL | FAIL | FAIL | FAIL |
+| none | FAIL | FAIL | FAIL | FAIL |
+
+**Keychain route** (the daemon pair decides, because success criterion 2 asks for the other Mac's launchd daemon):
+
+| daemon pair \ app pair | both | home to office only | office to home only | none |
+|---|---|---|---|---|
+| both | PASS | PASS | PASS | PASS |
+| home to office only | FAIL | FAIL | FAIL | FAIL |
+| office to home only | FAIL | FAIL | FAIL | FAIL |
+| none | FAIL | FAIL | FAIL | FAIL |
+
+FAIL in both tables is written only after the recheck; until then the pair is OPEN. The state of the pair that does not decide goes into the notes: Phase 32 must know, for example, that the daemon gets no key-value data.
+
+**Route line:**
+
+| Key-value route | Keychain route | Route for Phase 32 | Credentials (SYNC-03) |
+|---|---|---|---|
+| PASS | PASS | iCloud key-value | synced Keychain items |
+| PASS | FAIL | iCloud key-value | not possible by this route, owner decides when Phase 32 is planned |
+| FAIL | PASS | synced Keychain items | synced Keychain items |
+| FAIL | FAIL | none, owner decision | not possible by this route, owner decides when Phase 32 is planned |
+
+## VM update from v2.1.0 to the test build
+
+| Item | Result | When (UTC) | Evidence | Notes |
+|------|--------|------------|----------|-------|
+| Live session survives | PENDING | | | |
+| Screen Recording grant survives | PENDING | | | |
+| Accessibility grant survives | PENDING | | | |
+| No new permission prompt | PENDING | | | |
+
+## Route
+
+Recheck: PENDING
+
+Route for Phase 32: PENDING
+
+Credentials (SYNC-03): PENDING
+
+## Resume
+
+- Waiting for: plan 27-03, the owner's one stop (Apple portal for both App IDs and profiles, the notary login, OK to push the branch).
+- Since: 2026-12-28.
+- Continue with: `/gsd-execute-phase 27`.
+
+## Carried to Phase 32
+
+- `release.yml` passes `PROFILE=build/Portty.provisionprofile` and `build/entitlements.plist` gains the four keys, in one change.
+- When Apple grants request T558S9Q5B3, enable it on the App ID, regenerate the one profile and replace the file.
+- M-248: the launch gate step of `release.yml` has not run on a tag; its first tag run comes before v3.0.0 is published.
