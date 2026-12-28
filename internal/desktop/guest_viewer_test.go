@@ -36,6 +36,7 @@ type guestEnv struct {
 	events []desktop.GuestEvent
 	peer   func(addr string) (int64, string, error) // nil answers with the caller's own identity
 	idents map[string]desktop.Identity              // node name to the identity the route resolved
+	owners map[string]desktop.Identity              // media address to the joined guest it belongs to
 }
 
 func (e *guestEnv) record(ev desktop.GuestEvent) {
@@ -64,7 +65,7 @@ func guestIdent(uid int64, node string) desktop.Identity {
 func newGuestEnv(t *testing.T, mod func(*desktop.Deps)) *guestEnv {
 	t.Helper()
 	desktop.AllowLoopbackForTest()
-	e := &guestEnv{idents: map[string]desktop.Identity{}}
+	e := &guestEnv{idents: map[string]desktop.Identity{}, owners: map[string]desktop.Identity{}}
 	e.admitOK.Store(true)
 	gs, err := desktop.NewGuestShare(nil, e.record)
 	if err != nil {

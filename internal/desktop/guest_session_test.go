@@ -79,11 +79,24 @@ func (e *guestEnv) joinGuestCaps(ctx context.Context, t *testing.T, uid int64, n
 		return false
 	})
 	readType(ctx, t, c, "rights")
-	// The media check asks tailscaled who owns the peer address; every loopback
-	// guest has the same one, so the fake answers for the guest joining now (guests
-	// are joined one at a time, each waited for until its channel is open).
+	// The media check asks tailscaled who owns the peer address, up to twice and
+	// from its own goroutine, so it can run after the next guest has joined. Every
+	// guest has its own loopback port: a new one belongs to the guest joining now
+	// (its first lookup is awaited below) and keeps that answer.
+	looked := make(chan struct{})
+	seen := sync.OnceFunc(func() { close(looked) })
 	e.mu.Lock()
-	e.peer = func(string) (int64, string, error) { return uid, ident.StableID, nil }
+	e.peer = func(addr string) (int64, string, error) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		who, ok := e.owners[addr]
+		if !ok {
+			who = ident
+			e.owners[addr] = who
+			seen()
+		}
+		return who.UserID, who.StableID, nil
+	}
 	e.mu.Unlock()
 	lc := newLoopbackClient(t)
 	for _, f := range extra {
@@ -108,6 +121,11 @@ func (e *guestEnv) joinGuestCaps(ctx context.Context, t *testing.T, uid int64, n
 	case <-open:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the input channel did not open")
+	}
+	select {
+	case <-looked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the guest's media address was never looked up")
 	}
 	return g
 }
