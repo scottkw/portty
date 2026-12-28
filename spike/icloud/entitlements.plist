@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.application-identifier</key>
+	<string>S2K7P43927.app.portty.iCloudProbe</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>S2K7P43927</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>S2K7P43927.app.portty.iCloudProbe</string>
+	</array>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>S2K7P43927.app.portty.iCloudProbe</string>
+</dict>
+</plist>
