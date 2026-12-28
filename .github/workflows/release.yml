@@ -41,6 +41,9 @@ jobs:
       - name: Run bundle gate tests (REL-01)
         run: bash tests/verify-bundle.test.sh
 
+      - name: Run launch gate tests (SIGN-02)
+        run: bash tests/verify-launch.test.sh
+
       # TestNoFakeWhoIsInRelease lists the wailsassets build, whose embed pattern
       # needs frontend/dist to exist.
       - name: Ensure frontend/dist exists for embed
@@ -248,6 +251,11 @@ jobs:
             --wait --timeout 60m
           xcrun stapler staple build/bin/Portty.app
           bash scripts/verify-bundle.sh build/bin/Portty.app --notarized
+
+      # Notarization and Gatekeeper pass an app that macOS kills at launch for its entitlements.
+      # Runs while build.keychain still exists (it signs the canary).
+      - name: App, background service and command launch (SIGN-02)
+        run: EXPECTED_VERSION="$GITHUB_REF_NAME" SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" bash scripts/verify-launch.sh build/bin/Portty.app
 
       - name: Create and sign DMG
         run: |

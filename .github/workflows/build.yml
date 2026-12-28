@@ -50,6 +50,9 @@ jobs:
       - name: Run bundle gate tests (REL-01)
         run: bash tests/verify-bundle.test.sh
 
+      - name: Run launch gate tests (SIGN-02)
+        run: bash tests/verify-launch.test.sh
+
       - name: Setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
         with:
@@ -87,6 +90,11 @@ jobs:
 
       - name: Bundle is arm64-only with minos 14.0 (REL-01)
         run: bash scripts/verify-bundle.sh build/bin/Portty.app
+
+      # The release gate with an ad-hoc canary, so every push shows whether this runner enforces
+      # entitlements and whether the app launches on it.
+      - name: App, background service and command launch (SIGN-02)
+        run: EXPECTED_VERSION=dev SIGN_IDENTITY=- bash scripts/verify-launch.sh build/bin/Portty.app
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -336,3 +336,62 @@ func TestVerifyBundle_PinsTeamAndDR(t *testing.T) {
 		}
 	}
 }
+
+const (
+	launchGate      = "App, background service and command launch (SIGN-02)"
+	launchGateTests = "Run launch gate tests (SIGN-02)"
+)
+
+func TestReleaseWorkflow_LaunchGate(t *testing.T) {
+	wf := readWorkflow(t)
+	if s := step(t, job(t, wf, "validate"), launchGateTests); !strings.Contains(s, "run: bash tests/verify-launch.test.sh") {
+		t.Errorf("validate does not run tests/verify-launch.test.sh:\n%s", s)
+	}
+	j := job(t, wf, "sign-macos")
+	s := step(t, j, launchGate)
+	for _, want := range []string{
+		"bash scripts/verify-launch.sh build/bin/Portty.app",
+		`EXPECTED_VERSION="$GITHUB_REF_NAME"`,
+		`SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME"`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the launch gate step lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "continue-on-error") || strings.Contains(s, "--static") {
+		t.Errorf("the launch gate step must run the whole gate and stop the job:\n%s", s)
+	}
+	for _, pair := range [][2]string{
+		{"Notarize .app", launchGate},
+		{launchGate, "Create and sign DMG"},
+		{"Create and sign DMG", "Upload signed DMG"},
+	} {
+		if !before(j, "- name: "+pair[0]+"\n", "- name: "+pair[1]+"\n") {
+			t.Errorf("sign-macos: %q does not come before %q", pair[0], pair[1])
+		}
+	}
+	if strings.Contains(wf, "spike/") {
+		t.Error("release.yml names the spike folder")
+	}
+}
+
+func TestBuildWorkflow_LaunchGate(t *testing.T) {
+	b := job(t, readRepoFile(t, ".github/workflows/build.yml"), "build")
+	if s := step(t, b, launchGateTests); !strings.Contains(s, "run: bash tests/verify-launch.test.sh") {
+		t.Errorf("the launch gate tests step does not run tests/verify-launch.test.sh:\n%s", s)
+	}
+	s := step(t, b, launchGate)
+	if !strings.Contains(s, "run: EXPECTED_VERSION=dev SIGN_IDENTITY=- bash scripts/verify-launch.sh build/bin/Portty.app") ||
+		strings.Contains(s, "continue-on-error") {
+		t.Errorf("the launch gate step does not run the gate ad-hoc:\n%s", s)
+	}
+	if !before(b, "- name: "+buildGate+"\n", "- name: "+launchGate+"\n") || !before(b, "- name: "+launchGate+"\n", "- name: Upload macOS artifact\n") {
+		t.Error("the launch gate is not between the bundle gate and the upload")
+	}
+}
+
+func TestVerifyLaunch_PinsTeam(t *testing.T) {
+	if s := readRepoFile(t, "scripts/verify-launch.sh"); !strings.Contains(s, `TEAM_ID="`+TeamID+`"`) {
+		t.Errorf("verify-launch.sh does not pin TEAM_ID %s", TeamID)
+	}
+}
