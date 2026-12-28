@@ -1,0 +1,20 @@
+Phase 27, plan 04, task 3: rehearsal of the office Mac steps in the VM. NOT PASSED: stopped at opening the app.
+2026-12-28 (UTC). Guest: macOS 27.3, SIP enabled. Zip SHA-256 7d6c20fd51502829d60becda1098ef482e6d947e8698675187279e34ea30a565, same as the delivery zip.
+
+Start state: ~/p27 removed; no probe app, job or folder. Zip placed in ~/Downloads with a com.apple.quarantine flag.
+spctl --status --verbose: assessments enabled, developer id disabled
+(this Mac, and so the office Mac: assessments enabled, developer id enabled)
+
+Done as written, seen on screen:
+  double-click PorttyProbe.zip in Finder: "Portty Probe" appears beside it
+  drag Portty Probe to Applications in the sidebar: moved, no prompt, quarantine flag kept
+  double-click it in Applications: blocked. "Portty Probe" can't be opened because it was not downloaded from
+  the App Store. Your security settings allow installation of only apps from the App Store. Buttons OK, Show in Finder.
+
+`spctl --global-enable` alone leaves this image on "App Store", which is stricter than the office Mac.
+`sudo spctl --enable --label "Developer ID"`: "This operation is no longer supported" (exit 4).
+System Settings, Privacy & Security, Allow applications from, "App Store & Known Developers": asks for the
+guest account's password. None was typed; Cancel. The setting is unchanged.
+
+Not run: the "downloaded from the Internet" question, the window, install, status, a new login, uninstall.
+The guest was reset (app, zip removed).
