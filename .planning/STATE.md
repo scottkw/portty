@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 27
 current_phase_name: Signing and iCloud Spike
 status: executing
-stopped_at: Completed 27-02-PLAN.md
-last_updated: "2026-12-28T18:20:37.054Z"
+stopped_at: Completed 27-04-PLAN.md; 27-03 still to be closed
+last_updated: "2026-12-28T22:06:59.843Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 27 execution started
-state_head: bac13fdf830c024372590cd80d6a679f842cc3dc
+state_head: d5fddfa2f3656c2cd6be96b9d1d9bbd19bcd7124
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 6
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 27 (Signing and iCloud Spike) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 27 execution started
 
@@ -173,6 +173,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 17 P12 | 43min | 3 tasks | 9 files |
 | Phase 27 P01 | 11min | 3 tasks | 10 files |
 | Phase 27 P02 | 12min | 4 tasks | 13 files |
+| Phase 27 P04 | 205min | 4 tasks | 16 files |
 
 ## Accumulated Context
 
@@ -426,6 +427,8 @@ Recent decisions affecting current work:
 - [Phase 27]: Portty Probe writes to iCloud and the Keychain only when its signature carries the entitlement
 - [Phase 27]: A new value of the other Mac with an old echo is one-way, never a pass
 - [Phase 27]: The release certificate and its issuer (Developer ID G1) expire 2027-02-01; a new G2 certificate comes before the profiles, and the CI certificate secrets must be replaced before that date and before the first v3.0 tag (27-03 amendment)
+- [Phase 27]: Releases stay on GitHub's Macs (file checks stop a wrong profile; a surviving canary is reported); before each final release the candidate is opened in the VM with SIP on
+- [Phase 27]: macOS does not kill a profile of another App ID (27.3, SIP on): only verify-launch.sh --static refuses it, so 27-06 M-245 must not say it is killed
 
 ### Pending Todos
 
@@ -605,8 +608,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-28T18:20:37.028Z
-Stopped at: Completed 27-02-PLAN.md
+Last session: 2026-12-28T22:06:59.799Z
+Stopped at: Completed 27-04-PLAN.md; 27-03 still to be closed
 Resume file: None
 
 ## Operator Next Steps
