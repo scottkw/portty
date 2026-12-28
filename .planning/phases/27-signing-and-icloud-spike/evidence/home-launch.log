@@ -1,0 +1,34 @@
+Phase 27, plan 04, task 4: the probe on this Mac, label home, with the steps of the VM rehearsal.
+2026-12-28 (UTC). Zip SHA-256 7d6c20fd51502829d60becda1098ef482e6d947e8698675187279e34ea30a565, the zip of
+evidence/vm-probe-rehearsal.log.
+
+portty_daemon_pid_before=1163
+
+ditto -x -k of the delivery zip to /Applications: no quarantine flag (the zip was built here), so no dialog.
+spctl -a -vv /Applications/Portty Probe.app: accepted, source=Notarized Developer ID
+"/Applications/Portty Probe.app/Contents/MacOS/portty-probe" install home
+  Installed as home. Now run:
+  "$HOME/Library/Application Support/PorttyProbe/portty-probe" status
+open -g "/Applications/Portty Probe.app" at 22:01Z
+
+After two minutes, "$HOME/Library/Application Support/PorttyProbe/portty-probe" status:
+command: ~/Library/Application Support/PorttyProbe/portty-probe
+bundle ID: none
+key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+label: home
+window: last 30 min, 2026-12-28T21:33:57Z to 2026-12-28T22:03:57Z
+latest app record: {"ts":"2026-12-28T22:03:54Z","mode":"app","mac":"home","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"application.app.portty.iCloudProbe.772825043.772825049","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":true,"kv":{"nonce":"64a2dbe7df9200c3","issued":1798495284,"peer":"","syncReturned":true,"osstatus":0},"kc":{"nonce":"23cd68a1e78b2e1a","issued":1798495284,"peer":"","osstatus":-25300,"osstatusText":"The specified item could not be found in the keychain."}}
+latest daemon record: {"ts":"2026-12-28T22:03:54Z","mode":"daemon","mac":"home","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"app.portty.iCloudProbe.daemon","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":true,"kv":{"nonce":"49111d6802dc5f9e","issued":1798495284,"peer":"","syncReturned":true,"osstatus":0},"kc":{"nonce":"49c15a4fcd4be4ed","issued":1798495284,"peer":"","osstatus":-25300,"osstatusText":"The specified item could not be found in the keychain."}}
+kv app: not-arrived (waited 2 min)
+kv daemon: not-arrived (waited 2 min)
+kc app: not-arrived (waited 2 min)
+kc daemon: not-arrived (waited 2 min)
+
+launchctl print gui/<uid>/app.portty.iCloudProbe.daemon:
+  state = running
+  program = /Applications/Portty Probe.app/Contents/MacOS/portty-probe
+  runs = 1
+The app and the daemon are left running.
+
+portty_daemon_pid_after=1163

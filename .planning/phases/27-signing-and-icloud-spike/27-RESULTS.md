@@ -43,9 +43,9 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 
 | Build and role | Result | When (UTC) | Evidence | Notes |
 |----------------|--------|------------|----------|-------|
-| Probe on home: app | PENDING | | | |
-| Probe on home: daemon | PENDING | | | |
-| Probe on home: command through the symlink | PENDING | | | |
+| Probe on home: app | PASS | 2026-12-28 22:03 | evidence/home-launch.log | Launched from /Applications, both entitlements present, `icloudToken` true, key-value synchronize true, Keychain own write accepted (read of the office item: -25300, not there yet) |
+| Probe on home: daemon | PASS | 2026-12-28 22:03 | evidence/home-launch.log | launchd label `app.portty.iCloudProbe.daemon`, state running, both entitlements present, `icloudToken` true, synchronize true, Keychain as the app |
+| Probe on home: command through the symlink | PASS | 2026-12-28 22:03 | evidence/home-launch.log | `status` ran; both entitlements present |
 | Probe on office: app | PENDING | | | |
 | Probe on office: daemon | PENDING | | | |
 | Probe on office: command through the symlink | PENDING | | | |
@@ -122,7 +122,7 @@ Credentials (SYNC-03): PENDING
 
 ## Resume
 
-- Waiting for: plan 27-03, the owner's one stop (Apple portal for both App IDs and profiles, the notary login, OK to push the branch).
+- Waiting for: the owner's step on the office Mac (27-05 Task 1; the steps as rehearsed are in spike/icloud/README.md). The probe runs on home since 2026-12-28 22:01 UTC; leave its window open.
 - Since: 2026-12-28.
 - Continue with: `/gsd-execute-phase 27`.
 
