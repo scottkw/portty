@@ -109,9 +109,9 @@ FAIL in both tables is written only after the recheck; until then the pair is OP
 | Item | Result | When (UTC) | Evidence | Notes |
 |------|--------|------------|----------|-------|
 | Live session survives | PASS | 2026-12-28 22:20 | evidence/vm-update.log | Early evidence for SIGN-03. Same two session IDs and shell pids, no missing tick; the daemon handed both to the new version under launchd; `portty` through `/usr/local/bin` printed v2.9.0 |
-| Screen Recording grant survives | PENDING | | evidence/vm-update.log | Granting it asks for the guest password, which only the owner types |
-| Accessibility grant survives | PENDING | | evidence/vm-update.log | Same. On macOS 27.3 it is under "System & App Protection Override"; not confirmed that this grant makes `ax` true |
-| No new permission prompt | PASS | 2026-12-28 22:20 | evidence/vm-update.log | Early evidence for SIGN-03, **with no permission granted**; repeated in the run with both grants |
+| Screen Recording grant survives | PASS | 2026-12-28 22:53 | evidence/vm-update.log | Early evidence for SIGN-03. `sr` true before and after with no new grant; a Test Capture from the new daemon returned the guest's real screen. The window-picker dialog was allowed before the update |
+| Accessibility grant survives | PASS | 2026-12-28 22:53 | evidence/vm-update.log | Early evidence for SIGN-03. `ax` true before and after with no new grant, read from the flag only (no input injected). On macOS 27.3 the grant is made under "System & App Protection Override" |
+| No new permission prompt | PASS | 2026-12-28 22:53 | evidence/vm-update.log | Early evidence for SIGN-03, with both permissions granted; also none in an earlier run with neither |
 
 Limits of these rows: the old app is a rebuild of the v2.1.0 source, not the published file; the update feed and Tailscale are fake; one virtual Mac on macOS 27.3. The update goes from the old certificate to the new G2 one, as the real v3.0 update will. SIGN-03 closes in Phase 32.
 

@@ -2,12 +2,12 @@ Phase 27, plan 05, task 2: update from v2.1.0 to the test build v2.9.0 in the VM
 macOS 27.3 (26C62), SIP enabled, Gatekeeper "App Store & Known Developers". Guest home shown as ~.
 
 sessions=PASS
-screen_recording=PENDING
-accessibility=PENDING
+screen_recording=PASS
+accessibility=PASS
 new_prompts=0
 
-These results are from run A, an update with NEITHER permission granted. The two PENDING lines wait for the guest
-password, which only the owner types; see "Not done yet" at the end.
+The four lines above are from run B: the update with BOTH permissions granted. Run A, an update with neither
+granted, ran first and is kept below.
 
 Builds: old = v2.1.0 source, old certificate, not notarized, no profile; new = v2.9.0, new G2 certificate, iCloud
 entitlements, Portty profile, notarized and stapled, offered as a stapled DMG. Same designated requirement.
@@ -17,6 +17,89 @@ updater ran the real codesign and spctl checks.
 Setup: old app copied to /Applications (no quarantine), opened; it installed its launchd job (launchd:true).
 /usr/local/bin/portty linked with sudo over ssh, not through the app's own menu item. Two sessions, each writing
 "shell-pid n epoch" once a second.
+
+== run B, grants (v2.1.0, before the update) ==
+The owner typed the guest password twice (the System & App Protection Override, then Screen Recording). At 22:52
+sr and ax both read true from the daemon that was already running (pid 10125): no daemon restart was needed, and
+no quit-and-reopen question was open on screen.
+Test Capture at 22:52:25 returned a JPEG and then raised a dialog: "Portty" is requesting to bypass the system private
+window picker and directly access your screen and audio. I clicked Allow, before the update. A second Test
+Capture at 22:53:00 returned a JPEG with no dialog.
+
+== run B, before ==
+guest_utc=2026-12-28T22:53:23Z
+installed_version=2.1.0
+profile_embedded=no
+gui_pids=10114 
+daemon_pids=10125 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":10125}
+launchd_job=pid=10125 last_exit=0
+permissions={"sr":true,"ax":true}
+cli_version=v2.1.0
+session=79f8863c8baea3dffa9f15b55698a3a7 shell_pid=10154 first_tick=1 last_tick=1211 lines=1211 gaps=0 other_pids=0
+  shell_alive=yes listed=1
+session=2e7f15cc8223222cac8db080273c4695 shell_pid=10171 first_tick=1 last_tick=1205 lines=1205 gaps=0 other_pids=0
+  shell_alive=yes listed=1
+
+== run B, one line a second across the switch (Update clicked about 22:53:47) ==
+22:53:46Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1226,1233
+22:53:47Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1228,1234
+22:53:48Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1229,1235
+22:53:49Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1230,1236
+22:53:50Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1231,1237
+22:53:51Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1232,1238
+22:53:53Z installed=2.1.0 gui=10114 daemon=10125 dv=v2.1.0 ticks=1233,1239
+22:53:54Z installed=2.9.0 gui=13543 daemon=10125 dv=v2.1.0 ticks=1234,1241
+22:53:56Z installed=2.9.0 gui=13543 daemon=10125 dv=v2.1.0 ticks=1236,1242
+22:53:58Z installed=2.9.0 gui=13543 daemon=13599,13609 dv=v2.9.0 ticks=1237,1244
+22:53:59Z installed=2.9.0 gui=13543 daemon=13599,13609 dv=v2.9.0 ticks=1238,1245
+22:54:00Z installed=2.9.0 gui=13543 daemon=13609 dv=v2.9.0 ticks=1239,1246
+22:54:02Z installed=2.9.0 gui=13543 daemon=13609 dv=v2.9.0 ticks=1240,1247
+22:54:03Z installed=2.9.0 gui=13543 daemon=13609 dv=v2.9.0 ticks=1242,1249
+22:54:04Z installed=2.9.0 gui=13543 daemon=13609 dv=v2.9.0 ticks=1243,1250
+
+== run B, installer and daemon ==
+update.log:  update: installer started (copy 1049ms, start 2083ms)
+             installer: updated (22:54:01)
+daemon.log:  22:53:59.966 handoff: takeover pid 13609 (build "v2.9.0") accepted
+             22:53:59.971 handoff: committed: 2 sessions moved to pid 13609 in 5ms; exiting
+update-result.json: outcome "updated", 2.1.0 to 2.9.0, reason "", keepDaemon false
+installed app: spctl accepted, source=Notarized Developer ID; codesign --verify --deep --strict exit 0;
+quarantine attributes 0; designated requirement is identifier app.portty.Portty plus the team, as before
+
+== run B, after (about six minutes later) ==
+guest_utc=2026-12-28T22:59:33Z
+installed_version=2.9.0
+profile_embedded=yes
+gui_pids=13543 
+daemon_pids=13609 
+health={"status":"ok","version":"v2.9.0","api":5,"handoff":1,"launchd":true,"pid":13609}
+launchd_job=pid=13609 last_exit=0
+permissions={"sr":true,"ax":true}
+cli_version=v2.9.0
+session=79f8863c8baea3dffa9f15b55698a3a7 shell_pid=10154 first_tick=1 last_tick=1560 lines=1560 gaps=0 other_pids=0
+  shell_alive=yes listed=1
+session=2e7f15cc8223222cac8db080273c4695 shell_pid=10171 first_tick=1 last_tick=1553 lines=1553 gaps=0 other_pids=0
+  shell_alive=yes listed=1
+
+Counting: both sessions kept their IDs and shell pids, 0 missing tick numbers over 1560 and 1553 ticks. In the
+311 samples since the click no two were more than 2 s apart. The one 5 s step between two ticks is at 22:45:16,
+eight minutes before the click.
+Permissions: sr and ax read true from the NEW daemon (v2.9.0, pid 13609) with no new grant. A Test Capture at
+22:59:44 returned a JPEG, opened and looked at: the guest's real screen. Accessibility was read from the flag only;
+no input was injected.
+
+== run B, prompts ==
+Screenshots at about 2, 10, 25, 90, 180, 250 and 320 s after the click, and 8 s after the last Test Capture: no
+permission dialog. The two "App Background Activity" notices and the "See what's new" tip were there before.
+Positive control: the picker dialog at 22:52 is drawn by UserNotificationCenter (299 log lines, 5 window lines).
+From the click to 22:59:35: UserNotificationCenter 1 line (Launch Services), no window; SecurityAgent 0 lines;
+universalAccessAuthWarn (draws the first permission dialog) only Launch Services housekeeping;
+CoreServicesUIAgent ordered one window front at 22:53:53.9 and out 0.2 s later, during the relaunch.
+During the last Test Capture replayd logged "requireAlert" and "approveOnStreamStart" lines, with 0 lines from
+UserNotificationCenter and nothing on screen.
+
+== run A: update with neither permission granted ==
 
 == run A, before ==
 guest_utc=2026-12-28T22:20:31Z
@@ -93,6 +176,7 @@ Background Activity" notices on screen were there before the update.
 Log since the click: universalAccessAuthWarn (which draws the permission dialog) only Launch Services housekeeping;
 CoreServicesUIAgent only the relaunch; SecurityAgent 0 lines. tccd had 0 AUTHREQ_PROMPTING lines, but that filter is
 blind here: it also had 0 for the Screen Recording dialog seen at 22:11.
+UserNotificationCenter (which draws the picker dialog, see run B) had 0 lines from 22:20:40 to 22:26:40.
 Seen before the update: v2.1.0 asked to allow notifications (a banner, about 22:19). Left unanswered; it went away
 when the app quit for the update and was not seen again.
 
@@ -102,30 +186,16 @@ Recording dialog and listed Portty in Screen & System Audio Recording, switched 
 The Accessibility pane under Privacy & Security lists only apps "with an Accessibility designation"; Portty is not
 there. The URL Portty's "Open System Settings" button uses (Privacy_Accessibility) opens "System & App Protection
 Override". Adding Portty there goes: +, Portty (listed as Recently Requested), Override System Protections, six
-warnings each with OK, Allow, password. NOT confirmed yet: that this grant makes ax true.
-Adding an app to Screen Recording with + asked for the password at once; the override's Allow does too. No password
-was typed and nothing was granted: GET /desktop/permissions read {"sr":false,"ax":false} throughout.
+warnings each with OK, Allow, password. With that grant ax reads true (run B).
+Adding an app to Screen Recording with + asked for the password at once; the override's Allow does too. I typed
+no password at any point.
 
 == test mistakes, neither part of the update ==
 A python3 call of mine in the guest opened "Install Command Line Developer Tools" at about 22:27, after the watch
 window; I killed that helper. A stray "osascript -e" of mine hung while restoring the old app; I killed it.
 
-== Not done yet (run B, with both permissions) ==
-State left in the guest: v2.1.0 again (fresh launchd job), two new ticking sessions, update offered, feed running,
-and the password dialog for the override open.
-guest_utc=2026-12-28T22:31:40Z
-installed_version=2.1.0
-profile_embedded=no
-gui_pids=10114 
-daemon_pids=10125 
-health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":10125}
-launchd_job=pid=10125 last_exit=0
-permissions={"sr":false,"ax":false}
-cli_version=v2.1.0
-session=79f8863c8baea3dffa9f15b55698a3a7 shell_pid=10154 first_tick=1 last_tick=11 lines=11 gaps=0 other_pids=0
-  shell_alive=yes listed=1
-session=2e7f15cc8223222cac8db080273c4695 shell_pid=10171 first_tick=1 last_tick=5 lines=5 gaps=0 other_pids=0
-  shell_alive=yes listed=1
-Then: owner types the guest password for the override; check ax; switch Portty on under Screen & System Audio
-Recording; owner types it again; "Later"; check sr and ax; Test Capture once; repeat the update and the checks above;
-stop the feed, remove ~/p18 and ~/p27, and remove Portty from the override list.
+== guest left clean ==
+Feed and tick loops stopped; Portty's Screen Recording and Accessibility entries reset with tccutil (both lists
+then showed no Portty); app, launchd job, /usr/local/bin/portty, ~/p18 and ~/p27 removed. The app did not quit
+on request (the request came back "User canceled"), so I killed its process. The app's Application Support data
+stays. The VM was left running.
