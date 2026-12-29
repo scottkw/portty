@@ -214,7 +214,19 @@ Plans:
   4. Server errors appear inline, and after a dropped link the user reconnects to the same folder. A changed host key stops SFTP and SSH with a clear warning, even when `~/.ssh/config` turns checking off. (SFTP-12, SSHT-05)
   5. A server that sends names such as `../x` or `a/b` cannot write outside the folder the user chose. Requests from a browser, the iPhone view or another Mac find no way to SFTP or the connection list, and no other device can read or list a saved credential. (SFTP-10, SFTP-13)
 
-**Plans**: TBD
+**Plans:** 0/8 plans executed
+
+Plans:
+
+- [ ] 30-01-PLAN.md — Facts from a real WKWebView in the VM, then the SFTP tab with this Mac's files on the left (wave 1, needs the external drive)
+- [ ] 30-02-PLAN.md — The server's files on the right: one ssh start shared with the terminal, questions in dialogs, changed host key stops, licence notices (wave 2)
+- [ ] 30-03-PLAN.md — Saved sign-ins, the save question, lost link and Reconnect to the same folder (wave 3)
+- [ ] 30-04-PLAN.md — Files up and down through the one safe write routine: conflicts, progress, Cancel, Retry (wave 4)
+- [ ] 30-05-PLAN.md — Folders, Merge, Apply to all, Details; close, quit and update ask first (wave 5)
+- [ ] 30-06-PLAN.md — New folder, rename, move, drags between the panes, drops from Finder (wave 6)
+- [ ] 30-07-PLAN.md — Trash, counted delete on the server, permissions (wave 7)
+- [ ] 30-08-PLAN.md — Signed builds in the VM: everything on real servers, disks and cuts; closes the requirements (wave 8, needs the external drive)
+
 **Notes**:
 - The file panes and local-file side need only Phase 28 and can start beside Phase 29. Sign-in cannot: SFTP has no terminal to prompt in, so it needs Phase 29's askpass helper.
 - Engine: `github.com/pkg/sftp` over `ssh -s` in the Mac app's own process, one `ssh` per SFTP tab. An open SFTP tab therefore ends with the app, so quit, tab close and update install ask first while a transfer is running.
@@ -277,6 +289,6 @@ Plans:
 | 27. Signing and iCloud Spike | v3.0 | 4/6 | In Progress | - |
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
-| 30. SFTP Browser and Transfers | v3.0 | 0/TBD | Not started | - |
+| 30. SFTP Browser and Transfers | v3.0 | 0/8 | Not started | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/TBD | Not started | - |
 | 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/TBD | Not started | - |
