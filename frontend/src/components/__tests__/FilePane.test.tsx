@@ -5,13 +5,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
+import type { SFTPChanged, SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn(), make: vi.fn(), rename: vi.fn(), move: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
   OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel, ReconnectSFTP: api.reconnect,
-  StartSFTPTransfers: api.start, SFTPTransfers: async () => [],
+  StartSFTPTransfers: api.start, SFTPTransfers: async () => [], NewSFTPFolder: api.make, RenameSFTPItem: api.rename, MoveSFTPItems: api.move,
 }))
+import type { MoveRequest } from '../FilePane'
 import { SftpTab } from '../SftpTab'
 
 const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
@@ -38,6 +39,10 @@ const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', sa
 
 let root: Root
 let box: HTMLDivElement
+/** What Move… asked for; null when that was taken back. */
+const onMove = vi.fn<(m: MoveRequest | null) => void>()
+const DONE: SFTPChanged = { problem: { code: '', reason: '', name: '' }, select: 0, failed: 0 }
+const refused = (code: string, name = '', reason = '', failed = 0): SFTPChanged => ({ problem: { code, name, reason }, select: 0, failed })
 
 beforeEach(() => {
   api.open.mockReset().mockImplementation(async () => ok(HOME))
@@ -47,6 +52,10 @@ beforeEach(() => {
   api.cancel.mockReset().mockResolvedValue(undefined)
   api.reconnect.mockReset().mockResolvedValue(undefined)
   api.start.mockReset().mockResolvedValue({ code: '', reason: '', name: '' })
+  api.make.mockReset().mockResolvedValue(DONE)
+  api.rename.mockReset().mockResolvedValue(DONE)
+  api.move.mockReset().mockResolvedValue(DONE)
+  onMove.mockReset()
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -59,7 +68,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, more: { port?: number; active?: boolean } = {}) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} {...more} />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} onMove={onMove} {...more} />) })
   await settle()
 }
 const list = () => box.querySelector<HTMLElement>('[role="listbox"]')!
@@ -134,7 +143,7 @@ describe('FilePane: what it shows', () => {
   })
 
   it('shows the folder when React mounts it twice, as it does in development', async () => {
-    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} /></StrictMode>) })
+    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} onMove={onMove} /></StrictMode>) })
     await settle()
     expect(names()).toContain('Sites')
   })
@@ -377,9 +386,9 @@ describe('FilePane: keys in the list', () => {
     await click(row('file2'))
     const calls = api.open.mock.calls.length
     for (const [key, mods] of [
-      ['Enter', {}], ['Tab', {}], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd], ['v', cmd], ['x', cmd], ['z', cmd], ['z', { ...cmd, ...shift }],
+      ['Enter', cmd], ['Tab', {}], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd], ['v', cmd], ['x', cmd], ['z', cmd], ['z', { ...cmd, ...shift }],
       ['t', cmd], ['w', cmd], [',', cmd], ['h', cmd], ['q', cmd], ['m', cmd], ['s', { ...cmd, ctrlKey: true }], ['f', { ...cmd, ctrlKey: true }],
-      ['v', { ...cmd, ...shift, altKey: true }], ['Backspace', cmd], ['Backspace', {}], ['n', { ...cmd, ...shift }], ['i', cmd], ['a', { ctrlKey: true }],
+      ['v', { ...cmd, ...shift, altKey: true }], ['Backspace', cmd], ['Backspace', {}], ['n', cmd], ['i', cmd], ['a', { ctrlKey: true }],
       ['c', { ...cmd, ...shift }], ['r', { ...cmd, ...shift }], ['a', { ...cmd, altKey: true }],
     ] as [string, KeyboardEventInit][]) {
       expect([key, mods, await press(key, mods)]).toEqual([key, mods, false])
@@ -619,9 +628,9 @@ describe('FilePane: a folder that takes its time', () => {
 
 describe('FilePane: menus', () => {
   it.each([
-    ['apps', ['Open ⌘O', '-', 'Upload', '-', 'Copy Path ⌘C']],
-    ['file2', ['Upload', '-', 'Copy Path ⌘C']],
-    ['current', ['Open ⌘O', '-', 'Copy Path ⌘C']],
+    ['apps', ['Open ⌘O', '-', 'Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
+    ['file2', ['Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
+    ['current', ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
   ])('of %s', async (name, items) => {
     await show()
     await rightClick(row(name))
@@ -634,7 +643,7 @@ describe('FilePane: menus', () => {
     await click(row('apps'))
     await click(row('file2'), cmd)
     await rightClick(row('file2'))
-    expect(menu()).toEqual(['Upload 2 Items', '-', 'Copy 2 Paths ⌘C'])
+    expect(menu()).toEqual(['Upload 2 Items', '-', 'Move 2 Items…', 'Copy 2 Paths ⌘C'])
     await choose('Copy 2 Paths')
     expect(api.copy).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [APPS.id, FILE2.id])
     expect(document.activeElement).toBe(list())
@@ -644,7 +653,7 @@ describe('FilePane: menus', () => {
 
   it('of the folder, from free space, the bars and the header', async () => {
     await show()
-    const own = ['Go to Folder… ⇧⌘G', '-', 'Show Hidden Files ⇧⌘.', 'Refresh ⌘R']
+    const own = ['New Folder ⇧⌘N', 'Go to Folder… ⇧⌘G', '-', 'Show Hidden Files ⇧⌘.', 'Refresh ⌘R']
     for (const sel of ['.sftp-list__rows', '.sftp-path', '.sftp-columns', '.sftp-status']) {
       await rightClick(box.querySelector(sel)!)
       expect([sel, menu()]).toEqual([sel, own])
@@ -654,7 +663,7 @@ describe('FilePane: menus', () => {
     await choose('Show Hidden Files')
     expect(names()).toContain('.zshrc')
     await rightClick(list())
-    expect(menu()).toEqual(['Go to Folder… ⇧⌘G', '-', 'Hide Hidden Files ⇧⌘.', 'Refresh ⌘R'])
+    expect(menu()).toEqual(['New Folder ⇧⌘N', 'Go to Folder… ⇧⌘G', '-', 'Hide Hidden Files ⇧⌘.', 'Refresh ⌘R'])
     await choose('Go to Folder…')
     expect(document.activeElement).toBe(field())
   })
@@ -662,7 +671,7 @@ describe('FilePane: menus', () => {
   it('opens from the keyboard for the selection, or for the folder', async () => {
     await show()
     expect(await press('F10', shift)).toBe(true)
-    expect(menu()[0]).toBe('Go to Folder… ⇧⌘G')
+    expect(menu()[0]).toBe('New Folder ⇧⌘N')
     await press('Escape')
     expect(document.activeElement).toBe(list())
     await press('ArrowDown')
@@ -1134,5 +1143,405 @@ describe('FilePane: Upload and Download', () => {
     expect(serverRow('index.html').getAttribute('aria-selected')).toBe('true')
     await show({ link: 'up', serverGot: 1 })
     expect(api.open).toHaveBeenCalledOnce()
+  })
+})
+
+describe('FilePane: new folder and rename', () => {
+  const name = () => box.querySelector<HTMLInputElement>('.sftp-row__field')
+  const marked = () => name()!.value.slice(name()!.selectionStart!, name()!.selectionEnd!)
+  const write = async (text: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name(), text)
+      name()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  /** The bindings of a change answer when the test says so. */
+  const hold = (binding: typeof api.make) => {
+    let answer!: (c: SFTPChanged) => void
+    binding.mockImplementation(() => new Promise((r) => { answer = r }))
+    return async (c: SFTPChanged) => { await act(async () => { answer(c) }); await settle() }
+  }
+  const MADE = item(9, 'untitled folder', { kind: 'folder' })
+
+  it.each([
+    ['⇧⌘N', () => press('N', { ...cmd, ...shift })],
+    ['the menu', async () => { await rightClick(list()); await choose('New Folder') }],
+    ['the button', () => click(button('New Folder'))],
+  ])('makes a folder with %s, in a field at the top of the list', async (_way, start) => {
+    await show()
+    expect(button('New Folder').title).toBe('New Folder')
+    expect(box.querySelector('.sftp-path')!.children[2]).toBe(button('New Folder'))
+    await start()
+    expect(document.activeElement).toBe(name())
+    expect(name()!.getAttribute('aria-label')).toBe('New folder name')
+    expect(marked()).toBe('untitled folder')
+    expect(name()!.closest<HTMLElement>('.sftp-row')!.style.top).toBe('0px')
+    expect(row('apps').style.top).toBe('28px')
+    expect(api.make).not.toHaveBeenCalled()
+
+    api.make.mockResolvedValue({ ...DONE, select: MADE.id })
+    api.open.mockResolvedValue(ok({ ...HOME, items: [...HOME.items, MADE] }))
+    expect(await press('Enter')).toBe(true)
+    expect(api.make).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, 'untitled folder')
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    expect(name()).toBeNull()
+    expect(chosen()).toEqual(['untitled folder'])
+    expect(document.activeElement).toBe(list())
+    expect(row('apps').style.top).toBe('0px')
+  })
+
+  it('offers the first folder of an empty one', async () => {
+    api.open.mockResolvedValue(ok(EMPTY))
+    await show()
+    await press('n', { ...cmd, ...shift })
+    expect(name()).not.toBeNull()
+    expect(box.textContent).not.toContain('This folder is empty.')
+  })
+
+  it.each([
+    ['file2', 'file2'], ['archive.tar.gz', 'archive.tar'], ['.zshrc', '.zshrc'], ['photos.d', 'photos.d'], ['link.txt', 'link.txt'],
+  ])('starts the new name of %s with the right part selected', async (which, part) => {
+    api.open.mockResolvedValue(ok(folder(1, '~', [FILE2, HIDDEN, item(7, 'archive.tar.gz'), item(8, 'photos.d', { kind: 'folder' }), item(9, 'link.txt', { kind: 'link' })])))
+    await show()
+    await press('.', { ...cmd, ...shift })
+    await click(row(which))
+    expect(await press('Enter')).toBe(true)
+    expect(document.activeElement).toBe(name())
+    expect(name()!.getAttribute('aria-label')).toBe(`New name for ${which}`)
+    expect(name()!.value).toBe(which)
+    expect(marked()).toBe(part)
+  })
+
+  it('renames with Return and from the menu, keeps the spaces, and shows the item under its new name', async () => {
+    const scrolled = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(28)
+    await show()
+    await rightClick(row('apps'))
+    await choose('Rename')
+    const answer = hold(api.rename)
+    await write(' zebra ')
+    await press('Enter')
+    expect(api.rename).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, APPS.id, ' zebra ')
+    // Until the answer comes the field takes nothing.
+    expect(name()!.readOnly).toBe(true)
+    expect(name()!.getAttribute('aria-disabled')).toBe('true')
+    await press('Enter')
+    expect(await press('Escape')).toBe(true)
+    expect(name()).not.toBeNull()
+    expect(api.rename).toHaveBeenCalledOnce()
+
+    const zebra = item(APPS.id, ' zebra ', { kind: 'folder' })
+    api.open.mockResolvedValue(ok({ ...HOME, items: [FILE10, SITES, FILE2, LINK, zebra] }))
+    await answer({ ...DONE, select: APPS.id })
+    expect(name()).toBeNull()
+    expect(chosen()).toEqual([' zebra '])
+    expect(current()).toBe(' zebra ')
+    expect(list().scrollTop).toBe(names().indexOf(' zebra ') * 28)
+    expect(document.activeElement).toBe(list())
+    scrolled.mockRestore()
+  })
+
+  it('changes nothing with Esc, a click elsewhere, an empty name or the same one', async () => {
+    await show()
+    const ends: [string, () => Promise<unknown>, () => Element | null][] = [
+      ['Escape', () => press('Escape'), list],
+      ['empty', async () => { await write(''); await press('Enter') }, list],
+      ['the same', () => press('Enter'), list],
+      ['the path field', async () => { await act(async () => { field().focus() }) }, field],
+      ['another row', async () => { await act(async () => { name()!.blur() }); await click(row('file10')) }, list],
+    ]
+    for (const [how, end, focus] of ends) {
+      await click(row('file2'))
+      await press('Enter')
+      if (how !== 'the same') await write('other')
+      await end()
+      expect([how, name()]).toEqual([how, null])
+      expect([how, document.activeElement === focus()]).toEqual([how, true])
+    }
+    await press('n', { ...cmd, ...shift })
+    await press('Escape')
+    expect(name()).toBeNull()
+    expect(api.rename).not.toHaveBeenCalled()
+    expect(api.make).not.toHaveBeenCalled()
+    expect(names()).toContain('file2')
+  })
+
+  it('stays open while another app or a dialog is in front', async () => {
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    await write('half')
+    // Another app: the field is still the page's active element.
+    await act(async () => { name()!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
+    expect(name()!.value).toBe('half')
+    await act(async () => { window.dispatchEvent(new Event('focus')) }) // coming back reads the folder again
+    await settle()
+    expect(name()!.value).toBe('half')
+    const dialog = document.createElement('div')
+    dialog.setAttribute('aria-modal', 'true')
+    dialog.innerHTML = '<button>Skip</button>'
+    document.body.appendChild(dialog)
+    await act(async () => { dialog.querySelector('button')!.focus() })
+    expect(name()!.value).toBe('half')
+    dialog.remove()
+  })
+
+  it('leaves the keys of the field to the field', async () => {
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    for (const [key, mods] of [['a', cmd], ['c', cmd], ['ArrowUp', {}], ['Home', shift], ['ArrowLeft', {}], ['x', {}], [' ', {}], ['Enter', { isComposing: true }], ['Enter', { keyCode: 229 }], ['Enter', { repeat: true }]] as [string, KeyboardEventInit][]) {
+      expect([key, await press(key, mods)]).toEqual([key, false])
+    }
+    expect(chosen()).toEqual([])
+    expect(api.copy).not.toHaveBeenCalled()
+    expect(name()).not.toBeNull()
+  })
+
+  it.each([
+    ['exists', 'taken', '', '“taken” already exists here. Choose another name.'],
+    ['bad_name', 'a/b', '', 'A name can\'t contain “/”.'],
+    ['bad_name', '..', '', '“..” can\'t be used as a name.'],
+    ['failed', 'x', "you don't have permission", 'Couldn\'t rename “file2”: you don\'t have permission.'],
+  ])('keeps the field open after a refusal: %s %s', async (code, typed_, reason, text) => {
+    api.rename.mockResolvedValue(refused(code, typed_, reason))
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    await write(typed_)
+    const reads = api.open.mock.calls.length
+    await press('Enter')
+    expect(message()).toBe(text)
+    expect(document.activeElement).toBe(name())
+    expect(name()!.value).toBe(typed_)
+    expect(name()!.readOnly).toBe(false)
+    expect(api.open).toHaveBeenCalledTimes(reads)
+    api.rename.mockResolvedValue({ ...DONE, select: FILE2.id })
+    await write('free')
+    await press('Enter')
+    expect(message()).toBeUndefined()
+    expect(name()).toBeNull()
+  })
+
+  it('says why no folder was made', async () => {
+    api.make.mockResolvedValue(refused('failed', 'untitled folder', 'the disk is full'))
+    await show()
+    await press('n', { ...cmd, ...shift })
+    await press('Enter')
+    expect(message()).toBe("Couldn't create the folder: the disk is full.")
+    expect(name()!.value).toBe('untitled folder')
+    api.make.mockRejectedValue(new Error('no answer'))
+    await press('Enter')
+    expect(message()).toBe("Couldn't create the folder: no answer.")
+  })
+
+  it('leaves the field when the refusal finds the user elsewhere', async () => {
+    const answer = hold(api.rename)
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    await write('taken')
+    await press('Enter')
+    await act(async () => { field().focus() })
+    expect(name()).not.toBeNull() // the answer is still to come
+    await answer(refused('exists', 'taken'))
+    expect(message()).toBe('“taken” already exists here. Choose another name.')
+    expect(name()).toBeNull()
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('starts empty for a name that can’t be shown, and never sends the shown form', async () => {
+    api.open.mockResolvedValue(ok(folder(1, '~', [item(7, 'caf\\xE9.txt', { exact: false })])))
+    await show()
+    await click(rows()[0])
+    await press('Enter')
+    expect(name()!.value).toBe('')
+    expect(name()!.getAttribute('aria-label')).toBe('New name for caf\\xE9.txt')
+    await press('Enter')
+    expect(name()).toBeNull()
+    expect(api.rename).not.toHaveBeenCalled()
+    await press('Enter')
+    await write('caf\\xE9.txt')
+    await press('Enter')
+    expect(api.rename.mock.lastCall![4]).toBe('caf\\xE9.txt') // the user typed it
+  })
+
+  it('renames nothing with Return when several items are selected, or none', async () => {
+    await show()
+    expect(await press('Enter')).toBe(true)
+    await click(row('file2'))
+    await click(row('file10'), cmd)
+    expect(await press('Enter')).toBe(true)
+    await click(row('file2'))
+    await press('Enter', { repeat: true })
+    expect(name()).toBeNull()
+  })
+
+  it('reads the folder anew after a change although a read is running, and doesn’t go back to a folder the user left', async () => {
+    const answer = hold(api.rename)
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    await write('new')
+    await press('Enter')
+    let old!: (r: SFTPFolderResult) => void
+    api.open.mockImplementationOnce(() => new Promise((r) => { old = r }))
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    api.open.mockResolvedValue(ok({ ...HOME, items: [item(FILE2.id, 'new')] }))
+    await answer({ ...DONE, select: FILE2.id })
+    await act(async () => { old(ok(HOME)) }) // began before the change
+    await settle()
+    expect(names()).toEqual(['new'])
+
+    const late = hold(api.rename)
+    await press('Enter')
+    await write('newer')
+    await press('Enter')
+    api.open.mockResolvedValue(ok(EMPTY))
+    await press('ArrowUp', cmd, list())
+    await type('~/apps')
+    await press('Enter', {}, field())
+    expect(names()).toEqual([])
+    const reads = api.open.mock.calls.length
+    await late({ ...DONE, select: FILE2.id })
+    expect(api.open).toHaveBeenCalledTimes(reads)
+    expect(field().value).toBe('~/apps')
+  })
+
+  describe('on the server', () => {
+    const lists = () => Array.from(box.querySelectorAll<HTMLElement>('[role="listbox"]'))
+    const right = () => box.querySelectorAll<HTMLElement>('.sftp-pane')[1]
+    const says = () => Array.from(right().querySelectorAll('.banner__message'), (n) => n.textContent)
+    const start = async () => {
+      api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : SITE))
+      await show({ link: 'up' })
+      await click(right().querySelectorAll<HTMLElement>('[role="option"]')[1])
+      await press('Enter')
+      await write('INDEX.html')
+    }
+    it.each([
+      ['moved_part', "Couldn't rename “index.html”: the connection was lost. It's now called “index.html.01.portty-rename”."],
+      ['may_be_moved', "Couldn't rename “index.html”: the connection was lost. It may now be called “index.html.01.portty-rename”."],
+    ])('says what an item is called that stopped halfway, over a lost link and after it: %s', async (code, text) => {
+      const c = refused(code, 'index.html.01.portty-rename', 'the connection was lost')
+      for (const first of ['the answer', 'the loss']) {
+        const answer = hold(api.rename)
+        await start()
+        await press('Enter')
+        if (first === 'the answer') await answer(c)
+        await show({ link: 'lost' })
+        if (first === 'the loss') await answer(c)
+        expect(name()).toBeNull()
+        expect(says()).toEqual(['SSH connection lost.', text])
+        await show({ link: 'reconnecting' })
+        await show({ link: 'up' })
+        expect(says()).toEqual([text])
+        await click(right().querySelector('.banner__dismiss')!)
+        expect(says()).toEqual([])
+      }
+    })
+
+    it('shows an item that stopped halfway on a link that is up', async () => {
+      await start()
+      const now = item(INDEX.id, 'index.html.01.portty-rename')
+      api.open.mockImplementation(async () => ok({ ...SITE, items: [LOGS, now] }))
+      api.rename.mockResolvedValue({ ...refused('moved_part', now.name, "you don't have permission"), select: INDEX.id })
+      await press('Enter')
+      expect(says()).toEqual(["Couldn't rename “index.html”: you don't have permission. It's now called “index.html.01.portty-rename”."])
+      expect(right().querySelector('[aria-selected="true"] .sftp-row__name')!.textContent).toBe(now.name)
+    })
+
+    it('says only that the link is lost for a change that it stopped, and takes no change until it is back', async () => {
+      const answer = hold(api.rename)
+      await start()
+      await press('Enter')
+      await show({ link: 'lost' })
+      await answer(refused('failed', 'INDEX.html', 'the connection was lost'))
+      expect(name()).toBeNull()
+      expect(says()).toEqual(['SSH connection lost.'])
+      const make = right().querySelector<HTMLElement>('[aria-label="New Folder"]')!
+      expect(make.getAttribute('aria-disabled')).toBe('true')
+      expect(document.getElementById(make.getAttribute('aria-describedby')!)!.textContent).toContain('SSH connection lost.')
+      await click(make)
+      lists()[1].focus()
+      expect(await press('Enter')).toBe(true)
+      expect(await press('n', { ...cmd, ...shift })).toBe(true)
+      expect(name()).toBeNull()
+      // This Mac's side goes on.
+      expect(button('New Folder').getAttribute('aria-disabled')).toBeNull()
+    })
+  })
+})
+
+describe('FilePane: Move…', () => {
+  /** Opens Move… for items and gives what the dialog calls with the typed path. */
+  const ask = async (...which: string[]) => {
+    await click(row(which[0]))
+    for (const n of which.slice(1)) await click(row(n), cmd)
+    await rightClick(row(which[0]))
+    await choose(which.length === 1 ? 'Move…' : `Move ${which.length} Items…`)
+    const m = onMove.mock.lastCall![0]!
+    return { m, move: async (path: string) => { let said: string | null = null; await act(async () => { said = await m.move(path) }); await settle(); return said } }
+  }
+  const THREE = ['apps', 'Sites', 'file2']
+
+  it('asks with the folder on show, and moves to what was typed', async () => {
+    await show()
+    const { m, move } = await ask('file2')
+    expect([m.name, m.count, m.path, m.side]).toEqual(['file2', 1, '~', 'mac'])
+    expect(document.activeElement).toBe(list())
+    api.open.mockResolvedValue(ok({ ...HOME, items: HOME.items.filter((i) => i.id !== FILE2.id) }))
+    expect(await move('Sites')).toBeNull()
+    expect(api.move).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [FILE2.id], { folder: HOME.id, item: 0, typed: 'Sites' })
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    expect(names()).not.toContain('file2')
+    expect(chosen()).toEqual([])
+    expect(message()).toBeUndefined()
+  })
+
+  it.each([
+    ['no_folder', 'nope', 'There is no folder “nope”.'],
+    ['into_itself', 'apps', "A folder can't be moved into itself."],
+  ])('gives the dialog what belongs under its field: %s', async (code, path, text) => {
+    api.move.mockResolvedValue(refused(code, path, '', 1))
+    await show()
+    const { move } = await ask('apps')
+    expect(await move(path)).toBe(text)
+    expect(message()).toBeUndefined()
+  })
+
+  it.each([
+    [['file2'], refused('exists', 'Sites', '', 1), 'Couldn\'t move “file2”: “Sites” already has an item with that name.'],
+    [THREE, refused('exists', 'www', '', 2), '2 of 3 items weren\'t moved. “www” already has items with their names.'],
+    [THREE, refused('exists', 'www', '', 1), '1 of 3 items wasn\'t moved. “www” already has an item with its name.'],
+    [['file2'], refused('other_disk', 'USB', '', 1), 'Couldn\'t move “file2”: “USB” is on another disk. Use Finder for that.'],
+    [THREE, refused('other_disk', 'USB', '', 3), '3 of 3 items weren\'t moved. “USB” is on another disk. Use Finder for that.'],
+    [['file2'], refused('failed', 'file2', 'the server said “Failure”', 1), 'Couldn\'t move “file2”: the server said “Failure”.'],
+    [THREE, refused('failed', 'Sites', "you don't have permission", 2), '2 of 3 items weren\'t moved. “Sites”: you don\'t have permission.'],
+    [THREE, refused('failed', '', "it's no longer there", 3), "3 of 3 items weren't moved: it's no longer there."],
+    [['file2'], refused('private', 'Documents', '', 1), "macOS doesn't let Portty see “Documents”. Allow it in System Settings, Privacy & Security, Files and Folders."],
+  ] as [string[], SFTPChanged, string][])('says in the pane what wasn’t moved: %j', async (which, answer, text) => {
+    api.move.mockResolvedValue(answer)
+    await show()
+    const { move } = await ask(...which)
+    const reads = api.open.mock.calls.length
+    expect(await move('/x')).toBeNull()
+    expect(message()).toBe(text)
+    // Read again only when something was moved.
+    expect(api.open.mock.calls.length - reads).toBe(answer.failed < which.length ? 1 : 0)
+  })
+
+  it('says it when the move doesn’t answer', async () => {
+    api.move.mockRejectedValue(new Error('no answer'))
+    await show()
+    const { move } = await ask('file2')
+    expect(await move('/x')).toBeNull()
+    expect(message()).toBe("Couldn't move “file2”: no answer.")
+  })
+
+  it('takes the dialog back when the server is lost', async () => {
+    api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : SITE))
+    await show({ link: 'up' })
+    await show({ link: 'lost' })
+    expect(onMove.mock.calls).toEqual([[null]])
   })
 })

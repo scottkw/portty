@@ -513,6 +513,31 @@ describe('App: closing and quitting with unfinished transfers', () => {
     expect(f.calls.close).toEqual([])
   })
 
+  it('puts Move… aside for the question, keeps what was typed, and shows no other dialog under it', async () => {
+    const moved: unknown[][] = []
+    const none = { code: '', reason: '', name: '' }
+    await open({ is: 2 }, { MoveSFTPItems: (...args: unknown[]) => { moved.push(args); return { problem: none, select: 0, failed: 0 } } })
+    await menu(document.querySelector<HTMLElement>('.sftp-row')!, 'Move…')
+    expect(text()).toBe('Move “Sites” | Cancel | Move Item')
+    const field = () => dialogs()[0].querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), '~/x')
+      field().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await tell({ conflict: CONFLICT })
+    for (const [event, keep] of [['menu:close-tab', 'Keep Open'], ['app:quit-requested', 'Keep Running']]) {
+      await fire(event)
+      expect(dialogs()).toHaveLength(1)
+      expect(dialogs()[0].textContent).not.toContain('Move')
+      await press(keep)
+      expect(dialogs()).toHaveLength(1)
+      expect(field().value).toBe('~/x')
+    }
+    await press('Move Item')
+    expect(moved).toEqual([['sftp-1', 'mac', HOME.id, [3], { folder: HOME.id, item: 0, typed: '~/x' }]])
+    expect(text()).toContain('“a.txt” already exists')
+  })
+
   it('counts the transfers of all tabs when the user quits', async () => {
     const f = await open({ is: 2 })
     await fire('app:quit-requested')

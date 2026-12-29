@@ -121,7 +121,7 @@ export interface SFTPWhere {
   folder: number
 }
 export interface SFTPProblem {
-  code: string // '', failed, no_folder, private, broken_link, cancelled, installing
+  code: string // '', failed, no_folder, private, broken_link, cancelled, installing, and for a change those of SFTPChanged
   reason: string
   name: string
 }
@@ -258,7 +258,24 @@ export interface SFTPConflict {
   gap: string
 }
 /** Copies files of a folder into the one the other pane shows; from is the side they are on. item 0: the folder itself. */
-export function StartSFTPTransfers(tab: string, from: string, folder: number, items: number[], to: { folder: number; item: number }): Promise<SFTPProblem>
+export function StartSFTPTransfers(tab: string, from: string, folder: number, items: number[], to: SFTPTarget): Promise<SFTPProblem>
+/** A folder of a pane: one of its folders, or itself with item 0. Only for a move: typed, a path the user wrote, or the folder above. */
+export interface SFTPTarget { folder: number; item: number; typed?: string; up?: boolean }
+export interface SFTPChanged {
+  /**
+   * exists, bad_name, into_itself, other_disk, or a change of capitals that stopped halfway:
+   * moved_part, name is what the item is called now; may_be_moved, what it may be called.
+   */
+  problem: SFTPProblem
+  /** The new or renamed item: it has this ID when the folder is read again. */
+  select: number
+  /** How many items weren't moved. */
+  failed: number
+}
+/** None of these three ever takes the place of something. A name is one that the user typed. */
+export function NewSFTPFolder(tab: string, side: string, folder: number, name: string): Promise<SFTPChanged>
+export function RenameSFTPItem(tab: string, side: string, folder: number, item: number, name: string): Promise<SFTPChanged>
+export function MoveSFTPItems(tab: string, side: string, folder: number, items: number[], to: SFTPTarget): Promise<SFTPChanged>
 /** The rows that are drawn. sftp:state says when they changed. */
 export function SFTPTransfers(tab: string, first: number, count: number): Promise<SFTPTransfer[]>
 /** action: replace, skip, keep_both, merge, or cancel, which ends all that was started together. */
