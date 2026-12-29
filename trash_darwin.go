@@ -7,6 +7,7 @@ package main
 #include <stdlib.h>
 
 // Implemented in trash_darwin.m.
+#define PORTTY_NO_TRASH 2
 int porttyTrashItem(const char *path, char *errbuf, int errlen);
 */
 import "C"
@@ -16,6 +17,11 @@ import (
 	"testing"
 	"unsafe"
 )
+
+// noTrashError is the error for a disk that has no Trash, in macOS's words.
+type noTrashError string
+
+func (e noTrashError) Error() string { return string(e) }
 
 // trashItem moves path to the user's Trash (trash_darwin.m). A test binary never does: it
 // refuses before any cgo call. The error carries macOS's description, never the path, so a
@@ -27,8 +33,11 @@ func trashItem(path string) error {
 	cpath := C.CString(path)
 	defer C.free(unsafe.Pointer(cpath))
 	var buf [512]C.char
-	if C.porttyTrashItem(cpath, &buf[0], C.int(len(buf))) != 0 {
-		return errors.New("trash: " + C.GoString(&buf[0]))
+	switch C.porttyTrashItem(cpath, &buf[0], C.int(len(buf))) {
+	case 0:
+		return nil
+	case C.PORTTY_NO_TRASH:
+		return noTrashError("trash: " + C.GoString(&buf[0]))
 	}
-	return nil
+	return errors.New("trash: " + C.GoString(&buf[0]))
 }

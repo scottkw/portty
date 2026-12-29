@@ -10,12 +10,17 @@
 
 #import <Foundation/Foundation.h>
 #include <string.h>
+#include <sys/stat.h>
 
-// porttyTrashItem moves path to the Trash. 0 on success; otherwise 1 with the
-// error's description in errbuf (always NUL-terminated).
+// porttyTrashItem moves path to the Trash. 0 on success; otherwise 1, or 2 on a disk
+// without a Trash, with the error's description in errbuf (always NUL-terminated).
 int porttyTrashItem(const char *path, char *errbuf, int errlen) {
 	@autoreleasepool {
-		NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path]];
+		// The bytes as they are: a name that isn't text has no NSString. fileURLWithPath
+		// would also call a link to a folder a folder.
+		struct stat is;
+		BOOL folder = lstat(path, &is) == 0 && S_ISDIR(is.st_mode);
+		NSURL *url = [NSURL fileURLWithFileSystemRepresentation:path isDirectory:folder relativeToURL:nil];
 		NSError *err = nil;
 		if ([[NSFileManager defaultManager] trashItemAtURL:url resultingItemURL:nil error:&err]) {
 			return 0;
@@ -24,6 +29,6 @@ int porttyTrashItem(const char *path, char *errbuf, int errlen) {
 		if (errlen > 0) {
 			strlcpy(errbuf, msg == NULL ? "trash failed" : msg, (size_t)errlen);
 		}
-		return 1;
+		return [err.domain isEqualToString:NSCocoaErrorDomain] && err.code == NSFeatureUnsupportedError ? 2 : 1;
 	}
 }

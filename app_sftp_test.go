@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -279,6 +280,59 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	app.CancelSFTPTransfers(tab, nil)
 	app.ClearSFTPTransfers(tab)
 
+	// To the Trash, which is a scratch folder here, and a delete on the server.
+	trash := func() sftptab.Changed {
+		t.Helper()
+		f := app.OpenSFTPFolder(tab, "mac", sftptab.Where{Folder: folders["mac"].ID}).Folder
+		i := slices.IndexFunc(f.Items, func(i sftptab.Item) bool { return i.Name == "up" })
+		if i < 0 {
+			t.Fatalf("%+v", f.Items)
+		}
+		return app.TrashSFTPItems(tab, f.ID, []int{f.Items[i].ID})
+	}
+	if c := trash(); c.Failed != 1 || c.Problem.Reason != "refusing to trash from a test binary" {
+		t.Errorf("a test reaches the user's Trash: %+v", c)
+	}
+	realTrash, bin := trashItemFunc, t.TempDir()
+	t.Cleanup(func() { trashItemFunc = realTrash })
+	for text, want := range map[error]sftptab.Problem{
+		errors.New("trash: “up” couldn’t be moved."):        {Code: "failed", Name: "up", Reason: "“up” couldn’t be moved"},
+		noTrashError("trash: The volume doesn’t have one."): {Code: "no_trash", Name: "up", Reason: "this disk has no Trash"},
+	} {
+		trashItemFunc = func(string) error { return text }
+		if c := trash(); c.Problem != want || c.Failed != 1 {
+			t.Errorf("%+v", c)
+		}
+	}
+	has(home, "up", big)
+	trashItemFunc = func(at string) error { return os.Rename(at, filepath.Join(bin, filepath.Base(at))) }
+	if c := trash(); c != (sftptab.Changed{}) {
+		t.Errorf("%+v", c)
+	}
+	has(bin, "up", big)
+	question := app.CountSFTPDelete(tab, there, []int{made.Select})
+	if question.Problem.Code != "" || question.Count.Kind != "folder" {
+		t.Fatalf("%+v", question)
+	}
+	app.StopSFTPDelete(tab, question.Count.ID)
+	if p := app.DeleteSFTPItems(tab, question.Count.ID); p.Code == "" {
+		t.Error("a stopped question started a delete")
+	}
+	question = app.CountSFTPDelete(tab, there, []int{made.Select})
+	counted := until("counted", func(s sftptab.State) bool { return s.Count != nil && s.Count.Done }).Count
+	if counted.ID != question.Count.ID || counted.Items != 2 {
+		t.Errorf("%+v", counted)
+	}
+	if p := app.DeleteSFTPItems(tab, counted.ID); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	until("deleted", func(s sftptab.State) bool { return s.Transfers.Done == 1 && s.Transfers.Rows == 1 })
+	if _, err := os.Lstat(filepath.Join(serverHome, "made")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("it is still there: %v", err)
+	}
+	has(serverHome, "down", big[1:])
+	app.ClearSFTPTransfers(tab)
+
 	start("server", "mac", "taken")
 	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
 	srv.Reset()
@@ -304,8 +358,14 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	if p := app.UploadDroppedFiles(tab, []string{"/x"}, sftptab.Target{}); p.Code != "cancelled" {
 		t.Errorf("%+v", p)
 	}
+	app.StopSFTPDelete(tab, 1)
+	for _, p := range []sftptab.Problem{app.CountSFTPDelete(tab, 1, []int{1}).Problem, app.CountSFTPDeleteAgain(tab, 1).Problem, app.DeleteSFTPItems(tab, 1)} {
+		if p.Code != "cancelled" {
+			t.Errorf("%+v", p)
+		}
+	}
 	for _, c := range []sftptab.Changed{app.NewSFTPFolder(tab, "mac", 1, "x"), app.RenameSFTPItem(tab, "mac", 1, 1, "x"),
-		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{})} {
+		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{}), app.TrashSFTPItems(tab, 1, []int{1})} {
 		if c.Problem.Code != "cancelled" {
 			t.Errorf("%+v", c)
 		}

@@ -34,6 +34,7 @@ const (
 const (
 	RowUpload   = "upload"
 	RowDownload = "download"
+	RowDelete   = "delete" // on the server
 
 	RowWaiting    = "waiting"
 	RowRunning    = "running"
@@ -73,6 +74,9 @@ type Row struct {
 	Links     int    `json:"links"`   // left out, as links are
 	Skipped   int    `json:"skipped"` // left out otherwise: by an answer, or for being no file
 	PartOf    string `json:"partOf"`  // the file in it that Part is a copy of
+
+	// A delete has everything in Files, FilesDone and Failed, folders and links too.
+	Of int `json:"of"` // how many items were selected; Name is "" for several, and From their folder
 }
 
 func (r Row) unfinished() bool {
@@ -89,7 +93,8 @@ type Totals struct {
 	Rows       int   `json:"rows"`
 	Done       int   `json:"done"`
 	Failed     int   `json:"failed"`
-	Retry      int   `json:"retry"` // failed and cancelled ones that can be tried again
+	Retry      int   `json:"retry"`   // failed and cancelled ones that can be tried again
+	Stopped    int   `json:"stopped"` // cancelled deletes
 	Unfinished int   `json:"unfinished"`
 	Bytes      int64 `json:"bytes"`
 	Size       int64 `json:"size"`

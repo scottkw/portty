@@ -232,6 +232,7 @@ type State struct {
 
 	Transfers Totals    `json:"transfers"`
 	Conflict  *Conflict `json:"conflict"` // the open question of a transfer
+	Count     *Count    `json:"count"`    // the open question of a delete
 	// These go up when a transfer put a file into the folder on show, at most once a
 	// second: the page reads it again.
 	MacGot    int `json:"macGot"`

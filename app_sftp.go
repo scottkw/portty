@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -309,6 +310,69 @@ func (a *App) MoveSFTPItems(tab, side string, folder int, items []int, to sftpta
 		return t.Move(side, folder, items, to)
 	}
 	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
+// TrashSFTPItems moves items of a folder on this Mac to the Trash. What the Trash doesn't
+// take stays where it is.
+func (a *App) TrashSFTPItems(tab string, folder int, items []int) sftptab.Changed {
+	t := a.sftpTabs().Get(tab)
+	if t == nil {
+		return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+	}
+	return t.Trash(folder, items, func(path string) error {
+		err := trashItemFunc(path)
+		var none noTrashError
+		if errors.As(err, &none) {
+			return sftptab.ErrNoTrash
+		}
+		if err != nil { // macOS's sentence becomes the end of one of ours
+			err = errors.New(strings.TrimRight(strings.TrimPrefix(err.Error(), "trash: "), "."))
+		}
+		return err
+	})
+}
+
+// SFTPCountResult is the open question of a delete, or why there is none: home_folder for
+// the user's home folder on the server or a folder that contains it.
+type SFTPCountResult struct {
+	Count   sftptab.Count   `json:"count"`
+	Problem sftptab.Problem `json:"problem"`
+}
+
+// CountSFTPDelete asks whether to delete items of a folder on the server, and starts to
+// count what is inside. The question and its count are in the tab's state.
+func (a *App) CountSFTPDelete(tab string, folder int, items []int) SFTPCountResult {
+	t := a.sftpTabs().Get(tab)
+	if t == nil {
+		return SFTPCountResult{Problem: sftptab.Problem{Code: "cancelled"}}
+	}
+	count, problem := t.CountDelete(folder, items)
+	return SFTPCountResult{count, problem}
+}
+
+// CountSFTPDeleteAgain asks the same about what the delete row left.
+func (a *App) CountSFTPDeleteAgain(tab string, row int) SFTPCountResult {
+	t := a.sftpTabs().Get(tab)
+	if t == nil {
+		return SFTPCountResult{Problem: sftptab.Problem{Code: "cancelled"}}
+	}
+	count, problem := t.CountDeleteAgain(row)
+	return SFTPCountResult{count, problem}
+}
+
+// StopSFTPDelete is the answer no to the question count.
+func (a *App) StopSFTPDelete(tab string, count int) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.StopDelete(count)
+	}
+}
+
+// DeleteSFTPItems is the answer yes, once: it deletes what the question count is about.
+func (a *App) DeleteSFTPItems(tab string, count int) sftptab.Problem {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.DeleteItems(count)
+	}
+	return sftptab.Problem{Code: "cancelled"}
 }
 
 // SFTPTransfers are the rows of the transfer list that are drawn. How many there
