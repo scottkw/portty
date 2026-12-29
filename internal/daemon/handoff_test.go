@@ -1558,3 +1558,90 @@ func TestHandoff_HeldSSHSession(t *testing.T) {
 	}
 	waitFor(t, "the session to stop", 5*time.Second, func() bool { return listByID(t, fresh)[id].State == "stopped" })
 }
+
+// lostInScene is an SSH tab of the scene's old daemon that reports to it and has
+// lost its link.
+func lostInScene(t *testing.T) (*testutil.SSHD, *handoffScene, string) {
+	t.Helper()
+	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	s := newHandoffScene(t, tickScript(false))
+	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", s.socket) // the new daemon takes it over
+	id := createSSH(t, s.client)
+	s.trackPid(id)
+	waitLink(t, s.client, id, up)
+	typeInto(t, s.old, id, "drop\r")
+	waitLink(t, s.client, id, lost)
+	return srv, s, id
+}
+
+func relayViewer(t *testing.T, port int, id string) *linkViewer {
+	t.Helper()
+	return dialLink(t, fmt.Sprintf("ws://127.0.0.1:%d/sessions/%s/ws", port, id), nil)
+}
+
+// SSHT-08: a disconnected tab goes through a handoff with its state, and can
+// still be reconnected.
+func TestHandoff_LostSSHSession(t *testing.T) {
+	srv, s, id := lostInScene(t)
+	mustShare(t, s.client, id)
+	before := listByID(t, s.client)[id]
+
+	n, code := s.takeover(BuildVersion)
+	if code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+	fresh := NewDaemonClient(s.socket)
+	if got := listByID(t, fresh)[id]; got.SSH == nil || got.SSH.Link != lost {
+		t.Fatalf("after the handoff: %+v", got.SSH)
+	}
+
+	viewer := relayViewer(t, n.relayPort, id)
+	viewer.expect(lost)
+	viewer.press()
+	viewer.expect(lost, connecting, up)
+	waitLink(t, fresh, id, up)
+	if got := listByID(t, fresh)[id]; got.Name != before.Name || !got.WebEnabled || got.State != "running" {
+		t.Errorf("session %+v, want %q still running and shared", got, before.Name)
+	}
+	if h := sshHistory(t, fresh, id); srv.Shells() != 2 || !strings.Contains(h, "Press Return to reconnect.") {
+		t.Errorf("%d shells, history %q", srv.Shells(), h)
+	}
+}
+
+// A press, and with it the supervisor's report, while the sessions are frozen:
+// the new daemon ends in the state the supervisor is in, whether the press came
+// before the state was exported or after.
+func TestHandoff_ConnectingDuringFreeze(t *testing.T) {
+	for _, step := range []string{"after-freeze", "after-state-sent"} {
+		t.Run(step, func(t *testing.T) {
+			srv, s, id := lostInScene(t)
+			viewer := relayViewer(t, s.old.relayPort, id)
+			viewer.expect(lost)
+			var frozen atomic.Bool
+			s.setFault(func(side, at string) error {
+				if side+":"+at != "old:"+step {
+					return nil
+				}
+				frozen.Store(true)
+				viewer.press()
+				time.Sleep(500 * time.Millisecond) // the supervisor's report meets the freeze
+				return nil
+			})
+			n, code := s.takeover(BuildVersion)
+			if code != takeoverCommitted {
+				t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+			}
+			s.waitExit(s.oldExits, "old daemon", 0)
+			if !frozen.Load() {
+				t.Fatal("nothing happened during the handoff")
+			}
+			fresh := NewDaemonClient(s.socket)
+			waitLink(t, fresh, id, up)
+			relayViewer(t, n.relayPort, id).expect(up)
+			if srv.Shells() != 2 {
+				t.Errorf("%d shells, want 2", srv.Shells())
+			}
+		})
+	}
+}

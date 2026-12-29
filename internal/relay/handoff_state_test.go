@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -995,5 +996,53 @@ func TestHandoffState_FitsSessionFrameCap(t *testing.T) {
 	}
 	if 2*buf.Len() > HandoffStateMaxBytes {
 		t.Errorf("gob of %d bytes, want at most half of HandoffStateMaxBytes (%d)", buf.Len(), HandoffStateMaxBytes)
+	}
+}
+
+// Phase 29 (SSHT-08): the link state is an additive field. A build without it
+// drops it, and what it sends imports as unknown.
+func TestHubState_LinkCompat(t *testing.T) {
+	hub, _ := pipeHub(t, nil)
+	hub.SetLink(sshconn.LinkLost)
+	if err := hub.Freeze(); err != nil {
+		t.Fatalf("Freeze: %v", err)
+	}
+	st, err := hub.Export()
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	load := func(st HubState) string {
+		t.Helper()
+		imported, err := NewHubFromState(st, nil, io.Discard, nil)
+		if err != nil {
+			t.Fatalf("NewHubFromState: %v", err)
+		}
+		return imported.Link()
+	}
+	if got := load(gobRoundTrip(t, st)); got != sshconn.LinkLost {
+		t.Errorf("imported link %q, want lost", got)
+	}
+	later := st
+	later.Link = "something-later"
+	if got := load(later); got != "" {
+		t.Errorf("an unknown state imported as %q", got)
+	}
+
+	type oldState struct {
+		SessionID string
+		Ring      RingState
+		History   HistoryState
+	}
+	var buf bytes.Buffer
+	var read oldState
+	if err := errors.Join(gob.NewEncoder(&buf).Encode(st), gob.NewDecoder(&buf).Decode(&read)); err != nil || read.SessionID != st.SessionID {
+		t.Fatalf("read by the old shape as %+v, %v", read.SessionID, err)
+	}
+	var from HubState
+	if err := errors.Join(gob.NewEncoder(&buf).Encode(read), gob.NewDecoder(&buf).Decode(&from)); err != nil {
+		t.Fatal(err)
+	}
+	if got := load(from); got != "" {
+		t.Errorf("a state without the field imported as %q", got)
 	}
 }

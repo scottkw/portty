@@ -1,8 +1,11 @@
 package sshconn
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -10,6 +13,26 @@ import (
 // runDelayEnv makes the supervisor wait before Run, so a test can type while a
 // new process image has no signal handlers of its own yet.
 const runDelayEnv = "PORTTY_TEST_RUN_DELAY"
+
+// reportFileEnv names a file the supervisor's link reports go to.
+const reportFileEnv = "PORTTY_TEST_REPORTS"
+
+// reportFile is the daemon of a test that reads what is reported.
+type reportFile string
+
+func (f reportFile) AskToSave(context.Context, SaveQuestion) (string, error) {
+	return "", errors.New("no daemon")
+}
+
+func (f reportFile) ReportLink(_ context.Context, r LinkReport) error {
+	h, err := os.OpenFile(string(f), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	_, err = h.WriteString(strings.TrimSpace(r.State+" "+r.Server) + "\n")
+	return err
+}
 
 // TestMain also serves as the supervisor: a test (or a session a test starts)
 // runs this binary with "ssh-run" and gets the real Run.
@@ -25,7 +48,11 @@ func TestMain(m *testing.M) {
 		if d, err := time.ParseDuration(os.Getenv(runDelayEnv)); err == nil {
 			time.Sleep(d)
 		}
-		os.Exit(Run(os.Args[2:], nil)) // no daemon: nothing is offered to save
+		var service Service // none: nothing is offered to save
+		if f := os.Getenv(reportFileEnv); f != "" {
+			service = reportFile(f)
+		}
+		os.Exit(Run(os.Args[2:], service))
 	}
 	home, err := os.MkdirTemp("", "portty-sshconn-home-")
 	if err != nil {
