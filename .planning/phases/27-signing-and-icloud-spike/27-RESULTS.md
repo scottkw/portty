@@ -40,6 +40,8 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 | Build with the decision applied | green, Build run 52387218834 (8b3527ad), second try | 2026-12-28 22:11 | evidence/runner-launch-gate.log | canary: exit=0 is reported, app, daemon, command and symlink start; first try found no free machine |
 | Owner's decision, if one was needed | "GitHub + VM check (Recommended)" | 2026-12-28 | the main session's question card, relayed to the executor | The plan's static-guard option: keep building on GitHub, where the file checks block a wrong profile; before each final release Claude also opens the release candidate in the virtual Mac, where macOS protection is on; this needs the external drive for each release |
 
+**SIGN-02 (2026-12-29).** Proven by fixtures, a GitHub runner build and full signed builds in a VM. GitHub's Macs don't enforce entitlements, so there only the static checks block a wrong profile; the owner chose "GitHub + VM check". Not yet proven: the gate step in `release.yml` has not run on a tag; its first tag run is M-248, before v3.0.0 is published.
+
 ## Launch with the new entitlements
 
 | Build and role | Result | When (UTC) | Evidence | Notes |
@@ -47,9 +49,9 @@ Signing anything new after 2027-02-01 needs a new Developer ID Application certi
 | Probe on home: app | PASS | 2026-12-28 22:03 | evidence/home-launch.log | Launched from /Applications, both entitlements present, `icloudToken` true, key-value synchronize true, Keychain own write accepted (read of the office item: -25300, not there yet) |
 | Probe on home: daemon | PASS | 2026-12-28 22:03 | evidence/home-launch.log | launchd label `app.portty.iCloudProbe.daemon`, state running, both entitlements present, `icloudToken` true, synchronize true, Keychain as the app |
 | Probe on home: command through the symlink | PASS | 2026-12-28 22:03 | evidence/home-launch.log | `status` ran; both entitlements present |
-| Probe on office: app | PENDING | | | |
-| Probe on office: daemon | PENDING | | | |
-| Probe on office: command through the symlink | PENDING | | | |
+| Probe on office: app | PASS | 2026-12-29 13:47 | evidence/sync-window.log | Second build, for macOS 14 and newer. Launched from /Applications, both entitlements, `icloudToken` true, reads and writes both stores |
+| Probe on office: daemon | PASS | 2026-12-29 13:47 | evidence/sync-window.log | launchd label `app.portty.iCloudProbe.daemon`, both entitlements, `icloudToken` true |
+| Probe on office: command through the symlink | PASS | 2026-12-29 13:47 | evidence/sync-window.log | `status` ran in the Terminal app and printed both entitlements |
 | Real App ID in the VM: app | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | Process still alive 10 s after `open`; canary exit 137 in the same run |
 | Real App ID in the VM: daemon | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | `/health` answered v2.9.0 and `portty list` worked |
 | Real App ID in the VM: command through the symlink | PASS | 2026-12-28 21:11 | evidence/vm-launch-gate.log | `--version` printed v2.9.0, also without the symlink |
@@ -66,10 +68,10 @@ Allowed words per direction: PENDING, ARRIVED, OPEN, NOT ARRIVED, NOT PROVEN. Be
 
 | Pair | home to office | office to home | Pair result | Window start and end (UTC) | Minutes to arrive | Evidence |
 |------|----------------|----------------|-------------|----------------------------|-------------------|----------|
-| kv-app | PENDING | PENDING | PENDING | | | |
-| kv-daemon | PENDING | PENDING | PENDING | | | |
-| kc-app | PENDING | PENDING | PENDING | | | |
-| kc-daemon | PENDING | PENDING | PENDING | | | |
+| kv-app | ARRIVED | ARRIVED | PASS | 2026-12-29 13:31 to 13:47 | under 3 | evidence/sync-window.log, echoed nonces 4229dfe2bd825d2b on home, 005ce299179ff183 on office |
+| kv-daemon | ARRIVED | ARRIVED | PASS | 2026-12-29 13:31 to 13:47 | 3 | evidence/sync-window.log, echoed nonces a337a92abd2ef9e9 on home, cd659f24dad15ec1 on office |
+| kc-app | ARRIVED | ARRIVED | PASS | 2026-12-29 13:31 to 13:47 | 1 | evidence/sync-window.log, echoed nonces 1e283d6b49fddb76 on home, 6b146bf1b0d29d45 on office |
+| kc-daemon | ARRIVED | ARRIVED | PASS | 2026-12-29 13:31 to 13:47 | under 1 | evidence/sync-window.log, echoed nonces 134eb885fb72dae2 on home, ef865b1b41547710 on office |
 
 ### Route tables
 
@@ -117,17 +119,27 @@ Limits of these rows: the old app is a rebuild of the v2.1.0 source, not the pub
 
 ## Route
 
-Recheck: PENDING
+Recheck: not needed
 
-Route for Phase 32: PENDING
+Key-value route: PASS
 
-Credentials (SYNC-03): PENDING
+Keychain route: PASS
+
+Route for Phase 32: iCloud key-value
+
+Credentials (SYNC-03): synced Keychain items
+
+Remarks for Phase 32:
+- The daemon gets key-value data too, not only the app.
+- After the office probe started, everything was there within about 3 minutes, the Keychain items first. That is one start on one day with both Macs awake; nothing here says how long it takes after a day apart.
+- The change notification was seen on home for key-value data (`changedKeys` named the office keys). The office record shows none.
+- Not tested: a value changed on both Macs at once, deletion on one Mac, iCloud Drive or Passwords turned off, a Mac that wakes after a long sleep, the real App ID.
+- Whether iCloud Drive and Passwords were on was not asked again: both stores synced. The office Mac's macOS version is not recorded; it is older than 27.3.
+- **Found on the way:** the first probe copy had this Mac's macOS as its minimum, because its build set none, and the office Mac refused it. Portty's own builds set 14.0 and check it (REL-01).
 
 ## Resume
 
-- Waiting for: the owner's step on the office Mac (27-05 Task 1; the steps as rehearsed are in spike/icloud/README.md). The probe runs on home since 2026-12-28 22:01 UTC; leave its window open.
-- Since: 2026-12-28.
-- Continue with: `/gsd-execute-phase 27`.
+Done. Nothing waits on the owner but the removal of the probe from the office Mac (`uninstall`, close the window, Trash).
 
 ## Carried to Phase 32
 

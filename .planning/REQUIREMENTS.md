@@ -8,9 +8,9 @@
 
 ### Signing
 
-- [ ] **SIGN-01**: The owner has a recorded pass/fail result, from a signed and notarized test build outside the release channel, for each of: iCloud key-value sync, synced Keychain items, and the app, daemon and `portty` command all launching with the new entitlements
-- [ ] **SIGN-02**: A build that macOS would refuse to launch cannot be published: the release pipeline runs the signed app, daemon and CLI before publishing
-  - Note 2026-12-28: GitHub's runners have SIP off and start a copy that a normal Mac would kill. The owner chose "GitHub + VM check (Recommended)": releases keep building on GitHub, where the static profile checks block a wrong profile and the launch run only shows that the build starts; before each final release the release candidate is also opened in a VM with SIP on, where the canary must be killed.
+- [x] **SIGN-01**: The owner has a recorded pass/fail result, from a signed and notarized test build outside the release channel, for each of: iCloud key-value sync, synced Keychain items, and the app, daemon and `portty` command all launching with the new entitlements
+- [x] **SIGN-02**: A build that macOS would refuse to launch cannot be published: the release pipeline runs the signed app, daemon and CLI before publishing
+  - Note 2026-12-28: GitHub's runners have SIP off and start a copy that a normal Mac would kill. The owner chose "GitHub + VM check (Recommended)": releases keep building on GitHub, where the static profile checks block a wrong profile and the launch run only shows that the build starts; before each final release the release candidate is also opened in a VM with SIP on, where the canary must be killed. 2026-12-29: SIGN-02 is proven by fixtures, a GitHub runner build and signed builds in a VM; the gate step in `release.yml` has not run on a tag yet (M-248, before v3.0.0 is published).
 - [ ] **SIGN-03**: User keeps existing Screen Recording and Accessibility permissions, and live sessions, when updating from v2.1.0 to v3.0
 
 ### Connections
@@ -112,8 +112,8 @@ Each requirement maps to the phase that can verify all of it.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SIGN-01 | Phase 27 | Pending |
-| SIGN-02 | Phase 27 | Pending |
+| SIGN-01 | Phase 27 | Complete |
+| SIGN-02 | Phase 27 | Complete |
 | SIGN-03 | Phase 32 | Pending (early evidence in Phase 27) |
 | CONN-01 | Phase 28 | Complete |
 | CONN-02 | Phase 30 | Pending (SSH half proven in Phase 28) |

@@ -1,0 +1,36 @@
+# Sync between home and office, first window (27-05). Labels only; times UTC. The home probe is the first build (needs macOS 27.3),
+# the office one the build for macOS 14 (zip SHA-256 46ded57a...); same App ID, profile and entitlements.
+first seen on home: kc-daemon 13:39:38, kc-app 13:40:13, kv-daemon 13:40:38, kv-app 13:40:44; each already carried a nonce of home.
+
+source=office, read from its window by the owner's screenshot, its last look 07:40:36 local (13:40:36Z):
+kv app: one-way (the other Mac's value arrived, no echo of this Mac yet)
+kv daemon: one-way (the other Mac's value arrived, no echo of this Mac yet)
+kc app: pass (round trip in 60 s, echoed nonce 6b146bf1b0d29d45)
+kc daemon: pass (round trip in 31 s, echoed nonce ef865b1b41547710)
+
+window=1 start=2026-12-29T13:31:00Z end=2026-12-29T13:42:38Z source=home
+command: ~/Library/Application Support/PorttyProbe/portty-probe
+bundle ID: none
+key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+label: home
+window: last 10 min, 2026-12-29T13:32:38Z to 2026-12-29T13:42:38Z
+latest app record: {"ts":"2026-12-29T13:42:16Z","mode":"app","mac":"home","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"application.app.portty.iCloudProbe.772825043.772825049","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":true,"kv":{"nonce":"4229dfe2bd825d2b","issued":1798551461,"peer":"office|app|445f7352d36503b5|1798551636|4229dfe2bd825d2b","syncReturned":true,"changeReason":0,"changedKeys":["office.app"],"osstatus":0},"kc":{"nonce":"1e283d6b49fddb76","issued":1798551461,"peer":"office|app|7e724a0e4d3ff06a|1798551636|1e283d6b49fddb76","osstatus":0,"osstatusText":"No error."}}
+latest daemon record: {"ts":"2026-12-29T13:42:08Z","mode":"daemon","mac":"home","bundlePath":"/Applications/Portty Probe.app","bundleID":"app.portty.iCloudProbe","launchdLabel":"app.portty.iCloudProbe.daemon","ent_kvstore":"S2K7P43927.app.portty.iCloudProbe","ent_keychain_groups":["S2K7P43927.app.portty.iCloudProbe"],"icloudToken":true,"kv":{"nonce":"a337a92abd2ef9e9","issued":1798551458,"peer":"office|daemon|cd659f24dad15ec1|1798551554|a337a92abd2ef9e9","syncReturned":true,"changeReason":0,"changedKeys":["office.app"],"osstatus":0},"kc":{"nonce":"134eb885fb72dae2","issued":1798551458,"peer":"office|daemon|ef865b1b41547710|1798551554|134eb885fb72dae2","osstatus":0,"osstatusText":"No error."}}
+kv app: pass (round trip in 183 s, echoed nonce 4229dfe2bd825d2b)
+kv daemon: pass (round trip in 180 s, echoed nonce a337a92abd2ef9e9)
+kc app: pass (round trip in 152 s, echoed nonce 1e283d6b49fddb76)
+kc daemon: pass (round trip in 120 s, echoed nonce 134eb885fb72dae2)
+
+window=1 start=2026-12-29T13:31:00Z end=2026-12-29T13:47:48Z source=office (status run through the symlink in Apple's Terminal, pasted by the owner)
+label: office
+key-value entitlement: S2K7P43927.app.portty.iCloudProbe
+Keychain entitlement: S2K7P43927.app.portty.iCloudProbe
+app record 13:47:47Z: launched by launchd as an application, both entitlements, icloudToken true, kv peer home|app echoes 005ce299179ff183, kc peer home|app echoes 7e724a0e4d3ff06a, osstatus 0
+daemon record 13:47:45Z: launchd label app.portty.iCloudProbe.daemon, both entitlements, icloudToken true, kv peer home|daemon echoes cd659f24dad15ec1, kc peer home|daemon echoes ef865b1b41547710, osstatus 0
+kv app: pass (round trip in 170 s, echoed nonce 005ce299179ff183)
+kv daemon: pass (round trip in 181 s, echoed nonce cd659f24dad15ec1)
+kc app: pass (round trip in 60 s, echoed nonce 6b146bf1b0d29d45)
+kc daemon: pass (round trip in 31 s, echoed nonce ef865b1b41547710)
+
+removed from home 2026-12-29: uninstall printed both "Removed" lines, window closed, app in the Trash; the installed Portty's daemon kept its process id.
