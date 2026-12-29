@@ -26,6 +26,10 @@ interface ConnectionsGroupProps {
   onOpen: (row: ConnectionRow, pointer: boolean) => void
   /** The menu's Connect / Connect in New Tab. */
   onConnectNew: (row: ConnectionRow) => void
+  /** Open SFTP goes to the row's open SFTP tab, if it has one; fresh: Open SFTP in New Tab. */
+  onOpenSFTP: (row: ConnectionRow, fresh: boolean) => void
+  /** Keys of the rows with an open SFTP tab. */
+  sftpRows: ReadonlySet<string>
   /** Sidebar's session row, so an SSH session behaves like a shell's. */
   renderSession: (session: SessionInfo) => React.ReactNode
   /** The + button and the New Connection row. */
@@ -36,7 +40,7 @@ interface ConnectionsGroupProps {
 }
 
 // Portty 28 (CONN-03, SSHT-01): connections with their running sessions nested under them.
-export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, renderSession, onNew, onEdit, onDuplicate, onDelete }: ConnectionsGroupProps): React.ReactElement {
+export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, onOpenSFTP, sftpRows, renderSession, onNew, onEdit, onDuplicate, onDelete }: ConnectionsGroupProps): React.ReactElement {
   const [menu, setMenu] = useState<{ row: ConnectionRow; x: number; y: number; invoker: HTMLElement } | null>(null)
   const configNote = connections && CONFIG_STATUS[connections.configStatus]
   // A file Portty can't read, or that a newer one wrote, is never written.
@@ -55,12 +59,14 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
 
   function menuItems(row: ConnectionRow): ContextMenuItem[] {
     const connect = { label: row.sessions.length > 0 ? 'Connect in New Tab' : 'Connect', onSelect: () => onConnectNew(row) }
+    const open = [connect, { label: 'Open SFTP', onSelect: () => onOpenSFTP(row, false) }]
+    if (sftpRows.has(row.key)) open.push({ label: 'Open SFTP in New Tab', onSelect: () => onOpenSFTP(row, true) })
     const saved = row.saved
-    if (!saved) return [connect]
+    if (!saved) return open
     const change = (label: string, run: (c: SavedConnection) => void, separatorBefore = false): ContextMenuItem =>
       ({ label, separatorBefore, onSelect: () => run(saved), disabled: !!locked, describedBy: locked ? LOCKED_ID : undefined })
     if (saved.fieldErrors) return [change('Edit…', onEdit), change('Delete…', onDelete, true)]
-    return [connect, change('Edit…', onEdit, true), change('Duplicate…', onDuplicate), change('Delete…', onDelete, true)]
+    return [...open, change('Edit…', onEdit, true), change('Duplicate…', onDuplicate), change('Delete…', onDelete, true)]
   }
 
   return (

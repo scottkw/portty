@@ -20,6 +20,8 @@ import { useVisualViewportInset } from './lib/visualViewportInset'
 import {
   CreateSession,
   CreateSSHSession,
+  OpenSFTPTab,
+  CloseSFTPTab,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -76,6 +78,7 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
+import { SftpTab } from './components/SftpTab'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
 import type { UpdateStatus } from './components/UpdateBanner'
@@ -104,6 +107,9 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
   prev.forEach((t, i) => { if (t.id === tab.ownerTabId || t.ownerTabId === tab.ownerTabId) at = i })
   return at === -1 ? [...prev, tab] : [...prev.slice(0, at + 1), tab, ...prev.slice(at + 1)]
 }
+
+/** An SFTP tab isn't a session: when the daemon's sessions are read anew it stays, and stays in front. */
+const isSFTP = (t: Tab) => t.type === 'sftp'
 
 /** Gives the keyboard to a tab's terminal. */
 function focusTerminal(tabId: string): void {
@@ -250,6 +256,7 @@ function App(): React.ReactElement {
   const focusAfterDeleteRef = useRef<string | null>(null)
   // Rows with a connect in flight, so a double-click makes one session.
   const sshConnectingRef = useRef(new Set<string>())
+  const sftpOpeningRef = useRef(new Set<string>())
   // When each session's tab last became active, as a rising number: a row click goes to the highest.
   const lastActiveRef = useRef<Record<string, number>>({})
   const activeSeqRef = useRef(0)
@@ -304,6 +311,7 @@ function App(): React.ReactElement {
   // Ref to removeTabState so the session:exit event handler (with [] deps) can call
   // the latest version without a stale closure
   const removeTabStateRef = useRef<((id: string) => void) | undefined>(undefined)
+  const closeTabRef = useRef<((id: string) => void) | undefined>(undefined) // the same for Cmd+W
   // The menu:close-tab listener ([] deps) reads the active tab through this ref.
   const activeIdRef = useRef<string | null>(null)
   activeIdRef.current = activeId
@@ -499,8 +507,8 @@ function App(): React.ReactElement {
             name: s.name || 'shell',
             sessionId: s.id,
           }))
-          setTabs(restoredTabs)
-          setActiveId(restoredTabs[0].id)
+          setTabs((prev) => [...restoredTabs, ...prev.filter(isSFTP)])
+          setActiveId((cur) => (tabsRef.current.some((t) => t.id === cur && isSFTP(t)) ? cur : restoredTabs[0].id))
         }
       } catch (err) {
         console.error('[App] init failed:', err)
@@ -573,7 +581,7 @@ function App(): React.ReactElement {
     // Native menu: File > Close Tab (Cmd+W). Detach only; with no tab open it does nothing.
     const offMenuCloseTab = EventsOn('menu:close-tab', () => {
       const id = activeIdRef.current
-      if (id !== null) removeTabStateRef.current?.(id)
+      if (id !== null) closeTabRef.current?.(id)
     })
     // Native menu: Settings… (Cmd+,).
     const offMenuSettings = EventsOn('menu:settings', () => setShowSettings(true))
@@ -733,10 +741,13 @@ function App(): React.ReactElement {
   removeTabStateRef.current = removeTabState
 
   // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
-  // running in the daemon and stays in the sidebar.
+  // running in the daemon and stays in the sidebar. An SFTP tab ends with it.
   const closeTab = useCallback((id: string) => {
+    const sftp = tabsRef.current.find((t) => t.id === id)?.sftp
     removeTabState(id)
+    if (sftp) void CloseSFTPTab(sftp.id)
   }, [removeTabState])
+  closeTabRef.current = closeTab
 
   // Phase 11: a session view's preview events. A new preview opens its tab beside the session's tab.
   const handlePreview = useCallback((ownerTabId: string, ev: PreviewEvent) => {
@@ -1121,6 +1132,22 @@ function App(): React.ReactElement {
     setSheet((open) => open ?? { initial: toConnection(c), errors: c.fieldErrors })
   }, [])
 
+  // Why a row couldn't be connected, with the way to repair it.
+  const showRefusal = useCallback(async (row: ConnectionRow, code: string, detail: string) => {
+    const { saved } = row
+    if (code === 'daemon_outdated') {
+      setConnectFailure({ text: SSH_DAEMON_OUTDATED })
+    } else if (saved && code === 'key_missing') {
+      setConnectFailure({ text: connectError(row.name, `the key file ${detail} isn't on this Mac`), edit: saved.id })
+    } else {
+      // The record changed under us: show what is in the file now.
+      const list = saved ? await readConnections() : null
+      const record = list?.savedStatus === 'ok' ? list.saved.find((c) => c.id === saved!.id) : undefined
+      if (record && code === 'invalid_connection') editConnection(record)
+      else setConnectFailure({ text: connectError(row.name, detail) })
+    }
+  }, [readConnections, editConnection])
+
   // Opens a new SSH tab to a row. It never opens a shell instead.
   const connect = useCallback(async (row: ConnectionRow) => {
     const { alias, saved } = row
@@ -1134,17 +1161,7 @@ function App(): React.ReactElement {
       const target = saved ? { connectionId: saved.id } : { alias }
       const r = await CreateSSHSession({ ...target, name, cols: grid?.cols ?? 0, rows: grid?.rows ?? 0 })
       if (r.errorCode) {
-        if (r.errorCode === 'daemon_outdated') {
-          setConnectFailure({ text: SSH_DAEMON_OUTDATED })
-        } else if (saved && r.errorCode === 'key_missing') {
-          setConnectFailure({ text: connectError(row.name, `the key file ${r.detail} isn't on this Mac`), edit: saved.id })
-        } else {
-          // The record changed under us: show what is in the file now.
-          const list = saved ? await readConnections() : null
-          const record = list?.savedStatus === 'ok' ? list.saved.find((c) => c.id === saved!.id) : undefined
-          if (record && r.errorCode === 'invalid_connection') editConnection(record)
-          else setConnectFailure({ text: connectError(row.name, r.detail) })
-        }
+        await showRefusal(row, r.errorCode, r.detail)
         return
       }
       // The sidebar button holds focus after the click; a password must be typeable at once.
@@ -1157,7 +1174,37 @@ function App(): React.ReactElement {
     } finally {
       sshConnectingRef.current.delete(row.key)
     }
-  }, [readConnections, measureGrid, addSessionTab, editConnection])
+  }, [readConnections, measureGrid, addSessionTab, showRefusal])
+
+  // Phase 30 (CONN-02): goes to the row's most recently used SFTP tab, else opens one; fresh always opens one.
+  const openSFTP = useCallback(async (row: ConnectionRow, fresh: boolean) => {
+    const mine = tabsRef.current.filter((t) => t.sftp?.rowKey === row.key)
+    if (mine.length > 0 && !fresh) {
+      const used = (t: Tab) => lastActiveRef.current[t.id] ?? 0
+      setActiveId(mine.reduce((a, b) => (used(b) > used(a) ? b : a)).id)
+      return
+    }
+    if (sftpOpeningRef.current.has(row.key)) return
+    sftpOpeningRef.current.add(row.key)
+    setConnectFailure(null)
+    try {
+      const r = await OpenSFTPTab(row.saved?.id ?? '', row.saved ? '' : row.alias ?? '')
+      if (r.error) {
+        await showRefusal(row, r.error, r.detail)
+        return
+      }
+      const id = `sftp:${r.id}`
+      setTabs((prev) => {
+        const name = newSessionName(row.name, prev.filter((t) => t.sftp?.rowKey === row.key))
+        return [...prev, { id, sessionId: id, name, type: 'sftp', sftp: { id: r.id, server: r.server, rowKey: row.key } }]
+      })
+      setActiveId(id)
+    } catch (err) {
+      setConnectFailure({ text: connectError(row.name, String(err)) })
+    } finally {
+      sftpOpeningRef.current.delete(row.key)
+    }
+  }, [showRefusal])
 
   // A click on a row: the most recently used of its sessions, else connect. An invalid record
   // never connects; its click opens the sheet, unless the file can't be written.
@@ -1407,8 +1454,8 @@ function App(): React.ReactElement {
         }
         // The restored tabs hold no preview tab, so release every preview's blob and URL (11-REVIEW WR-04).
         previewStore.closeAll()
-        setTabs(restoredTabs)
-        setActiveId(restoredTabs[0].id)
+        setTabs((prev) => [...restoredTabs, ...prev.filter(isSFTP)])
+        setActiveId((cur) => (tabsRef.current.some((t) => t.id === cur && isSFTP(t)) ? cur : restoredTabs[0].id))
       }
     } catch (err) {
       console.error('[App] retry init failed:', err)
@@ -1464,6 +1511,8 @@ function App(): React.ReactElement {
         connections={connections}
         onOpenConnection={openConnection}
         onConnectNew={(row) => void connect(row)}
+        onOpenSFTP={(row, fresh) => void openSFTP(row, fresh)}
+        sftpRows={new Set(tabs.flatMap((t) => t.sftp?.rowKey ?? []))}
         onNewConnection={() => setSheet({ initial: NEW_CONNECTION })}
         onEditConnection={editConnection}
         onDuplicateConnection={(c) => setSheet({ initial: { ...toConnection(c), id: '', name: `${c.displayName} copy` } })}
@@ -1770,7 +1819,7 @@ function App(): React.ReactElement {
         )}
         {relayPort != null && relayPort > 0 &&
           tabs.map((tab) => {
-            if (tab.type === 'web-session' || tab.type === 'preview' || tab.type === 'desktop') return null
+            if (tab.type === 'web-session' || tab.type === 'preview' || tab.type === 'desktop' || tab.type === 'sftp') return null
             const isActive = tab.id === activeId
             return (
               <div
@@ -1829,6 +1878,25 @@ function App(): React.ReactElement {
               </div>
             )
           })}
+        {/* Phase 30: files are for the Mac app alone, and need no background service, so no relayPort here. */}
+        {mode !== 'web' && tabs.map((tab) => {
+          if (!tab.sftp) return null
+          const hidden = tab.id !== activeId
+          return (
+            <div
+              key={tab.id}
+              id={`tabpanel-${tab.id}`}
+              role="tabpanel"
+              className={hidden ? 'sftp-panel sftp-panel--hidden' : 'sftp-panel'}
+              aria-hidden={hidden || undefined}
+              inert={hidden}
+            >
+              <ErrorBoundary label="sftp">
+                <SftpTab tab={tab.sftp.id} server={tab.sftp.server} active={!hidden} />
+              </ErrorBoundary>
+            </div>
+          )
+        })}
         {(() => {
           // Only the visible preview renders (11-CONTEXT: a slow parser must never run for a background tab).
           const entry = activeId !== null ? previews.find((e) => e.tabId === activeId) : undefined

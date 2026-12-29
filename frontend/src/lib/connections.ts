@@ -84,8 +84,8 @@ export function connectionRows(list: ConnectionList | null, sessions: SessionInf
     a.key.localeCompare(b.key))
 }
 
-/** '{name}', then '{name} 2', '{name} 3': the lowest one no running session has. */
-export function newSessionName(name: string, running: SessionInfo[]): string {
+/** '{name}', then '{name} 2', '{name} 3': the lowest one no running session, or open tab, has. */
+export function newSessionName(name: string, running: { name: string }[]): string {
   const taken = new Set(running.map((s) => s.name))
   let out = name
   for (let n = 2; taken.has(out); n++) out = `${name} ${n}`

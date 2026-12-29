@@ -97,8 +97,8 @@ describe('Portty NAV-03: no Welcome tab at launch', () => {
 
   it('init still restores running sessions as tabs', () => {
     const body = slice('async function init()', 'void init()')
-    expect(body).toContain('setTabs(restoredTabs)')
-    expect(body).toContain('setActiveId(restoredTabs[0].id)')
+    expect(body).toContain('setTabs((prev) => [...restoredTabs, ...prev.filter(isSFTP)])')
+    expect(body).toContain(': restoredTabs[0].id))')
   })
 
   it('no Home or Hub sidebar wiring remains', () => {

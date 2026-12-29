@@ -16,6 +16,10 @@ export const GetRelayPortChecked     = ()    => Call('main.App.GetRelayPortCheck
 // Portty 28: SSH connections. None reject; they return results with a reason.
 export const ListConnections         = ()    => Call('main.App.ListConnections', [])
 export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession', [req])
+// Portty 30: SFTP tabs, for the Mac app's own page only.
+export const OpenSFTPTab             = (connectionID, alias) => Call('main.App.OpenSFTPTab', [connectionID, alias])
+export const CloseSFTPTab            = (tab) => Call('main.App.CloseSFTPTab', [tab])
+export const OpenSFTPFolder          = (tab, side, where) => Call('main.App.OpenSFTPFolder', [tab, side, where])
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
 export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])

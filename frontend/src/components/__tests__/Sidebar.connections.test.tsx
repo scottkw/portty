@@ -139,12 +139,12 @@ describe('Sidebar: Connections', () => {
       () => key(connectionRow(c), { key: 'ContextMenu' }),
     ]) {
       open()
-      expect(menuItems().map((i) => i.textContent)).toEqual(['Connect'])
+      expect(menuItems().map((i) => i.textContent)).toEqual(['Connect', 'Open SFTP'])
       escape()
     }
     rerender({ sessions: [session('s', 'box', 'box')] })
     openMenu(connectionRow(c))
-    expect(menuItems().map((i) => i.textContent)).toEqual(['Connect in New Tab'])
+    expect(menuItems().map((i) => i.textContent)).toEqual(['Connect in New Tab', 'Open SFTP'])
     act(() => menuItems()[0].click())
     expect(props.onConnectNew).toHaveBeenCalledWith(expect.objectContaining({ key: 'config:box' }))
     expect(props.onOpenConnection).not.toHaveBeenCalled()
@@ -273,7 +273,7 @@ describe('Sidebar: saved connections', () => {
     const { c, props, rerender } = render({ connections: lists([conn, bad], ['box']) })
 
     openMenu(savedRow(c, 'mine'))
-    expect(labels()).toEqual(['Connect', 'Edit…', 'Duplicate…', 'Delete…'])
+    expect(labels()).toEqual(['Connect', 'Open SFTP', 'Edit…', 'Duplicate…', 'Delete…'])
     expect(separators()).toBe(2)
     expect(inert()).toEqual([])
     click(menuItems()[0])
@@ -290,18 +290,18 @@ describe('Sidebar: saved connections', () => {
     escape()
 
     openMenu(connectionRow(c))
-    expect(labels()).toEqual(['Connect'])
+    expect(labels()).toEqual(['Connect', 'Open SFTP'])
     escape()
 
     rerender({ sessions: [running] })
     openMenu(savedRow(c, 'mine'))
-    expect(labels()).toEqual(['Connect in New Tab', 'Edit…', 'Duplicate…', 'Delete…'])
+    expect(labels()).toEqual(['Connect in New Tab', 'Open SFTP', 'Edit…', 'Duplicate…', 'Delete…'])
   })
 
   it('opens the menu from the keyboard', () => {
     const { c } = render({ connections: lists([saved('1', 'mine')]) })
     key(savedRow(c, 'mine'), { key: 'F10', shiftKey: true })
-    expect(labels()).toHaveLength(4)
+    expect(labels()).toHaveLength(5)
   })
 
   it('says an unreadable file was left alone, shows its path and blocks adding', () => {
@@ -324,7 +324,7 @@ describe('Sidebar: saved connections', () => {
     click(add(c))
     openMenu(savedRow(c, 'mine'))
     expect(inert()).toEqual(['Edit…', 'Duplicate…', 'Delete…'])
-    for (const i of menuItems().slice(1)) {
+    for (const i of menuItems().slice(2)) {
       expect(described(i)).toBe(line)
       click(i)
     }

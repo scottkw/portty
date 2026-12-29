@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/scottkw/portty/internal/daemon"
+	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/tailnet"
 	"github.com/scottkw/portty/internal/updater"
 	"github.com/scottkw/portty/internal/wakewatch"
@@ -79,6 +80,7 @@ type App struct {
 	daemonErr        atomic.Pointer[error] // non-nil when EnsureDaemon failed; atomic: Retry writes it while init reads it (IN-08)
 	quitting         atomic.Bool           // set first by QuitAll and shutdown: beforeClose allows exit and the poller never respawns (WR-04)
 	cliInstalling    atomic.Bool           // one Install Command-Line Tool… run at a time (11-REVIEW IN-01)
+	sftp             sftptab.Tabs          // the open SFTP tabs (app_sftp.go); they live and end with the app
 	// updates is the update state machine (app_update.go); set in NewApp.
 	updates *updater.Service
 	// updateAfter and updateNow are the update loop's timer and clock seams; nil means time.After and time.Now.
@@ -958,6 +960,7 @@ func (a *App) RetryDaemon() error {
 // shutdown is called when the Wails app is about to exit.
 func (a *App) shutdown(_ context.Context) {
 	a.quitting.Store(true) // the app is exiting: no respawn from here on (WR-04)
+	a.closeSFTP()
 	// Remove the system tray icon before cleaning up other resources.
 	if a.trayInit {
 		a.cleanupTray()
@@ -970,6 +973,7 @@ func (a *App) shutdown(_ context.Context) {
 // daemon and its sessions keep running; shutdown() never stops them.
 func (a *App) onTerminate() {
 	a.quitting.Store(true) // beforeClose now allows the quit
+	a.closeSFTP()
 	if a.quitFunc != nil {
 		a.quitFunc()
 		return
@@ -1034,6 +1038,7 @@ func (a *App) QuitAll() {
 	}
 	a.quitting.Store(true) // first: the poller must not respawn the daemon we stop (WR-04)
 	a.cancelEnsure()       // IN-07: a running EnsureDaemon gives up daemonMu within a tick
+	a.closeSFTP()
 	if a.client != nil {
 		// V-05b: another call hung on the daemon (CreateSession, a late health
 		// read) must not hold Quit All; after quitLockWait it goes ahead unlocked.

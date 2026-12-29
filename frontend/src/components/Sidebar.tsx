@@ -67,11 +67,16 @@ interface SidebarProps {
   connections?: ConnectionList | null
   onOpenConnection?: (row: ConnectionRow, pointer: boolean) => void
   onConnectNew?: (row: ConnectionRow) => void
+  /** Phase 30: the Connections menu's SFTP items; sftpRows are the rows with an open SFTP tab. */
+  onOpenSFTP?: (row: ConnectionRow, fresh: boolean) => void
+  sftpRows?: ReadonlySet<string>
   onNewConnection?: () => void
   onEditConnection?: (connection: SavedConnection) => void
   onDuplicateConnection?: (connection: SavedConnection) => void
   onDeleteConnection?: (connection: SavedConnection) => void
 }
+
+const NO_ROWS: ReadonlySet<string> = new Set()
 
 export function Sidebar({
   sessions,
@@ -92,6 +97,8 @@ export function Sidebar({
   connections,
   onOpenConnection,
   onConnectNew,
+  onOpenSFTP,
+  sftpRows = NO_ROWS,
   onNewConnection,
   onEditConnection,
   onDuplicateConnection,
@@ -307,6 +314,8 @@ export function Sidebar({
             sessions={sessions}
             onOpen={(row, pointer) => onOpenConnection?.(row, pointer)}
             onConnectNew={(row) => onConnectNew?.(row)}
+            onOpenSFTP={(row, fresh) => onOpenSFTP?.(row, fresh)}
+            sftpRows={sftpRows}
             renderSession={sessionRow}
             onNew={() => onNewConnection?.()}
             onEdit={(c) => onEditConnection?.(c)}

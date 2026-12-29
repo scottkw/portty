@@ -21,7 +21,7 @@ func (h hooked) list(dir string) ([]fs.FileInfo, bool, error) { return h.list_(d
 
 func newTabs(t *testing.T) *Tabs {
 	t.Helper()
-	return &Tabs{File: filepath.Join(t.TempDir(), "sftp-folders.json")}
+	return &Tabs{}
 }
 
 func openTab(t *testing.T, home string) *Tab {

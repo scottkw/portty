@@ -123,9 +123,7 @@ describe('App: SFTP tab', () => {
   it('opens one tab for a press that comes twice', async () => {
     let release!: () => void
     const held = new Promise<void>((r) => { release = r })
-    const f = fake()
-    const open = f.impl.OpenSFTPTab
-    f.impl.OpenSFTPTab = async (...args: unknown[]) => { await held; return open(...args) as never }
+    const f = fake({ OpenSFTPTab: async () => { await held; return { id: 'sftp-1', server: 'h', error: '', detail: '' } } })
     await mountApp(f.impl)
     await menu(row(), 'Open SFTP')
     await menu(row(), 'Open SFTP')
@@ -157,20 +155,18 @@ describe('App: SFTP tab', () => {
 
   it('stays open when the background service comes back', async () => {
     let up = false
+    let release!: () => void
     const session: SessionInfo = {
       id: 's1', name: 'zsh', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '', webEnabled: false, viewerCount: 0, workDir: '',
     }
     const f = fake({
       GetDaemonError: () => (up ? '' : 'down'),
       ListSessions: () => (up ? [session] : []),
-      RetryDaemon: () => { up = true },
+      RetryDaemon: () => new Promise<void>((done) => { release = () => { up = true; done() } }),
     })
     await mountApp(f.impl)
-    const retry = document.querySelector<HTMLElement>('[role="alert"] .banner__action')!
     // Retry is pending while the user opens SFTP.
-    let release!: () => void
-    f.impl.RetryDaemon = () => new Promise<void>((r) => { release = () => { up = true; r() } })
-    await click(retry)
+    await click(document.querySelector<HTMLElement>('[role="alert"] .banner__action')!)
     await menu(row(), 'Open SFTP')
     release()
     await flush()

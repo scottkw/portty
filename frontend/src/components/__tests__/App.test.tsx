@@ -333,7 +333,7 @@ describe('BannerStack integration (BAN-01, BAN-02)', () => {
     expect(start).toBeGreaterThan(-1)
     const handler = raw.slice(start, raw.indexOf('})', start))
     expect(handler).toContain('activeIdRef.current')
-    expect(handler).toContain('if (id !== null) removeTabStateRef.current?.(id)')
+    expect(handler).toContain('if (id !== null) closeTabRef.current?.(id)')
     expect(handler).not.toMatch(/KillSession|SetSessionShared/)
     expect(raw).toContain('offMenuCloseTab()')
     expect(raw).toContain('activeIdRef.current = activeId')

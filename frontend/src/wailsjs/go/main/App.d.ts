@@ -91,6 +91,55 @@ export interface SSHSessionResult {
 }
 export function CreateSSHSession(req: SSHSessionRequest): Promise<SSHSessionResult>
 
+// Portty 30: SFTP tabs. The page has IDs and shown names; the app keeps the real names.
+export interface SFTPItem {
+  id: number
+  name: string
+  /** false: name is an escaped form of the real name. */
+  exact: boolean
+  kind: string // file, folder, link, other
+  size: number
+  /** Unix seconds; 0 when it isn't known. */
+  time: number
+  mode: number
+}
+export interface SFTPFolder {
+  id: number
+  path: string
+  name: string
+  items: SFTPItem[]
+  more: boolean
+  unusable: number
+  select: number
+  missing: string
+}
+/** The first field that is set counts; all empty is the folder last used for this server, else home. */
+export interface SFTPWhere {
+  typed: string
+  up: boolean
+  item: number
+  folder: number
+}
+export interface SFTPProblem {
+  code: string // '', failed, no_folder, private, broken_link, cancelled
+  reason: string
+  name: string
+}
+export interface SFTPFolderResult {
+  folder: SFTPFolder
+  problem: SFTPProblem
+}
+export interface SFTPTabResult {
+  id: string
+  server: string
+  /** One of CreateSSHSession's codes, with its detail. */
+  error: string
+  detail: string
+}
+export function OpenSFTPTab(connectionID: string, alias: string): Promise<SFTPTabResult>
+export function CloseSFTPTab(tab: string): Promise<void>
+export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
+
 // Portty 29: the question to save what was typed at a sign-in. Never a secret. remote: the session runs
 // on another Mac. Neither rejects. AnswerSSHSave resolves to saved, done, locked, failed, expired or unreachable.
 export interface SSHQuestion {

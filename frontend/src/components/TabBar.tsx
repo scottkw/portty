@@ -5,6 +5,7 @@ import {
   DocumentIcon,
   DocumentTextIcon,
   ComputerDesktopIcon,
+  FolderIcon,
   GlobeAltIcon,
   PhotoIcon,
   PlusIcon,
@@ -22,7 +23,9 @@ export interface Tab {
   id: string
   name: string
   sessionId: string
-  type?: 'terminal' | 'web-session' | 'preview' | 'desktop'
+  type?: 'terminal' | 'web-session' | 'preview' | 'desktop' | 'sftp'
+  /** Phase 30: an SFTP tab: its ID in the app's Go part, the server, and the Connections row it was opened from. */
+  sftp?: { id: string; server: string; rowKey: string }
   /** Phase 168-03 (FIX-03) — per-tab remote peer origin for 'web-session' tabs
    *  opened via handleOpenRemoteSession. undefined for the app's own web-share
    *  bootstrap tab (which falls back to the mount-stable webParams). */
@@ -230,7 +233,8 @@ export function TabBar({
         {tabs.map((tab) => {
           const active = tab.id === activeId
           const peer = peerTabParts(tab)
-          const label = peer ? `${peer.session} · ${peer.host}` : tab.name
+          // An SSH tab can have the same name, so an SFTP tab says what it is.
+          const label = peer ? `${peer.session} · ${peer.host}` : tab.sftp ? `${tab.name}, SFTP` : tab.name
           // UI-SPEC "Anatomy": a preview names its session (live while that tab is open) and, for a peer, the Mac.
           const isPreview = tab.type === 'preview'
           const playing = tab.type === 'desktop' && playingTabIds?.has(tab.id) === true
@@ -241,7 +245,7 @@ export function TabBar({
           <div
             key={tab.id}
             className={`tab${active ? ' tab--active' : ''}`}
-            title={isPreview ? `${tab.name} — ${ownerPeer ? `${ownerSession} · ${ownerPeer.host}` : ownerSession}` : label}
+            title={isPreview ? `${tab.name} — ${ownerPeer ? `${ownerSession} · ${ownerPeer.host}` : ownerSession}` : tab.sftp ? `${tab.name}: SFTP on ${tab.sftp.server}` : label}
           >
             {editingId === tab.id ? (
               <InlineSessionName
@@ -259,7 +263,7 @@ export function TabBar({
                 className="tab__label"
                 aria-selected={active}
                 aria-controls={`tabpanel-${tab.id}`}
-                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : undefined}
+                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? label : undefined}
                 tabIndex={active ? 0 : -1}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(e) => {
@@ -280,6 +284,7 @@ export function TabBar({
                   ? <ComputerDesktopIcon className="tab__remote-icon" aria-hidden="true" />
                   : <GlobeAltIcon className="tab__remote-icon" aria-hidden="true" />)}
                 {isPreview && <PreviewIcon kind={tab.previewKind} />}
+                {tab.sftp && <FolderIcon className="tab__remote-icon" aria-hidden="true" />}
                 <span
                   className="tab__name"
                   onDoubleClick={webMode || !isLocal(tab) ? undefined : () => setEditingId(tab.id)}
