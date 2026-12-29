@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 29
 current_phase_name: Reconnect and Saved Credentials
 status: executing
-stopped_at: Completed 29-03-PLAN.md
-last_updated: "2026-12-29T07:34:42.742Z"
+stopped_at: "Completed 29-04-PLAN.md (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)"
+last_updated: "2026-12-29T08:24:00.772Z"
 last_activity: 2026-12-28
 last_activity_desc: 29-01 done; a lost SSH tab comes back with Return
-state_head: 50f5239b58007cb3a8f177527bb0eb1de6c7f091
+state_head: e7c41589229dbc8be6521224e1e0e7265ffe4e7a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 18
-  completed_plans: 12
+  completed_plans: 13
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 29 (Reconnect and Saved Credentials) — READY TO EXECUTE
-Plan: 4 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
+Plan: 5 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
 Last activity: 2026-12-28 — 29-01 done: a lost SSH tab comes back with Return
 
@@ -182,6 +182,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 29 P01 | 16 min | 2 tasks | 14 files |
 | Phase 29 P02 | 61min | 3 tasks | 25 files |
 | Phase 29 P03 | 45min | 4 tasks | 45 files |
+| Phase 29 P04 | 39min | 4 tasks | 47 files |
 
 ## Accumulated Context
 
@@ -453,6 +454,9 @@ Recent decisions affecting current work:
 - [Phase 29]: Delete Connection removes the Keychain item before the record; a refused Keychain delete keeps both
 - [Phase 29]: Reconnect is a request the host accepts only from a writer while the link is lost; it never types
 - [Phase 29]: A deleted connection, or a host gone from an ssh config read in full, can't reconnect; an unknown link state shows no banner
+- [Phase 29]: A passphrase is offered only when ssh asked for it fewer times than NumberOfPasswordPrompts
+- [Phase 29]: The daemon writes Never to the connection itself; a file it can't write leaves the question open
+- [Phase 29]: The other Mac's save route refuses any Origin or Sec-Fetch header, also with a write capability
 
 ### Pending Todos
 
@@ -632,8 +636,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T07:34:42.711Z
-Stopped at: Completed 29-03-PLAN.md
+Last session: 2026-12-29T08:24:00.740Z
+Stopped at: Completed 29-04-PLAN.md (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
 Resume file: None
 
 ## Operator Next Steps
