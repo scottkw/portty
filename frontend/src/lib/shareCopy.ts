@@ -11,13 +11,18 @@ export const COPY = 'Copy'
 export const COPIED = 'Copied!'
 export const COPY_FAILED = "Couldn't copy the link. Select it and press ⌘C."
 
+/** Portty 28 (SSHT-03): an SSH session's popover, in every state. */
+export function shareServerLine(server: string): string {
+  return `Viewers get a shell on ${server}.`
+}
+
 export function shareCtLine(domain: string): string {
   return `The first share gets an HTTPS certificate for ${domain}. That name is published in public Certificate Transparency logs.`
 }
 
 // A thrown Error stringifies as "Error: …" and the detail often ends with its own
 // period; strip both so the fixed sentence reads "…: <detail>. Check…".
-function clean(detail: string): string {
+export function clean(detail: string): string {
   return detail.trim().replace(/^Error:\s*/, '').replace(/\.+$/, '')
 }
 

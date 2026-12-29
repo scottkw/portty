@@ -399,3 +399,37 @@ describe('SharePopover: position and source', () => {
     expect(raw).not.toContain('aria-modal')
   })
 })
+
+// Portty 28 (SSHT-03): a viewer of an SSH tab gets a shell on the server.
+describe('SharePopover: SSH session', () => {
+  const sentence = 'Viewers get a shell on me@build.example.com.'
+  const serverLine = () => q('.share-popover__server')
+  const underSwitchRow = () => {
+    expect(serverLine()!.textContent).toBe(sentence)
+    expect(q('.share-popover__row')!.nextElementSibling).toBe(serverLine())
+  }
+
+  it.each([
+    ['off', {}],
+    ['shared', { shared: true }],
+    ['Tailscale off', { tailscaleOff: true }],
+  ])('says so directly under the switch row: %s', async (_state, props) => {
+    if ('shared' in props) vi.mocked(GetSessionShare).mockResolvedValue(on)
+    await render({ server: 'me@build.example.com', ...props })
+    underSwitchRow()
+  })
+
+  it('says so while the share is starting', async () => {
+    vi.mocked(SetSessionShared).mockReturnValue(new Promise(() => {}))
+    await render({ server: 'me@build.example.com' })
+    await click(sw())
+    expect(state().textContent).toBe('Getting a link…')
+    underSwitchRow()
+  })
+
+  it('adds nothing for a shell', async () => {
+    await render()
+    expect(serverLine()).toBeNull()
+    expect(document.body.textContent).not.toContain('Viewers get a shell')
+  })
+})

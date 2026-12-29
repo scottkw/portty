@@ -433,9 +433,13 @@ describe('TERM-01: createTab threading', () => {
 
   // Quick 261116-ku9 R2: the PTY spawns at the grid the new xterm will fit to.
   it('createTab measures the grid with the current terminal font and threads it to the tab', () => {
+    // Portty 28: the measurement and the tab code are shared with the SSH connect.
     const start = raw.indexOf('const createTab = useCallback(')
-    const body = raw.slice(start, raw.indexOf('}, [tabCounter, terminalFontStack, terminalFont.size])', start))
-    expect(body).toContain('measureInitialGrid(container, terminalFontStack, terminalFont.size)')
+    const create = raw.slice(start, raw.indexOf('}, [tabCounter, measureGrid, addSessionTab])', start))
+    expect(create).toContain('const grid = measureGrid()')
+    expect(create).toContain('addSessionTab(sessionId, defaultName, grid,')
+    expect(raw).toContain('measureInitialGrid(container, terminalFontStack, terminalFont.size)')
+    const body = raw.slice(raw.indexOf('const addSessionTab = useCallback('), start)
     expect(body).toContain('if (grid) spawnGridRef.current[sessionId] = grid')
     expect(body.indexOf('spawnGridRef.current[sessionId] = grid')).toBeLessThan(body.indexOf('setTabs('))
     expect(raw).not.toMatch(/clientWidth \/ 8|clientHeight \/ 17|cols = 220/)

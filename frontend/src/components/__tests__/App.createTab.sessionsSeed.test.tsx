@@ -19,49 +19,48 @@
 import { describe, it, expect } from 'vitest'
 import raw from '../../App.tsx?raw'
 
+// Portty 28: createTab and the SSH connect share addSessionTab, which adds the tab and seeds the list.
+const shared = () => raw.slice(raw.indexOf('const addSessionTab = useCallback'), raw.indexOf('const createTab = useCallback'))
+const createTab = () => raw.slice(raw.indexOf('const createTab = useCallback'), raw.indexOf('const removeTabState = useCallback'))
+
 describe('createTab seeds sessions and activates the new tab — source contract', () => {
-  it('createTab calls setSessions in its success path (not just setTabs)', () => {
-    const idx = raw.indexOf('const createTab = useCallback')
-    expect(idx).toBeGreaterThan(-1)
-    const slice = raw.slice(idx, idx + 3200)
-    expect(slice).toContain('setTabs((prev) => [...prev, tab])')
-    expect(slice).toContain('setSessions((prev) => [')
+  it('createTab and the SSH connect both add through addSessionTab, which calls setSessions (not just setTabs)', () => {
+    expect(createTab()).toContain('addSessionTab(sessionId, defaultName, grid, { workDir })')
+    expect(raw).toContain('addSessionTab(r.sessionId, name, grid, { ssh:')
+    expect(shared()).toContain('setTabs((prev) => [...prev, tab])')
+    expect(shared()).toContain('setSessions((prev) => [')
+    // Neither caller has its own copy.
+    expect(raw.match(/setTabs\(\(prev\) => \[\.\.\.prev, tab\]\)/g)).toHaveLength(1)
   })
 
   it('the appended sessions entry is keyed by the same sessionId as the new tab', () => {
-    const idx = raw.indexOf('const createTab = useCallback')
-    const slice = raw.slice(idx, idx + 3200)
-    const seedIdx = slice.indexOf('setSessions((prev) => [')
+    const seedIdx = shared().indexOf('setSessions((prev) => [')
     expect(seedIdx).toBeGreaterThan(-1)
-    const seedSlice = slice.slice(seedIdx, seedIdx + 500)
-    expect(seedSlice).toContain('id: sessionId,')
+    expect(shared().slice(seedIdx, seedIdx + 500)).toContain('id: sessionId,')
   })
 
-  it('setSessions runs inside the same try block as CreateSession — after the id is known, before the catch', () => {
-    const idx = raw.indexOf('const createTab = useCallback')
-    const slice = raw.slice(idx, idx + 3200)
-    const sessionIdIdx = slice.indexOf('const sessionId = await CreateSession(')
-    const seedIdx = slice.indexOf('setSessions((prev) => [')
-    const catchIdx = slice.indexOf('} catch (err) {')
+  it('the entry is added inside the same try block as CreateSession — after the id is known, before the catch', () => {
+    const body = createTab()
+    const sessionIdIdx = body.indexOf('const sessionId = await CreateSession(')
+    const addIdx = body.indexOf('addSessionTab(sessionId')
+    const catchIdx = body.indexOf('} catch (err) {')
     expect(sessionIdIdx).toBeGreaterThan(-1)
-    expect(seedIdx).toBeGreaterThan(sessionIdIdx)
-    expect(catchIdx).toBeGreaterThan(seedIdx)
+    expect(addIdx).toBeGreaterThan(sessionIdIdx)
+    expect(catchIdx).toBeGreaterThan(addIdx)
   })
 
   it('the Share popover resolves its session from sessions + activeId (works before the next poll)', () => {
     expect(raw).toContain('sharePopoverOpen ? sessions.find((s) => s.id === activeId) : undefined')
   })
 
-  it('createTab always activates the new tab and reads no stay-on-Hub preference (NAV-03)', () => {
-    const idx = raw.indexOf('const createTab = useCallback')
-    const slice = raw.slice(idx, idx + 3200)
-    const tabsIdx = slice.indexOf('setTabs((prev) => [...prev, tab])')
-    const activeIdx = slice.indexOf('setActiveId(sessionId)')
+  it('a new session tab is always activated, with no stay-on-Hub preference (NAV-03)', () => {
+    const body = shared()
+    const tabsIdx = body.indexOf('setTabs((prev) => [...prev, tab])')
+    const activeIdx = body.indexOf('setActiveId(sessionId)')
     expect(tabsIdx).toBeGreaterThan(-1)
     expect(activeIdx).toBeGreaterThan(tabsIdx)
     // Unconditional: no if-guard sits between adding the tab and activating it.
-    const before = slice.slice(tabsIdx, activeIdx)
-    expect(before).not.toMatch(/\bif\s*\(/)
+    expect(body.slice(tabsIdx, activeIdx)).not.toMatch(/\bif\s*\(/)
     expect(raw).not.toMatch(/stayOnHub/i)
   })
 })

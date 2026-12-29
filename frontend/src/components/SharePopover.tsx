@@ -13,6 +13,7 @@ import {
   SHARE_SWITCH_LABEL,
   SHARE_WARNING,
   shareCtLine,
+  shareServerLine,
   shareLinkLoadError,
   shareStartError,
   shareStopError,
@@ -29,6 +30,8 @@ export interface SharePopoverProps {
   tailscaleOff: boolean
   /** The Mac's tailnet certificate name (e.g. office-air.tail1234.ts.net) for the CT line. */
   tailscaleDomain: string
+  /** Portty 28: what an SSH session connected to; absent for a shell. */
+  server?: string
   onClose: () => void
   onSharedChange: (sessionId: string, shared: boolean) => void
 }
@@ -54,6 +57,7 @@ export function SharePopover({
   popoverId,
   tailscaleOff,
   tailscaleDomain,
+  server,
   onClose,
   onSharedChange,
 }: SharePopoverProps): React.ReactPortal {
@@ -290,6 +294,7 @@ export function SharePopover({
           describedBy={blocked ? reasonId : undefined}
         />
       </div>
+      {server && <p className="share-popover__line share-popover__server">{shareServerLine(server)}</p>}
       <div className={`share-popover__state${showLink ? ' share-popover__state--link' : ''}`} aria-live="polite">{body}</div>
     </div>,
     document.body,

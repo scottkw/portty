@@ -5,6 +5,7 @@ import { EmptyState } from './components/EmptyState'
 import { desktopTabId, hostlessWebSessionId, nextActiveTabId, peerTabsRemoved, renameInList, tabLabel, webSessionTabId } from './lib/tabs'
 import { RegenerateKeyModal } from './components/RegenerateKeyModal'
 import { Sidebar } from './components/Sidebar'
+import { connectError, mostRecentSession, newSessionName, SSH_DAEMON_OUTDATED, type ConnectionRow } from './lib/connections'
 import { SettingsSheet, type Appearance } from './components/SettingsSheet'
 import { ShareDesktopSheet } from './components/ShareDesktopSheet'
 import { AdmitSheet } from './components/AdmitSheet'
@@ -17,6 +18,8 @@ import { usePhone } from './lib/phoneQuery'
 import { useVisualViewportInset } from './lib/visualViewportInset'
 import {
   CreateSession,
+  CreateSSHSession,
+  ListConnections,
   ListSessions,
   ListSessionsChecked,
   KillSession,
@@ -43,7 +46,7 @@ import {
   GetDaemonUpdateNeeded,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { SessionInfo, RemotePeerSessions } from './wailsjs/go/main/App'
+import type { ConnectionList, SessionInfo, RemotePeerSessions } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -194,6 +197,16 @@ function App(): React.ReactElement {
   // NAV-01: every daemon session, from the always-on 3 s poll (desktop only).
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const activeShared = !!sessions.find((s) => s.id === activeId)?.webEnabled
+  const sessionsRef = useRef(sessions)
+  sessionsRef.current = sessions
+  // Portty 28: the Connections group's list (null until read) and the last refused connect.
+  const [connections, setConnections] = useState<ConnectionList | null>(null)
+  const [connectFailure, setConnectFailure] = useState<string | null>(null)
+  // Rows with a connect in flight, so a double-click makes one session.
+  const sshConnectingRef = useRef(new Set<string>())
+  // When each session's tab last became active, as a rising number: a row click goes to the highest.
+  const lastActiveRef = useRef<Record<string, number>>({})
+  const activeSeqRef = useRef(0)
   // Portty 04-05: the Share popover for the active local session, anchored on the toolbar button.
   const [sharePopoverOpen, setSharePopoverOpen] = useState(false)
   const shareButtonRef = useRef<HTMLButtonElement>(null)
@@ -581,45 +594,57 @@ function App(): React.ReactElement {
     return () => { live = false }
   }, [restartOpen])
 
+  // Quick 261116-ku9 R2: spawn the PTY at the grid the new tab's xterm will
+  // fit to, so zsh's first prompt (PROMPT_SP) is padded for the same width.
+  const measureGrid = useCallback(() => {
+    const container = document.querySelector('.terminal-container') as HTMLElement | null
+    const grid = container ? measureInitialGrid(container, terminalFontStack, terminalFont.size) : null
+    if (!grid) console.warn('[App] measureInitialGrid: no layout; the daemon spawns at 80×24')
+    return grid
+  }, [terminalFontStack, terminalFont.size])
+
+  // Adds a just-created session's tab and lists it at once; createTab and the SSH connect share it.
+  const addSessionTab = useCallback((sessionId: string, name: string, grid: { cols: number; rows: number } | null, fields: Partial<SessionInfo>) => {
+    if (exitedIdsRef.current.has(sessionId)) return
+    if (grid) spawnGridRef.current[sessionId] = grid
+    const tab: Tab = {
+      id: sessionId,
+      name,
+      sessionId,
+    }
+    setTabs((prev) => [...prev, tab])
+    setActiveId(sessionId)
+
+    // CR-01 fix: seed sessions synchronously so the sidebar row and the
+    // toolbar Share button work for a just-created session before
+    // the next 3 s poll; that poll reconciles the fields we guess here.
+    setSessions((prev) => [
+      // The poll may have listed it already; two rows with one id confuse React.
+      ...prev.filter((s) => s.id !== sessionId),
+      {
+        id: sessionId,
+        name,
+        state: 'running',
+        status: 'running',
+        createdAt: new Date().toISOString(),
+        hostname: '',
+        webEnabled: false,
+        viewerCount: 0,
+        workDir: '',
+        ...fields,
+      } as SessionInfo,
+    ])
+  }, [])
+
   const createTab = useCallback(async (workDir: string) => {
     const defaultName = `shell ${tabCounter}`
     setTabCounter((n) => n + 1)
 
-    // Quick 261116-ku9 R2: spawn the PTY at the grid the new tab's xterm will
-    // fit to, so zsh's first prompt (PROMPT_SP) is padded for the same width.
-    const container = document.querySelector('.terminal-container') as HTMLElement | null
-    const grid = container ? measureInitialGrid(container, terminalFontStack, terminalFont.size) : null
-    if (!grid) console.warn('[App] measureInitialGrid: no layout; the daemon spawns at 80×24')
+    const grid = measureGrid()
 
     try {
       const sessionId = await CreateSession(defaultName, workDir, grid?.cols ?? 0, grid?.rows ?? 0)
-      if (exitedIdsRef.current.has(sessionId)) return
-      if (grid) spawnGridRef.current[sessionId] = grid
-      const tab: Tab = {
-        id: sessionId,
-        name: defaultName,
-        sessionId,
-      }
-      setTabs((prev) => [...prev, tab])
-      setActiveId(sessionId)
-
-      // CR-01 fix: seed sessions synchronously so the sidebar row and the
-      // toolbar Share button work for a just-created session before
-      // the next 3 s poll; that poll reconciles the fields we guess here.
-      setSessions((prev) => [
-        ...prev,
-        {
-          id: sessionId,
-          name: defaultName,
-          state: 'running',
-          status: 'running',
-          createdAt: new Date().toISOString(),
-          hostname: '',
-          webEnabled: false,
-          viewerCount: 0,
-          workDir,
-        } as SessionInfo,
-      ])
+      addSessionTab(sessionId, defaultName, grid, { workDir })
 
       // SEC-01 / D-06: new sessions start with web-sharing OFF. The user must
       // explicitly toggle web on to share. The daemon enforces this at the
@@ -630,7 +655,7 @@ function App(): React.ReactElement {
       console.error('[App] CreateSession failed:', err)
       throw err // the New Session dialog stays open and shows it
     }
-  }, [tabCounter, terminalFontStack, terminalFont.size])
+  }, [tabCounter, measureGrid, addSessionTab])
 
   // UI-only removal of a session's tab state. session:exit calls it directly
   // (the daemon already removed the session); closeTab is nothing more.
@@ -689,6 +714,7 @@ function App(): React.ReactElement {
   }, [previewStore])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
+  useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])
   useEffect(() => () => previewStore.closeAll(), [previewStore])
   useEffect(() => {
     setFocusPreview((f) => (f === activeId ? f : null))
@@ -965,6 +991,54 @@ function App(): React.ReactElement {
     setActiveId(newTab.id)
   }, [tabs])
 
+  // Portty 28 (CONN-03): the config is read at launch, when the window gains focus and before a
+  // connect, so a hand edit shows without a notice. A failed read keeps the last list.
+  const readConnections = useCallback(async () => {
+    try {
+      const list = await ListConnections()
+      if (list) setConnections(list)
+    } catch { /* keep the last list */ }
+  }, [])
+  useEffect(() => {
+    if (mode === 'web') return // connections never leave the Mac app
+    const read = () => void readConnections()
+    read()
+    window.addEventListener('focus', read)
+    return () => window.removeEventListener('focus', read)
+  }, [mode, readConnections])
+
+  // Opens a new SSH tab to a row. It never opens a shell instead.
+  const connect = useCallback(async (row: ConnectionRow) => {
+    const alias = row.alias
+    if (!alias || sshConnectingRef.current.has(row.key)) return
+    sshConnectingRef.current.add(row.key)
+    setConnectFailure(null)
+    try {
+      await readConnections()
+      const name = newSessionName(row.name, sessionsRef.current.filter((s) => s.ssh?.alias === alias))
+      const grid = measureGrid()
+      const r = await CreateSSHSession({ alias, name, cols: grid?.cols ?? 0, rows: grid?.rows ?? 0 })
+      if (r.errorCode) {
+        setConnectFailure(r.errorCode === 'daemon_outdated' ? SSH_DAEMON_OUTDATED : connectError(row.name, r.detail))
+        return
+      }
+      // The sidebar button holds focus after the click; a password must be typeable at once.
+      focusTerminalRef.current = r.sessionId
+      addSessionTab(r.sessionId, name, grid, { ssh: { alias, name: row.name, server: alias } })
+    } catch (err) {
+      setConnectFailure(connectError(row.name, String(err)))
+    } finally {
+      sshConnectingRef.current.delete(row.key)
+    }
+  }, [readConnections, measureGrid, addSessionTab])
+
+  // A click on a row: the most recently used of its sessions, else connect.
+  const openConnection = useCallback((row: ConnectionRow) => {
+    const recent = mostRecentSession(row.sessions, lastActiveRef.current)
+    if (recent) handleOpenSessionTab(recent.id, recent.name)
+    else void connect(row)
+  }, [handleOpenSessionTab, connect])
+
   // Phase 120-06 / 155-03 — web-mode bootstrap: when the SPA loads under /app/
   // with a ?session=<id> param, open the session view (WebShareSessionView:
   // terminal) as the active tab.
@@ -1233,6 +1307,9 @@ function App(): React.ReactElement {
         sessions={sessions}
         activeTab={tabs.find((t) => t.id === sessionTabId) ?? null}
         onOpenLocal={handleOpenSessionTab}
+        connections={connections}
+        onOpenConnection={openConnection}
+        onConnectNew={(row) => void connect(row)}
         peerView={peerView(tailscaleOff, remoteLoaded, remotePeers, reconnectingHost)}
         onOpenPeer={(peer, s) => void handleOpenRemoteSession(adaptRemoteSession(peer, s))}
         onOpenDesktop={handleOpenDesktop}
@@ -1281,6 +1358,7 @@ function App(): React.ReactElement {
           ((webglContextLost || webglSoftwareDetected) && !webglBannerDismissed) ||
           saveBanner !== null ||
           shareFailure !== null ||
+          connectFailure !== null ||
           secureInputBanner ||
           share.stoppedNotice ||
           pluginToggleBanners.length > 0) && (
@@ -1305,6 +1383,15 @@ function App(): React.ReactElement {
                 <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
                 <span className="banner__message">{shareFailure.text}</span>
                 <button type="button" className="banner__dismiss" onClick={() => setShareFailure(null)} aria-label="Dismiss">
+                  <XMarkIcon aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {connectFailure !== null && (
+              <div className="banner banner--warning" role="status">
+                <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
+                <span className="banner__message">{connectFailure}</span>
+                <button type="button" className="banner__dismiss" onClick={() => setConnectFailure(null)} aria-label="Dismiss">
                   <XMarkIcon aria-hidden="true" />
                 </button>
               </div>
@@ -1578,6 +1665,7 @@ function App(): React.ReactElement {
             popoverId={SHARE_POPOVER_ID}
             tailscaleOff={tailscaleOff}
             tailscaleDomain={tailscaleHealth?.domain ?? ''}
+            server={session.ssh?.server}
             onClose={closeSharePopover}
             onSharedChange={setSessionWebEnabled}
           />
@@ -1593,7 +1681,9 @@ function App(): React.ReactElement {
             title={`End “${target?.name || 'shell'}”?`}
             body={
               <>
-                {"The shell and everything running in it will stop. This can't be undone."}
+                {target?.ssh
+                  ? `The connection to ${target.ssh.server} will close and programs running in it may stop. This can't be undone.`
+                  : "The shell and everything running in it will stop. This can't be undone."}
                 {target?.webEnabled && (
                   <span className="end-session__note">Anyone attached from another Mac or a browser will be disconnected.</span>
                 )}

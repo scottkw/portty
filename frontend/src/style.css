@@ -1059,6 +1059,7 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overflow-wrap: break-word;
 }
 .dialog__secondary {
   font-size: 12px;
@@ -1333,6 +1334,7 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .banner__message {
   flex: 1 1 auto;
   min-width: 0;
+  overflow-wrap: break-word;
 }
 .banner__action {
   background: none;
@@ -1701,6 +1703,11 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 }
 .share-popover__error {
   color: var(--color-error-text);
+}
+/* Portty 28: a server name has no spaces, so it must be able to break. */
+.share-popover__server {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .share-popover__link-row {
   display: flex;

@@ -18,6 +18,7 @@ let container: HTMLDivElement | undefined
 const defaults: Impl = {
   GetDaemonError: () => '',
   GetTerminalFont: () => ({ family: '', size: 13 }),
+  ListConnections: () => ({ hosts: [], configStatus: 'none' }),
 }
 
 export async function mountApp(overrides: Impl): Promise<HTMLDivElement> {

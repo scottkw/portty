@@ -1,5 +1,6 @@
 // Portty 28: what the sidebar's Connections group lists (UI-SPEC section 1).
 import type { ConnectionList, SessionInfo } from '../wailsjs/go/main/App'
+import { clean } from './shareCopy'
 
 export interface ConnectionRow {
   key: string
@@ -10,6 +11,14 @@ export interface ConnectionRow {
   hint?: string
   /** Oldest first. */
   sessions: SessionInfo[]
+}
+
+export const SSH_DAEMON_OUTDATED =
+  "Portty's background service on this Mac is too old to open SSH sessions. Relaunch Portty to update it."
+
+/** The banner for a connect refused before ssh started; detail is the service's text. */
+export function connectError(name: string, detail: string): string {
+  return `Couldn't connect to “${name}”: ${clean(detail)}.`
 }
 
 const created = (s: SessionInfo) => Date.parse(s.createdAt)

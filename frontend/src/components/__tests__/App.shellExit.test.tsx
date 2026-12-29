@@ -45,15 +45,16 @@ describe('App.tsx TERM-05: session:exit closes the tab', () => {
 
   // WR-03: a shell can exit (and be reported, once) before CreateSession
   // resolves; createTab must not then add a tab for the removed session.
-  it('records exited ids and createTab skips one that already exited', () => {
+  it('records exited ids and a new session tab skips one that already exited', () => {
     expect(exitHandler()).toContain('exitedIdsRef.current.add(data.sessionId)')
-    const body = slice('const createTab = useCallback(', '}, [tabCounter')
-    const created = body.indexOf('await CreateSession(')
+    // Portty 28: createTab and the SSH connect add their tab through addSessionTab, after their RPC.
+    const body = slice('const addSessionTab = useCallback(', '}, [])')
     const guard = body.indexOf('if (exitedIdsRef.current.has(sessionId)) return')
-    expect(created).toBeGreaterThan(-1)
-    expect(guard).toBeGreaterThan(created)
+    expect(guard).toBeGreaterThan(-1)
     expect(guard).toBeLessThan(body.indexOf('setTabs('))
     expect(guard).toBeLessThan(body.indexOf('setSessions('))
+    const create = slice('const createTab = useCallback(', '}, [tabCounter')
+    expect(create.indexOf('await CreateSession(')).toBeLessThan(create.indexOf('addSessionTab('))
   })
 
   // WR-04: the Hub reflects the exit at once (and its open modal closes).
