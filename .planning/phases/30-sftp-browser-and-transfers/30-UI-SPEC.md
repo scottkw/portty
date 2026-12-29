@@ -404,7 +404,8 @@ Lines added to the file-on-file case:
 | The names differ only in capitals, or in how accents are stored | **This disk treats “{new}” and “{existing}” as the same name.** The title uses the existing name. Same buttons |
 | On the server the existing name is a link to a file | **It's a link to “{target}”. Replace changes that file and keeps the link.** |
 | On the Mac the existing name is a link to a file | **It's a link. Replace puts the new file in its place; the file it points to isn't changed.** |
-| The server can't swap in one step | **This server can't swap a file in one step. While it's replaced, “{name}” is missing for a moment. If the connection breaks right then, the new file is still there as “{part}”.** The button reads **Replace Anyway** |
+| On the server the existing file belongs to somebody else, as far as Portty can tell | **It belongs to another user on the server. The new file will belong to you.** Nothing is said when the owner can't be told. The first such file is always asked about; once this line has been read, **Apply to all** covers it |
+| The server can't swap in one step | **This server can't swap a file in one step. While it's replaced, “{name}” is missing for a moment. If the connection breaks right then, the new file is still there as “{part}”.** The button reads **Replace Anyway**. After such a break the row says **The new file is still there as “{part}”.**, or, when the last step was sent and not answered, **The new file is there as “{name}” or still as “{part}”.** |
 
 The last line is the locked warning. It is part of this dialog, not a second one (default), so **Apply to all** covers it once it has been read; the first such file on a server without the one-step swap is always asked about, also after an earlier **Replace** with the checkbox.
 
@@ -431,7 +432,7 @@ The last line is the locked warning. It is part of this dialog, not a second one
 | Name exists | **“{name}” already exists here. Choose another name.** |
 | Contains `/` | **A name can't contain “/”.** |
 | `.` or `..` | **“{name}” can't be used as a name.** |
-| Refused | **Couldn't create the folder: {reason}.** / **Couldn't rename “{name}”: {reason}.** |
+| Refused | **Couldn't create the folder: {reason}.** / **Couldn't rename “{name}”: {reason}.** If only capitals changed and the first of the two steps can't be undone: **Couldn't rename “{name}”: {reason}. It's now called “{temp}”.** |
 
 Changing only capitals (`readme` to `README`) is allowed.
 

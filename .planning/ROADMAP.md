@@ -225,7 +225,8 @@ Plans:
 - [ ] 30-05-PLAN.md — Folders, Merge, Apply to all, Details; close, quit and update ask first (wave 5)
 - [ ] 30-06-PLAN.md — New folder, rename, move, drags between the panes, drops from Finder (wave 6)
 - [ ] 30-07-PLAN.md — Trash, counted delete on the server, permissions (wave 7)
-- [ ] 30-08-PLAN.md — Signed builds in the VM: everything on real servers, disks and cuts; closes the requirements (wave 8, needs the external drive)
+- [ ] 30-08-PLAN.md — Signed builds in the VM: sign-in, look, lost link, big files, conflicts (wave 8, needs the external drive)
+- [ ] 30-09-PLAN.md — Signed builds in the VM: folders, quit and update, drags, deletes, no way in; closes the requirements (wave 9, needs the external drive)
 
 **Notes**:
 - The file panes and local-file side need only Phase 28 and can start beside Phase 29. Sign-in cannot: SFTP has no terminal to prompt in, so it needs Phase 29's askpass helper.
