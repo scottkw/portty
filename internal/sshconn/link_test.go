@@ -582,3 +582,21 @@ func TestRun_WakeWhileRestarting(t *testing.T) {
 		t.Errorf("the server got %q over %d shells, want %q over 2", got, srv.Shells(), typed)
 	}
 }
+
+// A Return from a viewer that has not yet heard of another one's press is not
+// typed into the new shell.
+func TestRun_ReturnRightAfterAPress(t *testing.T) {
+	isolate(t)
+	srv, _, s := lostTab(t)
+	typed := srv.Typed()
+	s.send("\r")
+	s.expectCount("Connecting to box…", 2)
+	time.Sleep(50 * time.Millisecond)
+	s.send("\r")
+	s.expectCount("ready", 2)
+	s.send("after\r")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return strings.Contains(srv.Typed(), "after") }, "typing never reached the server")
+	if got, want := srv.Typed(), typed+"after"; !strings.HasPrefix(got, want) {
+		t.Errorf("the server got %q, want %q", got, want)
+	}
+}

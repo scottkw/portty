@@ -304,7 +304,10 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 		if !links.confirm(LinkReport{State: LinkConnecting, Server: t.Server()}, stop) {
 			return 0, false, true, nil
 		}
-		discardInput() // nothing typed for the lost shell reaches this one
+		// Another viewer may press Return before the connecting state gets there;
+		// nothing typed for the lost shell reaches this one.
+		time.Sleep(lateReturn)
+		discardInput()
 	}
 	if err := cmd.Start(); err != nil {
 		return 0, false, false, fmt.Errorf("can't start ssh: %w", err)
@@ -382,6 +385,9 @@ func wait(saved *unix.Termios, stop, wake <-chan os.Signal, said []byte, line st
 }
 
 func pressedReturn(b []byte) bool { return b[0] == '\r' || b[0] == '\n' }
+
+// lateReturn is how long a reconnect waits for a Return typed at the lost line.
+const lateReturn = 250 * time.Millisecond
 
 // discardInput drops what was typed and not yet read.
 func discardInput() { _ = unix.IoctlSetPointerInt(0, unix.TIOCFLUSH, fread) }
