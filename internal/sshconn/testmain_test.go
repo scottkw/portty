@@ -2,6 +2,7 @@ package sshconn
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -17,6 +18,9 @@ const runDelayEnv = "PORTTY_TEST_RUN_DELAY"
 // reads the password database instead, which is why the scratch seam exists
 // (wrapper.go).
 func TestMain(m *testing.M) {
+	if filepath.Base(os.Args[0]) == AskpassName { // ssh asking, as main.go tells it
+		os.Exit(Askpass(os.Args))
+	}
 	if len(os.Args) > 1 && os.Args[1] == RunCommand {
 		if d, err := time.ParseDuration(os.Getenv(runDelayEnv)); err == nil {
 			time.Sleep(d)

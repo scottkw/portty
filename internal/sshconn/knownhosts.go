@@ -24,6 +24,9 @@ type hostConfig struct {
 	jumps        []string // ProxyJump's hops
 	localCommand string   // the user's own, when their config permits it
 	logLevel     string
+	// Where a sign-in goes (contract 7), and every jump host on the way.
+	user, hostName, port, proxyCommand string
+	chain                              []string
 }
 
 // rejected is ssh's own refusal to evaluate the config; said is its message.
@@ -58,6 +61,7 @@ func knownHostsOverrides(ctx context.Context, t Target, wrapper string) (lines [
 		if i == 0 {
 			own = c
 		}
+		own.chain = append(own.chain, c.jumps...)
 		if c.discards && !named[h.Host] {
 			if !ValidAlias(h.Host) { // only the destination gets this far
 				return everywhere, own, nil
@@ -123,6 +127,16 @@ func evaluate(ctx context.Context, h Target, wrapper string, env []string) (c ho
 			localCommand = value
 		case "loglevel":
 			c.logLevel = strings.ToUpper(value)
+		case "user":
+			c.user = value
+		case "hostname":
+			c.hostName = value
+		case "port":
+			c.port = value
+		case "proxycommand":
+			if !strings.EqualFold(value, "none") {
+				c.proxyCommand = value
+			}
 		}
 	}
 	if permitted {

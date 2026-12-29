@@ -191,7 +191,7 @@ func TestAskpass_ServerCannotImitate(t *testing.T) {
 			plantFor(t, srv, "kc-secret")
 			s := start(t, saved)
 			s.expect("(tester@127.0.0.1) ")
-			s.expect("password: ")
+			s.expect("assword: ")
 			if name == "its own Password" {
 				s.expect("(tester@127.0.0.1) (tester@127.0.0.1) Password:")
 			}
@@ -421,10 +421,10 @@ func TestAskpass_Contract(t *testing.T) {
 		reply, printed string
 		code           int
 	}{
-		"answered":       {`{"version":1,"answered":true,"answer":"czNjcmV0","later":"x"}`, "s3cret\n", 0},
+		"answered":        {`{"version":1,"answered":true,"answer":"czNjcmV0","later":"x"}`, "s3cret\n", 0},
 		"an empty answer": {`{"version":1,"answered":true}`, "\n", 0},
-		"not answered":   {`{"version":1,"answered":false}`, "", 1},
-		"nothing at all": {``, "", 1},
+		"not answered":    {`{"version":1,"answered":false}`, "", 1},
+		"nothing at all":  {``, "", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := make(chan string, 1)

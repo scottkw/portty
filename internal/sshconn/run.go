@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
@@ -254,6 +255,13 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 
 	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own)...) // after -F <file>
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
+	var ask *signIn // saved connections only (contract 5)
+	if t.ConnectionID != "" {
+		if ask = newSignIn(t, own, filepath.Dir(cmd.Args[2])); ask != nil {
+			defer ask.end()
+			cmd.Env = append(cmd.Env, ask.env()...)
+		}
+	}
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
 	if t.Reconnect {
 		discardInput() // nothing typed for the lost shell reaches this one
@@ -261,20 +269,30 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 	if err := cmd.Start(); err != nil {
 		return 0, false, fmt.Errorf("can't start ssh: %w", err)
 	}
+	if ask != nil {
+		ask.running(cmd.Process.Pid)
+	}
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait() // the status is read from ProcessState
 		close(done)
 	}()
-	select {
-	case sig := <-stop:
-		// ssh usually got it with the group; a signal to this process alone
-		// is passed on, so ssh never outlives its tab.
-		_ = cmd.Process.Signal(sig)
-		<-done
-		return 0, true, nil
-	case <-done:
-		return cmd.ProcessState.ExitCode(), false, nil
+	for {
+		select {
+		case sig := <-stop:
+			// ssh usually got it with the group; a signal to this process alone
+			// is passed on, so ssh never outlives its tab.
+			_ = cmd.Process.Signal(sig)
+			<-done
+			return 0, true, nil
+		case <-interrupt:
+			// Ctrl-C at a question of Portty's ends ssh, as at one of ssh's own.
+			if ask != nil && ask.isAsking() {
+				_ = cmd.Process.Signal(syscall.SIGTERM)
+			}
+		case <-done:
+			return cmd.ProcessState.ExitCode(), false, nil
+		}
 	}
 }
 
@@ -292,25 +310,16 @@ func wait(saved *unix.Termios, stop <-chan os.Signal, said []byte, line string) 
 	discardInput()
 	fmt.Print(modeReset + string(said) + "\r\n" + line + "\r\n")
 
-	pressed := make(chan bool, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	go func() {
-		b := make([]byte, 1)
-		for {
-			if _, err := os.Stdin.Read(b); err != nil {
-				pressed <- false
-				return
-			} else if b[0] == '\r' || b[0] == '\n' {
-				pressed <- true
-				return
-			}
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
 		}
 	}()
-	select {
-	case p := <-pressed:
-		return p
-	case <-stop:
-		return false
-	}
+	return readTerminal(ctx, 1, func(b []byte) bool { return b[0] == '\r' || b[0] == '\n' })
 }
 
 // discardInput drops what was typed and not yet read.

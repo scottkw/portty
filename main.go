@@ -15,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/scottkw/portty/internal/daemon"
@@ -43,7 +44,17 @@ var appCtx context.Context
 // App methods (not just the Wails runtime context).
 var appInstance *App
 
+// askpassByName runs this process as ssh's askpass helper when it carries the
+// helper's name (sshconn), and then never returns. ssh passes the helper the
+// question as its only argument, so the name is what tells, before any flag.
+func askpassByName() {
+	if filepath.Base(os.Args[0]) == sshconn.AskpassName {
+		os.Exit(sshconn.Askpass(os.Args))
+	}
+}
+
 func main() {
+	askpassByName()
 	daemon.BuildVersion = Version
 	// Phase 120-04 — hand the embedded React bundle FS to the daemon package so
 	// the daemon-mode invocation (`portty daemon`) can mount it on the

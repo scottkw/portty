@@ -18,6 +18,10 @@ var realHome, testHome string
 // runDaemonCore's test bound the real socket and lock. /tmp, not TMPDIR, so
 // DefaultSocketPath fits the 103-char sun_path limit.
 func TestMain(m *testing.M) {
+	// ssh runs this binary by the helper's name to ask a saved connection's questions.
+	if filepath.Base(os.Args[0]) == sshconn.AskpassName {
+		os.Exit(sshconn.Askpass(os.Args))
+	}
 	// A session made by POST /ssh-sessions runs this binary as its supervisor.
 	if len(os.Args) > 1 && os.Args[1] == sshconn.RunCommand {
 		os.Exit(sshconn.Run(os.Args[2:]))
