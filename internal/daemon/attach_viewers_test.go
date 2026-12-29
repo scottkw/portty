@@ -295,7 +295,13 @@ func newAttachSceneTimeout(t *testing.T, timeout time.Duration, prelude ...strin
 		s.typeLine(t, line)
 	}
 	s.typeLine(t, "MARKER-1")
-	s.waitAll(t, "MARKER-1", "local", "guiTab", "browser")
+	// The terminal echoes the line and cat copies it: the scene is quiet only after both.
+	for name, v := range s.viewers {
+		waitUntil(t, name+" to see MARKER-1 twice", func() bool {
+			out, _, _ := v.state()
+			return bytes.Count(out, []byte("MARKER-1\r\n")) >= 2
+		})
+	}
 	return s
 }
 
