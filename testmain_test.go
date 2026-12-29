@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/sshconn"
@@ -22,8 +23,16 @@ import (
 // An SSH session made by a test runs this binary as its supervisor.
 func TestMain(m *testing.M) {
 	askpassByName()
+	if os.Getenv("PORTTY_TEST_SLEEP") != "" { // a child for the leak test to find
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == sshconn.RunCommand {
-		os.Exit(sshconn.Run(os.Args[2:], daemon.NewDaemonClient(daemon.DefaultSocketPath()))) // HOME is a temp folder
+		socket := os.Getenv("PORTTY_TEST_DAEMON_SOCKET") // the leak test records what crosses it
+		if socket == "" {
+			socket = daemon.DefaultSocketPath() // HOME is a temp folder
+		}
+		os.Exit(sshconn.Run(os.Args[2:], daemon.NewDaemonClient(socket)))
 	}
 	os.Unsetenv("SSH_AUTH_SOCK")
 	home, err := os.MkdirTemp("", "portty-test-home-")
