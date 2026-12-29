@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // RunCommand is the hidden command of portty that supervises one SSH tab.
@@ -19,6 +21,7 @@ const (
 	// closingLine keeps ssh's own message readable: a stopped session's tab is
 	// removed at once.
 	closingLine = "Portty: ssh ended with an error. Press Return to close this tab."
+	fread       = 1 // FREAD: TIOCFLUSH discards pending input
 )
 
 // Target is what one SSH tab connects to.
@@ -144,18 +147,51 @@ func childEnv(env []string, agentDir string) []string {
 	return append(out, "SSH_ASKPASS_REQUIRE=never")
 }
 
+// modeReset undoes what a full-screen program on the server can leave behind:
+// the alternate screen, the scroll region, colours, a hidden cursor, mouse and
+// focus reporting, bracketed paste and the application keys. The cursor is
+// saved first because ?1049l restores the saved cursor even on the normal
+// screen, and again around ESC[r, which homes it. Nothing is cleared.
+const modeReset = "\x1b7\x1b[?1049l" +
+	"\x1b7\x1b[r\x1b8" +
+	"\x1b[0m\x1b[?25h\x1b[?1000;1002;1003;1006;1004;2004l\x1b[?1l\x1b>"
+
 // Run supervises one ssh for the arguments after "ssh-run" and returns the
 // exit status. ssh shares the terminal and the process group, so its prompts,
 // resizes and signals need no help; Portty reads none of its output.
+//
+// A failure is held on screen until Return: the app removes a stopped session,
+// and its message would go with it.
 func Run(args []string) int {
+	saved, err := unix.IoctlGetTermios(0, unix.TIOCGETA)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Portty: "+RunCommand+" needs a terminal.")
+		return 2
+	}
 	// Caught and dropped, never ignored: ssh would inherit "ignored".
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGQUIT)
-	stop := make(chan os.Signal, 1)
+	stop := make(chan os.Signal, 1) // the session is being ended
 	signal.Notify(stop, syscall.SIGHUP, syscall.SIGTERM)
 
+	code, stopped, err := connect(args, stop)
+	switch {
+	case stopped:
+		return 255
+	case err != nil: // ssh never ran
+		fmt.Printf("Portty: %v.\r\n", err)
+	case code >= 0 && code < 255: // -1 is death by signal
+		return code
+	}
+	hold(saved, stop)
+	return 255
+}
+
+// connect runs ssh for args until it ends and returns its exit status, or
+// stopped when a signal ended the session.
+func connect(args []string, stop <-chan os.Signal) (code int, stopped bool, err error) {
 	t, err := parseRunArgs(args)
 	if err != nil {
-		return fail(stop, err)
+		return 0, false, err
 	}
 	line := "Connecting to " + t.Server()
 	if t.Port != 0 && t.Port != 22 {
@@ -165,31 +201,43 @@ func Run(args []string) int {
 
 	cmd, remove, err := command(t)
 	if err != nil {
-		return fail(stop, err)
+		return 0, false, err
 	}
+	defer remove()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	err = cmd.Run()
-	remove()
-	if cmd.ProcessState == nil {
-		return fail(stop, err)
+	if err := cmd.Start(); err != nil {
+		return 0, false, fmt.Errorf("can't start ssh: %w", err)
 	}
-	// -1 is death by signal.
-	if code := cmd.ProcessState.ExitCode(); code >= 0 && code < 255 {
-		return code
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait() // the status is read from ProcessState
+		close(done)
+	}()
+	select {
+	case sig := <-stop:
+		// ssh usually got it with the group; a signal to this process alone
+		// is passed on, so ssh never outlives its tab.
+		_ = cmd.Process.Signal(sig)
+		<-done
+		return 0, true, nil
+	case <-done:
+		return cmd.ProcessState.ExitCode(), false, nil
 	}
-	return hold(stop)
-}
-
-// fail says why ssh never ran, and holds.
-func fail(stop <-chan os.Signal, err error) int {
-	fmt.Printf("Portty: %v.\r\n", err)
-	return hold(stop)
 }
 
 // hold keeps the failure on screen until Return, end of input, SIGHUP or
 // SIGTERM.
-func hold(stop <-chan os.Signal) int {
-	fmt.Print("\r\n" + closingLine + "\r\n")
+func hold(saved *unix.Termios, stop <-chan os.Signal) {
+	// ssh may have died in raw mode: back to the modes it found, without echo
+	// or line editing.
+	quiet := *saved
+	quiet.Lflag &^= unix.ECHO | unix.ICANON
+	quiet.Cc[unix.VMIN], quiet.Cc[unix.VTIME] = 1, 0
+	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, &quiet)
+	// A key typed before the line was shown must not answer it.
+	_ = unix.IoctlSetPointerInt(0, unix.TIOCFLUSH, fread)
+	fmt.Print(modeReset + "\r\n" + closingLine + "\r\n")
+
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -204,5 +252,4 @@ func hold(stop <-chan os.Signal) int {
 	case <-done:
 	case <-stop:
 	}
-	return 255
 }

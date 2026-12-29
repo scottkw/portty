@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -221,5 +223,29 @@ func TestCreateSSHSession_DaemonOutdated(t *testing.T) {
 				t.Errorf("requests %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// ssh-run is internal: the daemon starts it, nobody types it.
+func TestSSHRun_HiddenFromUsage(t *testing.T) {
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	usage()
+	_ = w.Close()
+	os.Stderr = old
+	b, _ := io.ReadAll(r)
+	if len(b) == 0 || strings.Contains(string(b), sshconn.RunCommand) {
+		t.Errorf("usage mentions %s, or is empty:\n%s", sshconn.RunCommand, b)
+	}
+}
+
+func TestSSHRun_LaunchModeIsCLI(t *testing.T) {
+	mode, args, err := launchMode((sshconn.Target{Host: "box", Port: 2222}).RunArgs())
+	if mode != modeCLI || err != nil || len(args) != 5 || args[0] != sshconn.RunCommand {
+		t.Errorf("launchMode = %d, %v, %v; want the CLI with the arguments kept", mode, args, err)
 	}
 }
