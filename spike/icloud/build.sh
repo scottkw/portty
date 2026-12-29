@@ -29,7 +29,11 @@ refuse() {
 [[ -n "$ID" ]] || ID=$(security cms -D -i "$PROFILE" | plutil -extract DeveloperCertificates.0 raw -o - - |
   base64 -D | shasum | cut -c1-40 | tr a-f A-F)
 
-GOTOOLCHAIN=go1.26.11 CGO_ENABLED=1 GOARCH=arm64 go -C "$HERE" build -trimpath -o build/portty-probe .
+# Without a minimum version the linker takes this Mac's own, and an older Mac refuses the app.
+MIN=$(plutil -extract LSMinimumSystemVersion raw "$HERE/Info.plist")
+CGO_CFLAGS="-mmacosx-version-min=$MIN" CGO_LDFLAGS="-mmacosx-version-min=$MIN" \
+  GOTOOLCHAIN=go1.26.11 CGO_ENABLED=1 GOARCH=arm64 go -C "$HERE" build -trimpath -o build/portty-probe .
+vtool -show-build "$BUILD/portty-probe" | grep -qE "minos $MIN\$" || refuse "the binary doesn't have macOS $MIN as its minimum"
 
 rm -rf "$APP" "$ZIP"
 mkdir -p "$APP/Contents/MacOS"
