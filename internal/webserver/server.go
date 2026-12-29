@@ -129,7 +129,8 @@ type WebServer struct {
 
 	// shareToken returns a shared session's link token for the peer
 	// capability route. Set once before Start via SetShareTokenProvider.
-	shareToken func(sessionID string) (string, bool)
+	shareToken   func(sessionID string) (string, bool)
+	sshQuestions SSHQuestions // Phase 29; nil: nothing to ask
 
 	// desktop backs the /desktop/ routes (desktop_routes.go). Set once before
 	// Start via SetDesktopBackend; nil means the always-available link is off.

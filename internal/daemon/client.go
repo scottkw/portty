@@ -955,3 +955,11 @@ func (c *DaemonClient) AnswerSSHSave(sessionID, id, action string) (string, erro
 	err := c.doJSON(http.MethodPut, "/sessions/"+url.PathEscape(sessionID)+"/ssh-question", SSHQuestionAnswer{ID: id, Action: action}, &reply)
 	return reply.Outcome, err
 }
+
+// PeerSSHQuestion reads (no id, no action) or answers the question of a session
+// this Mac views on another one.
+func (c *DaemonClient) PeerSSHQuestion(sessionID, id, action string) (SSHPeerReply, error) {
+	var reply SSHPeerReply
+	err := c.doJSON(http.MethodPost, "/peers/ssh-question", SSHPeerQuestion{SessionID: sessionID, ID: id, Action: action}, &reply)
+	return reply, err
+}

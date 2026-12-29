@@ -17,7 +17,13 @@ vi.mock('../TerminalPanel', () => ({
     return React.createElement('textarea', { className: 'xterm-helper-textarea', 'aria-label': `input ${p.sessionId}` })
   },
 }))
-vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
+const peerHeard: Record<string, () => void> = {}
+vi.mock('../WebShareSessionView', () => ({
+  WebShareSessionView: (p: { sessionId: string; onSSHLink?: () => void }) => {
+    peerHeard[p.sessionId] = () => p.onSSHLink?.()
+    return React.createElement('textarea', { className: 'xterm-helper-textarea', 'aria-label': `input ${p.sessionId}` })
+  },
+}))
 
 interface Question { id: string; kinds: string[]; replace: string[] | null }
 
@@ -190,5 +196,59 @@ describe('App: the question to save', () => {
     await click(button('Dismiss')!)
     expect(banners()).toEqual([])
     expect(document.activeElement).toBe(terminal('a'))
+  })
+})
+
+describe('App: the question to save on the other Mac', () => {
+  const peer = { hostname: 'studio.tail1.ts.net', dnsName: 'studio.tail1.ts.net', reachable: true, sessions: [{ id: 'p1', name: 'Remote box', status: 'idle', url: '' }] }
+  let asked: unknown[][] = []
+
+  async function openPeer(question: Question) {
+    asked = []
+    await mountApp({
+      ...impl,
+      ListSessions: () => [],
+      GetRemoteSessionsWithMeta: () => [peer],
+      ConnectPeerSession: (host: unknown, id: unknown) => ({ sessionId: id, name: 'Remote box', host: 'studio.tail1.ts.net', url: `https://${host}:7444/sessions/${id}?cap=C`, errorCode: '' }),
+      SSHSaveQuestion: (...args: unknown[]) => { asked.push(args); return question },
+    })
+    await click(row('Remote box'))
+    await act(async () => { peerHeard.p1() })
+    await flush()
+  }
+
+  it('names the other Mac, and Never and Save go there', async () => {
+    await openPeer(q())
+    expect(asked).toEqual([['p1', true]])
+    expect(banners()).toEqual(['Save the password for “Remote box” in the Keychain on studio, the Mac running this tab?'])
+    await click(button('Never for This Connection')!)
+    expect(answers).toEqual([['p1', true, 'q1', 'never']])
+    expect(banners()).toEqual([])
+  })
+
+  it.each([
+    ['saved', 'Saved in the Keychain on studio.'],
+    ['unreachable', "Couldn't reach studio, so nothing was saved."],
+    ['ssh: secret hunter2 rejected', "Couldn't save to the Keychain on studio. Nothing was saved."],
+  ])('says %s in its own words', async (outcome, line) => {
+    await openPeer(q())
+    answer = () => outcome
+    await click(button('Save Password')!)
+    expect(banners()).toEqual([line])
+    expect(document.body.textContent).not.toContain('hunter2')
+  })
+})
+
+// A browser viewer gets the link state too, and asks nothing.
+describe('App: in a browser', () => {
+  it('calls neither binding', async () => {
+    window.history.pushState({}, '', '/?session=a&cap=C')
+    let calls = 0
+    const count = () => { calls++; return null }
+    await mountApp({ SSHSaveQuestion: count, AnswerSSHSave: count })
+    await act(async () => { peerHeard.a?.() })
+    await flush()
+    expect(Object.keys(peerHeard)).toContain('a')
+    expect(calls).toBe(0)
   })
 })

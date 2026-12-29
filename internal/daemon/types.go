@@ -1,5 +1,7 @@
 package daemon
 
+import "github.com/scottkw/portty/internal/sshconn"
+
 // SessionInfo is the JSON-serialisable representation of a session.
 type SessionInfo struct {
 	ID          string `json:"id"`
@@ -122,6 +124,19 @@ type (
 	// SSHQuestionOutcome is what PUT returns.
 	SSHQuestionOutcome struct {
 		Outcome string `json:"outcome"`
+	}
+	// SSHPeerQuestion is the body of POST /peers/ssh-question, for a session on
+	// another Mac: no ID and no action reads.
+	SSHPeerQuestion struct {
+		SessionID string `json:"sessionId"`
+		ID        string `json:"id,omitempty"`
+		Action    string `json:"action,omitempty"`
+	}
+	// SSHPeerReply is its answer: the question of a read (nil for none), the
+	// outcome of an answer.
+	SSHPeerReply struct {
+		Question *sshconn.SaveQuestion `json:"question,omitempty"`
+		Outcome  string                `json:"outcome,omitempty"`
 	}
 )
 

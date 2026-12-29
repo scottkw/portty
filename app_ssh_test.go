@@ -689,9 +689,26 @@ func TestSSHSaveQuestion_Binding(t *testing.T) {
 		t.Errorf("asked an old service: %v", *hits)
 	}
 
+	// A session on another Mac goes through this Mac's service.
+	const peer = "POST /peers/ssh-question"
+	app, _ = fakeShareDaemon(t, map[string]shareRoute{health: current, peer: {body: `{"question":{"id":"q2","kinds":["password"]},"outcome":"saved"}`}})
+	if got := app.SSHSaveQuestion("s1", true); got == nil || got.ID != "q2" {
+		t.Errorf("the other Mac's question %+v", got)
+	}
+	if out := app.AnswerSSHSave("s1", true, "q2", "save"); out != "saved" {
+		t.Errorf("outcome %q", out)
+	}
+	app, _ = fakeShareDaemon(t, map[string]shareRoute{health: current})
+	if app.SSHSaveQuestion("s1", true) != nil || app.AnswerSSHSave("s1", true, "q2", "save") != "unreachable" {
+		t.Error("a service without the route: want nothing and unreachable")
+	}
+
 	for name, app := range map[string]*App{"no client": {}, "service gone": {client: daemon.NewDaemonClient(respawnHome(t))}} {
 		if app.SSHSaveQuestion("s1", false) != nil || app.AnswerSSHSave("s1", false, "q1", "save") != "failed" {
 			t.Errorf("%s: want nothing and failed", name)
+		}
+		if app.SSHSaveQuestion("s1", true) != nil || app.AnswerSSHSave("s1", true, "q1", "save") != "unreachable" {
+			t.Errorf("%s: want nothing and unreachable", name)
 		}
 	}
 }
