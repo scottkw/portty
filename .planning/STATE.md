@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 28
 current_phase_name: SSH Terminal from Saved Connections
 status: executing
-stopped_at: "Completed 28-03-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
-last_updated: "2026-12-29T01:13:04.099Z"
+stopped_at: "Completed 28-04-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
+last_updated: "2026-12-29T01:35:17.873Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 28 planned; Phase 27 waits for the office Mac
-state_head: d745ba21e9f268fb91c12baf42c1013931446fc0
+state_head: e2b6be30a0296ab00067eb3c968e8c166abdc7d5
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 12
-  completed_plans: 7
+  completed_plans: 8
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 28 (SSH Terminal from Saved Connections) — READY TO EXECUTE
-Plan: 4 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
+Plan: 5 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 28 planned; Phase 27 waits for the office Mac
 
@@ -177,6 +177,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 28 P01 | 37min | 4 tasks | 39 files |
 | Phase 28 P02 | 10min | 3 tasks | 24 files |
 | Phase 28 P03 | 20 min | 3 tasks | 28 files |
+| Phase 28 P04 | 17min | 2 tasks | 20 files |
 
 ## Accumulated Context
 
@@ -439,6 +440,8 @@ Recent decisions affecting current work:
 - [Phase 28]: connections.json that repeats a JSON name, has invalid UTF-8 or is a dangling link counts as unreadable and is never written
 - [Phase 28]: A saved connection stores keyFile only with Key File authentication
 - [Phase 28]: In a newer file, an invalid saved row with no session does nothing on click
+- [Phase 28]: In a locked (SSH) session the input filter removes clipboard content from the outgoing bytes; a selection name that is not base64 does not end the removal
+- [Phase 28]: Viewers learn that a session is SSH from the replay meta (ssh: true); a peer tab's snapshot keeps it
 
 ### Pending Todos
 
@@ -618,8 +621,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T01:13:04.070Z
-Stopped at: Completed 28-03-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)
+Last session: 2026-12-29T01:35:17.845Z
+Stopped at: Completed 28-04-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)
 Resume file: None
 
 ## Operator Next Steps
