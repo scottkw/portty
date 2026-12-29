@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
-current_phase: 29
-current_phase_name: Reconnect and Saved Credentials
-status: verifying
-stopped_at: "Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)"
+current_phase: 30
+current_phase_name: SFTP Browser and Transfers
+status: executing
+stopped_at: "Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
 last_updated: "2026-12-29T12:15:56.879Z"
 last_activity: 2026-12-29
 last_activity_desc: 29-06 done; signed builds checked in the VM
 state_head: fd4dd8a4fd6251ac88bcb3c2ab5f9190a0e4cba3
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 18
-  completed_plans: 15
+  completed_plans: 17
   percent: 0
 ---
 
@@ -25,13 +25,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 29 — Reconnect and Saved Credentials
+**Current focus:** Phase 30 — SFTP Browser and Transfers
 
 ## Current Position
 
-Phase: 29 (Reconnect and Saved Credentials) — VM CHECKS DONE, OWNER CHECKS OPEN
-Plan: 6 of 6 (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
-Status: All plans done; ready for verification, three owner checks open
+Phase: 30 (SFTP Browser and Transfers) — STARTING
+Plan: 0 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-01 next
 Last activity: 2026-12-29 — 29-06 done: signed builds checked in the VM
 
 Progress: [░░░░░░░░░░] 0%
@@ -645,7 +645,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-29T12:15:56.847Z
-Stopped at: Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
+Stopped at: Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
