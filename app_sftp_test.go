@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -749,18 +750,48 @@ func TestSFTPSave(t *testing.T) {
 	})
 }
 
-// stuck is a server's channel that says no more after its first MB, until over.
+// stuck is a server's channel that gives no more data of files after the first MB, until over.
+// All other answers go on: a second file has to begin also when the first one took that MB.
 type stuck struct {
 	io.ReadWriteCloser
+	mu   sync.Mutex
+	in   []byte // the start of an answer
 	left int
-	over chan struct{}
+	held []byte
+	over bool
 }
 
 func (s *stuck) Write(p []byte) (int, error) {
-	if s.left -= len(p); s.left < 0 {
-		<-s.over
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.in = append(s.in, p...)
+	var out []byte
+	for len(s.in) > 4 {
+		n := 4 + int(binary.BigEndian.Uint32(s.in))
+		if len(s.in) < n {
+			break
+		}
+		const data = 103
+		if s.in[4] == data {
+			s.left -= n
+		}
+		if s.in[4] == data && s.left < 0 && !s.over {
+			s.held = append(s.held, s.in[:n]...)
+		} else {
+			out = append(out, s.in[:n]...)
+		}
+		s.in = s.in[n:]
 	}
-	return s.ReadWriteCloser.Write(p)
+	_, err := s.ReadWriteCloser.Write(out)
+	return len(p), err
+}
+
+func (s *stuck) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.over = true
+	_, _ = s.ReadWriteCloser.Write(s.held)
+	s.held = nil
 }
 
 // downloads starts n downloads in a tab of its own, which stand still in the middle until
@@ -781,7 +812,11 @@ func downloads(t *testing.T, app *App, home string, n int) (tab string, release 
 	release = sync.OnceFunc(func() { close(over) })
 	t.Cleanup(release)
 	serve := testutil.SFTPServer(dir)
-	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(&stuck{c, 1 << 20, over}) }})
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) {
+		s := &stuck{ReadWriteCloser: c, left: 1 << 20}
+		go func() { <-over; s.release() }()
+		serve(s)
+	}})
 	tab = app.OpenSFTPTab("", "box").ID
 	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
 	mac, server := app.OpenSFTPFolder(tab, "mac", sftptab.Where{}), app.OpenSFTPFolder(tab, "server", sftptab.Where{})
