@@ -19,23 +19,23 @@
 
 ## The finished phase (29-06)
 
-Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both from commit 3f36deab, in portty-test (macOS 27.3, SIP and Gatekeeper on). How it was set up: `evidence/vm-setup.log`.
+Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from commit 3f36deab, then again from 3c6dddf7 and 6b3121b2 with the fixes this plan made, in portty-test (macOS 27.3, SIP and Gatekeeper on). The update in the middle and the unattended checks ran on the last pair. How it was set up: `evidence/vm-setup.log`.
 
-- check=cut-network item=M-258 result=PENDING evidence=- note=-
-- check=cut-interface item=M-258 result=PENDING evidence=- note=-
-- check=cut-sleep item=M-258 result=PENDING evidence=- note=-
-- check=cut-fullscreen item=M-258 result=PENDING evidence=- note=-
-- check=exit-normal item=M-258 result=PENDING evidence=- note=-
-- check=reconnect-app item=M-259 result=PENDING evidence=- note=-
-- check=reconnect-attach item=M-259 result=PENDING evidence=- note=-
-- check=reconnect-browser item=M-259 result=PENDING evidence=- note=-
-- check=reconnect-phone-size item=M-259 result=PENDING evidence=- note=-
-- check=two-presses item=M-259 result=PENDING evidence=- note=-
-- check=late-press item=M-259 result=PENDING evidence=- note=-
-- check=edited item=M-259 result=PENDING evidence=- note=-
-- check=deleted item=M-259 result=PENDING evidence=- note=-
-- check=localnet-reconnect item=M-259 result=PENDING evidence=- note=-
-- check=update-lost item=M-260 result=PENDING evidence=- note=-
+- check=cut-network item=M-258 result=PASS evidence=evidence/vm-link.log note=dropped: 20.4 to 26.6 s to the line, reset while typing: 2.1 s; ssh's own lines readable in every viewer; the ssh_packet_write_poll line was never seen
+- check=cut-interface item=M-258 result=PASS evidence=evidence/vm-link.log note=27.7 s idle, 20.5 s while typing; the server was the guest itself by its network address, because the two guests can't reach each other
+- check=cut-sleep item=M-258 result=PARTIAL evidence=evidence/vm-link.log note=no guest can sleep or be resumed here; with ssh and its supervisor stopped for 150 s behind a dead link the line came 18.1 s after they went on; owner-sleep remains
+- check=cut-fullscreen item=M-258 result=PASS evidence=evidence/vm-link.log note=vim and top: both messages readable, normal screen, visible cursor, no mouse codes, history there; settles M-255
+- check=exit-normal item=M-258 result=PASS evidence=evidence/vm-link.log note=exit and exit 3 close the tab, exit 255 holds it with the closing line, as in Phase 28
+- check=reconnect-app item=M-259 result=PASS evidence=evidence/vm-viewers.log note=one sign-in, typing goes on at once; Return and Space held on the button type nothing
+- check=reconnect-attach item=M-259 result=PASS evidence=evidence/vm-viewers.log note=after the fix 0adf59c0; before it the prompt was hidden under the status line
+- check=reconnect-browser item=M-259 result=PASS evidence=evidence/vm-viewers.log note=also in a page opened or reloaded while the tab is lost
+- check=reconnect-phone-size item=M-259 result=PASS evidence=evidence/vm-viewers.log note=Safari at 390 points, also as a touch device; the 44-point button and the real keyboard are owner-iphone
+- check=two-presses item=M-259 result=PASS evidence=evidence/vm-viewers.log note=after the fix 3c6dddf7; before it a Return 25 to 60 ms after the press reached the new shell as an empty line
+- check=late-press item=M-259 result=PASS evidence=evidence/vm-viewers.log note=nothing typed, no second sign-in
+- check=edited item=M-259 result=PASS evidence=evidence/vm-viewers.log note=the new port was used
+- check=deleted item=M-259 result=PASS evidence=evidence/vm-viewers.log note=line, banner without button, End Session text
+- check=localnet-reconnect item=M-259 result=PARTIAL evidence=evidence/vm-viewers.log note=no macOS question after a reconnect, also with a gateway address; no sign-in to another machine was possible
+- check=update-lost item=M-260 result=PASS evidence=evidence/vm-viewers.log note=name, history and share stayed, still lost in the app and in Safari after the update; Reconnect ran the new build
 - check=save-password item=M-261 result=PENDING evidence=- note=-
 - check=save-passphrase item=M-261 result=PENDING evidence=- note=-
 - check=save-key item=M-261 result=PENDING evidence=- note=-

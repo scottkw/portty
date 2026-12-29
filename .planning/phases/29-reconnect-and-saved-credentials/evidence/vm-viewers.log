@@ -1,0 +1,66 @@
+Phase 29, plan 06, task 2 (M-259, M-260). portty-test, 2026-12-29, times are guest UTC. One shared SSH tab "box",
+open at the same time in the Mac app, in `portty attach` in Apple's Terminal and in Safari on its share link.
+Sign-ins are counted in the server's log ("Accepted publickey"). First on 2.9.5 CDHash 482cf346 (3f36deab), then on
+25e7fc73 (3c6dddf7), which has three fixes; the second run is named where it counts.
+
+== reconnect-app ==
+click on Reconnect: sign-ins 8 -> 9, "Connecting to hop…" and the new shell's prompt below the old text, no banner,
+no "disconnected"; typing went into the new shell without a click first. Name, share and viewers unchanged.
+Held keys on the button (reached with Shift-Tab, focus ring visible; 25e7fc73): Return held 2 s: sign-ins 58 -> 59;
+Space held 2 s: 59 -> 60. No empty command line in the new shell either time; typing worked after the key was up.
+Return held in the terminal itself (not on the button) reconnects and then gives empty command lines, as in a shell.
+
+== reconnect-attach ==
+First run: Return reconnected (9 -> 10), but the prompt was under the status line and the line smeared over the text:
+"ESC[r" after a lost link took the status line's reserved row away. Fixed in 0adf59c0.
+Second run (25e7fc73): lost at 10:51:05; both lines above the status line; Return: "Connecting to server…", prompt
+visible, "echo in attach" ran, the status line stayed in place.
+
+== reconnect-browser (Safari) ==
+Banner role=status with Reconnect. Click: one sign-in, new shell below the history, no banner, focus in the
+terminal, a typed command ran. A page opened or reloaded while the tab is lost shows the banner (4 of 4 on 25e7fc73).
+A new `portty attach` while lost shows the lost line.
+
+== reconnect-phone-size (Safari, 25e7fc73) ==
+Window 390 points wide. Banner in one line, Reconnect fully visible, nothing wider than the window. Click: new shell,
+a typed command ran. Then with the page told that it is a touch device (matchMedia answered in the page): the key
+bar shows, Reconnect works, and focus stays out of the terminal, so no keyboard would come up; after a tap into the
+terminal typing works. Safari on a Mac doesn't apply the touch styles, so the 44-point button is not seen here.
+
+== two-presses ==
+App and Safari pressed at the same moment (clocks compared, within 0.07 s), and a Return typed in attach:
+first run: always one sign-in. Return up to the moment of the press: one prompt. Return 25 to 60 ms after it: one
+sign-in, but two prompts, the Return had reached the new shell. Fixed in 3c6dddf7: Portty waits 250 ms before it
+drops typed input and starts ssh.
+Second run (25e7fc73): Return at -30, 20, 60, 100 and 180 ms: one prompt each time. App, Safari and Return at 25 ms,
+four times: one prompt each time; sign-ins counted once: 60 -> 61.
+
+== late-press ==
+Safari's network process stopped, so the page still showed Reconnect; the tab reconnected from attach; button pressed
+in the page; network process continued. The banner went away, one sign-in in all, one prompt, nothing typed.
+
+== edited ==
+Saved connection's port changed from 2222 (config) to 22 in the sheet while the tab was lost. Reconnect:
+SSH_CONNECTION in the new shell ends in port 22.
+
+== deleted ==
+Delete confirm: "1 session to this server is running. It stays open until it ends. If one loses its connection, it
+can't reconnect." After the delete, Reconnect gives "Portty: this connection was deleted, so this tab can't
+reconnect."; the banner in the app and in Safari says "SSH connection lost. This tab can't reconnect." without a
+button; the sidebar row says "deleted"; another Return does nothing. End Session: "The tab and its history will be
+removed. This can't be undone."
+
+== localnet-reconnect ==
+The guests can't reach each other, so no sign-in to another machine. Tab "lan" (the guest's own network address)
+lost and reconnected twice: no macOS question. Its address then changed to the guest's gateway while lost, a
+port nobody answers: no macOS question, ssh "Operation timed out" (not "No route to host", which is what macOS's
+refusal looks like), then "Portty: couldn't reconnect. Press Return to try again."
+
+== update-lost (11:33-11:38, 2.9.5 CDHash 855076f8 to 2.9.6 CDHash bc23186d) ==
+Before: "u-lost" (saved connection, shared, a line in its history, its server process killed: lost, open in Safari) and
+"u-live" (config host, shared). Update offered in the app ("Version 2.9.6 is available. You have version 2.9.5."),
+Update pressed 11:37:42; at 11:38:03 the service answered as 2.9.6 and the window is open again with the same tabs.
+Both keep their name, history, supervisor process and share address. "u-lost" is still lost: link=lost, banner with
+Reconnect in the app and in Safari, "disconnected" in the sidebar. "u-live" goes on (a command ran).
+Reconnect in the app: the same process id, code 855076f8 before the press and bc23186d after it; signed in with the
+saved password, one prompt, a typed command ran; the banner went away in Safari too.

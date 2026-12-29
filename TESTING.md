@@ -1270,9 +1270,9 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SSHT-07 | internal/relay/link_test.go | Go | Portty 29-03: `TestHubLink_OnePress`, `TestRelay_ReconnectFrame` |
 | SSHT-07 | internal/webserver/ssh_link_test.go | Go | Portty 29-03: `TestWebShare_ReconnectFrame` |
 | SSHT-07 | internal/attach/loop_test.go | Go | Portty 29-06: `TestRun_BarKeepsScrollRegion` (the prompt after a lost link is not under the status bar of `portty attach`) |
-| SSHT-07 | frontend/src/components/__tests__/style.redesign.test.ts | vitest | Portty 29-06: "disconnected" is readable on the selected row |
+| SSHT-07 | frontend/src/components/__tests__/style.redesign.test.ts | vitest | Portty 29-06: "disconnected" is readable on the selected row; the connection sheet's fields stay clear of a scrollbar |
 | SSHT-07 | internal/pty/adopt_test.go | Go | Portty 29-03: `TestSession_Wake` |
-| SSHT-07 | internal/sshconn/link_test.go | Go | Portty 29-03: `TestRun_WakeWhileRestarting` |
+| SSHT-07 | internal/sshconn/link_test.go | Go | Portty 29-03: `TestRun_WakeWhileRestarting`; 29-06: `TestRun_ReturnRightAfterAPress` (a Return typed just after another viewer's press never reaches the new shell) |
 | SSHT-07 | internal/sshconn/target_test.go | Go | Portty 29-03: `TestReconnect_Edited`, `_Deleted`, `_AliasGone`, `_AliasListIncomplete`, `_Unreadable`, `_Invalid`, `_KeyMissing`, `_NoPathInLines` |
 | SSHT-07 | frontend/src/components/__tests__/TerminalPanel.sshLink.test.tsx | vitest | Portty 29-03: the banner and Reconnect; a press types nothing, also with a held key |
 | SSHT-07 | frontend/src/components/__tests__/SessionEndedBanner.test.tsx | vitest | Portty 29-03: the two SSH link texts |
@@ -3212,8 +3212,8 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 - **M-255** A connection dropped inside a full-screen program leaves a usable screen (SSHT-01; Claude runs it in the portty-test VM).
   1. Run `vim`, then `top`, on the server and kill that connection's sshd process.
   PASS when: the tab is on the normal screen with a visible cursor, both messages are readable, the scrollback is intact, a mouse click types nothing, and Return brings a new shell below (Phase 29; until then Return closed the tab).
-  - _Last run:_ 2026-12-29, Portty 2.9.1 in portty-test: PARTIAL, ssh's own message is not visible after a full-screen program (.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md).
-  - Since 29-01 ssh's own message is written after the mode reset (`TestRun_ReasonReadable`); 29-06 looks at it again in the VM.
+  - _Last run:_ 2026-12-29 in portty-test, Portty 2.9.5 signed (29-06, check cut-fullscreen): PASS for vim and top (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
+  - Since 29-01 ssh's own message is written after the mode reset (`TestRun_ReasonReadable`).
   - _Why not automatable:_ the reset is judged on the real terminal's screen; the order of the bytes is unit-tested (`TestRun_HoldOnFailure`, `TestRun_ReasonReadable`).
 
 - **M-256** The look of the Connections group (CONN-01, CONN-03, CONN-05; Claude runs it in the portty-test VM).
@@ -3238,7 +3238,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. Connect to a real sshd and wait for the shell. Cut it in turn with a network filter on the server, with the guest's interface off, and by putting the Mac to sleep and waking it.
   2. Cut again with `vim` open, then with `top`. Once, end the session normally with `exit`.
   PASS when: each cut brings "Portty: connection lost. Press Return to reconnect." within about a minute, ssh's own message is readable, the screen is the normal one with a visible cursor and intact scrollback, the row says disconnected, and `exit` closes the tab without any of it.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: network, interface, full-screen and normal exit PASS; sleep PARTIAL (no guest can sleep); the owner's MacBook lid not run yet (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the tests cut a server on 127.0.0.1; a dead network path, sleep and a real screen need real macOS and a second machine.
 
 - **M-259** Reconnect from every viewer (SSHT-07; Claude runs it in the portty-test VM, then the owner with an iPhone and another Mac).
@@ -3247,14 +3247,14 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Edit the saved connection while the tab is lost, then reconnect. Delete another one and reconnect its tab.
   4. Note whether macOS asks about Local Network access on this way.
   PASS when: each press starts exactly one connection and types nothing, a password can be typed right away on a Mac, the iPhone keyboard does not jump up, the late press does nothing, the edited connection is used as saved now, and the deleted one says so with no button.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: app, attach, browser, phone size in a browser, two presses, late press, edited and deleted PASS (attach after 0adf59c0, two presses after 3c6dddf7); Local Network PARTIAL; the iPhone and the other Mac not run yet, waiting for the owner (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ real viewers, an on-screen keyboard, real focus and a real macOS permission.
 
 - **M-260** A lost, shared tab through a real update (SSHT-08; Claude runs it in the portty-test VM with two signed builds).
   1. Share an SSH tab, cut its link, and update to a second signed build through the app.
   2. Reconnect from the share link.
   PASS when: after the update the tab is under its connection with its history, still shared and disconnected, and the press brings a new shell in it.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test, 2.9.5 to 2.9.6 through the app: PASS (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ a real update of an installed, signed app under launchd.
 
 - **M-261** The save question on a signed build (CRED-02, CRED-03, CRED-07; Claude runs it in the portty-test VM, then the owner on another Mac).

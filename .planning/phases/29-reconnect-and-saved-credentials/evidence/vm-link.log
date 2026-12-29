@@ -1,0 +1,56 @@
+Phase 29, plan 06, task 2 (M-258, and the open part of M-255). portty-test, 2026-12-29, times are guest UTC.
+The guest's own servers are "server" (port 22) and "hop" (2222); "lan" is the guest's server reached by the guest's
+own network address. Portty 2.9.5, CDHash 482cf346 (commit 3f36deab); the build with the fixes is 25e7fc73 (3c6dddf7).
+Time to the line: from the cut to link=lost in the service's answer, asked every 0.1 to 0.5 s.
+
+Portty's line is always "Portty: connection lost. Press Return to reconnect.", after an empty line.
+
+== cut-network: packet filter on the guest's loopback, both directions of the server's port ==
+dropped, idle            10:05:22  26.6 s
+dropped, while typing    10:06:42  23.8 s
+dropped, while typing    10:25:26  20.4 s   (typed in the first half second after the cut)
+  ssh each time: "Read from remote host hop: Operation timed out", "Connection to hop closed.",
+  "client_loop: send disconnect: Broken pipe"
+reset, while typing      10:09:45  11.3 s at most (the clock ran on while the typing helper ended)
+reset, while typing      10:25:17   2.1 s
+  ssh each time: "Read from remote host hop: Connection reset by peer", "Connection to hop closed.",
+  "client_loop: send disconnect: Broken pipe"
+  Two tries before 10:09:45 used a rule that sends no reset on loopback; they were drops (25.8 s and 30.5 s).
+Viewers after the first drop: the app shows the banner "SSH connection lost." with Reconnect and "disconnected" in
+the sidebar; `portty attach` in Terminal shows ssh's lines and Portty's; Safari on the share link shows the banner.
+Seen on the way: "disconnected" was dark on the blue selected row. Fixed in 0adf59c0, looked at again on 25e7fc73.
+
+== cut-interface: the guest's network service off and en0 down, tab on "lan" ==
+The two guests can't reach each other, so the server is the same guest by its network address. A script in the
+guest switched the interface off and on again.
+idle           off 10:26:15  27.7 s  on 10:28:16
+while typing   off 10:28:49  20.5 s  on 10:30:54
+  ssh both times: "Read from remote host lan: Can't assign requested address", "Connection to lan closed.",
+  "client_loop: send disconnect: Broken pipe". The tab stayed lost until Return, then signed in.
+  A tab to the loopback server stayed up all the time.
+
+== cut-sleep: a stand-in only ==
+`pmset sleepnow` fails in the guest: "Unable to sleep system: error 0xe00002e2". A second guest was suspended with
+`tart suspend` (snapshot written, 80 s), but could not be resumed: "The virtual machine failed to restore with error
+permission denied". Stopping the virtual machine's process on the host ended that guest instead of pausing it.
+Stand-in in the guest: the tab's packets dropped, ssh and its supervisor stopped for 150 s, then continued:
+  stopped 10:46:43, continued 10:49:13, lost 18.1 s after that, "Read from remote host server: Operation timed out".
+A real sleep and wake is the owner's check.
+
+== cut-fullscreen: the server's process for the connection killed ==
+vim with mouse=a   10:12:41   lost at once
+top                10:13      lost at once
+  ssh: "Connection to hop closed by remote host.", "Connection to hop closed.", then Portty's line, all on the normal
+  screen below the text from before the program. The cursor is visible. A click and a drag after vim typed nothing.
+  The history above is there (scrolled back). This also settles 28's M-255.
+
+== exit-normal: "server" ==
+exit       the tab closes
+exit 3     the tab closes
+exit 255   "Connection to server closed.", "Portty: ssh ended with an error. Press Return to close this tab.";
+           Return closes it. No "connection lost". The same as in Phase 28.
+
+== which loss lines were seen ==
+Seen: "Connection to H closed by remote host.", "Read from remote host H: ...", "client_loop: send disconnect: ...".
+Never seen: "client_loop: ssh_packet_write_poll: ..." and the four lines marked unmeasured in link.go.
+No cut gave a line that Portty doesn't know.

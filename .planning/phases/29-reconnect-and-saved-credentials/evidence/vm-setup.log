@@ -11,6 +11,9 @@ Signed with scripts/sign-bundle.sh (Developer ID, hardened runtime, release enti
 verify-bundle.sh --signed: exit 0 for both. Not notarized: this Mac has no notary login.
   2.9.5 CDHash 482cf346dc130c36ba91eec39ef723a16e7a69ea
   2.9.6 CDHash 3f7a62b8e15eed7df63f8700bee61809a409fa5c
+Built again after each fix of this plan, the same way, exit 0 each time:
+  from 3c6dddf7: 2.9.5 CDHash 25e7fc7369fe8c583d8cb393358124d5e80b24ff, 2.9.6 0c28743dc2c94c6e05b1426f7aaef10ac69f77a0
+  from 6b3121b2: 2.9.5 CDHash 855076f8aca93ca9c7a73a10ccde07dbb84c945f, 2.9.6 bc23186d0c65e553f31017e2372b53890fd9489d
 spctl on the installed 2.9.5: rejected, source=Unnotarized Developer ID. Copied in without quarantine, so it opens.
 
 servers: the system sshd on 22, and 28-06's sshd on 2222 and 2223 started again; all three ports answer. The user
