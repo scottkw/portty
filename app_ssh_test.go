@@ -6,12 +6,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -174,6 +176,64 @@ func TestSSH_EndToEnd(t *testing.T) {
 			t.Errorf("exit code %v, want 255", s.ExitCode)
 		}
 	})
+}
+
+// Portty never writes the config or a file it includes (CONN-03).
+func TestListConnections_FilesUnchanged(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".ssh") // one folder for the list and for ssh
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	srv := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "s3cret", Greeting: "welcome aboard\r\n"})
+	files := map[string]string{
+		filepath.Join(dir, "config"): "Include " + filepath.Join(dir, "hosts") + "\n",
+		filepath.Join(dir, "hosts"):  srv.Alias("box"),
+	}
+	past := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	for path, text := range files {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := testApp(t)
+	t.Setenv("HOME", home)
+	t.Setenv("PORTTY_TEST_SSH_DIR", dir)
+
+	want := ConnectionList{Hosts: []string{"box"}, ConfigStatus: sshconn.ConfigOK}
+	if got := app.ListConnections(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ListConnections = %+v, want %+v", got, want)
+	}
+	id, v := openSSH(t, app)
+	v.expect("Are you sure you want to continue connecting")
+	v.typeKeys("yes\r")
+	v.expect("password:")
+	v.typeKeys("s3cret\r")
+	v.expect("welcome aboard")
+	v.typeKeys("exit 0\r")
+	waitStopped(t, app, id)
+
+	for path, text := range files {
+		b, err := os.ReadFile(path)
+		if err != nil || string(b) != text {
+			t.Errorf("%s changed: %q, %v", filepath.Base(path), b, err)
+		}
+		if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(past) {
+			t.Errorf("%s was written: %v", filepath.Base(path), err)
+		}
+	}
+}
+
+// The lists are never null in the frontend.
+func TestListConnections_NoConfig(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	b, err := json.Marshal((&App{}).ListConnections())
+	if want := `{"hosts":[],"configStatus":"none"}`; err != nil || string(b) != want {
+		t.Errorf("JSON %s, %v; want %s", b, err, want)
+	}
 }
 
 // A running service without the route opens nothing, and no shell in its place.

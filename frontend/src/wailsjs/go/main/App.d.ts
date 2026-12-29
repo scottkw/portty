@@ -16,7 +16,32 @@ export interface SessionInfo {
   duration?: number
   /** Phase 131 / GRID-02: EvalSymlinks-resolved session working directory. Used by the Hub to group session cards by working directory. */
   workDir: string
+  /** Portty 28: set for an SSH session; absent is a shell session. */
+  ssh?: { alias?: string; name: string; server: string }
 }
+
+// Portty 28: the hosts of ~/.ssh/config. configStatus is ok, none (no file), unreadable or partial
+// (an Include can't be read).
+export interface ConnectionList {
+  hosts: string[]
+  configStatus: string
+}
+export function ListConnections(): Promise<ConnectionList>
+
+// Portty 28: CreateSSHSession never rejects and never opens a local shell instead. errorCode is
+// '' (sessionId set), invalid_connection, daemon_outdated or failed.
+export interface SSHSessionRequest {
+  alias?: string
+  name: string
+  cols?: number
+  rows?: number
+}
+export interface SSHSessionResult {
+  sessionId: string
+  errorCode: string
+  detail: string
+}
+export function CreateSSHSession(req: SSHSessionRequest): Promise<SSHSessionResult>
 
 export function CreateSession(name: string, workDir: string, cols: number, rows: number): Promise<string>
 export function ListSessions(): Promise<SessionInfo[]>

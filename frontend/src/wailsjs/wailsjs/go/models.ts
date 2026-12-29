@@ -167,6 +167,7 @@ export namespace main {
 	    exitCode?: number;
 	    duration?: number;
 	    workDir: string;
+	    ssh?: { alias?: string; name: string; server: string };
 	
 	    static createFrom(source: any = {}) {
 	        return new SessionInfo(source);
@@ -185,6 +186,7 @@ export namespace main {
 	        this.exitCode = source["exitCode"];
 	        this.duration = source["duration"];
 	        this.workDir = source["workDir"];
+	        this.ssh = source["ssh"];
 	    }
 	}
 

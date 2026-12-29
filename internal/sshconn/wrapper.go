@@ -74,13 +74,7 @@ func scratchDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	temp := false
-	for _, root := range []string{os.TempDir(), "/tmp"} {
-		if root, err := filepath.EvalSymlinks(root); err == nil && within(dir, root) {
-			temp = true
-		}
-	}
-	if !temp || strings.ContainsFunc(dir, unicode.IsSpace) {
+	if !underTemp(dir) || strings.ContainsFunc(dir, unicode.IsSpace) {
 		return "", errors.New("not a folder under the temp folder")
 	}
 	for _, name := range []string{"config", "system_config"} {
@@ -94,6 +88,21 @@ func scratchDir() (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// underTemp reports whether path, as written or with the temp folder's own
+// links resolved, lies under a temp folder.
+func underTemp(path string) bool {
+	path = filepath.Clean(path)
+	for _, root := range []string{os.TempDir(), "/tmp"} {
+		if within(path, filepath.Clean(root)) {
+			return true
+		}
+		if r, err := filepath.EvalSymlinks(root); err == nil && within(path, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // within reports whether path is dir or lies under it.
