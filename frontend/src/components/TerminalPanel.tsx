@@ -12,7 +12,7 @@ import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { ProgressAddon, type IProgressState } from '@xterm/addon-progress'
-import { RelayClient, RECONNECT, type ReconnectVerdict } from '../lib/relayClient'
+import { RelayClient, RECONNECT, type ReconnectVerdict, type SSHLink } from '../lib/relayClient'
 import { createPreviewAssembler, type PreviewEvent } from '../lib/previewAssembler'
 import { compensatePointerScale, computeGuestViewport, DEFAULT_GUEST_MIN_SCALE } from '../lib/terminalScale'
 import { applyHostGrid, resetForFullReplay } from '../lib/guestTerminal'
@@ -32,7 +32,7 @@ import { opensLoopback } from '../lib/loopbackLink'
 import type { PathLinksHandle } from '../lib/pathLinks'
 import { LinkConfirmPopover } from './LinkConfirmPopover'
 import { SessionEndedBanner, type SessionEndedBannerProps } from './SessionEndedBanner'
-import { usePhone } from '../lib/phoneQuery'
+import { isPhone, usePhone } from '../lib/phoneQuery'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { CLOSE_REASON_OTHER_ACCOUNT, CLOSE_REASON_SESSION_ENDED, CLOSE_REASON_SHARE_STOPPED } from '../lib/closeReasons'
 // Phase 113 UI-03 / UI-04 — iPad single-finger scrollback. xterm.js v6 has
@@ -166,6 +166,8 @@ interface TerminalPanelProps {
   keyInputRef?: React.MutableRefObject<{ send(seq: string): void; applicationCursor(): boolean } | null>
   /** Portty 14-10: applied to typed and key-bar data before it goes to the relay (an armed Ctrl). */
   inputTransform?: (data: string) => string
+  /** Phase 29: false when the capability has no write: a lost SSH tab then offers no Reconnect. */
+  canWrite?: boolean
 }
 
 /**
@@ -198,6 +200,7 @@ export function TerminalPanel({
   onReconnectingChange,
   snapshotHost,
   onPreview,
+  canWrite,
   keyInputRef,
   inputTransform,
 }: TerminalPanelProps): React.ReactElement {
@@ -396,8 +399,33 @@ export function TerminalPanel({
   // other banner: dropped (not queued) if one holds the slot, removed if one takes it, never moves focus.
   const [pathNotice, setPathNotice] = useState<'path-unsupported' | 'path-too-large' | 'ssh-localhost' | null>(null)
   const pathNoticeTimerRef = useRef<number | null>(null)
+  // Phase 29 SSHT-07/08: the SSH link of this connection. One banner: the end of the session and this viewer's
+  // own link (a press couldn't arrive) come first, the notices after.
+  const [sshLink, setSSHLink] = useState<SSHLink | undefined>(undefined)
+  const [reconnectPressed, setReconnectPressed] = useState(false)
+  const reconnectPressedRef = useRef(false)
+  const sshBanner = (sshLink === 'lost' || sshLink === 'gone') && !reconnecting && !(isGuestRef.current && sessionEnded.ended)
+  const keyUpRef = useRef<((e: KeyboardEvent) => void) | null>(null)
+  const dropKeyUp = useCallback(() => {
+    if (keyUpRef.current) window.removeEventListener('keyup', keyUpRef.current, true)
+    keyUpRef.current = null
+  }, [])
+  useEffect(() => dropKeyUp, [dropKeyUp])
+  // A request, never a typed Return: the host drops it unless the link is still lost.
+  const pressReconnect = useCallback((fromHeldKey: boolean) => {
+    if (reconnectPressedRef.current || !clientRef.current?.sendReconnect()) return
+    reconnectPressedRef.current = true
+    setReconnectPressed(true)
+    if (isPhone()) return // the on-screen keyboard must not jump up
+    const focus = () => termRef.current?.focus()
+    if (!fromHeldKey) { focus(); return }
+    // A held Return keeps repeating: the terminal gets focus only once it is up, wherever that is heard.
+    dropKeyUp()
+    keyUpRef.current = (e) => { if (e.key === 'Enter') { dropKeyUp(); focus() } }
+    window.addEventListener('keyup', keyUpRef.current, true)
+  }, [dropKeyUp])
   const otherBannerRef = useRef(false)
-  otherBannerRef.current = !!pasteNotice || reconnecting || (isGuestRef.current && sessionEnded.ended)
+  otherBannerRef.current = !!pasteNotice || reconnecting || sshBanner || (isGuestRef.current && sessionEnded.ended)
   const clearPathNotice = useCallback(() => {
     if (pathNoticeTimerRef.current !== null) window.clearTimeout(pathNoticeTimerRef.current)
     pathNoticeTimerRef.current = null
@@ -425,7 +453,7 @@ export function TerminalPanel({
     setPortNotice({ kind, port })
     portNoticeTimerRef.current = window.setTimeout(clearPortNotice, PATH_NOTICE_MS)
   }, [clearPathNotice, clearPortNotice])
-  useEffect(() => { if (!isActive || otherBannerRef.current) { clearPathNotice(); clearPortNotice() } }, [isActive, pasteNotice, reconnecting, sessionEnded.ended, clearPathNotice, clearPortNotice])
+  useEffect(() => { if (!isActive || otherBannerRef.current) { clearPathNotice(); clearPortNotice() } }, [isActive, pasteNotice, reconnecting, sessionEnded.ended, sshBanner, clearPathNotice, clearPortNotice])
   useEffect(() => () => {
     if (pathNoticeTimerRef.current !== null) window.clearTimeout(pathNoticeTimerRef.current)
     if (portNoticeTimerRef.current !== null) window.clearTimeout(portNoticeTimerRef.current)
@@ -669,6 +697,7 @@ export function TerminalPanel({
         },
         onPathNotice: showPathNotice,
         onSSH: lockForSSH,
+        onLink: (link) => { reconnectPressedRef.current = false; setReconnectPressed(false); setSSHLink(link) },
         onOutput: (data) => { peerWatch?.feed(data); term.write(data) },
         onOpen: () => { lastReportRef.current = null; reportFit() },
         // Phase 175-06 (BUG-02 / #125): show the end banner on the guest path
@@ -678,6 +707,7 @@ export function TerminalPanel({
         // fires only for a final close or a stop verdict.
         onClose: (code, reason) => {
           console.debug(`[RelayClient] disconnected session=${sessionId}`, code, reason)
+          setSSHLink(undefined) // nothing left to reconnect
           if (!isGuest) return
           // Portty 04-06: the view keeps its scrollback but takes no more input.
           term.options.disableStdin = true
@@ -1448,7 +1478,14 @@ export function TerminalPanel({
           onDismiss={() => setSessionEnded({ ended: false })}
         />
       )}
-      {pasteNotice && (
+      {sshBanner && (
+        <SessionEndedBanner
+          kind={sshLink === 'gone' ? 'ssh-gone' : 'ssh-lost'}
+          onReconnect={canWrite === false ? undefined : pressReconnect}
+          reconnectPressed={reconnectPressed}
+        />
+      )}
+      {pasteNotice && !sshBanner && (
         <SessionEndedBanner
           kind="paste-interrupted"
           pasteSentKB={pasteNotice.sentKB}

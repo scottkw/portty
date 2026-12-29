@@ -10,6 +10,7 @@ export const MSG_INPUT   = 0x10  // client → server: keyboard input
 export const MSG_RESIZE2 = 0x11  // client → server: resize request
 export const MSG_PING    = 0x12  // client → server: keep-alive
 export const MSG_PATH_CLICK = 0x13  // client → server: UTF-8 path text the user clicked (relay.MsgPathClick)
+export const MSG_RECONNECT = 0x14  // client → server: reconnect a lost SSH tab, no payload (relay.MsgReconnect)
 
 // Largest MSG_PATH_CLICK text in bytes (relay.PathClickMaxBytes).
 export const PATH_CLICK_MAX_BYTES = 1024
@@ -25,6 +26,9 @@ export const MAX_INPUT_PAYLOAD = 32767
 
 // 0x30-0x37 are RETIRED (chat, presence, typing, alias, inject, self). parseServerFrame
 // returns {type:'unknown'} for them; never reuse these bytes.
+
+// The link of an SSH session, from the metadata (sshconn's LinkUp...); undefined is unknown.
+export type SSHLink = 'up' | 'lost' | 'connecting' | 'gone'
 
 // ServerFrame union type for parsed server messages
 export type ServerFrame =
@@ -242,6 +246,8 @@ export interface RelayClientCallbacks {
   onPathNotice?: (kind: 'path-unsupported' | 'path-too-large') => void
   /** Phase 28: a meta says ssh:true, the session is SSH: refuse localhost links and clipboard reads. */
   onSSH?: () => void
+  /** Phase 29: the SSH link state, from every replay meta and every later change; unknown values arrive as undefined. */
+  onLink?: (link: SSHLink | undefined) => void
 }
 
 /**
@@ -555,10 +561,14 @@ export class RelayClient {
       this.offsetValid = false
       return
     }
-    const { replay, offset, pathClick, notice, ssh } = m as {
-      replay?: unknown; offset?: unknown; pathClick?: unknown; notice?: unknown; ssh?: unknown
+    const { replay, offset, pathClick, notice, ssh, link } = m as {
+      replay?: unknown; offset?: unknown; pathClick?: unknown; notice?: unknown; ssh?: unknown; link?: unknown
     }
     if (ssh === true) this.callbacks.onSSH?.()
+    // A replay says where the link stands, also by not naming it.
+    if (typeof replay === 'string' || link !== undefined) {
+      this.callbacks.onLink?.(link === 'up' || link === 'lost' || link === 'connecting' || link === 'gone' ? link : undefined)
+    }
     // A notice meta carries no replay or offset, so the resume logic below is untouched.
     if (notice === 'path-unsupported' || notice === 'path-too-large') this.callbacks.onPathNotice?.(notice)
     if (typeof replay === 'string') {
@@ -704,6 +714,14 @@ export class RelayClient {
     frame[0] = MSG_PATH_CLICK
     frame.set(bytes, 1)
     this.send(frame)
+  }
+
+  /** Phase 29: ask the host to reconnect a lost SSH tab. Dropped (never queued) unless open, like a path click; false then. */
+  sendReconnect(): boolean {
+    if (this.reconnect && this.state !== 'open') return false
+    if (this.ws?.readyState !== WebSocket.OPEN) return false
+    this.send(new Uint8Array([MSG_RECONNECT]))
+    return true
   }
 
   // Every frame leaves through here, so bytes queued after a paste and pings are counted.

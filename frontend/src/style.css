@@ -1408,6 +1408,11 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .banner__action:focus-visible {
   text-decoration: underline;
 }
+.banner__action[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}
 /* Portty 06-03: update download progress; tokens only (style gates). */
 .banner__progress {
   width: 120px;

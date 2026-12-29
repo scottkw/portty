@@ -268,6 +268,7 @@ export function WebShareSessionView({
         onPreview={onPreview}
         keyInputRef={keyInputRef}
         inputTransform={inputTransform}
+        canWrite={canWrite}
       />
       {showKeyBar && (
         <KeyBar

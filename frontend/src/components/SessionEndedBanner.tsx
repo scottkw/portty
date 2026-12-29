@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 /**
@@ -34,6 +34,9 @@ import { InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
  * Phase 13 (URL-01): the five 'port-*' kinds tell the clicking pane why a remote localhost URL did not open.
  * They are chosen from the binding's error codes and show only the host label and a numeric port.
  *
+ * Phase 29 (SSHT-07, SSHT-08): 'ssh-lost' and 'ssh-gone' say that the tab's own link to its server is down.
+ * The state from the wire only chooses the kind.
+ *
  * Colorblind-safe (MEMORY: user is colorblind): the message is conveyed via
  * text + an accessible status role, never via color alone.
  *
@@ -58,6 +61,10 @@ export interface SessionEndedBannerProps {
    */
   reason?: string
   className?: string
+  /** 'ssh-lost': renders Reconnect. fromHeldKey: a key on the button is still down, so focus must not move yet. */
+  onReconnect?: (fromHeldKey: boolean) => void
+  /** 'ssh-lost': the button was pressed; it stays, so it keeps its key events, and ignores more. */
+  reconnectPressed?: boolean
   /**
    * Portty 04-06: 'share-stopped' when the close reason was the share-stopped
    * constant (the host turned Share off). Chosen by the caller from the
@@ -66,7 +73,7 @@ export interface SessionEndedBannerProps {
    * probes have failed for minutes (still reconnecting, never final).
    */
   kind?:
-    | 'ended' | 'share-stopped' | 'reconnecting' | 'unreachable' | 'paste-interrupted' | 'path-unsupported' | 'path-too-large' | 'ssh-localhost'
+    | 'ended' | 'share-stopped' | 'reconnecting' | 'unreachable' | 'paste-interrupted' | 'path-unsupported' | 'path-too-large' | 'ssh-localhost' | 'ssh-lost' | 'ssh-gone'
     | 'port-host-outdated' | 'port-daemon-outdated' | 'port-in-use' | 'port-refused' | 'port-unreachable'
   /** Local host label (peer tab or cap-verified session info) for 'share-stopped', 'unreachable' and the 'port-*' kinds. */
   host?: string
@@ -90,7 +97,10 @@ export function SessionEndedBanner({
   pasteSentKB,
   pasteTotalKB,
   port,
+  onReconnect,
+  reconnectPressed,
 }: SessionEndedBannerProps): React.ReactElement {
+  const keyDownRef = useRef(false)
   useEffect(() => {
     if (reason) {
       // Logging only (T-175-06-02) — the fixed message below is the only
@@ -115,6 +125,10 @@ export function SessionEndedBanner({
             ? 'Too large to preview. The limit is 20 MB.'
           : kind === 'ssh-localhost'
             ? "Links to localhost don't open from an SSH tab."
+          : kind === 'ssh-lost'
+            ? 'SSH connection lost.'
+          : kind === 'ssh-gone'
+            ? "SSH connection lost. This tab can't reconnect."
           : kind === 'port-host-outdated'
             ? `${host || 'The host Mac'} needs a Portty update to open its local pages.`
           : kind === 'port-daemon-outdated'
@@ -133,6 +147,21 @@ export function SessionEndedBanner({
                 ? (host ? `${host} stopped sharing this session.` : 'This session is no longer shared.')
                 : 'Session ended — the owner stopped this session.'}
       </span>
+      {onReconnect && kind === 'ssh-lost' && (
+        <button
+          type="button"
+          className="banner__action"
+          aria-disabled={reconnectPressed || undefined}
+          // A tap or click must not take focus from the terminal: the keyboard of a phone stays up.
+          onMouseDown={(e) => e.preventDefault()}
+          // Return clicks on keydown (and repeats); Space clicks after keyup.
+          onKeyDown={() => { keyDownRef.current = true }}
+          onKeyUp={() => { keyDownRef.current = false }}
+          onClick={() => { if (!reconnectPressed) onReconnect(keyDownRef.current) }}
+        >
+          Reconnect
+        </button>
+      )}
       {onReload && RELOAD_KINDS.includes(kind) && (
         <button type="button" className="banner__action" onClick={onReload}>Reload</button>
       )}
