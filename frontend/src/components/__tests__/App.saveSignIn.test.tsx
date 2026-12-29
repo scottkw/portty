@@ -255,7 +255,7 @@ describe('App: the question to save of an SFTP tab', () => {
       ...impl,
       ListConnections: () => ({ hosts: ['shop'], configStatus: 'ok', saved: [], savedStatus: 'ok', savedPath: '' }),
       OpenSFTPTab: () => ({ id: 'sftp-1', server: 'www@shop', port: 0, error: '', detail: '' }),
-      SFTPState: () => ({ tab: 'sftp-1', link: 'up', error: '', said: '', notice: '', question: null }),
+      SFTPState: () => ({ tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null }),
       OpenSFTPFolder: () => ({ folder, problem: { code: '', reason: '', name: '' } }),
       SFTPSaveQuestion: (tab: unknown) => (tab === 'sftp-1' && question) || { id: '', kinds: null, replace: null },
       AnswerSFTPSave: (...args: unknown[]) => { answers.push(args); return answer() },

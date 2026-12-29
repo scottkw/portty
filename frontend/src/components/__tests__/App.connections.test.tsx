@@ -371,6 +371,27 @@ describe('App: saved connections', () => {
     expect(nested()).toHaveLength(n)
   })
 
+  it.each([
+    [1, "An SFTP tab to this server is open. It stays open, but it can't reconnect."],
+    [2, "2 SFTP tabs to this server are open. They stay open, but they can't reconnect."],
+  ])('says before deleting that %i SFTP tabs are open', async (n, note) => {
+    const d = fakeDaemon(running(1), [conn('c1', 'Office'), conn('c2', 'Other')])
+    let opened = 0
+    await mountApp({
+      ...d.impl,
+      OpenSFTPTab: () => ({ id: `sftp-${++opened}`, server: 'h', port: 0, error: '', detail: '' }),
+      SFTPState: (tab: unknown) => ({ tab, link: 'connecting', error: '', said: '', reason: '', server: 'h', port: 0, notice: '', question: null }),
+      OpenSFTPFolder: () => ({ folder: null, problem: { code: 'cancelled', reason: '', name: '' } }),
+    })
+    for (let i = 0; i < n; i++) await menu(savedRow('Office'), i === 0 ? 'Open SFTP' : 'Open SFTP in New Tab')
+    await menu(savedRow('Other'), 'Delete…')
+    expect(dialog().querySelector('p')!.textContent).toBe(WARNING)
+    await press('Cancel')
+    await menu(savedRow('Office'), 'Delete…')
+    expect(dialog().querySelector('p')!.textContent).toBe(
+      `${WARNING}1 session to this server is running. It stays open until it ends. If one loses its connection, it can't reconnect.${note}`)
+  })
+
   const ONLY_COPY = " If a key file is gone, this removes Portty's only copy."
   it.each([
     ['a password', ['password'], 'ok', "The saved password in this Mac's Keychain is also removed."],

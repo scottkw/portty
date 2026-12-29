@@ -7,9 +7,9 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
-  OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel,
+  OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel, ReconnectSFTP: api.reconnect,
 }))
 import { SftpTab } from '../SftpTab'
 
@@ -33,7 +33,7 @@ const EMPTY = folder(200, '~/apps', [])
 const LOGS = item(1, 'logs', { kind: 'folder', mode: 0o1777 })
 const INDEX = item(2, 'index.html')
 const SITE = folder(100, '/var/www', [LOGS, INDEX])
-const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', notice: '', question: null }
+const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null }
 
 let root: Root
 let box: HTMLDivElement
@@ -44,6 +44,7 @@ beforeEach(() => {
   api.copy.mockReset().mockResolvedValue(undefined)
   api.connect.mockReset().mockResolvedValue(undefined)
   api.cancel.mockReset().mockResolvedValue(undefined)
+  api.reconnect.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -825,5 +826,206 @@ describe('SftpTab: the server’s files', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')) })
     await settle()
     expect(api.open.mock.calls.map((c) => c[1])).toEqual(['mac'])
+  })
+})
+
+describe('SftpTab: a lost link', () => {
+  beforeEach(() => { api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : SITE)) })
+  const up = { link: 'up' }
+  const lost = { link: 'lost' }
+  const again = { link: 'reconnecting' }
+  const failed = { link: 'lost', reason: 'ssh: connect to host shop port 22: Connection refused' }
+  const strip = () => right().querySelector('.banner')
+  const says = () => strip()?.querySelector('.banner__message')!.textContent
+  const button_ = () => strip()!.querySelector<HTMLButtonElement>('.banner__action')
+  const serverRows = () => Array.from(right().querySelectorAll<HTMLElement>('[role="option"]'))
+  const picked = () => serverRows().filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.querySelector('.sftp-row__name')!.textContent)
+  const serverCalls = () => api.open.mock.calls.filter((c) => c[1] === 'server').map((c) => c[2])
+
+  it('says so over the list, which stays and takes nothing', async () => {
+    await show(up)
+    await click(serverRows()[1])
+    api.open.mockClear()
+    await show(lost)
+    expect(says()).toBe('SSH connection lost.')
+    expect(strip()!.getAttribute('role')).toBe('status')
+    expect(button_()!.textContent).toBe('Reconnect')
+    expect(strip()!.compareDocumentPosition(right().querySelector('.sftp-columns')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(serverRows()).toHaveLength(2)
+    expect(lists()[1].className).toContain('sftp-list--busy')
+    expect(lists()[1].getAttribute('aria-disabled')).toBe('true')
+    expect(right().querySelector('.sftp-status')!.textContent).toBe('1 of 2 selected')
+
+    await click(serverRows()[0])
+    await doubleClick(serverRows()[0])
+    expect(picked()).toEqual(['index.html'])
+    await rightClick(serverRows()[0])
+    await rightClick(lists()[1])
+    expect(menuItems()).toEqual([])
+    lists()[1].focus()
+    for (const key of ['ArrowUp', 'a', 'Home']) await press(key)
+    for (const key of ['ArrowUp', 'ArrowDown', 'o', 'r', 'a', 'c']) expect(await press(key, cmd)).toBe(true)
+    expect(picked()).toEqual(['index.html'])
+    expect(api.copy).not.toHaveBeenCalled()
+
+    const path = right().querySelector<HTMLInputElement>('.sftp-path input')!
+    expect(path.readOnly).toBe(true)
+    for (const el of right().querySelectorAll('.sftp-path > *')) expect(el.getAttribute('aria-disabled')).toBe('true')
+    for (const el of right().querySelectorAll('.sftp-path button')) await click(el)
+    path.focus()
+    await press('Enter')
+    expect(serverCalls()).toEqual([])
+    // This Mac's side goes on.
+    await click(row('file2'))
+    expect(chosen()).toContain('file2')
+  })
+
+  it('leaves the focus where it was, in every state', async () => {
+    await show(up)
+    for (const at of [lists()[0], lists()[1], right().querySelector<HTMLElement>('.sftp-path input')!]) {
+      at.focus()
+      for (const state of [lost, again, failed, again, up]) {
+        await show(state)
+        expect(document.activeElement).toBe(at)
+      }
+    }
+  })
+
+  it('reconnects once, whatever is pressed twice', async () => {
+    await show(up)
+    await show(lost)
+    const button = button_()!
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    button.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    button.focus()
+    await click(button)
+    await click(button) // a second press, or a held Return
+    expect(api.reconnect).toHaveBeenCalledExactlyOnceWith('sftp-1')
+    expect(api.connect).not.toHaveBeenCalled()
+    // Held on: what comes in its place must not get the key.
+    await show(again)
+    expect(document.activeElement).toBe(lists()[1])
+    button_()!.focus()
+    await show(failed)
+    expect(document.activeElement).toBe(lists()[1])
+    button_()!.focus()
+    await click(button_()!)
+    await click(button_()!)
+    expect(api.reconnect).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes the next press when an attempt failed too fast to be drawn', async () => {
+    await show(up)
+    await show(failed)
+    await click(button_()!)
+    await show({ ...failed }) // "reconnecting" and this came together
+    await click(button_()!)
+    expect(api.reconnect).toHaveBeenCalledTimes(2)
+    // A held Return doesn't press again each time.
+    for (const repeat of [false, true]) {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true })
+      await act(async () => { button_()!.dispatchEvent(key) })
+      expect(key.defaultPrevented).toBe(repeat)
+    }
+  })
+
+  it('shows the attempt with a way out, and why it failed', async () => {
+    await show(up)
+    await show(lost)
+    await show(again)
+    expect(says()).toBe('Connecting to www@shop…')
+    expect(serverRows()).toHaveLength(2)
+    await show({ ...again, notice: 'Signing in with the saved password.' })
+    expect(says()).toBe('Connecting to www@shop… Signing in with the saved password.')
+    expect(button_()!.textContent).toBe('Cancel')
+    await click(button_()!)
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('sftp-1')
+    await show(failed)
+    expect(says()).toBe("Couldn't reconnect: ssh: connect to host shop port 22: Connection refused.")
+    expect(button_()!.textContent).toBe('Reconnect')
+    expect(lists()[1].getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('reads the same folder again when it is back, with what is still selected', async () => {
+    await show(up)
+    await click(serverRows()[1])
+    await click(serverRows()[0], cmd)
+    await show(lost)
+    await show(again)
+    api.open.mockClear()
+    let answer!: (r: SFTPFolderResult) => void
+    api.open.mockImplementation(() => new Promise((r) => { answer = r }))
+    await show(up)
+    expect(strip()).toBeNull()
+    expect(serverCalls()).toEqual([where({ folder: SITE.id })])
+    expect(lists()[1].className).toContain('sftp-list--busy') // the old list, until the new one is there
+    expect(serverRows()).toHaveLength(2)
+    await act(async () => { answer(ok({ ...SITE, items: [INDEX, item(7, 'new')] })) })
+    await settle()
+    expect(lists()[1].className).not.toContain('sftp-list--busy')
+    expect(lists()[1].getAttribute('aria-disabled')).toBeNull()
+    expect(picked()).toEqual(['index.html'])
+    expect(serverRows()).toHaveLength(2)
+  })
+
+  it('shows home when the folder is gone', async () => {
+    await show(up)
+    await show(lost)
+    await show(again)
+    api.open.mockImplementation(async () => ok(folder(300, '/home/www', [INDEX], { missing: '/var/www' })))
+    await show(up)
+    expect(says()).toBe('“/var/www” is no longer there, so this shows your home folder.')
+    expect(right().querySelector('input')!.value).toBe('/home/www')
+  })
+
+  it('drops a read, a message and a menu that the loss caught', async () => {
+    await show(up)
+    let answer!: (r: SFTPFolderResult) => void
+    api.open.mockImplementation(() => new Promise((r) => { answer = r }))
+    await doubleClick(serverRows()[0])
+    await rightClick(serverRows()[1])
+    expect(menuItems()).not.toEqual([])
+    await show(lost)
+    expect(menuItems()).toEqual([])
+    expect(document.activeElement).toBe(lists()[1])
+    await act(async () => { answer(no('failed', 'logs', 'the connection was lost')) })
+    await settle()
+    expect(says()).toBe('SSH connection lost.')
+    expect(right().querySelectorAll('.banner')).toHaveLength(1)
+    expect(right().querySelector('input')!.value).toBe('/var/www')
+  })
+
+  it('starts at the beginning when the link went before the first folder', async () => {
+    api.open.mockImplementation(async (_tab: string, side: string) => (side === 'mac' ? ok(HOME) : no('cancelled')))
+    await show(up)
+    await show(lost)
+    await show(again)
+    api.open.mockClear()
+    await show(up)
+    expect(serverCalls()).toEqual([where({})])
+  })
+
+  it('has no button when the connection is gone', async () => {
+    await show(up)
+    await show(lost)
+    await show({ link: 'gone' })
+    expect(says()).toBe("SSH connection lost. This tab can't reconnect.")
+    expect(strip()!.querySelector('button')).toBeNull()
+    expect(serverRows()).toHaveLength(2)
+  })
+
+  it('takes the list away when the server has another key', async () => {
+    await show(up)
+    await press('ArrowRight')
+    await show(lost)
+    await show(again)
+    await show({ link: 'failed', error: 'hostkey', said: 'known_hosts:1' })
+    expect(texts()[0]).toBe("The Server's Key Has Changed")
+    expect(right().querySelector('[role="listbox"]')).toBeNull()
+    expect(document.activeElement).toBe(lists()[0])
+    await click(right().querySelector('.empty-state__button')!)
+    expect(api.connect).toHaveBeenCalledExactlyOnceWith('sftp-1')
+    expect(api.reconnect).not.toHaveBeenCalled()
   })
 })

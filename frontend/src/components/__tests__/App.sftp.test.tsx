@@ -32,7 +32,7 @@ const saved: SavedConnection = {
 }
 
 const state = (s: Partial<SFTPState>): SFTPState =>
-  ({ tab: 'sftp-1', link: 'connecting', error: '', said: '', notice: '', question: null, ...s })
+  ({ tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null, ...s })
 const PASSWORD: SFTPQuestion = { id: 7, kind: 'password', text: "www@shop.example's password: ", line: '', key: '', other: false }
 
 function fake(overrides: Record<string, (...args: unknown[]) => unknown> = {}) {
@@ -268,6 +268,23 @@ describe('App: the sign-in of an SFTP tab', () => {
     expect(dialog()!.textContent).toContain('Edit Connection')
     await click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === 'Cancel')!)
     expect(dialog()!.textContent).toContain('Sign In to')
+  })
+
+  it('closes the dialog when the link goes, and names the server of the newest attempt', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({ link: 'up' })
+    await tell({ link: 'lost' })
+    expect(document.querySelector('.sftp-panel .banner__message')!.textContent).toBe('SSH connection lost.')
+    // The connection was edited meanwhile: nobody types a password for the old server.
+    await tell({ link: 'reconnecting', server: 'www@new.example', question: PASSWORD })
+    expect(dialog()!.textContent).toContain('Sign In to www@new.example')
+    expect(tabs()[0].closest('.tab')!.getAttribute('title')).toBe('shop: SFTP on www@new.example')
+    expect(document.querySelector('.sftp-panel .banner__message')!.textContent).toBe('Connecting to www@new.example…')
+    await tell({ link: 'lost', reason: 'Connection reset by peer', server: 'www@new.example' })
+    expect(dialog()).toBeNull()
+    expect(document.querySelector('.sftp-panel .banner__message')!.textContent).toBe("Couldn't reconnect: Connection reset by peer.")
   })
 
   it('doesn’t let the first answer of a late page undo an event', async () => {
