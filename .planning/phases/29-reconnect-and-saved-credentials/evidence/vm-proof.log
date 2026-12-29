@@ -1,0 +1,113 @@
+Phase 29, plan 02, task 3 (M-257). portty-test, 2026-12-29, times are guest UTC. Guest home shown as ~, the
+server (the guest's own sshd on port 22, throwaway user sshcheck) as "server". The password is invented and is
+typed only at ssh's question in a tab.
+
+== setup ==
+macOS 27.3; csrutil: System Integrity Protection status: enabled; spctl: assessments enabled.
+Builds 2.9.3 and 2.9.4 from commit d219b242: rig build (tags wailsassets vmpreview: fake Tailscale, update feed
+on the guest's loopback), one throwaway worktree each, removed; scripts/sign-bundle.sh (Developer ID, release
+entitlements); verify-bundle.sh --signed exit 0 for both. Not notarized.
+  2.9.3 CDHash 8f6b0d3cc7b92e8bfb8602323bbcea06054c363e
+  2.9.4 CDHash b8086b7281c4ab0675bc65480b2dcd95970bbf2a
+2.9.3 deployed with the rig and opened from Finder; /health: v2.9.3, api 7, launchd true.
+Saved connection "proof" (server, user sshcheck, Password) added in the sheet.
+No-dialog method: after each step, a list of on-screen window owners (CGWindowListCopyWindowInfo, run in the
+login session) and of SecurityAgent-like processes, plus screenshots. Before the first step there was no
+SecurityAgent; coreauthd and CoreServicesUIAgent were running as they always do; an "Install Command Line
+Developer Tools" window was already open (started 04:25, before this plan; gone after the first restart).
+
+== askpass-sshd (06:15) ==
+command: click "proof" in the sidebar
+expected: ssh's question in the tab, asked through the helper in the signed bundle
+seen: "Connecting to sshcheck@server…" and "(sshcheck@server) Password:". Processes: ssh-run --connection <id>
+-> /usr/bin/ssh -> <wrapper folder>/portty-askpass "(sshcheck@server) Password:". macOS sshd asked this
+keyboard-interactive (PAM) form; its plain "user@host's password:" form was not reached.
+Typing the password signed in.
+
+== keychain-save (06:15) ==
+command: GET /sessions/<id>/ssh-question, then PUT {"id":<id>,"action":"save"} on the service's socket
+expected: the question for a password; outcome saved; the item exists; the next session signs in by itself
+seen: GET {"id":"RQTGSB5NKOHXBL65FKWUB27HZ6","kinds":["password"]}; PUT {"outcome":"saved"}; GET then 204.
+No item before the PUT. After it, `security find-generic-password -s app.portty.Portty.ssh` (no -w, no -g):
+  keychain "~/Library/Keychains/login.keychain-db", svce "app.portty.Portty.ssh",
+  acct "<connection-id>:password", cdat = mdat = 20261229061551Z
+service log: "ssh-question: session "315c65f3" action save outcome saved"
+second session (POST /ssh-sessions {"connectionId":...}): "Portty: signing in with the saved password." then
+the server's prompt, nothing typed; GET ssh-question 204. No dialog.
+
+== keychain-window-quit (06:17) ==
+command: Cmd-Q, "Quit GUI Only"; then POST /ssh-sessions; tab read with `portty attach`
+expected: signs in by itself
+seen: the window gone (the app process stays in the menu bar). New session: "signing in with the saved
+password", prompt, GET 204. Then the app process was ended too (only "Portty daemon" and the sessions'
+supervisors left) and one more session was opened: signed in the same way. No dialog.
+
+== keychain-screen-locked (06:19-06:20) ==
+command: Ctrl-Cmd-Q in the guest; wait 62 s; POST /ssh-sessions
+expected: screen locked, signs in by itself
+seen: CGSSessionScreenIsLocked true after locking and after the session; lock screen in the screenshot;
+"signing in with the saved password", prompt, GET 204. Only loginwindow's own windows added. No dialog.
+
+== keychain-after-wake (06:18-06:23) ==
+command: in a Portty shell tab `security show-keychain-info`; then `sudo pmset sleepnow`, wait 125 s, wake key
+expected: sleep and wake in `pmset -g log`; a session after it signs in
+seen: show-keychain-info: Keychain "<NULL>" no-timeout (no lock-on-sleep listed).
+pmset sleepnow: "Unable to sleep system: error 0xe00002e2". `pmset -g log` has no sleep or wake entry.
+Suspending the virtual Mac was not possible without stopping a `tart run` this plan did not start.
+A session opened afterwards (screen still locked) signed in by itself; this says nothing about a wake.
+result: PARTIAL.
+
+== restart (06:23) ==
+`sudo shutdown -r now`; the guest logged in by itself. Seen once: the app was reopened at login (06:24:40) but
+the service was not running yet at 06:25:16 (launchctl: runs = 0); it was running at 06:26:01.
+
+== keychain-locked (06:27-06:31) ==
+command: in a Portty shell tab `security lock-keychain; security show-keychain-info`; then connect to "proof"
+expected: the locked line within 10 s; typing works; no question to save; no dialog from Portty
+seen: show-keychain-info raised macOS's own dialog "security wants to use the “login” keychain", cancelled
+(then "SecKeychainCopySettings <NULL>: User canceled the operation"), followed by the same dialog from
+"assistantd" several times, each cancelled until no SecurityAgent process was left (06:29:09). Nothing was
+typed into any of them.
+Then POST /ssh-sessions and attach, timed from before the request:
+  "Portty: the Keychain on the Mac running this tab is locked or didn't answer. Type it here." after 83 ms
+  "(sshcheck@server) Password:"
+No SecurityAgent process during or after (06:30:09, 06:31:00, 06:31:34). Typing the password signed in.
+GET ssh-question 204. Guest restarted to unlock.
+
+== update-new-tab (06:33-06:37) ==
+command: two tabs "old-a" and "old-b" signed in with the saved password under 2.9.3; ~/p18/verify-mode "adhoc"
+(vmpreview only: the builds are not notarized; removed after the install); Update in the window's banner
+expected: 2.9.4 installed, a new tab signs in by itself
+seen: update.log "installer started (copy 28ms, start 8268ms)", "installer: updated"; /health v2.9.4; both old
+tabs still running. POST /ssh-sessions: the new supervisor's CDHash is 2.9.4's; "signing in with the saved
+password"; GET 204. No SecurityAgent. No dialog.
+
+== update-old-tab (06:37-06:39) ==
+command: end the sshd that serves old-a's ssh, press Return in the tab
+expected: the same supervisor process, running the new build, signs in by itself
+seen:
+  before the update   pid 801  CDHash 8f6b0d3c… (2.9.3), started 06:34:05
+  after the update    pid 801  CDHash 8f6b0d3c… (2.9.3)
+  link ended          "Connection to server closed by remote host." "Portty: connection lost. Press Return to
+                      reconnect."; pid 801 still 2.9.3
+  after Return        pid 801  CDHash b8086b72… (2.9.4), same start time, a new ssh child;
+                      "signing in with the saved password", prompt, GET 204
+Again with old-b and the screen locked (CGSSessionScreenIsLocked true before and after):
+  pid 845  2.9.3 before Return, 2.9.4 after, started 06:34:16 both times, "signing in with the saved
+  password", prompt. No SecurityAgent. Guest restarted.
+
+== keychain-app-delete (06:42-06:43) ==
+command: in the 2.9.4 window, right-click "proof", Delete…, Delete Connection
+expected: the item a 2.9.3 supervisor saved and the record are gone, no dialog
+seen: before: the item is there, mdat still 20261229061551Z (written by 2.9.3). After: the row is gone;
+connections.json has only "deletedAt" for the id; `security find-generic-password -s app.portty.Portty.ssh`:
+"The specified item could not be found in the keychain." No SecurityAgent before or after.
+
+== no-dialog ==
+No SecurityAgent process and no prompt window after any step that ran Portty. The only Keychain dialogs were
+the ones from `security` and "assistantd" after the deliberate lock (above). macOS showed its "App Background
+Activity" notifications (login items) after the restarts; they ask for nothing.
+
+== left in the guest ==
+Portty 2.9.4 and its service running, no sessions, no update feed, ~/p18 removed. Saved connections and test
+servers of 28-06 as before (the extra sshds on 2222 and 2223 ended with the first restart).
