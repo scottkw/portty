@@ -11,6 +11,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/scottkw/portty/internal/keychain"
 )
@@ -183,3 +184,22 @@ func (s *signIn) savedPassword() ([]byte, bool) {
 	}
 	return nil, false
 }
+
+// Service is what a supervisor asks of the daemon that runs its session.
+type Service interface {
+	AskToSave(ctx context.Context, q SaveQuestion) (action string, err error)
+}
+
+// SaveQuestion is the question to save.
+type SaveQuestion struct {
+	ID      string   `json:"id"`
+	Kinds   []string `json:"kinds,omitempty"`
+	Replace []string `json:"replace,omitempty"`
+	Outcome string   `json:"outcome,omitempty"`
+}
+
+// SaveQuestionLife is how long a typed secret waits for an answer.
+var SaveQuestionLife = 10 * time.Minute
+
+// RemoveSaved removes what is saved for a connection.
+func RemoveSaved(string) error { return nil }

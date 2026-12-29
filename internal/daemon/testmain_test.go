@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/scottkw/portty/internal/desktop"
 	"github.com/scottkw/portty/internal/sshconn"
@@ -24,7 +25,7 @@ func TestMain(m *testing.M) {
 	}
 	// A session made by POST /ssh-sessions runs this binary as its supervisor.
 	if len(os.Args) > 1 && os.Args[1] == sshconn.RunCommand {
-		os.Exit(sshconn.Run(os.Args[2:]))
+		os.Exit(runSupervisor(os.Args[2:]))
 	}
 	os.Unsetenv("SSH_AUTH_SOCK") // no test reaches the developer's agent
 	// Daemon tests never read the host's lock, display or power state and never
@@ -40,6 +41,23 @@ func TestMain(m *testing.M) {
 		helperTakeover(mode) // a fake `daemon --takeover` started by a status-pipe test
 	}
 	os.Exit(runInTempHome(m))
+}
+
+// runSupervisor is ssh-run as a session starts it, its daemon on DefaultSocketPath
+// (the test's temp HOME). The question's tests name their own socket and
+// shorten its waits.
+func runSupervisor(args []string) int {
+	socket := os.Getenv("PORTTY_TEST_DAEMON_SOCKET")
+	if socket == "" {
+		socket = DefaultSocketPath()
+	}
+	if d, err := time.ParseDuration(os.Getenv("PORTTY_TEST_RETRY_BUDGET")); err == nil {
+		frozenRetryBudget = d
+	}
+	if d, err := time.ParseDuration(os.Getenv("PORTTY_TEST_SAVE_TIME")); err == nil {
+		sshconn.SaveQuestionLife = d
+	}
+	return sshconn.Run(args, NewDaemonClient(socket))
 }
 
 // runInTempHome runs the tests in a temp HOME and removes it on return. The

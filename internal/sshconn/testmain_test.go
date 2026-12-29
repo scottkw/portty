@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 		if d, err := time.ParseDuration(os.Getenv(runDelayEnv)); err == nil {
 			time.Sleep(d)
 		}
-		os.Exit(Run(os.Args[2:]))
+		os.Exit(Run(os.Args[2:], nil)) // no daemon: nothing is offered to save
 	}
 	home, err := os.MkdirTemp("", "portty-sshconn-home-")
 	if err != nil {

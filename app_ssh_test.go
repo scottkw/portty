@@ -26,6 +26,7 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/scottkw/portty/internal/daemon"
+	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/relay"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
@@ -501,6 +502,7 @@ func TestSaveConnection(t *testing.T) {
 }
 
 func TestDeleteConnection(t *testing.T) {
+	testutil.ScratchSSH(t, "") // the stand-in Keychain
 	t.Setenv("HOME", t.TempDir())
 	app := &App{}
 	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
@@ -514,6 +516,61 @@ func TestDeleteConnection(t *testing.T) {
 	readOnly(t)
 	if reason := app.DeleteConnection(keep); reason == "" || strings.HasSuffix(reason, ".") {
 		t.Errorf("write error: reason %q", reason)
+	}
+}
+
+// CRED-05: a connection's saved password goes with it, the item first.
+func TestDeleteConnection_SavedPassword(t *testing.T) {
+	dir := testutil.ScratchSSH(t, "")
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
+	for _, c := range []string{id, keep} {
+		if err := keychain.Write(c+":password", []byte("item of "+c)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(c string) (item, record bool) {
+		t.Helper()
+		_, err := keychain.Read(c + ":password")
+		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return err == nil, slices.ContainsFunc(app.ListConnections().Saved, func(s SavedConnection) bool { return s.ID == c })
+	}
+
+	locked := filepath.Join(dir, "keychain-locked")
+	if err := os.WriteFile(locked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if reason, want := app.DeleteConnection(id), "its saved sign-in couldn't be removed from the Keychain"; reason != want {
+		t.Errorf("locked: reason %q, want %q", reason, want)
+	}
+	if err := os.Remove(locked); err != nil {
+		t.Fatal(err)
+	}
+	if item, record := has(id); !item || !record {
+		t.Errorf("after a refused delete: item %v, record %v; want both", item, record)
+	}
+
+	if reason := app.DeleteConnection(id); reason != "" {
+		t.Fatalf("DeleteConnection = %q", reason)
+	}
+	if item, record := has(id); item || record {
+		t.Errorf("after the delete: item %v, record %v", item, record)
+	}
+	if item, record := has(keep); !item || !record {
+		t.Errorf("the other connection: item %v, record %v", item, record)
+	}
+
+	// The item goes first: a record that can't be deleted keeps no secret.
+	readOnly(t)
+	if reason := app.DeleteConnection(keep); reason == "" {
+		t.Fatal("deleted from a read-only folder")
+	}
+	if item, record := has(keep); item || !record {
+		t.Errorf("after a failed record delete: item %v, record %v; want the record alone", item, record)
 	}
 }
 

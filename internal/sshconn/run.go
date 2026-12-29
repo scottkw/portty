@@ -164,7 +164,7 @@ const modeReset = "\x1b7\x1b[?1049l" +
 // A failure is held on screen until Return: the app removes a stopped session,
 // and its message would go with it. After a lost link Return starts the next
 // attempt instead (link.go).
-func Run(args []string) int {
+func Run(args []string, _ Service) int {
 	saved, err := unix.IoctlGetTermios(0, unix.TIOCGETA)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Portty: "+RunCommand+" needs a terminal.")

@@ -101,6 +101,9 @@ type StyledTailLinesResponse struct {
 // (SSHAPI).
 const APIVersion = 6
 
+// SignInAPI is the lowest daemon API with the ssh-question routes.
+const SignInAPI = 7
+
 // SSHAPI is the lowest daemon API that serves POST /ssh-sessions. The app
 // checks it first, like PreviewAPI and PortProxyAPI; a service without the route
 // would answer 404, which the client reports the same way.

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/sshconn"
 )
 
@@ -22,7 +23,7 @@ import (
 func TestMain(m *testing.M) {
 	askpassByName()
 	if len(os.Args) > 1 && os.Args[1] == sshconn.RunCommand {
-		os.Exit(sshconn.Run(os.Args[2:]))
+		os.Exit(sshconn.Run(os.Args[2:], daemon.NewDaemonClient(daemon.DefaultSocketPath()))) // HOME is a temp folder
 	}
 	os.Unsetenv("SSH_AUTH_SOCK")
 	home, err := os.MkdirTemp("", "portty-test-home-")

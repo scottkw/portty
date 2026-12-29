@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/tailnet"
 )
 
@@ -832,4 +833,9 @@ func (c *DaemonClient) doJSON(method, path string, body, result any) error {
 	}
 
 	return nil
+}
+
+// AskToSave is sshconn.Service for the supervisor inside a session.
+func (c *DaemonClient) AskToSave(context.Context, sshconn.SaveQuestion) (string, error) {
+	return "", errors.New("not yet")
 }

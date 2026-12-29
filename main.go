@@ -259,7 +259,7 @@ func runCLI(args []string) {
 		os.Exit(runInstallUpdateFunc(args[1:]))
 	}
 	if cmd == sshconn.RunCommand { // internal too: the daemon runs it inside an SSH tab
-		os.Exit(sshconn.Run(args[1:]))
+		os.Exit(sshconn.Run(args[1:], daemon.NewDaemonClient(daemon.DefaultSocketPath())))
 	}
 	var forceRestart, keepDaemon bool
 	var err error
