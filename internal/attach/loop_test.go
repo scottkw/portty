@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/statusbar"
 	"github.com/scottkw/portty/internal/wakewatch"
 )
 
@@ -792,4 +794,38 @@ func TestRun_LargePasteArrivesWhole(t *testing.T) {
 		t.Errorf("connections = %d; want 1 (a frame tripped the read limit)", n)
 	}
 	r.detach(t)
+}
+
+// The supervisor of an SSH tab resets the scroll region after a lost link
+// (29-06): with a status bar "the whole screen" ends above it, and the counted
+// offset is still the host's.
+func TestRun_BarKeepsScrollRegion(t *testing.T) {
+	f := newFakeRelay(t, func(f *fakeRelay, i int, c *websocket.Conn) {
+		writeFrames(c, replayMeta(relay.ReplayFull), offsetMeta(100), output("a\x1b[rb"))
+		if i == 0 {
+			c.Close(websocket.StatusGoingAway, "") //nolint:errcheck
+			return
+		}
+		f.pump(i, c, nil) //nolint:errcheck
+	}, nil)
+	notTTY, err := os.CreateTemp(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { notTTY.Close() })
+	bar := statusbar.New(io.Discard, statusbar.Options{Fd: notTTY.Fd(), FallbackCols: 80, FallbackRows: 24})
+	bar.Start()
+	t.Cleanup(bar.Stop)
+	r := startRun(t, f, RunOptions{Timing: fast, Bar: bar})
+	waitFor(t, "the second connection", func() bool { return f.accepts() == 2 })
+	r.detach(t)
+	if got, want := r.stdout(), "a\x1b[1;23rb"; !strings.HasPrefix(got, want) {
+		t.Errorf("stdout = %q; want %q first", got, want)
+	}
+	f.mu.Lock()
+	redial := f.urls[1]
+	f.mu.Unlock()
+	if !strings.Contains(redial, "resume=106") { // 100 + (5+1)
+		t.Errorf("redial = %q; want resume=106", redial)
+	}
 }

@@ -1269,6 +1269,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SSHT-07 | internal/daemon/ssh_test.go | Go | Portty 29-03: `TestSSHLink_TwoPressesAndReturn`, `_LatePress`, `_Route`, `_ProgramMissing` |
 | SSHT-07 | internal/relay/link_test.go | Go | Portty 29-03: `TestHubLink_OnePress`, `TestRelay_ReconnectFrame` |
 | SSHT-07 | internal/webserver/ssh_link_test.go | Go | Portty 29-03: `TestWebShare_ReconnectFrame` |
+| SSHT-07 | internal/attach/loop_test.go | Go | Portty 29-06: `TestRun_BarKeepsScrollRegion` (the prompt after a lost link is not under the status bar of `portty attach`) |
+| SSHT-07 | frontend/src/components/__tests__/style.redesign.test.ts | vitest | Portty 29-06: "disconnected" is readable on the selected row |
 | SSHT-07 | internal/pty/adopt_test.go | Go | Portty 29-03: `TestSession_Wake` |
 | SSHT-07 | internal/sshconn/link_test.go | Go | Portty 29-03: `TestRun_WakeWhileRestarting` |
 | SSHT-07 | internal/sshconn/target_test.go | Go | Portty 29-03: `TestReconnect_Edited`, `_Deleted`, `_AliasGone`, `_AliasListIncomplete`, `_Unreadable`, `_Invalid`, `_KeyMissing`, `_NoPathInLines` |

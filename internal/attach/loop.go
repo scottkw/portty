@@ -321,7 +321,7 @@ func (l *loop) readFrames(ctx context.Context, conn *websocket.Conn, lastFrame *
 				markConnected()       // before it is shown, so typing at it is live
 			}
 			sawReplay, full = true, false
-			if _, werr := l.o.Stdout.Write(payload); werr != nil {
+			if _, werr := l.o.Stdout.Write(l.o.Bar.KeepRegion(payload)); werr != nil {
 				return outputError{werr}
 			}
 			l.rendered = true

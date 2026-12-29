@@ -509,8 +509,9 @@ button.sidebar__row:hover:not([aria-current="page"]) {
   color: var(--color-accent);
 }
 
-/* On the selected pill the accent icon would vanish into the accent fill. */
-.sidebar__row[aria-current="page"] .sidebar__row-icon {
+/* On the selected pill the accent icon and the grey hint would vanish into the accent fill. */
+.sidebar__row[aria-current="page"] .sidebar__row-icon,
+.sidebar__row[aria-current="page"] .sidebar__row-hint {
   color: inherit;
 }
 .sidebar__row[aria-current="page"] .peer-dot {

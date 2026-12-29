@@ -1,6 +1,7 @@
 package statusbar
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -123,6 +124,23 @@ func (b *Bar) Start() {
 	b.ctx, b.cancel = context.WithCancel(context.Background())
 	b.wg.Add(1)
 	go b.tickLoop()
+}
+
+// KeepRegion returns session output p with a reset of the scroll region ("the
+// whole screen") limited to the rows the session has, so the bar neither scrolls
+// along nor covers the last line.
+// shortcut: a reset split over two frames is missed; buffer it if one is ever seen.
+func (b *Bar) KeepRegion(p []byte) []byte {
+	if b.ReservedRows() == 0 || !bytes.Contains(p, []byte(resetScrollRegion)) {
+		return p
+	}
+	b.mu.Lock()
+	top, bottom := 1, b.rows-1
+	if b.opts.Position == Top {
+		top, bottom = 2, b.rows
+	}
+	b.mu.Unlock()
+	return bytes.ReplaceAll(p, []byte(resetScrollRegion), fmt.Appendf(nil, setScrollRegion, top, bottom))
 }
 
 // ReservedRows is how many terminal rows the bar takes from the PTY: one for

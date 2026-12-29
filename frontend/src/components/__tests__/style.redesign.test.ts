@@ -130,3 +130,9 @@ describe('01-04: New Session modal CSS', () => {
     expect(body).toMatch(/min-width:\s*0/)
   })
 })
+
+describe('29-06: the selected sidebar row', () => {
+  it('shows its hint ("disconnected", "config") in the row\'s own colour', () => {
+    expect(cssRaw).toMatch(/\.sidebar__row\[aria-current="page"\] \.sidebar__row-hint \{\s*color: inherit;/)
+  })
+})
