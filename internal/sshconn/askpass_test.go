@@ -247,6 +247,44 @@ func TestAskpass_OtherCaller(t *testing.T) {
 	s.held()
 }
 
+// A command of the ssh config is a child of this ssh too. It gets nothing from
+// the Keychain: neither the helper with its answer in a file, nor another
+// program that asks the socket, even with a pipe to ssh as its output.
+func TestAskpass_ConfigCommand(t *testing.T) {
+	for name, c := range map[string]struct{ option, ask string }{
+		"helper": {"Match exec \"/bin/sh %s %s\"\n", `exec "$SSH_ASKPASS" "tester@127.0.0.1's password: " > "$1"`},
+		"program": {"  KnownHostsCommand /bin/sh %s %s\n", `exec /usr/bin/perl -e 'use IO::Socket::UNIX;
+my $s = IO::Socket::UNIX->new(Peer => $ARGV[0]) or die;
+print $s "{\"version\":1,\"prompt\":\"tester\@127.0.0.1\x27s password: \",\"hint\":\"\"}\n"; $s->flush;
+open(my $f, ">", $ARGV[1]); print $f scalar <$s>;' "$(dirname "$SSH_ASKPASS")/ask.sock" "$1"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, dir := passwordServer(t, testutil.SSHDOptions{Password: "s3cret"})
+			plantFor(t, srv, "s3cret")
+			tmp := t.TempDir()
+			script, got := filepath.Join(tmp, "ask.sh"), filepath.Join(tmp, "got")
+			// Once: ssh -G runs a Match command too, and ssh asks for host keys twice.
+			if err := os.WriteFile(script, []byte("[ -n \"$SSH_ASKPASS\" ] && [ ! -e \"$1\" ] || exit 0\n"+c.ask+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			addConfig(t, dir, fmt.Sprintf(c.option, script, got))
+			s := start(t, saved)
+			s.expect("tester@127.0.0.1's password: ")
+			s.shows(wantUsing, 0)
+			s.send("typed\r")
+			s.expect("ready") // ssh's own question is still answered
+			s.shows(wantUsing, 1)
+			b, err := os.ReadFile(got)
+			if err != nil || len(b) == 0 {
+				t.Fatalf("the command got no answer: %q, %v", b, err)
+			}
+			if bytes.Contains(b, []byte("s3cret")) || bytes.Contains(b, []byte(base64.StdEncoding.EncodeToString([]byte("s3cret")))) {
+				t.Fatalf("a config command got the saved password: %q", b)
+			}
+		})
+	}
+}
+
 func TestAskpass_BindingDiffers(t *testing.T) {
 	for name, item := range map[string]func(port int) []byte{
 		"user": func(p int) []byte { return itemJSON(1, "other", "127.0.0.1", p, "", "kc-secret") },

@@ -282,7 +282,7 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 			cmd.Env = append(cmd.Env, ask.env()...)
 			if !t.PasswordOnly {
 				// Options go after -F <file>, so before -i with the key file.
-				cmd.Args = slices.Insert(cmd.Args, 3, ask.useSavedKey(filepath.Dir(cmd.Args[2]))...)
+				cmd.Args = slices.Insert(cmd.Args, 3, ask.useSavedKey(filepath.Dir(cmd.Args[2]), own.identities)...)
 				if offer, _ := savedOffer(t.ConnectionID); offer == OfferKey && !t.NoOffer {
 					said.names = true
 					cmd.Args = slices.Insert(cmd.Args, 3, nameKeyOptions...)
@@ -337,6 +337,9 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 				ask.signedIn(service, said.acceptedBy(cmd.Process.Pid))
 			}
 		case <-done:
+			if ask != nil && !in && said.denied {
+				ask.keyRefused()
+			}
 			return cmd.ProcessState.ExitCode(), in || len(signedIn) > 0, false, nil
 		}
 	}

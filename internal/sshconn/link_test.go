@@ -94,6 +94,42 @@ func TestRun_ReturnReconnects(t *testing.T) {
 	}
 }
 
+// ssh's own write fails before a read does: its line for that has two prefixes.
+func TestRun_WriteFails(t *testing.T) {
+	isolate(t)
+	srv, dir := testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	tmp := t.TempDir()
+	proxy, closed := filepath.Join(tmp, "proxy.pl"), filepath.Join(tmp, "closed")
+	if err := os.WriteFile(proxy, []byte(`use IO::Socket::INET; use IO::Select;
+my ($port, $close) = @ARGV;
+my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $port) or die;
+binmode STDIN; binmode STDOUT; $| = 1;
+my $all = IO::Select->new(\*STDIN, $s);
+while (1) {
+  if (-e $close) { close(STDIN); open(my $f, ">", "$close.done"); close($f); sleep 20; exit 0; }
+  for my $h ($all->can_read(0.05)) {
+    my $n = sysread($h, my $b, 65536); exit 0 unless $n;
+    syswrite($h == $s ? *STDOUT : $s, $b);
+  }
+}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addConfig(t, dir, fmt.Sprintf("  ProxyCommand /usr/bin/perl %s %d %s\n", proxy, srv.Port, closed))
+	s := start(t, Target{Host: "box"})
+	s.expect("ready")
+	if err := os.WriteFile(closed, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WaitFor(t, 10*time.Second, func() bool { _, err := os.Stat(closed + ".done"); return err == nil }, "the proxy still reads")
+	s.send("x")
+	s.expect(wantLost)
+	if out := s.output(); !strings.Contains(out, "ssh_packet_write_poll: Connection to ") || strings.Contains(out, closingLine) {
+		t.Errorf("output %q", out)
+	}
+	s.stillRunning()
+}
+
 // Only a lost link is called one.
 func TestRun_NotLost(t *testing.T) {
 	never := func(t *testing.T, out string) {
@@ -208,7 +244,7 @@ func TestLossLine(t *testing.T) {
 		"Connection to %s port %d timed out",
 		"Disconnected from %s port %d",
 		"ssh_dispatch_run_fatal: Connection to %s port %d: Broken pipe",
-		"ssh_packet_write_poll: Connection to %s port %d: Host is down",
+		"client_loop: ssh_packet_write_poll: Connection to %s port %d: Broken pipe",
 	} {
 		for _, at := range []struct {
 			host string

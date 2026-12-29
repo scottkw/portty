@@ -105,16 +105,20 @@ const (
 // come before sign-in, where they mean nothing lost. "Unmeasured" ones were
 // read in macOS's ssh but no run here has produced them.
 var lossLines = []*regexp.Regexp{
-	regexp.MustCompile(`^Timeout, server .+ not responding\.$`),       // measured
-	regexp.MustCompile(`^Connection to .+ closed by remote host\.$`),  // measured
-	regexp.MustCompile(`^Read from remote host .+: `),                 // measured
-	regexp.MustCompile(`^client_loop: send disconnect: `),             // measured
-	regexp.MustCompile(`^Connection reset by .+ port \d+$`),           // unmeasured
-	regexp.MustCompile(`^Connection closed by .+ port \d+$`),          // unmeasured
-	regexp.MustCompile(`^Connection to .+ port \d+ timed out$`),       // unmeasured
-	regexp.MustCompile(`^Disconnected from .+ port \d+$`),             // unmeasured
-	regexp.MustCompile(`^[A-Za-z0-9_]+: Connection to .+ port \d+: `), // unmeasured
+	regexp.MustCompile(`^Timeout, server .+ not responding\.$`),      // measured
+	regexp.MustCompile(`^Connection to .+ closed by remote host\.$`), // measured
+	regexp.MustCompile(`^Read from remote host .+: `),                // measured
+	regexp.MustCompile(`^client_loop: send disconnect: `),            // measured
+	regexp.MustCompile(`^Connection reset by .+ port \d+$`),          // unmeasured
+	regexp.MustCompile(`^Connection closed by .+ port \d+$`),         // unmeasured
+	regexp.MustCompile(`^Connection to .+ port \d+ timed out$`),      // unmeasured
+	regexp.MustCompile(`^Disconnected from .+ port \d+$`),            // unmeasured
+	// Measured with two prefixes, when ssh's own write fails first.
+	regexp.MustCompile(`^(?:[A-Za-z0-9_]+: )+Connection to .+ port \d+: `),
 }
+
+// deniedLine is ssh giving up because the server took none of what it offered.
+var deniedLine = regexp.MustCompile(`: Permission denied \(|: Too many authentication failures$`)
 
 // endLines also end a session that lost nothing, so they are no sign of a loss:
 // ssh's goodbye, and the server's own reason for one.
@@ -131,6 +135,8 @@ type errOut struct {
 	line []byte // the unfinished line, which is already on screen
 	held []byte
 	lost bool // ssh reported a lost link
+
+	denied bool // ssh reported that the server let nothing in
 
 	// Set when ssh is asked to name the accepted key (key.go): those lines and
 	// the mark after the sign-in stay out of the tab. marked is closed at the
@@ -203,6 +209,7 @@ func (e *errOut) Write(p []byte) (int, error) {
 		}
 		loss := isLoss(text)
 		e.lost = e.lost || loss
+		e.denied = e.denied || deniedLine.Match(text)
 		if !shown && (loss || endLines.Match(text)) {
 			e.held = append(e.held, chunk...)
 		} else {

@@ -413,6 +413,7 @@ export function TerminalPanel({
   const keyUpRef = useRef<((e: KeyboardEvent) => void) | null>(null)
   const dropKeyUp = useCallback(() => {
     if (keyUpRef.current) window.removeEventListener('keyup', keyUpRef.current, true)
+    window.removeEventListener('blur', dropKeyUp)
     keyUpRef.current = null
   }, [])
   useEffect(() => dropKeyUp, [dropKeyUp])
@@ -428,6 +429,7 @@ export function TerminalPanel({
     dropKeyUp()
     keyUpRef.current = (e) => { if (e.key === 'Enter') { dropKeyUp(); focus() } }
     window.addEventListener('keyup', keyUpRef.current, true)
+    window.addEventListener('blur', dropKeyUp) // released in another app: never heard here
   }, [dropKeyUp])
   const otherBannerRef = useRef(false)
   otherBannerRef.current = !!pasteNotice || reconnecting || sshBanner || (isGuestRef.current && sessionEnded.ended)

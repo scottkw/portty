@@ -134,7 +134,9 @@ func (s *signIn) keyCandidate(key acceptedKey, passphrase []byte) (typedSecret, 
 // useSavedKey serves the saved key, when there is one for these details, from
 // an agent in this process, and returns the options that make ssh use it. The
 // agent's folder is dir, the tab's own.
-func (s *signIn) useSavedKey(dir string) []string {
+//
+// fallbacks are the key files ssh tries by itself when no other is named.
+func (s *signIn) useSavedKey(dir string, fallbacks []string) []string {
 	s.one.Lock()
 	defer s.one.Unlock()
 	got := s.load(SecretKey)
@@ -155,7 +157,37 @@ func (s *signIn) useSavedKey(dir string) []string {
 		s.say(unusableLine)
 		return nil
 	}
+	if s.keyFile == "" {
+		options = append(options, defaultKeys(fallbacks)...)
+	}
 	return options
+}
+
+// defaultKeys names the default key files that are there: naming the saved key
+// makes ssh drop them, and it may no longer be the one the server takes. Key
+// files of the config stay by themselves, and would be tried twice.
+func defaultKeys(identities []string) (options []string) {
+	// shortcut: ssh -G doesn't say which are defaults, so a config that names
+	// both of these files itself has them tried twice.
+	if !slices.Contains(identities, "~/.ssh/id_rsa") || !slices.Contains(identities, "~/.ssh/id_ecdsa") {
+		return nil
+	}
+	for _, name := range identities {
+		if path, ok := FindKey(name); ok {
+			options = append(options, "-i", path)
+		}
+	}
+	return options
+}
+
+// keyRefused says that the server took none of the keys, the saved one among
+// them. Not when ssh never got to it, as when a jump host let nothing through.
+func (s *signIn) keyRefused() {
+	s.one.Lock()
+	defer s.one.Unlock()
+	if s.keyRead.Load() && !s.keyUsed.Load() {
+		s.say(keyRefusedLine)
+	}
 }
 
 // openSaved opens the saved key, with the saved passphrase when it is locked;
@@ -191,10 +223,15 @@ func (s *signIn) openSaved(data []byte, path string) any {
 }
 
 // announced says in the tab that the saved key signs, which is after the server
-// has accepted it: a refused key has no line.
+// has accepted it: a refused key has no line until the sign-in has failed.
 type announced struct {
 	agent.ExtendedAgent
-	say func()
+	read, say func()
+}
+
+func (a announced) List() ([]*agent.Key, error) {
+	a.read()
+	return a.ExtendedAgent.List()
 }
 
 func (a announced) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.SignatureFlags) (*ssh.Signature, error) {
@@ -228,7 +265,8 @@ func (s *signIn) serveKey(dir string, private any) ([]string, error) {
 		cancel()
 		_ = l.Close() // the socket is gone when this returns
 	}
-	served := announced{keyring.(agent.ExtendedAgent), func() {
+	served := announced{keyring.(agent.ExtendedAgent), func() { s.keyRead.Store(true) }, func() {
+		s.keyUsed.Store(true)
 		s.one.Lock()
 		defer s.one.Unlock()
 		s.say(usingKeyLine)

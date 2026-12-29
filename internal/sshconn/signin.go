@@ -30,6 +30,7 @@ const (
 	wrongPassphraseLine = "Portty: the saved passphrase doesn't open this key. Type it here."
 	changedLine         = "Portty: this connection's details changed since the sign-in was saved, so the saved one isn't used."
 	lockedLine          = "Portty: the Keychain on the Mac running this tab is locked or didn't answer. Type it here."
+	keyRefusedLine      = "Portty: the server didn't accept the saved private key. Remove it in Edit Connection to use other keys."
 	unusableLine        = "Portty: couldn't use the saved sign-in from the Keychain. Type it here."
 )
 
@@ -103,14 +104,14 @@ func SavedFor(c Connection) (Saved, error) {
 		}
 		saved.Kinds = append(saved.Kinds, kind)
 		// An item without a note shows the connection's own details.
-		target, noted, _ := strings.Cut(note, "\n")
+		target, noted, _ := strings.Cut(note, "\n") // a passphrase's file as ssh names it
 		if target == "" || saved.Differs {
 			continue
 		}
 		saved.Target = target
 		where, _, _ := strings.Cut(target, " via ")
 		// Only a key and its passphrase are tied to a key file.
-		saved.Differs = where != now || noted != "" && c.Auth == AuthKey && noted != keyFile
+		saved.Differs = where != now || noted != "" && c.Auth == AuthKey && keyName(noted) != keyName(keyFile)
 	}
 	return saved, nil
 }
@@ -252,6 +253,8 @@ type signIn struct {
 	prompts int          // how often ssh asks for one passphrase
 	note    string       // where a sign-in goes, as the items' notes say it
 	stopKey func()       // closes the saved key's agent; nil without one
+	keyRead atomic.Bool  // ssh has asked its agent what it holds, so it got to signing in
+	keyUsed atomic.Bool  // the server accepted the saved key
 	notNow  *atomic.Bool // Not Now was answered, in this tab
 
 	ctx     context.Context // ends with the attempt
@@ -368,12 +371,17 @@ func (s *signIn) answer(ctx context.Context, req askRequest, own bool) ([]byte, 
 	typed, ok := askTab(ctx, req.Prompt, echoed(req))
 	if kind != "" {
 		s.keep(kind, key, typed)
+	} else if own && newPasswordQuestion.MatchString(req.Prompt) {
+		s.keep(SecretPassword, "", nil) // the one typed before is being replaced
 	}
 	return typed, ok
 }
 
 // passphraseQuestion is ssh's own; a server's text has "(user@host) " before it.
 var passphraseQuestion = regexp.MustCompile(`^Enter passphrase for key '(.+)': $`)
+
+// newPasswordQuestion is the server making the user choose another password.
+var newPasswordQuestion = regexp.MustCompile(`(?i)\bnew\b.*\bpassword\b`)
 
 // say shows a line in the tab, once in an attempt; the caller holds one.
 func (s *signIn) say(line string) {
@@ -650,7 +658,7 @@ func (s *signIn) save(secrets []typedSecret) string {
 		}
 		note := s.note
 		if t.kind != SecretPassword {
-			note += "\n" + s.keyFile // the sheet tells a changed key file by it
+			note += "\n" + t.bound.KeyFile // the sheet tells a changed key file by it
 		}
 		data, err := json.Marshal(savedItem{Version: itemVersion, Binding: t.bound, Secret: t.secret})
 		if err == nil {

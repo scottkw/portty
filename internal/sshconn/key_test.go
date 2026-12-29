@@ -588,6 +588,59 @@ func TestKey_Rejected(t *testing.T) {
 	}
 }
 
+// With no other way in, the tab names the saved key as what may be in the way.
+func TestKey_RejectedAndNothingElse(t *testing.T) {
+	const want = "Portty: the server didn't accept the saved private key. Remove it in Edit Connection to use other keys."
+	isolate(t)
+	saved, savedPub := keyFile(t, "")
+	_, other := keyFile(t, "")
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{other})
+	plantKey(t, srv.Port, "/old/id", savedPub, readFile(t, saved))
+	s := keyRecord(t, OfferKey, "").open()
+	s.expect(closingLine)
+	inOrder(t, s.output(), "Permission denied (publickey", want, closingLine)
+	s.shows(want, 1)
+	s.shows(wantUsingKey, 0)
+
+	// Without a saved key the same failure says nothing about one.
+	if err := keychain.Delete(connID + ":key"); err != nil {
+		t.Fatal(err)
+	}
+	s = keyRecord(t, OfferKey, "").open()
+	s.expect(closingLine)
+	s.shows(want, 0)
+}
+
+// Naming the saved key makes ssh drop its default keys: they are named again.
+func TestDefaultKeys(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	there := filepath.Join(home, ".ssh", "id_ed25519")
+	if err := os.WriteFile(there, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// What this Mac's ssh lists without any IdentityFile.
+	config := filepath.Join(t.TempDir(), "empty")
+	if err := os.WriteFile(config, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	own, err := evaluate(t.Context(), Target{Host: "h"}, config, os.Environ())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := defaultKeys(own.identities); !slices.Equal(got, []string{"-i", there}) {
+		t.Errorf("defaults %q gave %q", own.identities, got)
+	}
+	for _, named := range [][]string{nil, {"none"}, {"~/.ssh/id_ed25519"}} { // the config's own stay by themselves
+		if got := defaultKeys(named); got != nil {
+			t.Errorf("%q gave %q, want nothing", named, got)
+		}
+	}
+}
+
 func TestKey_Unusable(t *testing.T) {
 	isolate(t)
 	path, pub := keyFile(t, "")

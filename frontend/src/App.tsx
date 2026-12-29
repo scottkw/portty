@@ -1895,7 +1895,7 @@ function App(): React.ReactElement {
       {mode !== 'web' && (() => {
         const running = sessions.filter((s) => s.ssh?.connectionId === deleteTarget?.id).length
         const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
-        const sentence = saved ? deleteSentence(saved.status, saved.kinds) : ''
+        const sentence = deleteSentence(saved?.status ?? 'reading', saved?.kinds ?? [])
         return (
           <RegenerateKeyModal
             isOpen={!!deleteTarget}

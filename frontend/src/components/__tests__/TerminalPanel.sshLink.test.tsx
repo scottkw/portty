@@ -245,6 +245,17 @@ describe('SSH tab: a lost link (SSHT-07, SSHT-08)', () => {
     expect(hoisted.focus).toHaveBeenCalledTimes(1)
   })
 
+  it('Return held down and released in another app: a later Return moves no focus', () => {
+    render()
+    link('lost')
+    key('keydown', 'Enter')
+    click()
+    act(() => { window.dispatchEvent(new Event('blur')) })
+    key('keyup', 'Enter', document.body)
+    expect(hoisted.reconnect).toHaveBeenCalledTimes(1)
+    expect(hoisted.focus).not.toHaveBeenCalled()
+  })
+
   // Space activates a button once, after the key is up.
   it('Space: one request, then the terminal is focused', () => {
     render()

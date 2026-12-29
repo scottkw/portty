@@ -362,6 +362,19 @@ func TestSignIn_PassphraseOtherKey(t *testing.T) {
 	})
 }
 
+// A password the server made the user replace in the same sign-in isn't offered.
+func TestSignIn_PasswordReplaced(t *testing.T) {
+	isolate(t)
+	signInServer(t, testutil.SSHDOptions{Password: "old-pw", Question: "New password: ", Answer: "new-pw", PasswordThenCode: true})
+	tabs := keyRecord(t, OfferPasswords, "")
+	s := tabs.open()
+	s.expect("password:")
+	s.send("old-pw\r")
+	s.expect("New password:")
+	s.send("new-pw\r")
+	tabs.finish(s, nil, nil)
+}
+
 // Phase 29 (CRED-05): what the sheet is told is saved, from the items' notes.
 func TestSavedFor(t *testing.T) {
 	testutil.ScratchSSH(t, "")
@@ -407,6 +420,12 @@ func TestSavedFor(t *testing.T) {
 			want(c, Saved{Kinds: all, Target: "u@h:22 via j1,j2", Differs: true})
 		})
 	}
+
+	// A key saved under Automatic names its file too: the sheet can tell that
+	// another one chosen later doesn't fit.
+	chosen := now
+	chosen.Auth, chosen.KeyFile = AuthAuto, ""
+	want(chosen, Saved{Kinds: all, Target: "u@h:22 via j1,j2"})
 
 	// A password is not tied to a key file, and one changed item is enough.
 	for _, kind := range all[1:] {

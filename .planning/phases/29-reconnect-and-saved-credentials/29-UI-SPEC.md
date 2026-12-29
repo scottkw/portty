@@ -258,6 +258,7 @@ Each line below is printed once per attempt, on its own row. After a failure ssh
 | User, host, port or jump host differ from what it was saved for | **Portty: this connection's details changed since the sign-in was saved, so the saved one isn't used.** |
 | Keychain locked, or no answer in time | **Portty: the Keychain on the Mac running this tab is locked or didn't answer. Type it here.** |
 | Keychain item can't be read or used | **Portty: couldn't use the saved sign-in from the Keychain. Type it here.** |
+| The server took none of the keys, a saved one among them, and the sign-in failed | **Portty: the server didn't accept the saved private key. Remove it in Edit Connection to use other keys.** |
 | A server's own question | The saved password answers it once, only when it is exactly “Password:”. Any other question is typed in the tab |
 | A jump host's question | Always typed in the tab. A saved item never answers it; if Portty can't tell whose question it is, it counts as a jump host's |
 | Portty can't relay a question | ssh's question, unchanged, typed in the tab. Never an empty answer |

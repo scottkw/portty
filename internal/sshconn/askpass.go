@@ -126,8 +126,9 @@ func (s *signIn) handle(c *net.UnixConn) {
 	_ = json.NewEncoder(c).Encode(reply)
 }
 
-// fromSSH reports whether this attempt's ssh started the helper on c. A jump
-// host's ssh is another process, so its questions are not this sign-in's.
+// fromSSH reports whether this attempt's ssh started the helper on c and reads
+// its answer. A jump host's ssh is another process, so its questions are not
+// this sign-in's.
 func (s *signIn) fromSSH(c *net.UnixConn) bool {
 	select {
 	case <-s.started:
@@ -139,7 +140,7 @@ func (s *signIn) fromSSH(c *net.UnixConn) bool {
 		return false
 	}
 	helper, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	return err == nil && int(helper.Eproc.Ppid) == s.sshPID
+	return err == nil && int(helper.Eproc.Ppid) == s.sshPID && answersTo(pid, s.sshPID)
 }
 
 // The two questions a saved password answers. ssh writes "(user@host) " before
