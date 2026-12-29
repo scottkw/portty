@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/build"
 	"os"
 	"testing"
 
@@ -22,6 +23,9 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	// A test runs the go command; without this it downloads every module into home,
+	// read-only, and the RemoveAll below fails.
+	os.Setenv("GOPATH", build.Default.GOPATH)
 	os.Setenv("HOME", home)
 	os.Setenv("XDG_CONFIG_HOME", home)
 	os.Unsetenv("PORTTY_SESSION_ID") // tests may run inside a Portty session
