@@ -16,6 +16,8 @@ interface SftpTabProps {
   state?: SFTPState
   /** It is the tab in front. */
   active: boolean
+  /** Shows what of a folder's row wasn't copied. */
+  onDetails: (row: number, name: string) => void
 }
 
 /** What a failed connection says: before and after ssh's own text. */
@@ -62,7 +64,7 @@ function LinkStrip({ tab, server, state }: { tab: string; server: string; state:
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -175,7 +177,7 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
   return (
     <div className="sftp-tab">
       {panes}
-      {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} />}
+      {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails} />}
     </div>
   )
 }

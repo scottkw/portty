@@ -17,12 +17,40 @@ const speed = (n: number) => `${formatSize(n)}/s`
 export function rowText(r: SFTPTransfer): string {
   const text = stateText(r)
   if (!r.part) return text
-  if (r.unsure) return `${text}. The new file is there as “${r.name}” or still as “${r.part}”.`
+  if (r.unsure) return `${text}. The new file is there as “${r.partOf || r.name}” or still as “${r.part}”.`
   if (r.whole) return `${text}. The new file is still there as “${r.part}”.`
   return `${text}. An unfinished copy may be left as “${r.part}”.`
 }
 
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+
+/** What a folder's row says where it differs from a file's. */
+function folderText(r: SFTPTransfer): string | null {
+  const going = r.state === 'stalled' ? 'Waiting for the server' : speed(r.speed)
+  switch (r.state) {
+    case 'running':
+    case 'stalled':
+      if (!r.reading) return `${r.filesDone.toLocaleString()} of ${count(r.files, 'file')}, ${going}`
+      return `${count(r.files, 'file')}, ${formatSize(r.size)}${r.state === 'stalled' ? `, ${going}` : ''}` // nothing is copied yet: no speed
+    case 'cancelled': return `Cancelled after ${count(r.filesDone, 'file')}`
+    case 'partly': return `${r.filesDone.toLocaleString()} of ${count(r.files, 'file')} copied, ${r.failed.toLocaleString()} failed`
+    case 'done': {
+      const left = r.links + r.skipped
+      return `Done, ${count(r.filesDone, 'file')}, ${formatSize(r.size)}${left > 0 ? `, ${count(left, r.skipped > 0 ? 'item' : 'link')} skipped` : ''}`
+    }
+  }
+  return null
+}
+
+/** Whether there is more to say about a folder than its row does. */
+function hasDetails(r: SFTPTransfer): boolean {
+  if (!r.folder || !(r.failed || r.links || r.skipped || r.part)) return false
+  return r.state === 'done' || r.state === 'partly' || r.state === 'cancelled' || (r.state === 'failed' && r.files > 0)
+}
+
 function stateText(r: SFTPTransfer): string {
+  const text = r.folder ? folderText(r) : null
+  if (text !== null) return text
   switch (r.state) {
     case 'waiting': return 'Waiting'
     case 'running': return `${progress(r.bytes, r.size)}, ${speed(r.speed)}`
@@ -53,9 +81,11 @@ interface TransferListProps {
   connected: boolean
   /** The list went while it had the focus. */
   onGone: () => void
+  /** Shows what of a folder's row wasn't copied. */
+  onDetails: (row: number, name: string) => void
 }
 
-export function TransferList({ tab, totals, connected, onGone }: TransferListProps): React.ReactElement {
+export function TransferList({ tab, totals, connected, onGone, onDetails }: TransferListProps): React.ReactElement {
   const [shown, setShown] = useState<{ first: number; rows: SFTPTransfer[] }>({ first: 0, rows: [] })
   const [top, setTop] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
@@ -146,7 +176,7 @@ export function TransferList({ tab, totals, connected, onGone }: TransferListPro
                     <span className="sftp-row__name" title={r.from}>{r.name}</span>
                     <span className={`sftp-row__detail sftp-transfers__state${r.part ? ' sftp-transfers__state--part' : ''}`} title={text}>{text}</span>
                     {/* The text says the same. */}
-                    {moving && <progress className="preview-receiving__bar" aria-hidden="true" max={Math.max(1, r.size)} value={r.bytes} />}
+                    {moving && <progress className="preview-receiving__bar" aria-hidden="true" {...(r.reading ? {} : { max: Math.max(1, r.size), value: r.bytes })} />}
                     {(moving || r.state === 'waiting') && (
                       <button type="button" className="tab-bar__icon-button" aria-label={`Cancel ${r.name}`} title="Cancel" onClick={() => void CancelSFTPTransfers(tab, [r.id])}>
                         <XMarkIcon aria-hidden="true" />
@@ -154,6 +184,9 @@ export function TransferList({ tab, totals, connected, onGone }: TransferListPro
                     )}
                     {r.retry && (
                       <button type="button" className="button button--secondary" aria-label={`Retry ${r.name}`} aria-disabled={!connected || undefined} onClick={() => retry([r.id])}>Retry</button>
+                    )}
+                    {hasDetails(r) && (
+                      <button type="button" className="button button--secondary" aria-label={`Details ${r.name}`} onClick={() => onDetails(r.id, r.name)}>Details…</button>
                     )}
                   </div>
                 )

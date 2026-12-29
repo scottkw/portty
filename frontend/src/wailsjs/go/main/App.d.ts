@@ -194,7 +194,7 @@ export interface SFTPTransfer {
   name: string
   /** The source's full path, as shown. */
   from: string
-  state: string // waiting, running, stalled, asking, cancelling, cancelled, done, skipped, link, failed
+  state: string // waiting, running, stalled, asking, cancelling, cancelled, done, skipped, link, failed, partly
   bytes: number
   size: number
   speed: number
@@ -206,12 +206,40 @@ export interface SFTPTransfer {
   /** With whole: the file may have its real name by now. */
   unsure: boolean
   retry: boolean
+  /** A folder; the rest is for one. */
+  folder: boolean
+  /** What is in it isn't known yet. */
+  reading: boolean
+  files: number
+  filesDone: number
+  /** Files and folders. */
+  failed: number
+  /** Links that were left out. */
+  links: number
+  /** What was left out otherwise. */
+  skipped: number
+  /** The file in it that part is a copy of. */
+  partOf: string
+}
+export interface SFTPDetail {
+  /** Inside the folder. */
+  path: string
+  reason: string
+}
+export interface SFTPDetails {
+  failed: SFTPDetail[]
+  skipped: SFTPDetail[]
+  /** Beyond those in the lists. */
+  moreFailed: number
+  moreSkipped: number
 }
 /** A file's size, and its time in Unix seconds. */
 export interface SFTPStamp { size: number; time: number }
 export interface SFTPConflict {
   id: number
   case: string // file, folder, file_on_folder, folder_on_file, link, other
+  /** "Apply to all" may be offered. */
+  all: boolean
   /** The existing item's own spelling. */
   name: string
   new: string
@@ -239,6 +267,8 @@ export function AnswerSFTPConflict(tab: string, id: number, action: string, all:
 export function CancelSFTPTransfers(tab: string, rows: number[]): Promise<void>
 /** No rows: all that failed or were cancelled. */
 export function RetrySFTPTransfers(tab: string, rows: number[]): Promise<void>
+/** What of a folder's row wasn't copied. */
+export function SFTPTransferDetails(tab: string, row: number): Promise<SFTPDetails>
 export function ClearSFTPTransfers(tab: string): Promise<void>
 export function SFTPState(tab: string): Promise<SFTPState>
 export function ConnectSFTP(tab: string): Promise<void>

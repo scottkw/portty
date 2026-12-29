@@ -2358,6 +2358,27 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   margin: 0 -24px;
   padding: 0 24px 4px;
 }
+.sftp-details .dialog__body {
+  margin: 0 -24px;
+  padding: 0 24px 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sftp-details .dialog__body:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
+}
+.sftp-details ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.sftp-details li {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
 .sftp-question p {
   margin: 0 0 12px;
 }

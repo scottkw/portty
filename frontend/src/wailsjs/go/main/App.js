@@ -34,6 +34,7 @@ export const SFTPTransfers           = (tab, first, count) => Call('main.App.SFT
 export const AnswerSFTPConflict      = (tab, id, action, all) => Call('main.App.AnswerSFTPConflict', [tab, id, action, all])
 export const CancelSFTPTransfers     = (tab, rows) => Call('main.App.CancelSFTPTransfers', [tab, rows])
 export const RetrySFTPTransfers      = (tab, rows) => Call('main.App.RetrySFTPTransfers', [tab, rows])
+export const SFTPTransferDetails     = (tab, row) => Call('main.App.SFTPTransferDetails', [tab, row])
 export const ClearSFTPTransfers      = (tab) => Call('main.App.ClearSFTPTransfers', [tab])
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])

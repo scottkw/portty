@@ -168,6 +168,13 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	put(serverHome, "down", big[1:])
 	put(serverHome, "taken", []byte("new"))
 	put(home, "taken", []byte("old"))
+	if err := os.Mkdir(filepath.Join(serverHome, "folder"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("inside", filepath.Join(serverHome, "folder", "link")); err != nil {
+		t.Fatal(err)
+	}
+	put(filepath.Join(serverHome, "folder"), "inside", []byte("in it"))
 	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(serverHome)})
 	p := newSFTPPage(t, app, "")
 	tab := p.open(saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto}))
@@ -198,7 +205,7 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 		return s
 	}
 	start("mac", "server", "up")
-	start("server", "mac", "down", "taken")
+	start("server", "mac", "down", "taken", "folder")
 	asked := until("asked", func(s sftptab.State) bool { return s.Conflict != nil }).Conflict
 	if asked.Case != "file" || asked.Name != "taken" || asked.Now.Size != 3 || asked.Owner || asked.Gap != "" {
 		t.Errorf("%+v", asked)
@@ -208,8 +215,12 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	has(serverHome, "up", big)
 	has(home, "down", big[1:])
 	has(home, "taken", []byte("new"))
+	has(home, "folder/inside", []byte("in it"))
 	until("told to read the folders again", func(s sftptab.State) bool { return s.MacGot > 0 && s.ServerGot > 0 })
-	if rows := app.SFTPTransfers(tab, 0, 9); len(rows) != 3 && len(rows) != 2 { // "up" may have been over at the second start
+	if rows := app.SFTPTransfers(tab, 0, 9); len(rows) != 4 && len(rows) != 3 { // "up" may have been over at the second start
+		t.Errorf("%+v", rows)
+	} else if at := slices.IndexFunc(rows, func(r sftptab.Row) bool { return r.Folder }); at < 0 || rows[at].Links != 1 ||
+		!slices.Equal(app.SFTPTransferDetails(tab, rows[at].ID).Skipped, []sftptab.Detail{{Path: "link", Reason: "links aren't copied"}}) {
 		t.Errorf("%+v", rows)
 	}
 
@@ -237,6 +248,9 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	}
 	if rows := app.SFTPTransfers(tab, 0, 9); rows == nil || len(rows) != 0 {
 		t.Errorf("%+v", rows)
+	}
+	if d := app.SFTPTransferDetails(tab, 1); d.Failed == nil || d.Skipped == nil {
+		t.Errorf("%+v", d)
 	}
 	app.AnswerSFTPConflict(tab, 1, "replace", false)
 	app.CancelSFTPTransfers(tab, nil)

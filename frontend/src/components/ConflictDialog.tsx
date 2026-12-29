@@ -1,6 +1,6 @@
 // Portty 30 (SFTP-05): what to do about a name that exists (30-UI-SPEC section 6). Nothing is
 // replaced without an answer from here, so Replace and Merge are never what Return does.
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import type { SFTPConflict, SFTPStamp } from '../wailsjs/go/main/App'
 import { shownDate } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
@@ -16,7 +16,7 @@ function explain({ case: kind, keepBoth }: SFTPConflict): string {
     case 'folder_on_file': return `A file has this name, so a folder can't replace it. Keep Both saves the folder as “${keepBoth}”.`
     case 'link': return `A link has this name, and Portty can't replace it. Keep Both saves the new one as “${keepBoth}”.`
   }
-  return `Something that is no file and no folder has this name, and Portty can't replace it. Keep Both saves the new one as “${keepBoth}”.`
+  return `Something other than a file or folder has this name, so Portty can't replace it. Keep Both saves the new one as “${keepBoth}”.`
 }
 
 const facts = (s: SFTPStamp) => `${formatSize(s.size)}, modified ${shownDate(s.time)}`
@@ -24,16 +24,17 @@ const facts = (s: SFTPStamp) => `${formatSize(s.size)}, modified ${shownDate(s.t
 interface ConflictDialogProps {
   /** Give the dialog a key that changes with it. */
   conflict: SFTPConflict
-  /** cancel ends everything that was started together. */
-  onAnswer: (action: ConflictAction) => void
+  /** cancel ends everything that was started together. all: later questions of the same kind in it get the same answer. */
+  onAnswer: (action: ConflictAction, all: boolean) => void
 }
 
 export function ConflictDialog({ conflict: c, onAnswer }: ConflictDialogProps): React.ReactElement {
   const dialogRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(dialogRef, { onCancel: () => onAnswer('cancel'), initialFocus: 'primary' })
+  const [all, setAll] = useState(false)
+  useDialogFocus(dialogRef, { onCancel: () => onAnswer('cancel', all), initialFocus: 'primary' })
   const file = c.case === 'file'
   // The next question can come at the same place at once: a double-click answers only the first.
-  const answer = (action: ConflictAction) => (e: React.MouseEvent) => { if (e.detail < 2) onAnswer(action) }
+  const answer = (action: ConflictAction) => (e: React.MouseEvent) => { if (e.detail < 2) onAnswer(action, all) }
 
   return (
     <div className="dialog-scrim">
@@ -61,6 +62,12 @@ export function ConflictDialog({ conflict: c, onAnswer }: ConflictDialogProps): 
             </>
           ) : <p>{explain(c)}</p>}
         </div>
+        {c.all && (
+          <label className="settings-check">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            Apply to all
+          </label>
+        )}
         <div className="dialog__buttons">
           <button type="button" className="button button--secondary" onClick={answer('cancel')}>Cancel</button>
           <button type="button" className="button button--primary" data-dialog-primary="" onClick={answer('skip')}>Skip</button>

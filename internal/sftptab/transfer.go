@@ -155,8 +155,15 @@ func newBatch() *batch {
 	return &batch{all: map[string]string{}, made: map[spot]bool{}}
 }
 
-// answer is what "Apply to all" says about q, or nothing.
-func (b *batch) answer(q *question) string { return "" }
+// answer is what "Apply to all" says about q, or nothing. A Replace covers no warning
+// that wasn't read with it.
+func (b *batch) answer(q *question) string {
+	action := b.all[q.kind]
+	if action == "replace" && (q.Gap != "" && !b.gap || q.Owner && !b.owner) {
+		return ""
+	}
+	return action
+}
 
 // spot is a name in a folder of the target, both as they are there.
 type spot struct{ dir, name string }
@@ -301,11 +308,12 @@ func (r *transfer) wait(batch *batch) {
 	r.batch, r.at = batch, -1
 	for i := range r.all {
 		if p := &r.all[i]; p.state == markFailed {
-			p.state, p.why = markOpen, ""
+			p.state = markOpen
 		}
 	}
 	r.count()
 	r.State, r.Reason, r.Retry, r.Bytes = RowWaiting, "", false, r.done
+	r.Reading = r.Folder && !r.all[0].read
 }
 
 // ready forgets the answers so far: it is piece i's turn.
@@ -315,7 +323,7 @@ func (r *transfer) ready(i int) {
 
 // end gives r one of its last states.
 func (r *transfer) end(state string, why error) {
-	r.State, r.Speed, r.ask = state, 0, nil
+	r.State, r.Speed, r.Reading, r.ask = state, 0, false, nil
 	r.Retry = state == RowFailed || state == RowCancelled || state == RowPartly
 	if why != nil {
 		r.Reason = reason(why)
@@ -464,6 +472,12 @@ func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from p
 				return nil, err
 			}
 		}
+		if errors.Is(err, errAnswered) {
+			if r.all[i].state != markOpen {
+				return nil, nil
+			}
+			continue
+		}
 		if !errors.Is(err, errExists) && !errors.Is(err, errChanged) && !errors.Is(err, errNoSwap) {
 			return ask, err
 		}
@@ -557,8 +571,11 @@ func (v *view) spelling(ctx context.Context, name string) (string, bool) {
 	return v.place.spelling(name), false
 }
 
-// question is what to ask about now, which has the name of piece i in to. A folder
-// that lies in a merged one is merged instead.
+// errAnswered: the question was answered before it was asked.
+var errAnswered = errors.New("answered already")
+
+// question is what to ask about now, which has the name of piece i in to. It is
+// errAnswered for a folder that lies in a merged one, and after "Apply to all".
 func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, to *view, now seen, then Stamp) (*question, error) {
 	p := &r.all[i]
 	is, certain := to.spelling(ctx, r.name)
@@ -568,49 +585,87 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 	q.Name, _ = shown(is)
 	q.New, _ = shown(r.name)
 	q.Folder, _ = shown(path.Base(to.dir))
-	t.mu.Lock()
-	// What this transfer brought itself, or another name for the same, was in no answer yet.
-	alone := !certain || r.batch.made[q.at]
-	t.mu.Unlock()
 	switch file := p.kind != "folder"; {
 	case file && now.replaceable():
-		q.Case, q.was = "file", &now
+		q.Case, q.kind, q.was = "file", "file", &now
 	case file && now.kind == "folder":
-		q.Case = "file_on_folder"
-	case now.kind == "link":
-		q.Case = "link"
+		q.Case, q.kind = "file_on_folder", "cant"
+	case now.kind == "link": // of a file the user has to know that
+		if q.Case = "link"; !file {
+			q.kind = "cant"
+		}
 	case !file && now.kind == "folder":
-		q.Case = "folder"
+		q.Case, q.kind = "folder", "folder"
 	case !file && now.kind == "file":
-		q.Case = "folder_on_file"
-	}
-	if q.Case == "folder" && !alone && p.in >= 0 && r.all[p.in].merge {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		r.take(q, "merge")
-		return nil, nil
+		q.Case, q.kind = "folder_on_file", "cant"
+	default:
+		q.kind = "cant"
 	}
 	var err error
+	if q.was != nil {
+		switch {
+		case r.Kind == RowUpload:
+			if q.Owner, err = server.others(now.owner); err != nil {
+				return nil, err
+			}
+			q.Link, _ = shown(now.file) // with a chain of links the file that would change
+		case now.leads:
+			q.Link = "mac"
+		}
+		if at, as := to.follow(r.name, now); !at.swaps() {
+			q.Gap = partName(as)
+		}
+	}
+
+	t.mu.Lock()
+	// What this transfer brought itself, or another name for the same, was in no answer yet.
+	if !certain || q.Link != "" || r.batch.made[q.at] {
+		q.kind = ""
+	}
+	action := r.batch.answer(q)
+	if q.kind == "folder" && p.in >= 0 && r.all[p.in].merge {
+		action = "merge"
+	}
+	if action != "" && action != "keep_both" {
+		defer t.mu.Unlock()
+		r.take(q, action)
+		return nil, errAnswered
+	}
+	q.All = q.kind != "" && t.queue.open(r.batch) > 1
+	t.mu.Unlock()
+
 	if q.keep, err = keepBoth(ctx, to.place, r.name); err != nil {
 		return nil, err
 	}
 	q.KeepBoth, _ = shown(q.keep)
-	if q.was == nil {
-		return q, nil
-	}
-	switch {
-	case r.Kind == RowUpload:
-		if q.Owner, err = server.others(now.owner); err != nil {
-			return nil, err
-		}
-		q.Link, _ = shown(now.file) // with a chain of links the file that would change
-	case now.leads:
-		q.Link = "mac"
-	}
-	if at, as := to.follow(r.name, now); !at.swaps() {
-		q.Gap = partName(as)
+	if action != "" {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		r.take(q, action)
+		return nil, errAnswered
 	}
 	return q, nil
+}
+
+// open counts what of b isn't over yet, up to 2. Tab.mu is held.
+func (q *queue) open(b *batch) (n int) {
+	for _, r := range q.rows {
+		if r.batch != b || !r.unfinished() {
+			continue
+		}
+		if !r.Folder || !r.all[0].read {
+			n++
+			continue
+		}
+		for i := range r.all {
+			if r.all[i].state == markOpen {
+				if n++; n > 1 {
+					return n
+				}
+			}
+		}
+	}
+	return n
 }
 
 // others reports whether owner is another user than the one signed in, as far as
@@ -659,6 +714,8 @@ func (t *Tab) ended(r *transfer, server remote, ask *question, err error) {
 		r.end(RowFailed, err)
 	case r.State == RowCancelling && (ask != nil || err != nil):
 		r.end(RowCancelled, nil)
+	case ask != nil && mine && r.take(ask, r.batch.answer(ask)): // meanwhile, by another row's question
+		r.answered()
 	case ask != nil && mine:
 		t.asked++
 		ask.ID = t.asked
@@ -789,6 +846,8 @@ func (t *Tab) sweep() {
 
 // AnswerConflict answers the question id, once: replace, skip, keep_both, or
 // merge, or cancel, which ends all that was started together. Anything else does nothing.
+// all is "Apply to all": later questions of the same kind in what was started together
+// get the same answer.
 func (t *Tab) AnswerConflict(id int, action string, all bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -798,12 +857,24 @@ func (t *Tab) AnswerConflict(id int, action string, all bool) {
 	}
 	if action == "cancel" {
 		t.queue.cancel(func(other *transfer) bool { return other.batch == r.batch })
-	} else if !r.take(r.ask, action) {
+		t.next()
+		t.changed()
 		return
-	} else if r.ask = nil; r.all[0].state == markSkipped {
-		r.end(RowSkipped, nil)
-	} else {
-		r.State = RowWaiting
+	}
+	ask := r.ask
+	if !r.take(ask, action) {
+		return
+	}
+	r.answered()
+	if b := r.batch; all && ask.All {
+		b.all[ask.kind] = action
+		b.gap = b.gap || action == "replace" && ask.Gap != ""
+		b.owner = b.owner || action == "replace" && ask.Owner
+		for _, other := range t.queue.rows {
+			if other.batch == b && other.ask != nil && other.take(other.ask, b.answer(other.ask)) {
+				other.answered()
+			}
+		}
 	}
 	t.next()
 	t.changed()
@@ -827,6 +898,15 @@ func (r *transfer) take(ask *question, action string) bool {
 		return false
 	}
 	return true
+}
+
+// answered lets r go on. Tab.mu is held.
+func (r *transfer) answered() {
+	if r.ask = nil; r.all[0].state == markSkipped {
+		r.end(RowSkipped, nil)
+	} else {
+		r.State = RowWaiting
+	}
 }
 
 // CancelTransfers cancels rows, or all without IDs. It never waits for the server.

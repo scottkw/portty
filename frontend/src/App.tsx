@@ -86,6 +86,7 @@ import { DesktopTab } from './components/DesktopTab'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
+import { TransferDetailsDialog } from './components/TransferDetailsDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
 import type { UpdateStatus } from './components/UpdateBanner'
@@ -271,6 +272,7 @@ function App(): React.ReactElement {
   const sftpOpeningRef = useRef(new Set<string>())
   // Phase 30: the connection of each SFTP tab, by its ID in Go.
   const [sftpStates, setSftpStates] = useState<Record<string, SFTPState>>({})
+  const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string } | null>(null)
   // When each session's tab last became active, as a rising number: a row click goes to the highest.
   const lastActiveRef = useRef<Record<string, number>>({})
   const activeSeqRef = useRef(0)
@@ -1532,7 +1534,7 @@ function App(): React.ReactElement {
   }
   const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question, conflict: sftpStates[saveTab.sftp.id]?.conflict }
   const dialogOpen = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
-    sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
+    sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0 || sftpDetails !== null
   const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
     const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
     return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
@@ -1944,7 +1946,7 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="sftp">
-                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} />
+                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} onDetails={(row, name) => setSftpDetails({ tab: id, row, name })} />
               </ErrorBoundary>
             </div>
           )
@@ -2022,9 +2024,10 @@ function App(): React.ReactElement {
         <ConflictDialog
           key={`${asking.id} ${asking.conflict.id}`}
           conflict={asking.conflict}
-          onAnswer={(action) => void AnswerSFTPConflict(asking.id, asking.conflict!.id, action, false)}
+          onAnswer={(action, all) => void AnswerSFTPConflict(asking.id, asking.conflict!.id, action, all)}
         />
       )}
+      {sftpDetails && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
 
       {/* Portty 28: connections exist only in the Mac app. A cancelled delete leaves focus on its row. */}
       {mode !== 'web' && sheet && (

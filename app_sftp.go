@@ -275,7 +275,7 @@ func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {
 }
 
 // AnswerSFTPConflict answers the open question id of a transfer: replace, skip,
-// keep_both or cancel. all is for "Apply to all", which isn't offered yet.
+// merge, keep_both or cancel. all is "Apply to all".
 func (a *App) AnswerSFTPConflict(tab string, id int, action string, all bool) {
 	if t := a.sftpTabs().Get(tab); t != nil {
 		t.AnswerConflict(id, action, all)
@@ -294,6 +294,14 @@ func (a *App) RetrySFTPTransfers(tab string, rows []int) {
 	if t := a.sftpTabs().Get(tab); t != nil {
 		t.RetryTransfers(rows)
 	}
+}
+
+// SFTPTransferDetails lists what of a folder's row wasn't copied.
+func (a *App) SFTPTransferDetails(tab string, row int) sftptab.Details {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Details(row)
+	}
+	return sftptab.Details{Failed: []sftptab.Detail{}, Skipped: []sftptab.Detail{}}
 }
 
 // ClearSFTPTransfers empties the list, but for what isn't finished.

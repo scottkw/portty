@@ -294,8 +294,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   }, [got, folder, message])
 
   const copyWord = side === 'mac' ? 'Upload' : 'Download'
-  // Folders come with 30-05. Until then a selection with one can't be copied at all, so that none is left out without a word.
-  const copyable = !down && into !== null && chosen.some((i) => i.kind === 'file') && !chosen.some((i) => i.kind === 'folder')
+  const copyable = !down && into !== null && chosen.some((i) => i.kind === 'file' || i.kind === 'folder')
   const starting = useRef(false)
   const copy = async () => {
     if (!copyable || !folder || still || starting.current) return

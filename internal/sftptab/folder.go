@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -22,7 +23,7 @@ type piece struct {
 	size  int64
 	mode  fs.FileMode // a folder's, at the source
 	state mark
-	why   string // failed: the reason
+	why   string // why it failed, the last time that it did
 
 	in int32 // the folder it is in; -1 for the first
 
@@ -111,7 +112,16 @@ func (t *Tab) walk(ctx context.Context, r *transfer, src place) error {
 		if p := &r.all[i]; p.kind != "folder" || p.read || p.state != markOpen && p.state != markCopied {
 			continue
 		}
-		items, err := list(ctx, src, r.way(i, false))
+		way := r.way(i, false)
+		if r.all[i].why != "" && i > 0 { // failed before: its permissions may be others by now
+			if in, err := src.sub(way[:len(way)-1]...); err == nil {
+				if is, err := in.lstat(r.all[i].name); err == nil {
+					r.all[i].mode = is.mode.Perm()
+				}
+				in.close()
+			}
+		}
+		items, err := list(ctx, src, way)
 		if err != nil && (i == 0 || stops(ctx, err)) {
 			return err
 		}
@@ -434,4 +444,65 @@ type Detail struct {
 	Reason string `json:"reason"` // names a copy that is left, too
 }
 
-func (t *Tab) Details(row int) Details { return Details{} }
+// Details lists what of a folder's row failed or was left out, and every copy that is
+// left somewhere in it.
+func (t *Tab) Details(row int) Details {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	d := Details{Failed: []Detail{}, Skipped: []Detail{}}
+	i := slices.IndexFunc(t.queue.rows, func(r *transfer) bool { return r.ID == row })
+	if i < 0 {
+		return d
+	}
+	r := t.queue.rows[i]
+	left := map[int][]string{}
+	for _, n := range r.notes {
+		left[n.piece] = append(left[n.piece], n.text(r.all[n.piece].name))
+	}
+	for i := range r.all {
+		p := &r.all[i]
+		why, list, more := "", &d.Failed, &d.MoreFailed
+		switch {
+		case p.state == markFailed:
+			why = p.why
+		case p.state == markSkipped:
+			list, more = &d.Skipped, &d.MoreSkipped
+			switch p.kind {
+			case "link":
+				why = errIsLink.Error()
+			case "other":
+				why = errNotAFile.Error()
+			default:
+				why = "you chose Skip"
+			}
+		case len(left[i]) == 0:
+			continue
+		case p.state == markOpen:
+			why = "it wasn't copied"
+		}
+		if len(*list) == maxDetails {
+			*more++
+			continue
+		}
+		way := r.way(i, false)
+		at, _ := shown(strings.Join(way[min(1, len(way)-1):], "/"))
+		if why != "" && len(left[i]) > 0 {
+			why += ". "
+		}
+		*list = append(*list, Detail{at, why + strings.Join(left[i], " ")})
+	}
+	return d
+}
+
+// text says in a sentence what is left of a file name, as the page does for a row.
+func (n note) text(name string) string {
+	part, _ := shown(n.part)
+	name, _ = shown(name)
+	switch {
+	case n.unsure:
+		return fmt.Sprintf("The new file is there as “%s” or still as “%s”.", name, part)
+	case n.whole:
+		return fmt.Sprintf("The new file is still there as “%s”.", part)
+	}
+	return fmt.Sprintf("An unfinished copy may be left as “%s”.", part)
+}
