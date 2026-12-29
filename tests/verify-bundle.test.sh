@@ -216,6 +216,10 @@ fake_case() {
   local app out rc total tagged
   app=$(make_app "fake$PASS$FAIL" 14.0 14.0 app.portty.Portty arm64)
   build_macho "$app/Contents/Helpers/helper" 14.0 arm64
+  if [[ -z "${CASE_NO_NOTICES:-}" ]]; then
+    mkdir -p "$app/Contents/Resources"
+    echo notices >"$app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
+  fi
   out=$(env PATH="$WORK/bin:${CASE_PATH:-$PATH}" FAKE_DR="$V12_DR" FAKE_ENT="$ENT" "$@" \
     /bin/bash "$GATE" "$app" "${CASE_MODE:---signed}" 2>&1)
   rc=$?
@@ -245,6 +249,7 @@ fake_case "no Timestamp= line fails FAIL: timestamp" "timestamp" FAKE_TIMESTAMP=
 fake_case "entitlements plus com.apple.security.get-task-allow fail FAIL: entitlements" "entitlements" FAKE_ENT="$WORK/ent-taskallow.plist"
 fake_case "entitlements without network.server fail FAIL: entitlements" "entitlements" FAKE_ENT="$WORK/ent-noserver.plist"
 fake_case "bundle identifier app.portty.Other fails FAIL: identifier" "identifier" FAKE_ID=app.portty.Other
+CASE_NO_NOTICES=1 fake_case "no THIRD_PARTY_NOTICES.txt fails FAIL: notices" "notices"
 fake_case "codesign --verify exiting 1 fails FAIL: unsigned" "unsigned" FAKE_VERIFY_RC=1
 
 # Per-file: only the nested helper is bad; the main executable and bundle stay good, so the
@@ -321,6 +326,35 @@ if grep -qF -- '--deep' "$LOG" || grep -qF 'readme.txt' "$LOG"; then
   fail "no deep flag and the text resource is never signed" "log: $(cat "$LOG")"
 else
   pass "no deep flag and the text resource is never signed"
+fi
+
+# The licence notices go in before the first signature, or the bundle's seal would not cover them.
+NOTICES=Contents/Resources/THIRD_PARTY_NOTICES.txt
+APP=$(make_app notices 14.0 14.0 app.portty.Portty arm64)
+LOG="$WORK/notices.log"
+: >"$LOG"
+env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" FAKE_SEE="$APP/$NOTICES" SIGN_IDENTITY="Test Identity" bash "$SIGNER" "$APP" >/dev/null 2>&1
+RC=$?
+if [[ $RC -eq 0 && $(grep -c '^present$' "$LOG.seen") -eq 2 && $(grep -c . "$LOG.seen") -eq 2 ]] &&
+  cmp -s "$SCRIPT_DIR/../THIRD_PARTY_NOTICES.txt" "$APP/$NOTICES"; then
+  pass "THIRD_PARTY_NOTICES.txt is in the bundle before the first codesign call"
+else
+  fail "THIRD_PARTY_NOTICES.txt is in the bundle before the first codesign call" "rc $RC, log: $(cat "$LOG")"
+fi
+
+# A copy of the signer in a source tree without the notices.
+mkdir -p "$WORK/nonotices/scripts" "$WORK/nonotices/build"
+cp "$SIGNER" "$WORK/nonotices/scripts/"
+cp "$ENT" "$WORK/nonotices/build/"
+APP=$(make_app nonoticesapp 14.0 14.0 app.portty.Portty arm64)
+LOG="$WORK/nonotices.log"
+: >"$LOG"
+OUT=$(env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" SIGN_IDENTITY="Test Identity" bash "$WORK/nonotices/scripts/sign-bundle.sh" "$APP" 2>&1)
+RC=$?
+if [[ $RC -eq 1 && "$OUT" == *"ERROR: licence notices not found"* && ! -s "$LOG" ]]; then
+  pass "a source tree without THIRD_PARTY_NOTICES.txt exits 1 and signs nothing"
+else
+  fail "a source tree without THIRD_PARTY_NOTICES.txt exits 1 and signs nothing" "rc $RC, out: $OUT, log: $(cat "$LOG")"
 fi
 
 APP=$(make_app noident 14.0 14.0 app.portty.Portty arm64)

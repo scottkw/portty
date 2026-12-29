@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/sftptab"
@@ -16,7 +19,8 @@ import (
 // sftpApp is an app whose SFTP tabs see a scratch folder as this Mac's home.
 func sftpApp(t *testing.T) (app *App, home string) {
 	t.Helper()
-	testutil.ScratchSSH(t, "") // the stand-in Keychain
+	// The stand-in Keychain, and a way to no server at all.
+	testutil.ScratchSSH(t, "Host *\n  ProxyCommand /usr/bin/false\n")
 	t.Setenv("HOME", t.TempDir())
 	home = t.TempDir()
 	old := sftpHome
@@ -79,6 +83,58 @@ func TestOpenSFTPTab(t *testing.T) {
 		if res.ID != "" || res.Error != c.code || res.Detail == "" || (c.detail != "" && res.Detail != c.detail) {
 			t.Errorf("%s: %+v", name, res)
 		}
+	}
+}
+
+// From the saved connection to both home folders, over a real /usr/bin/ssh.
+func TestSFTP_EndToEnd(t *testing.T) {
+	app, home := sftpApp(t)
+	serverHome, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(home, "here.txt"), filepath.Join(serverHome, "there.txt")} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(serverHome)})
+	states := make(chan sftptab.State, 16)
+	app.emitEventFunc = func(name string, data any) {
+		if name == "sftp:state" {
+			states <- data.(sftptab.State)
+		}
+	}
+	tab := app.OpenSFTPTab(saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto}), "").ID
+	for up := false; !up; {
+		select {
+		case s := <-states:
+			if up = s.Link == sftptab.LinkUp; s.Tab != tab || s.Link == sftptab.LinkFailed || s.Question != nil {
+				t.Fatalf("state %+v", s)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("never up")
+		}
+	}
+	if s := app.SFTPState(tab); s.Link != sftptab.LinkUp {
+		t.Errorf("a page that has just mounted gets %+v", s)
+	}
+	for side, want := range map[string]string{"mac": "here.txt", "server": "there.txt"} {
+		res := app.OpenSFTPFolder(tab, side, sftptab.Where{})
+		if res.Problem.Code != "" || len(res.Folder.Items) != 1 || res.Folder.Items[0].Name != want {
+			t.Errorf("%s: %+v", side, res)
+		}
+	}
+	app.CloseSFTPTab(tab)
+	if out, _ := exec.Command("/usr/bin/pgrep", "-P", strconv.Itoa(os.Getpid()), "-x", "ssh").Output(); len(out) != 0 {
+		t.Errorf("ssh is still running: %s", out)
+	}
+	// All of these are harmless without the tab.
+	app.ConnectSFTP(tab)
+	app.CancelSFTPConnect(tab)
+	app.AnswerSFTPQuestion(tab, 1, true, "x")
+	if s := app.SFTPState(tab); s.Link != "" {
+		t.Errorf("a closed tab: %+v", s)
 	}
 }
 
