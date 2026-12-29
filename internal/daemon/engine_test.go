@@ -1359,7 +1359,7 @@ func TestImportSession_FailureForgetsAdopted(t *testing.T) {
 	}
 	e := NewSessionEngine()
 	meta := pty.AdoptMeta{ID: "in03", Pid: cmd.Process.Pid}
-	if _, _, err := e.importSession(meta, "n", "", relay.HubState{SessionID: "in03"}, r, w); err == nil {
+	if _, _, err := e.importSession(meta, "n", "", nil, relay.HubState{SessionID: "in03"}, r, w); err == nil {
 		t.Fatal("an invalid hub state imported")
 	}
 	if got := e.backend.(*pty.NativePTYBackend).List(); len(got) != 0 {

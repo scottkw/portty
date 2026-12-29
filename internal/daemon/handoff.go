@@ -172,7 +172,7 @@ const (
 	maxFrame           = 64 << 20
 	maxSessionFrame    = relay.HandoffStateMaxBytes // its 1 MiB slack also covers the session's metadata
 	maxHandoffSessions = 256
-	maxHandoffText     = 4 << 10 // session name, workDir
+	maxHandoffText     = 4 << 10 // session name, workDir, ssh texts
 	// IN-01: HELLO is read before the peer is checked and READY carries only
 	// a digest per session, so neither gets maxFrame.
 	maxHelloFrame = 4 << 10
@@ -205,6 +205,10 @@ type hsSession struct {
 	CreatedAt              time.Time
 	Pid                    int
 	Hub                    relay.HubState
+	// SSH is what an SSH session connected to (additive; an older build sends
+	// none). The lock never comes from it: it comes from CLI, which every
+	// build sends (importSession, markIfShell).
+	SSH *SSHInfo
 }
 
 type hsReady struct{ Digests map[string][32]byte }
@@ -672,7 +676,7 @@ func (o *oldHandoff) sendSession(i int) error {
 	if err != nil {
 		return err
 	}
-	m := hsSession{ID: e.id, Name: e.name, WorkDir: e.workDir, CLI: e.sess.CLI, CreatedAt: e.sess.CreatedAt, Pid: pid, Hub: st}
+	m := hsSession{ID: e.id, Name: e.name, WorkDir: e.workDir, CLI: e.sess.CLI, CreatedAt: e.sess.CreatedAt, Pid: pid, Hub: st, SSH: e.ssh}
 	sum, err := writeSessionFrame(o.c, m)
 	if err != nil {
 		return fmt.Errorf("session %s: %w", relay.DiagID(e.id), err)
@@ -983,7 +987,7 @@ func runTakeover(ctx context.Context, d takeoverDeps) int {
 			return t.fail(takeoverImport, why)
 		}
 		meta := pty.AdoptMeta{ID: m.ID, CLI: m.CLI, CreatedAt: m.CreatedAt, Pid: m.Pid}
-		sess, hub, err := t.a.engine.importSession(meta, m.Name, m.WorkDir, m.Hub, files[0], files[1])
+		sess, hub, err := t.a.engine.importSession(meta, m.Name, m.WorkDir, m.SSH, m.Hub, files[0], files[1])
 		if err != nil {
 			return t.fail(takeoverImport, err.Error())
 		}
@@ -1158,6 +1162,8 @@ func (t *takeover) invalid(m hsSession) string {
 		return "session " + relay.DiagID(m.ID) + " without a valid pid"
 	case len(m.Name) > maxHandoffText || len(m.WorkDir) > maxHandoffText || len(m.CLI) > maxHandoffText:
 		return "session " + relay.DiagID(m.ID) + " metadata over the cap"
+	case m.SSH != nil && max(len(m.SSH.Alias), len(m.SSH.Name), len(m.SSH.Server)) > maxHandoffText:
+		return "session " + relay.DiagID(m.ID) + " ssh metadata over the cap"
 	}
 	return ""
 }

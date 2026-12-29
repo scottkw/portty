@@ -36,6 +36,10 @@ type SessionEngine struct {
 	mu              sync.RWMutex
 	tabNames        map[string]string // sessionID -> display name
 	sessionWorkDirs map[string]string // sessionID -> EvalSymlinks-resolved absolute WorkDir (Phase 118 / FS-02)
+	// sshInfos holds what each SSH session connected to, set once when it
+	// starts or arrives in a handoff and never changed. Shell sessions have no
+	// entry.
+	sshInfos map[string]*SSHInfo
 
 	startMinimized     bool           // persisted start-minimized preference
 	appearance         string         // persisted Appearance override: system|light|dark ("" reads as system)
@@ -210,6 +214,7 @@ func NewSessionEngine() *SessionEngine {
 		manager:         relay.NewHubManager(),
 		tabNames:        make(map[string]string),
 		sessionWorkDirs: make(map[string]string),
+		sshInfos:        make(map[string]*SSHInfo),
 		// Fresh install: loadSettingsFromDisk returns early when settings.json
 		// is missing or unreadable, so start from the defaults it would merge.
 		pluginSettings: defaultPluginSettings(),
@@ -232,12 +237,12 @@ func (e *SessionEngine) CreateSession(ctx context.Context, name, workDir string,
 		// OSC 7 cwd reports (PATH-01); never for test spawns like /bin/cat.
 		env = append(env, e.zshEnv()...)
 	}
-	return e.spawn(ctx, name, workDir, cliPath, args, env, cols, rows, onExit)
+	return e.spawn(ctx, name, workDir, cliPath, args, env, nil, cols, rows, onExit)
 }
 
 // spawn starts cliPath in a new PTY session with its hub, for a shell and for
-// an SSH tab. Empty workDir is the home directory.
-func (e *SessionEngine) spawn(ctx context.Context, name, workDir, cliPath string, args, env []string, cols, rows int, onExit func(string, int)) (string, error) {
+// an SSH tab (ssh non-nil). Empty workDir is the home directory.
+func (e *SessionEngine) spawn(ctx context.Context, name, workDir, cliPath string, args, env []string, ssh *SSHInfo, cols, rows int, onExit func(string, int)) (string, error) {
 	if workDir == "" {
 		// WR-01: validate $HOME against known-useless values. On
 		// service-mode daemons (RESEARCH.md Pitfall 4) $HOME is often
@@ -294,6 +299,9 @@ func (e *SessionEngine) spawn(ctx context.Context, name, workDir, cliPath string
 	e.mu.Lock()
 	e.tabNames[id] = name
 	e.sessionWorkDirs[id] = resolvedWD
+	if ssh != nil {
+		e.sshInfos[id] = ssh
+	}
 	e.mu.Unlock()
 
 	e.watchSessionExit(id, sess, hub, onExit)
@@ -339,6 +347,7 @@ func (e *SessionEngine) watchSessionExit(id string, sess *pty.Session, hub *rela
 // handoffEntry is one live session a handoff moves (handoff.go).
 type handoffEntry struct {
 	id, name, workDir string
+	ssh               *SSHInfo
 	sess              *pty.Session
 	hub               *relay.Hub
 }
@@ -358,7 +367,7 @@ func (e *SessionEngine) handoffEntries() []handoffEntry {
 			continue
 		}
 		if hub, ok := e.manager.Get(s.ID); ok {
-			out = append(out, handoffEntry{id: s.ID, name: e.tabNames[s.ID], workDir: e.sessionWorkDirs[s.ID], sess: s, hub: hub})
+			out = append(out, handoffEntry{id: s.ID, name: e.tabNames[s.ID], workDir: e.sessionWorkDirs[s.ID], ssh: e.sshInfos[s.ID], sess: s, hub: hub})
 		}
 	}
 	return out
@@ -368,7 +377,7 @@ func (e *SessionEngine) handoffEntries() []handoffEntry {
 // and stages its hub from st: nothing reads the PTY until the hub's Start
 // after COMMIT. On success it owns master and slave; on error it has closed
 // them without signalling the shell.
-func (e *SessionEngine) importSession(meta pty.AdoptMeta, name, workDir string, st relay.HubState, master, slave *os.File) (*pty.Session, *relay.Hub, error) {
+func (e *SessionEngine) importSession(meta pty.AdoptMeta, name, workDir string, ssh *SSHInfo, st relay.HubState, master, slave *os.File) (*pty.Session, *relay.Hub, error) {
 	nb, ok := e.backend.(*pty.NativePTYBackend)
 	if !ok {
 		_, _ = master.Close(), slave.Close()
@@ -394,6 +403,9 @@ func (e *SessionEngine) importSession(meta pty.AdoptMeta, name, workDir string, 
 	e.mu.Lock()
 	e.tabNames[id] = name
 	e.sessionWorkDirs[id] = workDir
+	if ssh != nil {
+		e.sshInfos[id] = ssh
+	}
 	e.mu.Unlock()
 	return sess, hub, nil
 }
@@ -467,6 +479,7 @@ func (e *SessionEngine) ListSessions() []SessionInfo {
 			// Phase 131 / GRID-02: e.mu.RLock is already held via defer at the top
 			// of this function — map read is safe without acquiring a new lock.
 			WorkDir: e.sessionWorkDirs[s.ID],
+			SSH:     e.sshInfos[s.ID],
 		})
 	}
 	return result
@@ -494,6 +507,7 @@ func (e *SessionEngine) KillSession(id string) error {
 	e.mu.Lock()
 	delete(e.tabNames, id)
 	delete(e.sessionWorkDirs, id) // Phase 118 / FS-02
+	delete(e.sshInfos, id)
 	e.mu.Unlock()
 
 	return nil

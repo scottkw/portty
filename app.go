@@ -41,6 +41,8 @@ type SessionInfo struct {
 	ExitCode    *int   `json:"exitCode,omitempty"`
 	Duration    *int   `json:"duration,omitempty"`
 	WorkDir     string `json:"workDir"`
+	// SSH is set for an SSH session; nil is a shell session.
+	SSH *daemon.SSHInfo `json:"ssh,omitempty"`
 }
 
 // RemoteSession is a session on a remote tailnet peer.
@@ -1198,6 +1200,7 @@ func (a *App) ListSessionsChecked() ([]SessionInfo, error) {
 			ExitCode:    s.ExitCode,
 			Duration:    s.Duration,
 			WorkDir:     s.WorkDir,
+			SSH:         s.SSH,
 		}
 	}
 	return result, nil

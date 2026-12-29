@@ -85,7 +85,7 @@ func TestLockdown_UnknownCommandLocks(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = w.Close(); _ = r.Close() })
 		meta := pty.AdoptMeta{ID: c.id, Pid: cmd.Process.Pid, CLI: c.cli}
-		sess, hub, err := e.importSession(meta, "n", "", idleHubState(t, c.id), r, w)
+		sess, hub, err := e.importSession(meta, "n", "", nil, idleHubState(t, c.id), r, w)
 		if err != nil {
 			t.Fatalf("%s: import: %v", c.id, err)
 		}

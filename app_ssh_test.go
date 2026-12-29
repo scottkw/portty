@@ -226,6 +226,25 @@ func TestCreateSSHSession_DaemonOutdated(t *testing.T) {
 	}
 }
 
+// The app copies session fields one by one; a missed one is dropped silently.
+func TestListSessionsChecked_CopiesSSH(t *testing.T) {
+	testutil.ScratchSSH(t, "Host box\n  HostName 127.0.0.1\n  Port 1\n")
+	app := testApp(t)
+	res := app.CreateSSHSession(daemon.SSHSessionRequest{Alias: "box", Name: "My box"})
+	if res.SessionID == "" {
+		t.Fatalf("CreateSSHSession = %+v", res)
+	}
+	t.Cleanup(func() { _ = app.client.KillSession(res.SessionID) })
+	list, err := app.ListSessionsChecked()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+	want := daemon.SSHInfo{Alias: "box", Name: "My box", Server: "box"}
+	if got := list[0].SSH; got == nil || *got != want {
+		t.Errorf("ssh = %+v, want %+v", got, want)
+	}
+}
+
 // ssh-run is internal: the daemon starts it, nobody types it.
 func TestSSHRun_HiddenFromUsage(t *testing.T) {
 	old := os.Stderr

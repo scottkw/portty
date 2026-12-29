@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -213,5 +214,115 @@ func TestSSHSessionClient_Errors(t *testing.T) {
 		case !errors.As(err, &e) || e.Code != c.code || e.Detail != c.detail:
 			t.Errorf("%d: %v, want code %s detail %q", c.status, err, c.code, c.detail)
 		}
+	}
+}
+
+func TestSSHSession_ListCarriesServer(t *testing.T) {
+	testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	api, client, _ := testDaemon(t)
+	sshID := createSSH(t, client)
+	shellID, err := client.CreateSession("shell", "", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := SSHInfo{Alias: "box", Name: "My box", Server: "box"}
+	// Renaming the tab leaves what was captured at connect.
+	if err := client.RenameSession(sshID, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	list := listByID(t, client)
+	if got := list[sshID].SSH; got == nil || *got != want {
+		t.Errorf("ssh session: ssh = %+v, want %+v", got, want)
+	}
+	if got := list[shellID].SSH; got != nil {
+		t.Errorf("shell session: ssh = %+v, want none", got)
+	}
+	rec := httptest.NewRecorder()
+	api.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sessions/"+shellID, nil))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"ssh"`) {
+		t.Errorf("shell session JSON %d %s, want no ssh key", rec.Code, rec.Body)
+	}
+
+	if err := client.KillSession(sshID); err != nil {
+		t.Fatal(err)
+	}
+	e := api.engine
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	_, info := e.sshInfos[sshID]
+	_, name := e.tabNames[sshID]
+	_, dir := e.sessionWorkDirs[sshID]
+	if info || name || dir {
+		t.Errorf("after the kill: ssh %v, name %v, dir %v; want none", info, name, dir)
+	}
+}
+
+func TestSSHSession_HandoffKeepsLockAndServer(t *testing.T) {
+	testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	s := newHandoffScene(t, tickScript(false))
+	id := createSSH(t, s.client)
+	sess, ok := s.old.engine.registry.Get(id)
+	if !ok {
+		t.Fatal("no session")
+	}
+	s.mu.Lock()
+	s.extraPids = append(s.extraPids, sess.Pid())
+	s.mu.Unlock()
+	waitOutput(t, s.client, id, "ready")
+	before := listByID(t, s.client)[id]
+
+	n, code := s.takeover(BuildVersion)
+	if code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+
+	list := listByID(t, NewDaemonClient(s.socket))
+	got := list[id]
+	if got.State != "running" || got.Name != before.Name || got.SSH == nil || before.SSH == nil || *got.SSH != *before.SSH {
+		t.Errorf("after = %+v (%+v), before %+v (%+v)", got, got.SSH, before, before.SSH)
+	}
+	if list[s.ids[0]].SSH != nil {
+		t.Errorf("the shell session got ssh data: %+v", list[s.ids[0]].SSH)
+	}
+	for sid, want := range map[string]bool{id: false, s.ids[0]: true} {
+		hub, ok := n.engine.manager.Get(sid)
+		if !ok {
+			t.Fatal("no hub after the handoff")
+		}
+		if unlocked(hub) != want {
+			t.Errorf("session %s: unlocked = %v, want %v", sid, !want, want)
+		}
+	}
+}
+
+// A server's name stays on this Mac: what the share server lists holds the
+// session name only.
+func TestSSHSession_SharedListHasNoServer(t *testing.T) {
+	const alias = "zz-private-server"
+	testutil.ScratchSSH(t, fmt.Sprintf("Host %s\n  HostName 127.0.0.1\n  Port 1\n", alias))
+	api, client := shareTestDaemon(t)
+	id, err := client.CreateSSHSession(SSHSessionRequest{Alias: alias, Name: "office tab"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, client, id, "Press Return") // held, so it stays running
+	u, token := linkParts(t, mustShare(t, client, id).URL)
+	for _, path := range []string{"/api/sessions", "/api/sessions/" + id + "/info", "/api/sessions/meta"} {
+		r, err := insecureNoRedirectClient().Get(u.Scheme + "://" + u.Host + path + "?cap=" + token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK || !strings.Contains(string(body), "office tab") {
+			t.Errorf("%s = %d %s, want the shared session", path, r.StatusCode, body)
+		}
+		if strings.Contains(string(body), alias) || strings.Contains(string(body), `"ssh"`) {
+			t.Errorf("%s names the server: %s", path, body)
+		}
+	}
+	if len(api.engine.ListSessions()) != 1 {
+		t.Error("want one session")
 	}
 }

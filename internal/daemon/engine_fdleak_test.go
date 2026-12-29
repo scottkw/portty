@@ -197,7 +197,7 @@ func TestEngine_PTYFDsReleased(t *testing.T) {
 		}
 		rm, rs := passFDs(t, master, slave)
 		meta := pty.AdoptMeta{ID: id, CLI: sess.CLI, CreatedAt: sess.CreatedAt, Pid: pid}
-		_, nhub, err := nw.importSession(meta, "fd", "", st, rm, rs)
+		_, nhub, err := nw.importSession(meta, "fd", "", nil, st, rm, rs)
 		if err != nil {
 			t.Fatalf("importSession: %v", err)
 		}

@@ -29,6 +29,7 @@ import (
 	"github.com/scottkw/portty/internal/capability"
 	"github.com/scottkw/portty/internal/fdpass"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/testutil"
 )
 
 // Two daemons in one test process (09-04). The old daemon serves a temp
@@ -1299,5 +1300,59 @@ func TestTakeover_FinalizeDeniesRelayPort(t *testing.T) {
 	}
 	if n := dialed.Load(); n != 0 {
 		t.Fatalf("the relay port was dialled %d time(s)", n)
+	}
+}
+
+// Phase 28: the SSH field is additive, so builds with and without it read each
+// other's session frames.
+func TestHandoff_SessionFrameCompat(t *testing.T) {
+	type oldSession struct {
+		ID, Name, WorkDir, CLI string
+		CreatedAt              time.Time
+		Pid                    int
+		Hub                    relay.HubState
+	}
+	var buf bytes.Buffer
+	if err := writeFrame(&buf, frameSession, oldSession{ID: "from-old", Name: "n", Pid: 2}); err != nil {
+		t.Fatal(err)
+	}
+	var m hsSession
+	if err := readFrame(&buf, frameSession, &m, maxSessionFrame); err != nil || m.ID != "from-old" || m.SSH != nil {
+		t.Errorf("old frame read as %+v, %v; want no SSH", m, err)
+	}
+	if err := writeFrame(&buf, frameSession, hsSession{ID: "to-old", Pid: 2, SSH: &SSHInfo{Alias: "a", Name: "n", Server: "s"}}); err != nil {
+		t.Fatal(err)
+	}
+	var o oldSession
+	if err := readFrame(&buf, frameSession, &o, maxSessionFrame); err != nil || o.ID != "to-old" || o.Pid != 2 {
+		t.Errorf("new frame read by the old shape as %+v, %v", o, err)
+	}
+}
+
+func TestHandoff_SSHTextOverCap(t *testing.T) {
+	big := strings.Repeat("a", maxHandoffText+1)
+	frame := func(info *SSHInfo) hsSession {
+		return hsSession{ID: "s", Pid: 2, Hub: relay.HubState{SessionID: "s"}, SSH: info}
+	}
+	tk := &takeover{}
+	if why := tk.invalid(frame(&SSHInfo{Name: "n", Server: "s"})); why != "" {
+		t.Errorf("a normal SSH frame is refused: %s", why)
+	}
+	for name, info := range map[string]*SSHInfo{"name": {Name: big}, "alias": {Alias: big}, "server": {Server: big}} {
+		if tk.invalid(frame(info)) == "" {
+			t.Errorf("an oversized SSH %s passes", name)
+		}
+	}
+
+	// And none can be created, so an update never meets a session it can't move.
+	testutil.ScratchSSH(t, "")
+	api, client, _ := testDaemon(t)
+	_, err := client.CreateSSHSession(SSHSessionRequest{Alias: "box", Name: strings.Repeat("a", maxSSHText+1)})
+	var e *SSHSessionError
+	if !errors.As(err, &e) || e.Code != SSHErrInvalid {
+		t.Errorf("err = %v, want %s", err, SSHErrInvalid)
+	}
+	if got := api.engine.ListSessions(); len(got) != 0 {
+		t.Errorf("sessions = %+v, want none", got)
 	}
 }
