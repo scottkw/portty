@@ -1,11 +1,13 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CommandLineIcon, ComputerDesktopIcon, GlobeAltIcon, PlusIcon, SignalIcon } from '@heroicons/react/24/outline'
 import type { Tab } from './TabBar'
-import type { SessionInfo } from '../wailsjs/go/main/App'
+import type { ConnectionList, SessionInfo } from '../wailsjs/go/main/App'
+import type { ConnectionRow } from '../lib/connections'
 import type { RemotePeerSessions, RemoteSession } from '../lib/remoteSession'
 import type { TailscaleHealth } from '../lib/tailscale'
 import { DESKTOP_ROW_LINES, desktopConnectHost, peerColorIndex, shortHost, type DesktopRowState, type PeerView } from '../lib/sidebarPeers'
 import { peerSnapshotHost } from '../lib/peerSnapshots'
+import { ConnectionsGroup } from './ConnectionsGroup'
 import { ContextMenu, isMenuKey } from './ContextMenu'
 import { InlineSessionName } from './InlineSessionName'
 
@@ -60,6 +62,10 @@ interface SidebarProps {
   onOpenDesktop?: (peer: RemotePeerSessions) => void
   /** DVWR-01: the last state each peer's desktop reported, keyed by connect host; a non-ready one mutes the row. */
   desktopStates?: Record<string, DesktopRowState>
+  /** Portty 28: the Connections group renders only when App passes this; null until the first read. */
+  connections?: ConnectionList | null
+  onOpenConnection?: (row: ConnectionRow) => void
+  onConnectNew?: (row: ConnectionRow) => void
 }
 
 export function Sidebar({
@@ -78,6 +84,9 @@ export function Sidebar({
   reconnectingHost = null,
   onOpenDesktop,
   desktopStates,
+  connections,
+  onOpenConnection,
+  onConnectNew,
 }: SidebarProps): React.ReactElement {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; invoker: HTMLElement } | null>(null)
@@ -90,6 +99,61 @@ export function Sidebar({
   const activePeer = activeTab?.type === 'web-session' && activeTab.peerHost
     ? { host: peerSnapshotHost(activeTab), id: activeTab.sessionId }
     : null
+
+  // A long list must not hide the active session's row. The row can arrive after its tab.
+  const listRef = useRef<HTMLDivElement>(null)
+  const activeListed = sessions.some((s) => s.id === activeLocalId)
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeTab?.id, activeListed])
+
+  // One row for a session, under This Mac (shell) or under its connection (SSH).
+  function sessionRow(s: SessionInfo): React.ReactElement {
+    const name = s.name || 'shell'
+    if (editingId === s.id) {
+      return (
+        <li key={s.id}>
+          <div className="sidebar__row sidebar__row--editing">
+            <CommandLineIcon className="sidebar__row-icon" aria-hidden="true" />
+            <InlineSessionName
+              id={s.id}
+              name={name}
+              editing
+              onEditingChange={(on) => { if (!on) setEditingId(null) }}
+              onRenamed={(n) => onRename(s.id, n)}
+            />
+          </div>
+        </li>
+      )
+    }
+    return (
+      <li key={s.id}>
+        <button
+          type="button"
+          className="sidebar__row"
+          aria-current={s.id === activeLocalId ? 'page' : undefined}
+          onClick={() => onOpenLocal(s.id, s.name)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setMenu({ id: s.id, x: e.clientX, y: e.clientY, invoker: e.currentTarget })
+          }}
+          onKeyDown={(e) => {
+            if (!isMenuKey(e)) return
+            e.preventDefault()
+            const r = e.currentTarget.getBoundingClientRect()
+            setMenu({ id: s.id, x: r.left, y: r.bottom, invoker: e.currentTarget })
+          }}
+        >
+          <CommandLineIcon className="sidebar__row-icon" aria-hidden="true" />
+          <span className="sidebar__row-name" title={name} onDoubleClick={() => setEditingId(s.id)}>{name}</span>
+          {s.webEnabled && (
+            <SignalIcon className="sidebar__row-icon" role="img" aria-hidden={false} aria-label="Shared" />
+          )}
+        </button>
+      </li>
+    )
+  }
+  const shells = sessions.filter((s) => !s.ssh)
 
   const footerText =
     tailscaleHealth === null
@@ -104,9 +168,9 @@ export function Sidebar({
       <button type="button" className="sidebar__hide" aria-label="Hide Sidebar" title="Hide Sidebar" onClick={onHide}>
         <SidebarToggleIcon />
       </button>
-      <div className="sidebar__list">
+      <div className="sidebar__list" ref={listRef}>
         <section
-          className={`sidebar__group${sessions.length === 0 ? ' sidebar__group--empty' : ''}`}
+          className={`sidebar__group${shells.length === 0 ? ' sidebar__group--empty' : ''}`}
           aria-labelledby="sidebar-group-local"
         >
           <div className="sidebar__group-head">
@@ -127,7 +191,7 @@ export function Sidebar({
             </button>
           </div>
           <ul className="sidebar__rows">
-            {sessions.length === 0 && !hideNewSessionRow && (
+            {shells.length === 0 && !hideNewSessionRow && (
               <li>
                 <button
                   type="button"
@@ -142,51 +206,7 @@ export function Sidebar({
                 </button>
               </li>
             )}
-            {sessions.map((s) => {
-              const name = s.name || 'shell'
-              if (editingId === s.id) {
-                return (
-                  <li key={s.id}>
-                    <div className="sidebar__row sidebar__row--editing">
-                      <CommandLineIcon className="sidebar__row-icon" aria-hidden="true" />
-                      <InlineSessionName
-                        id={s.id}
-                        name={name}
-                        editing
-                        onEditingChange={(on) => { if (!on) setEditingId(null) }}
-                        onRenamed={(n) => onRename(s.id, n)}
-                      />
-                    </div>
-                  </li>
-                )
-              }
-              return (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className="sidebar__row"
-                    aria-current={s.id === activeLocalId ? 'page' : undefined}
-                    onClick={() => onOpenLocal(s.id, s.name)}
-                    onContextMenu={(e) => {
-                      e.preventDefault()
-                      setMenu({ id: s.id, x: e.clientX, y: e.clientY, invoker: e.currentTarget })
-                    }}
-                    onKeyDown={(e) => {
-                      if (!isMenuKey(e)) return
-                      e.preventDefault()
-                      const r = e.currentTarget.getBoundingClientRect()
-                      setMenu({ id: s.id, x: r.left, y: r.bottom, invoker: e.currentTarget })
-                    }}
-                  >
-                    <CommandLineIcon className="sidebar__row-icon" aria-hidden="true" />
-                    <span className="sidebar__row-name" title={name} onDoubleClick={() => setEditingId(s.id)}>{name}</span>
-                    {s.webEnabled && (
-                      <SignalIcon className="sidebar__row-icon" role="img" aria-hidden={false} aria-label="Shared" />
-                    )}
-                  </button>
-                </li>
-              )
-            })}
+            {shells.map(sessionRow)}
           </ul>
         </section>
 
@@ -269,6 +289,16 @@ export function Sidebar({
             )}
           </ul>
         </section>
+
+        {connections !== undefined && (
+          <ConnectionsGroup
+            connections={connections}
+            sessions={sessions}
+            onOpen={(row) => onOpenConnection?.(row)}
+            onConnectNew={(row) => onConnectNew?.(row)}
+            renderSession={sessionRow}
+          />
+        )}
       </div>
 
       {menu && (() => {
