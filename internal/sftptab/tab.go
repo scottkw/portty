@@ -15,8 +15,6 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/pkg/sftp"
-
 	"github.com/scottkw/portty/internal/sshconn"
 )
 
@@ -242,20 +240,20 @@ func (t *Tab) run(ctx context.Context) (why sshconn.SFTPError) {
 		errors.As(err, &why)
 		return why
 	}
-	client, err := sftp.NewClientPipe(conn, conn)
+	server, err := newRemote(conn)
 	if err == nil {
-		t.up(client)
-		_ = client.Wait()
+		t.up(server)
+		_ = server.client.Wait()
 	}
 	_ = conn.Close()
 	return conn.Err()
 }
 
-// up makes client the server's side.
-func (t *Tab) up(client *sftp.Client) {
+// up makes server the server's side.
+func (t *Tab) up(server remote) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.server = &pane{side: remote{client}}
+	t.server = &pane{side: server}
 	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkUp} })
 }
 

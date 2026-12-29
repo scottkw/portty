@@ -2,6 +2,7 @@ package sftptab
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"path"
 	"strconv"
@@ -15,6 +16,12 @@ import (
 // long as the server likes, also in its write; the pane leaves it, and the end
 // of the connection ends it.
 type remote struct{ client *sftp.Client }
+
+// newRemote starts SFTP on conn, which leads to a server.
+func newRemote(conn io.ReadWriteCloser) (remote, error) {
+	client, err := sftp.NewClientPipe(conn, conn)
+	return remote{client}, err
+}
 
 // home is where the server puts a new connection, as a full path whatever it says.
 func (r remote) home() (string, error) {

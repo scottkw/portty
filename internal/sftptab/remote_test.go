@@ -51,12 +51,12 @@ func connected(t *testing.T, tab *Tab, serve func(io.ReadWriteCloser)) {
 		defer theirs.Close()
 		serve(theirs)
 	}()
-	client, err := sftp.NewClientPipe(ours, ours)
+	server, err := newRemote(ours)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = client.Close() })
-	tab.up(client)
+	t.Cleanup(func() { _ = server.client.Close() })
+	tab.up(server)
 }
 
 func goServer(t *testing.T, tab *Tab, w Where) Folder {
