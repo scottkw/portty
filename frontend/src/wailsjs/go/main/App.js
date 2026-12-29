@@ -13,9 +13,13 @@ export const GetRelayPort            = ()    => Call('main.App.GetRelayPort', []
 export const ListSessionsChecked     = ()    => Call('main.App.ListSessionsChecked', [])
 export const GetRelayPortChecked     = ()    => Call('main.App.GetRelayPortChecked', [])
 
-// Portty 28: SSH connections. Neither rejects; CreateSSHSession returns an errorCode result.
+// Portty 28: SSH connections. None reject; they return results with a reason.
 export const ListConnections         = ()    => Call('main.App.ListConnections', [])
 export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession', [req])
+export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
+export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
+export const ValidateConnection      = (c)   => Call('main.App.ValidateConnection', [c])
+export const ChooseKeyFile           = ()    => Call('main.App.ChooseKeyFile', [])
 
 // CT disclosure bound methods
 export const HasCTDisclosure        = ()                    => Call('main.App.HasCTDisclosure', [])

@@ -1162,7 +1162,7 @@ func (t *takeover) invalid(m hsSession) string {
 		return "session " + relay.DiagID(m.ID) + " without a valid pid"
 	case len(m.Name) > maxHandoffText || len(m.WorkDir) > maxHandoffText || len(m.CLI) > maxHandoffText:
 		return "session " + relay.DiagID(m.ID) + " metadata over the cap"
-	case m.SSH != nil && max(len(m.SSH.Alias), len(m.SSH.Name), len(m.SSH.Server)) > maxHandoffText:
+	case m.SSH != nil && max(len(m.SSH.Alias), len(m.SSH.ConnectionID), len(m.SSH.Name), len(m.SSH.Server)) > maxHandoffText:
 		return "session " + relay.DiagID(m.ID) + " ssh metadata over the cap"
 	}
 	return ""

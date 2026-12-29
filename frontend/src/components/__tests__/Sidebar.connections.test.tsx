@@ -35,7 +35,7 @@ function render(overrides: Partial<Props> = {}) {
     onShareToggle: vi.fn(),
     onNewSession: vi.fn(),
     tailscaleHealth: { connected: true, hasCerts: true, ip: '100.64.0.1', domain: 'a.tail1.ts.net' },
-    connections: { hosts: ['box'], configStatus: 'ok' },
+    connections: { hosts: ['box'], configStatus: 'ok', saved: [], savedStatus: 'ok', savedPath: '' },
     onOpenConnection: vi.fn(),
     onConnectNew: vi.fn(),
     ...overrides,
@@ -153,11 +153,11 @@ describe('Sidebar: Connections', () => {
     const { c, rerender } = render({ connections: null })
     const notes = () => Array.from(group(c, 'Connections')!.querySelectorAll('li'), (li) => li.textContent)
     expect(notes()).toEqual([])
-    rerender({ connections: { hosts: [], configStatus: 'none' } })
+    rerender({ connections: { hosts: [], configStatus: 'none', saved: [], savedStatus: 'ok', savedPath: '' } })
     expect(notes()).toEqual(['Hosts in ~/.ssh/config also appear here.'])
-    rerender({ connections: { hosts: [], configStatus: 'unreadable' } })
+    rerender({ connections: { hosts: [], configStatus: 'unreadable', saved: [], savedStatus: 'ok', savedPath: '' } })
     expect(notes()).toEqual(["Couldn't read ~/.ssh/config, so its hosts aren't listed. Check that you can open the file."])
-    rerender({ connections: { hosts: ['box'], configStatus: 'partial' } })
+    rerender({ connections: { hosts: ['box'], configStatus: 'partial', saved: [], savedStatus: 'ok', savedPath: '' } })
     expect(notes()).toEqual(["Some of ~/.ssh/config couldn't be read. Check the files it includes.", 'boxconfig'])
   })
 

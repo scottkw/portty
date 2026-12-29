@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,12 +16,14 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/relay"
@@ -203,7 +206,8 @@ func TestListConnections_FilesUnchanged(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PORTTY_TEST_SSH_DIR", dir)
 
-	want := ConnectionList{Hosts: []string{"box"}, ConfigStatus: sshconn.ConfigOK}
+	want := ConnectionList{Hosts: []string{"box"}, ConfigStatus: sshconn.ConfigOK,
+		Saved: []SavedConnection{}, SavedStatus: sshconn.CatalogOK, SavedPath: savedPathShown}
 	if got := app.ListConnections(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ListConnections = %+v, want %+v", got, want)
 	}
@@ -231,7 +235,7 @@ func TestListConnections_FilesUnchanged(t *testing.T) {
 func TestListConnections_NoConfig(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	b, err := json.Marshal((&App{}).ListConnections())
-	if want := `{"hosts":[],"configStatus":"none"}`; err != nil || string(b) != want {
+	if want := `{"hosts":[],"configStatus":"none","saved":[],"savedStatus":"ok","savedPath":"` + savedPathShown + `"}`; err != nil || string(b) != want {
 		t.Errorf("JSON %s, %v; want %s", b, err, want)
 	}
 }
@@ -326,5 +330,190 @@ func TestSSHRun_LaunchModeIsCLI(t *testing.T) {
 	mode, args, err := launchMode((sshconn.Target{Host: "box", Port: 2222}).RunArgs())
 	if mode != modeCLI || err != nil || len(args) != 5 || args[0] != sshconn.RunCommand {
 		t.Errorf("launchMode = %d, %v, %v; want the CLI with the arguments kept", mode, args, err)
+	}
+}
+
+const savedPathShown = "~/Library/Application Support/portty/connections.json"
+
+// savedFile is where the bindings keep connections under the test's HOME.
+func savedFile() string { return filepath.Join(configDir(), "connections.json") }
+
+func saveOK(t *testing.T, app *App, c sshconn.Connection) string {
+	t.Helper()
+	res := app.SaveConnection(c)
+	if res.ID == "" || res.Error != "" || len(res.FieldErrors) != 0 {
+		t.Fatalf("SaveConnection = %+v", res)
+	}
+	return res.ID
+}
+
+// CONN-01 and CONN-04, from the sheet's save to a server on 127.0.0.1.
+func TestSSH_SavedConnection(t *testing.T) {
+	dir := testutil.ScratchSSH(t, "")
+	srv := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "s3cret", Greeting: "welcome aboard\r\n"})
+	if err := os.WriteFile(filepath.Join(dir, "known_hosts"), []byte(srv.KnownHostsLine(srv.HostKey)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := testApp(t)
+	conn := saveOK(t, app, sshconn.Connection{Name: "Office", Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester", Auth: sshconn.AuthPassword})
+	res := app.CreateSSHSession(daemon.SSHSessionRequest{ConnectionID: conn, Name: "Office", Cols: 200, Rows: 24})
+	if res.SessionID == "" || res.ErrorCode != "" {
+		t.Fatalf("CreateSSHSession = %+v", res)
+	}
+	t.Cleanup(func() {
+		if session(t, app, res.SessionID).State == "running" {
+			_ = app.client.KillSession(res.SessionID)
+		}
+	})
+	v := joinViewer(t, app, res.SessionID)
+	v.expect("password:")
+	v.typeKeys("s3cret\r")
+	v.expect("welcome aboard")
+	list, err := app.ListSessionsChecked()
+	want := daemon.SSHInfo{ConnectionID: conn, Name: "Office", Server: "tester@127.0.0.1"}
+	if err != nil || len(list) != 1 || list[0].SSH == nil || *list[0].SSH != want {
+		t.Errorf("list %+v, %v; want ssh %+v", list, err, want)
+	}
+}
+
+func TestCreateSSHSession_KeyMissing(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	app := testApp(t)
+	conn := saveOK(t, app, sshconn.Connection{Host: "127.0.0.1", Port: "1", Auth: sshconn.AuthKey, KeyFile: "~/.ssh/nope"})
+	res := app.CreateSSHSession(daemon.SSHSessionRequest{ConnectionID: conn, Name: "n"})
+	if want := (SSHSessionResult{ErrorCode: daemon.SSHErrKeyMissing, Detail: "~/.ssh/nope"}); res != want {
+		t.Errorf("result %+v, want %+v", res, want)
+	}
+	if list, err := app.ListSessionsChecked(); err != nil || len(list) != 0 {
+		t.Errorf("sessions %+v, %v", list, err)
+	}
+}
+
+func TestListConnections_Saved(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", User: "u", Auth: sshconn.AuthAuto})
+	got := app.ListConnections()
+	if got.SavedStatus != sshconn.CatalogOK || got.SavedPath != savedPathShown || len(got.Saved) != 1 {
+		t.Fatalf("list %+v", got)
+	}
+	b, err := json.Marshal(got.Saved[0])
+	want := `{"id":"` + id + `","name":"","host":"h","port":"","user":"u","auth":"auto","keyFile":"","displayName":"u@h"}`
+	if err != nil || string(b) != want {
+		t.Errorf("JSON %s, %v; want %s", b, err, want)
+	}
+
+	if err := os.WriteFile(savedFile(), []byte(`{"schemaVersion":1,"connections":{"a":{"host":"a b"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.ListConnections(); len(got.Saved) != 1 || got.Saved[0].FieldErrors["host"] == "" {
+		t.Errorf("invalid record: %+v", got.Saved)
+	}
+	if err := os.WriteFile(savedFile(), []byte(`{`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.ListConnections(); got.SavedStatus != sshconn.CatalogUnreadable || got.Saved == nil || len(got.Saved) != 0 {
+		t.Errorf("unreadable: %+v", got)
+	}
+}
+
+// readOnly makes the saved file's folder refuse writes until the test ends.
+func readOnly(t *testing.T) {
+	t.Helper()
+	dir := configDir()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
+func TestSaveConnection(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	res := app.SaveConnection(sshconn.Connection{Host: "a;b", Auth: sshconn.AuthAuto})
+	if res.ID != "" || res.FieldErrors["host"] == "" || res.Error != "" {
+		t.Errorf("bad field: %+v", res)
+	}
+	if _, err := os.Lstat(savedFile()); !os.IsNotExist(err) {
+		t.Errorf("a bad field wrote the file: %v", err)
+	}
+	saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	readOnly(t)
+	res = app.SaveConnection(sshconn.Connection{Host: "h2", Auth: sshconn.AuthAuto})
+	if res.ID != "" || res.Error == "" || strings.HasSuffix(res.Error, ".") || len(res.FieldErrors) != 0 {
+		t.Errorf("write error: %+v", res)
+	}
+}
+
+func TestDeleteConnection(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
+	if reason := app.DeleteConnection(id); reason != "" {
+		t.Fatalf("DeleteConnection = %q", reason)
+	}
+	if got := app.ListConnections().Saved; len(got) != 1 || got[0].ID != keep {
+		t.Errorf("after the delete: %+v", got)
+	}
+	readOnly(t)
+	if reason := app.DeleteConnection(keep); reason == "" || strings.HasSuffix(reason, ".") {
+		t.Errorf("write error: reason %q", reason)
+	}
+}
+
+func TestValidateConnection(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	app := &App{}
+	key := sshconn.Connection{Host: "h", Auth: sshconn.AuthKey, KeyFile: "~/key"}
+	if got := app.ValidateConnection(key); !got.KeyMissing || got.FieldErrors == nil || len(got.FieldErrors) != 0 {
+		t.Errorf("missing key: %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(home, "key"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.ValidateConnection(key); got.KeyMissing {
+		t.Errorf("key there: %+v", got)
+	}
+	key.KeyFile = "%h"
+	if got := app.ValidateConnection(key); got.KeyMissing || got.FieldErrors["keyFile"] == "" {
+		t.Errorf("bad path: %+v", got)
+	}
+}
+
+func TestChooseKeyFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	var opts wailsruntime.OpenDialogOptions
+	pick, pickErr := "", error(nil)
+	app := &App{ctx: context.Background(), openFileDialogFunc: func(_ context.Context, o wailsruntime.OpenDialogOptions) (string, error) {
+		opts = o
+		return pick, pickErr
+	}}
+	// No ~/.ssh yet: the panel refuses a folder that isn't there.
+	if got := app.ChooseKeyFile(); got != "" || opts.DefaultDirectory != home {
+		t.Errorf("cancel: %q, folder %q", got, opts.DefaultDirectory)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for picked, want := range map[string]string{
+		filepath.Join(home, ".ssh", "id"): "~/.ssh/id",
+		"/Volumes/k/id":                   "/Volumes/k/id",
+		home + "-other/id":                home + "-other/id",
+		"":                                "",
+	} {
+		pick = picked
+		if got := app.ChooseKeyFile(); got != want {
+			t.Errorf("%q: %q, want %q", picked, got, want)
+		}
+	}
+	if opts.DefaultDirectory != filepath.Join(home, ".ssh") || !opts.ShowHiddenFiles {
+		t.Errorf("panel %+v", opts)
+	}
+	pick, pickErr = "/x", errors.New("no panel")
+	if got := app.ChooseKeyFile(); got != "" {
+		t.Errorf("error: %q", got)
 	}
 }

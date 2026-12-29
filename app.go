@@ -94,6 +94,8 @@ type App struct {
 	// "Function injection" pattern, parallel to serviceControlFunc and
 	// statusFunc.
 	saveFileDialogFunc func(ctx context.Context, opts runtime.SaveDialogOptions) (string, error)
+	// openFileDialogFunc is the same seam for runtime.OpenFileDialog (the key file panel).
+	openFileDialogFunc func(ctx context.Context, opts runtime.OpenDialogOptions) (string, error)
 
 	// refreshTrayStateFunc allows unit tests to mock refreshTrayState().
 	// Defaults to nil (production path calls a.refreshTrayState() directly).
@@ -245,6 +247,7 @@ func NewApp() *App {
 	a := &App{
 		tailscaleCheckFunc:   defaultTailscaleCheck,
 		saveFileDialogFunc:   runtime.SaveFileDialog,
+		openFileDialogFunc:   runtime.OpenFileDialog,
 		sendNotificationFunc: sendNotification,
 		startupDone:          make(chan struct{}),
 		// The client only dials on use. Creating it here, before wails.Run,

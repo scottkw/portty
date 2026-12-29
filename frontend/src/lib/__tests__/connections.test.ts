@@ -9,7 +9,7 @@ function session(id: string, name: string, alias?: string, createdAt = '2026-01-
   }
 }
 
-const list = (hosts: string[], configStatus = 'ok') => ({ hosts, configStatus })
+const list = (hosts: string[], configStatus = 'ok') => ({ hosts, configStatus, saved: [], savedStatus: 'ok', savedPath: '' })
 const summary = (rows: ReturnType<typeof connectionRows>) => rows.map((r) => [r.key, r.kind, r.hint, r.sessions.map((s) => s.id)])
 
 describe('connectionRows', () => {

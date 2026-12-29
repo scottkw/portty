@@ -17,21 +17,56 @@ export interface SessionInfo {
   /** Phase 131 / GRID-02: EvalSymlinks-resolved session working directory. Used by the Hub to group session cards by working directory. */
   workDir: string
   /** Portty 28: set for an SSH session; absent is a shell session. */
-  ssh?: { alias?: string; name: string; server: string }
+  ssh?: { alias?: string; connectionId?: string; name: string; server: string }
 }
 
 // Portty 28: the hosts of ~/.ssh/config. configStatus is ok, none (no file), unreadable or partial
-// (an Include can't be read).
+// (an Include can't be read). savedStatus is ok, unreadable or newer (never written then);
+// savedPath is the saved connections' file, with ~.
 export interface ConnectionList {
   hosts: string[]
   configStatus: string
+  saved: SavedConnection[]
+  savedStatus: string
+  savedPath: string
 }
 export function ListConnections(): Promise<ConnectionList>
 
+// Portty 28: what the connection sheet shows and sends. port and keyFile are text as typed;
+// auth is auto, key or password.
+export interface Connection {
+  id: string
+  name: string
+  host: string
+  port: string
+  user: string
+  auth: string
+  keyFile: string
+}
+export interface SavedConnection extends Connection {
+  /** Go's: the name, else user@host or host. */
+  displayName: string
+  /** Field name to message; set means the record never connects. */
+  fieldErrors?: Record<string, string>
+}
+export interface SaveConnectionResult {
+  id: string
+  fieldErrors?: Record<string, string>
+  error: string
+}
+export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
+// '' or the reason it couldn't be deleted.
+export function DeleteConnection(id: string): Promise<string>
+export function ValidateConnection(c: Connection): Promise<{ fieldErrors: Record<string, string>; keyMissing: boolean }>
+// '~/…' or an absolute path, '' on cancel.
+export function ChooseKeyFile(): Promise<string>
+
 // Portty 28: CreateSSHSession never rejects and never opens a local shell instead. errorCode is
-// '' (sessionId set), invalid_connection, daemon_outdated or failed.
+// '' (sessionId set), invalid_connection, not_found, key_missing (detail is the path),
+// daemon_outdated or failed. The request names one connection: alias or connectionId.
 export interface SSHSessionRequest {
   alias?: string
+  connectionId?: string
   name: string
   cols?: number
   rows?: number

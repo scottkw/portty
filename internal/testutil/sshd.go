@@ -49,6 +49,9 @@ type SSHD struct {
 	sizes  [][2]int
 	typed  bytes.Buffer
 	auths  int
+	user   string
+	env    []string
+	keys   []ssh.PublicKey
 }
 
 // NewSSHSigner returns a fresh ed25519 key.
@@ -135,11 +138,12 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 
 	denied := errors.New("denied")
 	cfg := &ssh.ServerConfig{
-		AuthLogCallback: func(_ ssh.ConnMetadata, method string, _ error) {
+		AuthLogCallback: func(c ssh.ConnMetadata, method string, _ error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.user = c.User()
 			if method != "none" { // the client's probe for the method list
-				s.mu.Lock()
 				s.auths++
-				s.mu.Unlock()
 			}
 		},
 	}
@@ -153,6 +157,11 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 	}
 	if len(o.AuthorizedKeys) > 0 {
 		cfg.PublicKeyCallback = func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			s.mu.Lock()
+			if !slices.ContainsFunc(s.keys, func(k ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), key.Marshal()) }) {
+				s.keys = append(s.keys, key)
+			}
+			s.mu.Unlock()
 			if slices.ContainsFunc(o.AuthorizedKeys, func(k ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), key.Marshal()) }) {
 				return nil, nil
 			}
@@ -250,6 +259,12 @@ func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request,
 				s.size(p.Cols, p.Rows)
 			}
 		case "env":
+			var p struct{ Name, Value string }
+			if ssh.Unmarshal(req.Payload, &p) == nil {
+				s.mu.Lock()
+				s.env = append(s.env, p.Name+"="+p.Value)
+				s.mu.Unlock()
+			}
 		case "shell":
 			s.mu.Lock()
 			s.shells = append(s.shells, ch)
@@ -333,6 +348,28 @@ func (s *SSHD) AuthAttempts() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.auths
+}
+
+// User is the name the client last signed in as, or tried to.
+func (s *SSHD) User() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.user
+}
+
+// Env returns the variables the client asked to set, as "NAME=value".
+func (s *SSHD) Env() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.env)
+}
+
+// OfferedKeys returns each public key the client offered, in the order of the
+// first offer. It is filled only when the server has authorized keys.
+func (s *SSHD) OfferedKeys() []ssh.PublicKey {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.keys)
 }
 
 // Alias is a config block that names this server.

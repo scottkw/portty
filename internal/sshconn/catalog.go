@@ -53,6 +53,21 @@ func (c Connection) DisplayName() string {
 	return Target{Host: c.Host, User: c.User}.Server()
 }
 
+// FindKey resolves a saved key path against the home folder and reports
+// whether a file is there. A missing key stops the connect: ssh would skip it
+// and sign in another way.
+func FindKey(keyFile string) (path string, ok bool) {
+	if rest, found := strings.CutPrefix(keyFile, "~/"); found {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", false
+		}
+		keyFile = filepath.Join(home, rest)
+	}
+	fi, err := os.Stat(keyFile)
+	return keyFile, err == nil && !fi.IsDir()
+}
+
 // Entry is one saved connection with what is wrong with it; one with field
 // errors never connects.
 type Entry struct {

@@ -5,20 +5,30 @@ package daemon
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+
 	"github.com/scottkw/portty/internal/pty"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -324,5 +334,307 @@ func TestSSHSession_SharedListHasNoServer(t *testing.T) {
 	}
 	if len(api.engine.ListSessions()) != 1 {
 		t.Error("want one session")
+	}
+}
+
+// saveConnection stores c where the daemon reads it (the test's temp HOME).
+func saveConnection(t *testing.T, c sshconn.Connection) string {
+	t.Helper()
+	if c.Auth == "" {
+		c.Auth = sshconn.AuthAuto
+	}
+	id, err := sshconn.OpenCatalog(daemonConfigDir()).Save(c)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	return id
+}
+
+func createSaved(t *testing.T, client *DaemonClient, connectionID, name string) string {
+	t.Helper()
+	id, err := client.CreateSSHSession(SSHSessionRequest{ConnectionID: connectionID, Name: name, Cols: 200, Rows: 24})
+	if err != nil {
+		t.Fatalf("CreateSSHSession: %v", err)
+	}
+	return id
+}
+
+// typeInto writes keys to the session's terminal.
+func typeInto(t *testing.T, api *API, id, keys string) {
+	t.Helper()
+	sess, ok := api.engine.registry.Get(id)
+	if !ok {
+		t.Fatal("no session")
+	}
+	if _, err := sess.Write([]byte(keys)); err != nil {
+		t.Fatalf("type: %v", err)
+	}
+}
+
+// writeScratch writes one file of the scratch ssh folder.
+func writeScratch(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// scratchServer starts a server a connection to 127.0.0.1 reaches: its host key
+// is known, and config names the scratch key "cfg", which it accepts.
+func scratchServer(t *testing.T, o testutil.SSHDOptions, config func(srv *testutil.SSHD, key string) string) (*testutil.SSHD, string, ssh.PublicKey) {
+	t.Helper()
+	dir := testutil.ScratchSSH(t, "")
+	key := filepath.Join(dir, "cfg")
+	pub := testutil.NewSSHKeyFile(t, key)
+	o.AuthorizedKeys = append(o.AuthorizedKeys, pub)
+	srv := testutil.StartSSHD(t, o)
+	writeScratch(t, dir, "known_hosts", srv.KnownHostsLine(srv.HostKey))
+	text := "Host 127.0.0.1\n  IdentityFile " + key + "\n"
+	if config != nil {
+		text = config(srv, key)
+	}
+	writeScratch(t, dir, "config", text)
+	return srv, dir, pub
+}
+
+func TestSSHSession_SavedConnection(t *testing.T) {
+	srv, _, _ := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, nil)
+	api, client, _ := testDaemon(t)
+	conn := saveConnection(t, sshconn.Connection{Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester"})
+
+	// The tab's name may differ from the connection's.
+	id := createSaved(t, client, conn, "tester@127.0.0.1 2")
+	waitOutput(t, client, id, "ready")
+	waitOutput(t, client, id, fmt.Sprintf("Connecting to tester@127.0.0.1 port %d…", srv.Port))
+	if u := srv.User(); u != "tester" {
+		t.Errorf("signed in as %q", u)
+	}
+	want := SSHInfo{ConnectionID: conn, Name: "tester@127.0.0.1", Server: "tester@127.0.0.1"}
+	got := listByID(t, client)[id]
+	if got.SSH == nil || *got.SSH != want || got.Name != "tester@127.0.0.1 2" {
+		t.Errorf("session %q %+v, want %+v", got.Name, got.SSH, want)
+	}
+
+	named := saveConnection(t, sshconn.Connection{Name: "Office", Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester"})
+	namedID := createSaved(t, client, named, "")
+	got = listByID(t, client)[namedID]
+	if got.SSH == nil || got.SSH.Name != "Office" || got.Name != "Office" || got.SSH.Server != "tester@127.0.0.1" {
+		t.Errorf("named: %q %+v", got.Name, got.SSH)
+	}
+	if n := len(api.engine.ListSessions()); n != 2 {
+		t.Errorf("%d sessions", n)
+	}
+}
+
+// CONN-04: the config applies to a saved connection whose host matches, and
+// what the user typed wins. Checked by what the server saw.
+func TestSSHSession_ConfigOptionsApply(t *testing.T) {
+	srv, _, _ := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, func(s *testutil.SSHD, key string) string {
+		block := func(name string, port int) string {
+			return fmt.Sprintf("Host %s\n  HostName 127.0.0.1\n  Port %d\n  User cfguser\n  SetEnv PORTTY_MARK=%s\n  IdentityFile %s\n", name, port, name, key)
+		}
+		return block("cfgbox", s.Port) + block("overbox", 1)
+	})
+	_, client, _ := testDaemon(t)
+
+	waitOutput(t, client, createSaved(t, client, saveConnection(t, sshconn.Connection{Host: "cfgbox"}), ""), "ready")
+	if u, env := srv.User(), srv.Env(); u != "cfguser" || !slices.Contains(env, "PORTTY_MARK=cfgbox") {
+		t.Errorf("port and user empty: user %q, env %q; want the config's", u, env)
+	}
+
+	typed := saveConnection(t, sshconn.Connection{Host: "overbox", Port: strconv.Itoa(srv.Port), User: "typed"})
+	waitOutput(t, client, createSaved(t, client, typed, ""), "ready")
+	if u, env := srv.User(), srv.Env(); u != "typed" || !slices.Contains(env, "PORTTY_MARK=overbox") {
+		t.Errorf("typed port and user: user %q, env %q; want the typed ones and the config's SetEnv", u, env)
+	}
+}
+
+// countingAgent notes that ssh asked it for its keys.
+type countingAgent struct {
+	agent.Agent
+	lists atomic.Int32
+}
+
+func (a *countingAgent) List() ([]*agent.Key, error) {
+	a.lists.Add(1)
+	return a.Agent.List()
+}
+
+// scratchAgent runs an agent holding one new key on a socket in dir.
+func scratchAgent(t *testing.T, dir string) (*countingAgent, ssh.PublicKey) {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &countingAgent{Agent: agent.NewKeyring()}
+	if err := a.Add(agent.AddedKey{PrivateKey: priv}); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The supervisor keeps only a socket inside the resolved scratch folder.
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "a")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer c.Close()
+				_ = agent.ServeAgent(a, c)
+			}()
+		}
+	}()
+	t.Cleanup(func() { _ = l.Close(); wg.Wait() })
+	t.Setenv("SSH_AUTH_SOCK", sock)
+	return a, signer.PublicKey()
+}
+
+func TestSSHSession_KeyFile(t *testing.T) {
+	// A unix socket path holds about 100 bytes; the usual temp folder is too long.
+	short, err := os.MkdirTemp("/tmp", "pk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(short) })
+	t.Setenv("TMPDIR", short)
+
+	srv, dir, cfgPub := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, nil)
+	chosen := filepath.Join(dir, "chosen")
+	chosenPub := testutil.NewSSHKeyFile(t, chosen) // not authorized, so ssh goes on to the others
+	keys, agentPub := scratchAgent(t, dir)
+	api, client, _ := testDaemon(t)
+	connect := func(keyFile string) (string, error) {
+		conn := saveConnection(t, sshconn.Connection{Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester", Auth: sshconn.AuthKey, KeyFile: keyFile})
+		return client.CreateSSHSession(SSHSessionRequest{ConnectionID: conn, Cols: 200, Rows: 24})
+	}
+
+	id, err := connect(chosen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOutput(t, client, id, "ready")
+	offered := srv.OfferedKeys()
+	marshal := func(k ssh.PublicKey) string { return string(k.Marshal()) }
+	if len(offered) != 2 || marshal(offered[0]) != marshal(chosenPub) || marshal(offered[1]) != marshal(cfgPub) {
+		t.Errorf("%d keys offered, want the chosen one, then the config's", len(offered))
+	}
+	if slices.ContainsFunc(offered, func(k ssh.PublicKey) bool { return marshal(k) == marshal(agentPub) }) {
+		t.Error("another key of the agent was offered")
+	}
+	if keys.lists.Load() == 0 {
+		t.Error("ssh never asked the agent, so the check above proves nothing")
+	}
+
+	rec := &recordingBackend{SessionBackend: api.engine.backend}
+	api.engine.backend = rec
+	for _, path := range []string{filepath.Join(dir, "nope"), dir, "~/nope"} {
+		_, err := connect(path)
+		var e *SSHSessionError
+		if !errors.As(err, &e) || e.Code != SSHErrKeyMissing || e.Detail != path {
+			t.Errorf("%s: %v, want %s with the path as saved", path, err, SSHErrKeyMissing)
+		}
+	}
+	if len(rec.reqs) != 0 || len(api.engine.ListSessions()) != 1 {
+		t.Errorf("a missing key started something: %d processes, %d sessions", len(rec.reqs), len(api.engine.ListSessions()))
+	}
+}
+
+func TestSSHSession_PasswordOnly(t *testing.T) {
+	for name, c := range map[string]struct {
+		o              testutil.SSHDOptions
+		prompt, answer string
+	}{
+		"password":             {testutil.SSHDOptions{Password: "s3cret"}, "password:", "s3cret"},
+		"keyboard-interactive": {testutil.SSHDOptions{Question: "Code: ", Answer: "123456"}, "Code:", "123456"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.o.Greeting = "ready\r\n"
+			// The config names a key the server would take.
+			srv, _, _ := scratchServer(t, c.o, nil)
+			api, client, _ := testDaemon(t)
+			conn := saveConnection(t, sshconn.Connection{Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester", Auth: sshconn.AuthPassword})
+			id := createSaved(t, client, conn, "")
+			waitOutput(t, client, id, c.prompt)
+			typeInto(t, api, id, c.answer+"\r")
+			waitOutput(t, client, id, "ready")
+			if n := len(srv.OfferedKeys()); n != 0 {
+				t.Errorf("%d public keys offered", n)
+			}
+		})
+	}
+}
+
+func TestSSHSession_SavedRefused(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	api, client, _ := testDaemon(t)
+	rec := &recordingBackend{SessionBackend: api.engine.backend}
+	api.engine.backend = rec
+	refused := func(name, connectionID, code string) {
+		t.Helper()
+		_, err := client.CreateSSHSession(SSHSessionRequest{ConnectionID: connectionID, Name: "n"})
+		var e *SSHSessionError
+		if !errors.As(err, &e) || e.Code != code {
+			t.Errorf("%s: %v, want %s", name, err, code)
+		}
+	}
+	refused("unknown", "nope", SSHErrNotFound)
+	gone := saveConnection(t, sshconn.Connection{Host: "127.0.0.1", Port: "1"})
+	if err := sshconn.OpenCatalog(daemonConfigDir()).Delete(gone); err != nil {
+		t.Fatal(err)
+	}
+	refused("deleted", gone, SSHErrNotFound)
+
+	write := func(content string) {
+		writeScratch(t, daemonConfigDir(), "connections.json", content)
+	}
+	write(`{"schemaVersion":1,"connections":{
+		"option":{"host":"-oProxyCommand=x"},
+		"port":{"host":"127.0.0.1","port":"22"},
+		"user":{"host":"127.0.0.1","user":"-l"}}}`)
+	for _, id := range []string{"option", "port", "user"} {
+		refused(id, id, SSHErrInvalid)
+	}
+	write(`{`)
+	refused("unreadable file", "option", SSHErrFailed)
+
+	if len(rec.reqs) != 0 || len(api.engine.ListSessions()) != 0 {
+		t.Errorf("started %d processes, %d sessions", len(rec.reqs), len(api.engine.ListSessions()))
+	}
+}
+
+func TestSSHSession_OneReference(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	api, client, _ := testDaemon(t)
+	conn := saveConnection(t, sshconn.Connection{Host: "127.0.0.1", Port: "1"})
+	for name, req := range map[string]SSHSessionRequest{
+		"both":    {Alias: "box", ConnectionID: conn, Name: "n"},
+		"neither": {Name: "n"},
+	} {
+		_, err := client.CreateSSHSession(req)
+		var e *SSHSessionError
+		if !errors.As(err, &e) || e.Code != SSHErrInvalid {
+			t.Errorf("%s: %v, want %s", name, err, SSHErrInvalid)
+		}
+	}
+	if len(api.engine.ListSessions()) != 0 {
+		t.Error("a session started")
 	}
 }

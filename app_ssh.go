@@ -2,27 +2,124 @@ package main
 
 import (
 	"errors"
+	"log"
 	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/sshconn"
 )
 
 // ConnectionList is what the sidebar's Connections group lists: the host names
-// of ~/.ssh/config and how much of it could be read (a sshconn.Config* value).
+// of ~/.ssh/config and how much of it could be read (a sshconn.Config* value),
+// and the saved connections with the state of their file (sshconn.Catalog*).
 type ConnectionList struct {
-	Hosts        []string `json:"hosts"`
-	ConfigStatus string   `json:"configStatus"`
+	Hosts        []string          `json:"hosts"`
+	ConfigStatus string            `json:"configStatus"`
+	Saved        []SavedConnection `json:"saved"`
+	SavedStatus  string            `json:"savedStatus"`
+	SavedPath    string            `json:"savedPath"` // for the status line, with ~
 }
 
-// ListConnections reads the list afresh. It only reads files.
+// SavedConnection is one record with the name its row shows.
+type SavedConnection struct {
+	sshconn.Entry
+	DisplayName string `json:"displayName"`
+}
+
+func catalog() *sshconn.Catalog { return sshconn.OpenCatalog(configDir()) }
+
+// underHome writes a path under home as ~/…
+func underHome(path, home string) string {
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok && home != "" {
+		return "~/" + rest
+	}
+	return path
+}
+
+// ListConnections reads both lists afresh. It only reads files.
 func (a *App) ListConnections() ConnectionList {
+	file := catalog()
+	entries, savedStatus := file.List()
+	list := ConnectionList{Hosts: []string{}, ConfigStatus: sshconn.ConfigUnreadable, Saved: []SavedConnection{}, SavedStatus: savedStatus, SavedPath: file.Path()}
+	for _, e := range entries {
+		list.Saved = append(list.Saved, SavedConnection{Entry: e, DisplayName: e.DisplayName()})
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return ConnectionList{Hosts: []string{}, ConfigStatus: sshconn.ConfigUnreadable}
+		return list
 	}
-	hosts, status := sshconn.ListAliases(home)
-	return ConnectionList{Hosts: hosts, ConfigStatus: status}
+	list.SavedPath = underHome(list.SavedPath, home)
+	list.Hosts, list.ConfigStatus = sshconn.ListAliases(home)
+	return list
+}
+
+// SaveConnectionResult is the saved record's ID, or what is wrong with its
+// fields, or why the file couldn't be written.
+type SaveConnectionResult struct {
+	ID          string            `json:"id"`
+	FieldErrors map[string]string `json:"fieldErrors,omitempty"`
+	Error       string            `json:"error"`
+}
+
+// SaveConnection creates (empty ID) or changes a saved connection.
+func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
+	if errs := sshconn.Validate(c); len(errs) > 0 {
+		return SaveConnectionResult{FieldErrors: errs}
+	}
+	id, err := catalog().Save(c)
+	if err != nil {
+		return SaveConnectionResult{Error: err.Error()}
+	}
+	return SaveConnectionResult{ID: id}
+}
+
+// DeleteConnection deletes a saved connection; "" or the reason it couldn't.
+// Sessions to it keep running.
+func (a *App) DeleteConnection(id string) string {
+	if err := catalog().Delete(id); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// ConnectionCheck is what the sheet shows while its fields change.
+type ConnectionCheck struct {
+	FieldErrors map[string]string `json:"fieldErrors"`
+	KeyMissing  bool              `json:"keyMissing"` // no file at the key path; saving still works
+}
+
+// ValidateConnection judges the sheet's fields without writing anything.
+func (a *App) ValidateConnection(c sshconn.Connection) ConnectionCheck {
+	check := ConnectionCheck{FieldErrors: sshconn.Validate(c)}
+	if c.Auth == sshconn.AuthKey && check.FieldErrors["keyFile"] == "" {
+		_, found := sshconn.FindKey(c.KeyFile)
+		check.KeyMissing = !found
+	}
+	return check
+}
+
+// ChooseKeyFile opens the file panel in ~/.ssh and returns the chosen path,
+// with ~ for the home folder; "" on cancel.
+func (a *App) ChooseKeyFile() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Printf("choose key file: %v", err)
+		return ""
+	}
+	dir := filepath.Join(home, ".ssh")
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		dir = home // the panel refuses a folder that isn't there
+	}
+	path, err := a.openFileDialogFunc(a.ctx, runtime.OpenDialogOptions{DefaultDirectory: dir, ShowHiddenFiles: true})
+	if err != nil {
+		log.Printf("choose key file: %v", err)
+		return ""
+	}
+	return underHome(path, home)
 }
 
 // SSHSessionResult is the outcome of CreateSSHSession for the frontend: the new

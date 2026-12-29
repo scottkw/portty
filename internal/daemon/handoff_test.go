@@ -29,6 +29,7 @@ import (
 	"github.com/scottkw/portty/internal/capability"
 	"github.com/scottkw/portty/internal/fdpass"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -1329,6 +1330,48 @@ func TestHandoff_SessionFrameCompat(t *testing.T) {
 	}
 }
 
+// Phase 28: a saved connection's ID goes with its session, and a frame from a
+// build without the ID still reads.
+func TestHandoff_ConnectionID(t *testing.T) {
+	type oldSSHInfo struct{ Alias, Name, Server string }
+	type oldSession struct {
+		ID  string
+		Pid int
+		SSH *oldSSHInfo
+	}
+	var buf bytes.Buffer
+	if err := writeFrame(&buf, frameSession, oldSession{ID: "from-old", Pid: 2, SSH: &oldSSHInfo{Alias: "a", Name: "n", Server: "s"}}); err != nil {
+		t.Fatal(err)
+	}
+	var m hsSession
+	if err := readFrame(&buf, frameSession, &m, maxSessionFrame); err != nil || m.SSH == nil || *m.SSH != (SSHInfo{Alias: "a", Name: "n", Server: "s"}) {
+		t.Errorf("old frame read as %+v, %v", m.SSH, err)
+	}
+
+	testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	s := newHandoffScene(t, tickScript(false))
+	conn := saveConnection(t, sshconn.Connection{Name: "My box", Host: "box"})
+	id := createSaved(t, s.client, conn, "")
+	sess, ok := s.old.engine.registry.Get(id)
+	if !ok {
+		t.Fatal("no session")
+	}
+	s.mu.Lock()
+	s.extraPids = append(s.extraPids, sess.Pid())
+	s.mu.Unlock()
+	waitOutput(t, s.client, id, "ready")
+
+	if _, code := s.takeover(BuildVersion); code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+
+	want := SSHInfo{ConnectionID: conn, Name: "My box", Server: "box"}
+	if got := listByID(t, NewDaemonClient(s.socket))[id].SSH; got == nil || *got != want {
+		t.Errorf("after = %+v, want %+v", got, want)
+	}
+}
+
 func TestHandoff_SSHTextOverCap(t *testing.T) {
 	big := strings.Repeat("a", maxHandoffText+1)
 	frame := func(info *SSHInfo) hsSession {
@@ -1338,7 +1381,7 @@ func TestHandoff_SSHTextOverCap(t *testing.T) {
 	if why := tk.invalid(frame(&SSHInfo{Name: "n", Server: "s"})); why != "" {
 		t.Errorf("a normal SSH frame is refused: %s", why)
 	}
-	for name, info := range map[string]*SSHInfo{"name": {Name: big}, "alias": {Alias: big}, "server": {Server: big}} {
+	for name, info := range map[string]*SSHInfo{"name": {Name: big}, "alias": {Alias: big}, "server": {Server: big}, "connection": {ConnectionID: big}} {
 		if tk.invalid(frame(info)) == "" {
 			t.Errorf("an oversized SSH %s passes", name)
 		}

@@ -19,26 +19,31 @@ type SessionInfo struct {
 
 // SSHInfo describes an SSH session, captured when it connected.
 type SSHInfo struct {
-	Alias  string `json:"alias,omitempty"` // the ssh config alias
-	Name   string `json:"name"`            // the connection's name at connect
-	Server string `json:"server"`          // what the session connected to, at connect
+	Alias        string `json:"alias,omitempty"`        // the ssh config alias
+	ConnectionID string `json:"connectionId,omitempty"` // or the saved connection
+	Name         string `json:"name"`                   // the connection's name at connect
+	Server       string `json:"server"`                 // what the session connected to, at connect
 }
 
 // SSHSessionRequest is the request body for POST /ssh-sessions. It names a
 // connection and never carries a host, argument or option: the daemon builds
 // the command (CONN-05).
 type SSHSessionRequest struct {
-	Alias string `json:"alias,omitempty"`
-	Name  string `json:"name"`
-	Cols  int    `json:"cols,omitempty"`
-	Rows  int    `json:"rows,omitempty"`
+	// Exactly one of the two.
+	Alias        string `json:"alias,omitempty"`
+	ConnectionID string `json:"connectionId,omitempty"`
+	Name         string `json:"name"` // the tab's name; "" = the connection's
+	Cols         int    `json:"cols,omitempty"`
+	Rows         int    `json:"rows,omitempty"`
 }
 
 // SSH session error codes.
 const (
-	SSHErrInvalid  = "invalid_connection"
-	SSHErrOutdated = "daemon_outdated"
-	SSHErrFailed   = "failed"
+	SSHErrInvalid    = "invalid_connection"
+	SSHErrNotFound   = "not_found"
+	SSHErrKeyMissing = "key_missing" // detail = the path as saved
+	SSHErrOutdated   = "daemon_outdated"
+	SSHErrFailed     = "failed"
 )
 
 // SSHErrorResponse is the body of a failed POST /ssh-sessions.
