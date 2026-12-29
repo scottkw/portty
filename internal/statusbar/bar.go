@@ -16,8 +16,8 @@ import (
 const (
 	setScrollRegion   = "\033[%d;%dr" // DECSTBM: rows [top, bottom]
 	resetScrollRegion = "\033[r"      // DECSTBM reset to full terminal
-	cursorSave        = "\033[s"      // Save cursor position
-	cursorRestore     = "\033[u"      // Restore cursor position
+	cursorSave        = "\0337"       // DECSC; not CSI s, which Apple Terminal ignores
+	cursorRestore     = "\0338"       // DECRC; not CSI u, same reason
 	moveCursor        = "\033[%d;1H"  // Move to row r, column 1
 	eraseLineEntire   = "\033[2K"     // Erase entire current line
 	reverseVideo      = "\033[7m"     // Enable reverse video

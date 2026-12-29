@@ -250,3 +250,24 @@ func TestBar_ReservedRows(t *testing.T) {
 		t.Fatalf("unsized bar: ReservedRows = %d, output %q; want 0 and nothing drawn", got, buf.String())
 	}
 }
+
+// Apple Terminal ignores CSI s and CSI u: the cursor then stays on the bar's row after a redraw
+// and everything the session prints next is drawn there and erased (28-06).
+func TestBar_SavesCursorWithDECSC(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "notatty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	var buf safeBuf
+	bar := statusbar.New(&buf, statusbar.Options{Fd: f.Fd(), FallbackCols: 80, FallbackRows: 24})
+	bar.Start()
+	bar.Stop()
+	out := buf.String()
+	if strings.Contains(out, "\x1b[s") || strings.Contains(out, "\x1b[u") {
+		t.Errorf("output uses CSI s/u: %q", out)
+	}
+	if !strings.Contains(out, "\x1b7") || !strings.Contains(out, "\x1b8") {
+		t.Errorf("output does not save and restore the cursor with ESC 7/ESC 8: %q", out)
+	}
+}
