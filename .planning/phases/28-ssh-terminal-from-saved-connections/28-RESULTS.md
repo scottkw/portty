@@ -4,18 +4,18 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481, guest macOS 27.3 with SIP on. Evid
 
 ## Checks
 
-- check=signin-agent item=M-249 result=PENDING evidence=- note=-
-- check=signin-key item=M-249 result=PENDING evidence=- note=-
-- check=signin-passphrase item=M-249 result=PENDING evidence=- note=-
-- check=signin-password item=M-249 result=PENDING evidence=- note=-
-- check=signin-code item=M-249 result=PENDING evidence=- note=-
-- check=reopen item=M-249 result=PENDING evidence=- note=-
-- check=parity item=M-249 result=PENDING evidence=- note=-
-- check=newkey item=M-249 result=PENDING evidence=- note=-
-- check=changedkey item=M-250 result=PENDING evidence=- note=-
-- check=jump item=M-251 result=PENDING evidence=- note=-
-- check=jump-changedkey item=M-251 result=PENDING evidence=- note=-
-- check=dropped-fullscreen item=M-255 result=PENDING evidence=- note=-
+- check=signin-agent item=M-249 result=PASS evidence=evidence/vm-signin.log note=key only in the login agent, signed in from a Finder start
+- check=signin-key item=M-249 result=PASS evidence=evidence/vm-signin.log note=saved connection; port, user and SetEnv from the config applied; agent key not offered
+- check=signin-passphrase item=M-249 result=PASS evidence=evidence/vm-signin.log note=asked in the tab
+- check=signin-password item=M-249 result=PASS evidence=evidence/vm-signin.log note=wrong passwords: message stays until Return; right one signs in
+- check=signin-code item=M-249 result=PASS evidence=evidence/vm-signin.log note=PAM module asks Verification code, wrong then right
+- check=reopen item=M-249 result=PASS evidence=evidence/vm-signin.log note=window close and a new GUI process from Finder; after a new start the terminal needs a click
+- check=parity item=M-249 result=PASS evidence=evidence/vm-signin.log note=no difference from the shell tab; Portty has no bell handling in either
+- check=newkey item=M-249 result=PASS evidence=evidence/vm-signin.log note=no, then yes
+- check=changedkey item=M-250 result=PASS evidence=evidence/vm-signin.log note=warning although the config set StrictHostKeyChecking no and UserKnownHostsFile /dev/null
+- check=jump item=M-251 result=PASS evidence=evidence/vm-signin.log note=jump ssh runs with -F Portty file
+- check=jump-changedkey item=M-251 result=PASS evidence=evidence/vm-signin.log note=stopped with StrictHostKeyChecking no and with UserKnownHostsFile /dev/null on the jump host
+- check=dropped-fullscreen item=M-255 result=PARTIAL evidence=evidence/vm-signin.log note=the screen is usable and Portty's line is readable, but ssh's own message (why the link ended) is not visible after vim or top
 - check=localnet-prompt item=M-252 result=PENDING evidence=- note=-
 - check=localnet-window-closed item=M-252 result=PENDING evidence=- note=-
 - check=localnet-locked item=M-252 result=PENDING evidence=- note=-
@@ -35,3 +35,5 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481, guest macOS 27.3 with SIP on. Evid
 Continue at the first PENDING line.
 
 ## Unproven
+
+- Signing in with a key or an agent against anything but macOS OpenSSH servers on loopback.

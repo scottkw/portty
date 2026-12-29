@@ -3108,21 +3108,21 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. With a session running, close the window and open Portty again; then quit with Cmd-Q, confirm, and open Portty from Finder.
   4. Beside a shell tab, compare font, colors, find, zoom, resize (`stty size` on the server), rename, the bell notification, Save Terminal As, Close Tab and `exit`.
   PASS when: every method signs in at ssh's own question in the tab and no window or keychain dialog asks; after three wrong passwords ssh's message stays until Return; both times in step 3 the same session is under its connection, with its history, and takes typing; step 4 finds no difference from the shell tab.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29, Portty 2.9.1 in portty-test: PASS (.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md).
   - _Why not automatable:_ a real sshd with PAM, the login session's agent, a Finder start and the launchd service; the test binary may reach none of them.
 
 - **M-250** A changed host key stops the connection whatever the config says (SSHT-04; Claude runs it in the portty-test VM).
   1. Give a host `StrictHostKeyChecking no` and `UserKnownHostsFile /dev/null` in the config. Connect once and accept the fingerprint.
   2. Change that server's host key (a scratch sshd, never the system's) and connect again.
   PASS when: ssh's "REMOTE HOST IDENTIFICATION HAS CHANGED" warning is in the tab, nothing is signed in, and the tab waits for Return.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29, Portty 2.9.1 in portty-test: PASS (.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md).
   - _Why not automatable:_ a real sshd and the account's real `~/.ssh/known_hosts`, which no test may write.
 
 - **M-251** A jump host gets Portty's options too (SSHT-04, CONN-04; Claude runs it in the portty-test VM, with two sshds).
   1. Connect to a host with `ProxyJump` through a second sshd and work in the shell. In the process list, check the jump `ssh` has `-F` with Portty's file (`LogLevel DEBUG1` on the jump host shows it read).
   2. Change the jump host's key, set `StrictHostKeyChecking no` for it, and connect again. Repeat with `UserKnownHostsFile /dev/null` on the jump host.
   PASS when: step 1 connects and the jump `ssh` reads Portty's file; in step 2 both connects stop with ssh's warning about the jump host.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29, Portty 2.9.1 in portty-test: PASS (.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md).
   - _Why not automatable:_ no test on the developer's Mac opens a connection through a jump host; the tests only ask `ssh -G`.
 
 - **M-252** macOS's Local Network question (SSHT-01; Claude runs it in two VMs, a fresh clone for each case).
@@ -3149,7 +3149,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 - **M-255** A connection dropped inside a full-screen program leaves a usable screen (SSHT-01; Claude runs it in the portty-test VM).
   1. Run `vim`, then `top`, on the server and kill that connection's sshd process.
   PASS when: the tab is on the normal screen with a visible cursor, both messages are readable, the scrollback is intact, a mouse click types nothing, and Return closes the tab.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29, Portty 2.9.1 in portty-test: PARTIAL, ssh's own message is not visible after a full-screen program (.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md).
   - _Why not automatable:_ the reset is judged on the real terminal's screen; the order of the bytes is unit-tested (`TestRun_HoldOnFailure`).
 
 - **M-256** The look of the Connections group (CONN-01, CONN-03, CONN-05; Claude runs it in the portty-test VM).

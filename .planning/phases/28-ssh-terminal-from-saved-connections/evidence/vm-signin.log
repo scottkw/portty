@@ -1,0 +1,100 @@
+Phase 28, plan 06, task 2 (M-249, M-250, M-251, M-255). Portty 2.9.1 opened from Finder in portty-test,
+service under launchd, 2026-12-29 (guest UTC). All three sshd on the guest's loopback; written here as
+server (port 22), hop (port 2222), code (port 2223). Seen on screenshots of the app's window, clicked and
+typed through the screen helper. Guest home shown as ~. No password or code is written here.
+
+== newkey ==
+Click on the config host server. Tab: "Connecting to server…", "The authenticity of host 'server (server)' can't be
+established.", ED25519 fingerprint, "(yes/no/[fingerprint])?" with the cursor in the terminal (no click needed).
+"no" -> "Host key verification failed." and "Portty: ssh ended with an error. Press Return to close this tab.";
+the tab waited; Return closed it. Click again, "yes" -> "Warning: Permanently added ...", signed in.
+
+== signin-agent ==
+The same connect signed in with no question. The only copy of this key was in the guest's login agent (its
+private file was deleted before). The system sshd logged "Accepted publickey for sshcheck" with that key's
+fingerprint, for the source port the tab's $SSH_CONNECTION showed. This is the first run of the real
+login-session agent lookup, from a Finder start.
+
+== signin-key (and the config on a saved connection, CONN-04) ==
+Saved "keyfile": Host hop (the config alias), no port, no user, Key File chosen with Choose… (the panel opened
+in ~/.ssh with hidden files; the field got ~/.ssh/p28_file). Tab: fingerprint question for port 2222, then signed
+in. $SSH_CONNECTION ended in 2222 and $LC_P28 printed the value the config's SetEnv gives hop: port, user and an
+option from the config apply. sshd on 2222 logged the key file's fingerprint (the agent key was not offered:
+ssh ran with -i ~/.ssh/p28_file -o IdentitiesOnly=yes).
+
+== signin-passphrase ==
+Saved "passphrase". Tab: "Connecting to sshcheck@server…", "Enter passphrase for key '~/.ssh/p28_pass':",
+typed input not echoed, signed in. The system sshd logged this key's fingerprint.
+
+== signin-password ==
+Saved "password" (ssh ran with PubkeyAuthentication=no). Three wrong at "(sshcheck@server) Password:", three
+wrong at "sshcheck@server's password:" with "Permission denied, please try again.", then "Received disconnect
+from server ... Too many authentication failures" and Portty's closing line. The text stayed until Return. Again
+after 45 s: the right password at "(sshcheck@server) Password:" signed in.
+
+== signin-code ==
+Config host code. Fingerprint question, then "(sshcheck@code) Verification code:". A wrong code: the question
+came again. The right code: signed in, $SSH_CONNECTION ended in 2223. The question came from the test PAM module.
+No window and no keychain dialog appeared for any of the methods above. daemon.log holds neither the password nor
+the passphrase.
+
+== reopen ==
+Five SSH sessions. Window closed with the red button, Portty opened again from Finder: same tabs, same sessions
+under their connections, history there, typing worked. Cmd-Q: "Quit Portty? You have 5 active sessions running."
+with the five names; "Quit GUI Only" hides to the menu bar (the process stays, as for shells), so the GUI process
+was then ended with the rig's quit-gui (the service and the ssh processes kept their pids) and Portty was opened
+from Finder (new GUI pid): the same sessions under their connections, with history, and they took typing after
+a click in the terminal.
+
+== parity (SSH tab beside a shell tab) ==
+Same font and colours. stty size on the server and in the shell agreed (37 93; 34 81 after a window resize).
+Find (Cmd-F) marked the match, "1 of 1". Zoom (Cmd-Shift-= twice) 34 81 -> 31 72, back with Cmd-Shift-minus.
+Rename from the session menu (Rename, Share, End Session…) renamed row and tab. Tab menu: Rename, Save Terminal
+As…, Close Tab, End Session…; the saved file held the tab's text. Close Tab detached; the row brought it back
+with its history. "exit" closed tab and row at once. Bell: Portty has no bell handling; a BEL did nothing
+visible in either tab.
+Focus, the same for shell and SSH: a new SSH connection takes the keyboard; a sidebar click on a running session
+(shell or SSH), and closing a sheet (New Connection, or New Session for a shell), leave the keyboard outside the
+terminal until it is clicked.
+
+== changedkey ==
+Guest config for hop: StrictHostKeyChecking no and UserKnownHostsFile /dev/null. One connect signed in. Then the
+2222 sshd got a new host key. Next connect, ssh's own text in the tab:
+  WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!
+  ...
+  Offending ED25519 key in ~/.ssh/known_hosts:4
+  Host key for [hop]:2222 has changed and you have requested strict checking.
+  Host key verification failed.
+then Portty's closing line. Nothing signed in; the tab waited.
+
+== jump ==
+Old hop key back, both options removed. Config host behind (ProxyJump hop) signed in and the shell worked.
+Process list:
+  /usr/bin/ssh -F <tmp>/portty-ssh-N/config -- behind
+  /usr/bin/ssh -F <tmp>/portty-ssh-N/config -W [server]:22 hop        (child of the first)
+The jump ssh got the same -F file. With LogLevel DEBUG1 on hop its debug lines showed; the "Reading
+configuration data" line did not (that level takes effect after the config is read). That the file is
+obeyed is shown by jump-changedkey.
+
+== jump-changedkey ==
+New hop key and StrictHostKeyChecking no on hop. Connect to behind:
+  WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!
+  ...
+  Host key for [hop]:2222 has changed and you have requested strict checking.
+  Host key verification failed.
+  Connection closed by UNKNOWN port 65535
+then the closing line. The same again with UserKnownHostsFile /dev/null on hop instead (ssh -G on the guest's
+config alone says userknownhostsfile /dev/null for hop).
+
+== dropped-fullscreen (PARTIAL) ==
+On server: vim with mouse=a, and again top; each time the connection's sshd-session was killed (kill -9).
+Both times: the normal screen came back, cursor visible, the lines printed before the program were there, a mouse
+drag selected text and sent nothing, Portty's closing line was readable, Return closed the tab.
+ssh's own message was NOT visible either time.
+Control, the same kill at a shell prompt: "Connection to server closed by remote host." and "Connection to server
+closed." are on screen above the closing line. So ssh writes its message onto the full-screen program's page and
+Portty's reset then leaves that page.
+
+== after the checks ==
+shasum -c on the guest's ~/.ssh/config and include file, with the sums the check gave them: both OK. Portty
+changed neither.
