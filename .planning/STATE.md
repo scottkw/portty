@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 28
 current_phase_name: SSH Terminal from Saved Connections
 status: executing
-stopped_at: "Completed 28-01-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
-last_updated: "2026-12-29T00:36:20.805Z"
+stopped_at: "Completed 28-02-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
+last_updated: "2026-12-29T00:51:57.183Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 28 planned; Phase 27 waits for the office Mac
-state_head: ef4e1ba5dad6f094607fe5485d30e508345d76a1
+state_head: 68785a159f6ad11eb098683b615b21f4c191836a
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 12
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 28 (SSH Terminal from Saved Connections) — READY TO EXECUTE
-Plan: 2 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
+Plan: 3 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 28 planned; Phase 27 waits for the office Mac
 
@@ -175,6 +175,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 27 P02 | 12min | 4 tasks | 13 files |
 | Phase 27 P04 | 205min | 4 tasks | 16 files |
 | Phase 28 P01 | 37min | 4 tasks | 39 files |
+| Phase 28 P02 | 10min | 3 tasks | 24 files |
 
 ## Accumulated Context
 
@@ -432,6 +433,8 @@ Recent decisions affecting current work:
 - [Phase 27]: macOS does not kill a profile of another App ID (27.3, SIP on): only verify-launch.sh --static refuses it, so 27-06 M-245 must not say it is killed
 - [Phase 28]: A session is locked (no path click, no port grant) unless its command is /bin/zsh; the lock comes from CLI, never from the SSH data
 - [Phase 28]: The ssh-run flags are a contract between builds: only add
+- [Phase 28]: An Include only ssh can expand (% token or ${VAR}) makes the config status partial, so no host is called 'not listed' on a guess
+- [Phase 28]: A very long config alias shows 'From ~/.ssh/config' on hover, not its full name: the UI-SPEC's exact title wins over its long-text line
 
 ### Pending Todos
 
@@ -611,8 +614,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T00:36:20.757Z
-Stopped at: Completed 28-01-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)
+Last session: 2026-12-29T00:51:57.135Z
+Stopped at: Completed 28-02-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)
 Resume file: None
 
 ## Operator Next Steps
