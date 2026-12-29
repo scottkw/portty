@@ -19,7 +19,7 @@ import {
   MSG_PREVIEW,
   PREVIEW_CHUNK_MAX,
   type PreviewFrame,
-  MSG_PATH_CLICK,
+  MSG_PATH_CLICK, MSG_RECONNECT,
 } from './relayClient'
 import previewFixture from './__tests__/fixtures/preview-frames.json'
 import pathClickFixture from './__tests__/fixtures/path-click.json'
@@ -1629,5 +1629,61 @@ describe('MSG_PATH_CLICK (PATH-02)', () => {
       feed(new Uint8Array([0x20, ...enc.encode(JSON.stringify({ notice }))]))
     }
     expect(onPathNotice).not.toHaveBeenCalled()
+  })
+})
+
+// Phase 29 (SSHT-07): the link state arrives in the metadata, and one byte asks to reconnect.
+describe('SSH link state and Reconnect', () => {
+  class WS {
+    static OPEN = 1
+    static instances: WS[] = []
+    binaryType = ''
+    readyState = 1
+    onopen: (() => void) | null = null
+    onmessage: ((e: { data: ArrayBuffer }) => void) | null = null
+    onclose: ((e: { code: number; reason: string }) => void) | null = null
+    onerror: (() => void) | null = null
+    send = vi.fn()
+    close = vi.fn()
+    constructor(public url: string) { WS.instances.push(this) }
+  }
+  const meta = (m: object) => {
+    const f = new Uint8Array([0x20, ...new TextEncoder().encode(JSON.stringify(m))])
+    WS.instances[0].onmessage?.({ data: f.buffer as ArrayBuffer })
+  }
+  let client: RelayClient | null = null
+  const make = (cbs: Partial<RelayClientCallbacks> = {}) => {
+    client = new RelayClient(1, 's', { onOutput: vi.fn(), ...cbs }, { remote: true, reconnect: {} })
+    WS.instances[0].onopen?.()
+  }
+  beforeEach(() => { vi.useFakeTimers(); WS.instances = []; vi.stubGlobal('WebSocket', WS) })
+  afterEach(() => { client?.close(); client = null; vi.unstubAllGlobals(); vi.useRealTimers() })
+
+  it('reports the link of a replay and of a later meta; an unknown value is none', () => {
+    const onLink = vi.fn()
+    make({ onLink })
+    meta({ replay: 'full', link: 'lost' })
+    meta({ offset: 0 })
+    meta({ notice: 'path-too-large' })
+    meta({ link: 'connecting' })
+    meta({ link: 'up' })
+    meta({ link: 'gone' })
+    meta({ link: 'something-later' })
+    meta({ replay: 'delta' })
+    expect(onLink.mock.calls).toEqual([['lost'], ['connecting'], ['up'], ['gone'], [undefined], [undefined]])
+  })
+
+  it('sendReconnect sends one byte, only on an open socket', () => {
+    expect(MSG_RECONNECT).toBe(0x14)
+    make()
+    expect(client!.sendReconnect()).toBe(false) // the replay is not written yet
+    expect(WS.instances[0].send).not.toHaveBeenCalled()
+    meta({ replay: 'full' })
+    meta({ offset: 0 })
+    expect(client!.sendReconnect()).toBe(true)
+    expect(Array.from(WS.instances[0].send.mock.calls[0][0] as Uint8Array)).toEqual([0x14])
+    WS.instances[0].onclose?.({ code: 1006, reason: '' })
+    expect(client!.sendReconnect()).toBe(false)
+    expect(WS.instances[0].send).toHaveBeenCalledTimes(1)
   })
 })

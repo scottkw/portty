@@ -253,3 +253,44 @@ describe('SessionEndedBanner', () => {
     expect(reloadBtn(container)).toBeNull()
   })
 })
+
+// Phase 29 (SSHT-07, SSHT-08): a lost SSH link.
+describe('SessionEndedBanner SSH link', () => {
+  let container: HTMLElement
+  let root: Root
+
+  afterEach(() => {
+    flushSync(() => root.unmount())
+    container.remove()
+  })
+
+  const render = (props: object) => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    flushSync(() => { root.render(React.createElement(SessionEndedBanner, props)) })
+  }
+
+  it.each([
+    ['ssh-lost', 'SSH connection lost.'],
+    ['ssh-gone', "SSH connection lost. This tab can't reconnect."],
+  ])("kind '%s' has its fixed text and no dismiss button", (kind, text) => {
+    render({ kind })
+    expect(container.querySelector('[role="status"] .banner__message')?.textContent).toBe(text)
+    expect(container.querySelector('button')).toBeNull()
+  })
+
+  it('only ssh-lost offers Reconnect', () => {
+    const onReconnect = vi.fn()
+    render({ kind: 'ssh-gone', onReconnect })
+    expect(container.querySelector('button')).toBeNull()
+    flushSync(() => { root.render(React.createElement(SessionEndedBanner, { kind: 'ssh-lost', onReconnect })) })
+    const button = container.querySelector('button')!
+    expect(button.textContent).toBe('Reconnect')
+    flushSync(() => { button.click() })
+    expect(onReconnect).toHaveBeenCalledExactlyOnceWith(false)
+    flushSync(() => { root.render(React.createElement(SessionEndedBanner, { kind: 'ssh-lost', onReconnect, reconnectPressed: true })) })
+    flushSync(() => { button.click() })
+    expect(onReconnect).toHaveBeenCalledTimes(1)
+  })
+})
