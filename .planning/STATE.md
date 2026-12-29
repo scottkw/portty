@@ -4,17 +4,17 @@ milestone: v3.0
 milestone_name: SSH & SFTP
 current_phase: 29
 current_phase_name: Reconnect and Saved Credentials
-status: executing
-stopped_at: "Completed 29-05-PLAN.md (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)"
-last_updated: "2026-12-29T09:21:34.919Z"
-last_activity: 2026-12-28
-last_activity_desc: 29-01 done; a lost SSH tab comes back with Return
-state_head: 93dac00a95e5a4900927f6ff2688e4a9ba65143e
+status: verifying
+stopped_at: "Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)"
+last_updated: "2026-12-29T12:15:56.879Z"
+last_activity: 2026-12-29
+last_activity_desc: 29-06 done; signed builds checked in the VM
+state_head: fd4dd8a4fd6251ac88bcb3c2ab5f9190a0e4cba3
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 18
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 ## Current Position
 
-Phase: 29 (Reconnect and Saved Credentials) — READY TO EXECUTE
-Plan: 6 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
-Status: Ready to execute
-Last activity: 2026-12-28 — 29-01 done: a lost SSH tab comes back with Return
+Phase: 29 (Reconnect and Saved Credentials) — VM CHECKS DONE, OWNER CHECKS OPEN
+Plan: 6 of 6 (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
+Status: All plans done; ready for verification, three owner checks open
+Last activity: 2026-12-29 — 29-06 done: signed builds checked in the VM
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -184,6 +184,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 29 P03 | 45min | 4 tasks | 45 files |
 | Phase 29 P04 | 39min | 4 tasks | 47 files |
 | Phase 29 P05 | 53min | 3 tasks | 30 files |
+| Phase 29 P06 | 160min | 4 tasks | 18 files |
 
 ## Accumulated Context
 
@@ -461,6 +462,9 @@ Recent decisions affecting current work:
 - [Phase 29]: ssh's own LogVerbose line names the accepted key, so the plan's narrower fallback rule was not needed
 - [Phase 29]: A saved key is served by an agent inside the tab's supervisor; that tab uses no other ssh agent and forwards none
 - [Phase 29]: Keychain items carry a readable note (target and key file) for the sheet; the app process never reads a secret
+- [Phase 29]: Signed builds prove the phase in the VM (39 PASS, 3 PARTIAL); owner-iphone, owner-other-mac and owner-sleep are open, so SSHT-07 stays open
+- [Phase 29]: Portty waits 250 ms after another viewer's Reconnect before it drops typed input, so a late Return never reaches the new shell
+- [Phase 29]: A program takes the size a banner leaves with the next key (INPT-06); the rule stays
 
 ### Pending Todos
 
@@ -640,8 +644,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T09:21:34.886Z
-Stopped at: Completed 29-05-PLAN.md (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
+Last session: 2026-12-29T12:15:56.847Z
+Stopped at: Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
 Resume file: None
 
 ## Operator Next Steps
