@@ -439,17 +439,17 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 			inside = false
 		}
 	}
-	undo := t.claim(r, to, r.name)
+	over := r.batch.taken.begin(to.real.in(r.name))
 	all, err := to.mkdir(r.name, p.mode)
 	if err == nil && inside {
 		if _, err := source.lstat(itself); err == nil {
 			_ = to.rmdir(r.name)
-			undo()
+			over(false)
 			return nil, fmt.Errorf("“%s” can't be copied into itself", r.Name)
 		}
 	}
+	over(err == nil)
 	if err != nil {
-		undo()
 		return nil, err
 	}
 	t.mu.Lock()

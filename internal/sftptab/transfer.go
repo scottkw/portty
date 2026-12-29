@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
 )
 
 // maxRunning is how many rows of a tab are copied at once.
@@ -158,7 +156,6 @@ type transfer struct {
 	copied atomic.Int64
 	pace   []sample // the last speedOver
 	moved  time.Time
-	making string // the full path that it writes to, or did last
 
 	// A delete's own.
 	real  string                   // the real path of the folder that the selected items, the first pieces, are in
@@ -170,12 +167,12 @@ type batch struct {
 	all   map[string]string // the answers with "Apply to all", by kind
 	gap   bool              // with that, the warning about a server without the one-step swap was read
 	owner bool              // and the line about another user's file
-	made  map[spot]bool     // what its rows made, replaced or merged into
-	given []string          // full paths that the user gave to something meanwhile
+	taken *taken            // Tabs.taken
+	since int               // when the batch began, by that: no answer covers what is newer
 }
 
-func newBatch() *batch {
-	return &batch{all: map[string]string{}, made: map[spot]bool{}}
+func (t *Tabs) newBatch() *batch {
+	return &batch{all: map[string]string{}, taken: &t.taken, since: t.taken.time()}
 }
 
 // answer is what "Apply to all" says about q, or nothing. A Replace covers no warning
@@ -187,16 +184,6 @@ func (b *batch) answer(q *question) string {
 	}
 	return action
 }
-
-// isGiven reports whether the user made, renamed or moved what is at a spot, or a folder
-// that it is in, after this batch began.
-func (b *batch) isGiven(at spot) bool {
-	full := path.Join(at.dir, at.name)
-	return slices.ContainsFunc(b.given, func(g string) bool { return full == g || strings.HasPrefix(full, g+"/") })
-}
-
-// spot is a name in a folder of the target, both as they are there.
-type spot struct{ dir, name string }
 
 // note names a copy that is left, or may be.
 type note struct {
@@ -210,6 +197,7 @@ type view struct {
 	place
 	folder int             // its piece; -1 for the one that a transfer goes into
 	dir    string          // its full path
+	real   name            // and that without links, for Tabs.taken
 	names  map[string]bool // what was in it at the last question
 }
 
@@ -226,7 +214,8 @@ func (v *view) sub(r *transfer, i int) (*view, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &view{place: in, folder: i, dir: path.Join(append([]string{v.dir}, way...)...)}, nil
+	deeper := path.Join(way...)
+	return &view{place: in, folder: i, dir: path.Join(v.dir, deeper), real: v.real.in(deeper)}, nil
 }
 
 type sample struct {
@@ -240,7 +229,7 @@ type question struct {
 	kind string // what an answer for all covers: file, folder, cant; "" when it can only be answered itself
 	was  *seen  // nil: it can't be replaced
 	is   string // Name as it is
-	at   spot   // where it is
+	at   name   // where it is
 	keep string // KeepBoth as it is
 }
 
@@ -320,7 +309,7 @@ func (t *Tab) Upload(paths []string, to Target) Problem {
 		if err == nil { // else the row says why
 			item.kind, item.size = kind(info.Mode()), info.Size()
 			// Finder writes an accent in its own form, whatever form the disk has.
-			if strings.ContainsFunc(item.name, func(r rune) bool { return r > unicode.MaxASCII }) {
+			if odd(item.name) {
 				from := filepath.Dir(full)
 				if in[from] == nil {
 					in[from], _, _ = local{}.list(from)
@@ -376,6 +365,9 @@ func (t *Tab) start(rows []*transfer) Problem {
 	// Under this lock Unfinished counts, too: a count and a start can't cross.
 	t.tabs.mu.Lock()
 	defer t.tabs.mu.Unlock()
+	if t.tabs.idle() {
+		t.tabs.taken.forget()
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.enlist(rows)
@@ -396,10 +388,10 @@ func (t *Tab) enlist(rows []*transfer) Problem {
 	q.rows = slices.DeleteFunc(q.rows, func(r *transfer) bool {
 		return !r.unfinished() && !r.Retry && r.Part == "" && (r.Kind != RowDelete || r.State == RowDone)
 	})
-	q.batch = newBatch()
+	q.batch = t.tabs.newBatch()
 	for _, r := range rows {
 		if r.batch != nil { // a delete's, since its question
-			q.batch.given = r.batch.given
+			q.batch.since = r.batch.since
 		}
 		q.add(r)
 	}
@@ -470,6 +462,17 @@ func (t *Tabs) unfinished() (n int) {
 		n += tab.State().Transfers.Unfinished
 	}
 	return n
+}
+
+// idle reports whether no transfer goes on or can be tried again, and no delete is asked
+// about; t.mu is held.
+func (t *Tabs) idle() bool {
+	for _, tab := range t.open {
+		if s := tab.State(); s.Transfers.Unfinished > 0 || s.Transfers.Retry > 0 || s.Count != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // BeginInstall refuses new transfers from now on, unless some are unfinished and cancel
@@ -592,7 +595,10 @@ func (t *Tab) copy(ctx context.Context, r *transfer, server remote) (*question, 
 	}
 	defer src.close()
 	defer dst.close()
-	to := &view{place: dst, folder: -1, dir: r.to}
+	to := &view{place: dst, folder: -1, dir: r.to, real: name{byMac, dst.real()}}
+	if r.Kind == RowUpload {
+		to.real.by = server.identity
+	}
 	if r.Folder {
 		for {
 			if ask, err := t.tree(ctx, r, server, src, to); !errors.Is(err, errRedo) {
@@ -674,7 +680,11 @@ func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from 
 	} else {
 		as = r.as
 	}
-	undo := t.claim(r, to, as)
+	at := to.real.in(as)
+	if r.was != nil && r.was.file != "" { // where a link leads
+		at.full = r.was.file
+	}
+	over := r.batch.taken.begin(at)
 	var size int64
 	err = writeFile(ctx, src, to.place, r.name, r.was, r.gap, func(n int64) {
 		size = n
@@ -682,11 +692,10 @@ func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from 
 	})
 	if err != nil {
 		var left leftError
-		if !errors.As(err, &left) || !left.unsure {
-			undo()
-		}
+		over(errors.As(err, &left) && left.unsure)
 		return nil, err
 	}
+	over(true)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p.state, p.size = markCopied, size
@@ -695,25 +704,6 @@ func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from 
 	}
 	t.queue.receive(r, to.dir)
 	return nil, nil
-}
-
-// claim notes that r makes name in to, before it does: another row must never take it
-// for something older. undo is for when it didn't.
-func (t *Tab) claim(r *transfer, to *view, name string) (undo func()) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	at, made := spot{to.dir, name}, r.batch.made
-	r.making = path.Join(to.dir, name)
-	t.queue.give(r.making, func(r *transfer) bool { return r.Kind == RowDelete })
-	if made[at] {
-		return func() {}
-	}
-	made[at] = true
-	return func() {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		delete(made, at)
-	}
 }
 
 // spelling is name as the folder has it, and whether that is certain. The folder is
@@ -740,7 +730,7 @@ var errAnswered = errors.New("answered already")
 func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, to *view, now seen, then Stamp) (*question, error) {
 	p := &r.all[i]
 	is, certain := to.spelling(ctx, r.name)
-	q := &question{is: is, at: spot{to.dir, is}, Conflict: Conflict{
+	q := &question{is: is, at: to.real.in(is), Conflict: Conflict{
 		Case: "other", Now: Stamp{max(0, now.size), time.Unix(0, now.time).Unix()}, Then: then, SameName: is != r.name,
 	}}
 	q.Name, _ = shown(is)
@@ -780,7 +770,7 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 
 	t.mu.Lock()
 	// What this transfer or the user brought meanwhile, or another name for the same, was in no answer yet.
-	if !certain || q.Link != "" || r.batch.made[q.at] || r.batch.isGiven(q.at) || r.busy {
+	if !certain || q.Link != "" || r.batch.taken.since(r.batch.since, q.at) || r.busy {
 		q.kind = ""
 	}
 	action := r.batch.answer(q)
@@ -1053,7 +1043,7 @@ func (r *transfer) take(ask *question, action string) bool {
 		r.was, r.as, r.gap = ask.was, ask.is, ask.Gap
 	case action == "merge" && ask.Case == "folder":
 		p.state, p.there, p.as, p.merge = markCopied, true, ask.is, true
-		r.batch.made[ask.at] = true
+		r.batch.taken.begin(ask.at)(true)
 	case action == "keep_both":
 		r.name = ask.keep
 	case action == "skip":
@@ -1107,7 +1097,7 @@ func (t *Tab) RetryTransfers(ids []int) {
 	if t.state.Link != LinkUp || q.closing {
 		return
 	}
-	next := newBatch() // it still knows what it made before
+	next := t.tabs.newBatch()
 	q.batch = next
 	for _, r := range slices.Clone(q.rows) {
 		switch {
@@ -1123,9 +1113,7 @@ func (t *Tab) RetryTransfers(ids []int) {
 			again.Kind, again.Name, again.From, again.Size = r.Kind, r.Name, r.From, r.Size
 			q.add(again)
 		default:
-			if r.batch != next {
-				maps.Copy(next.made, r.batch.made)
-			}
+			next.since = min(next.since, r.batch.since) // it still knows what it made before
 			r.wait(next)
 		}
 	}

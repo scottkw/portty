@@ -105,6 +105,8 @@ type Tabs struct {
 	ending []*Tab          // closed ones that still clear up
 	forgot map[string]bool // deleted connections, whose open tabs must not bring them back
 
+	taken taken
+
 	installing bool // an update has begun: no transfer starts any more
 }
 
@@ -615,6 +617,14 @@ func (p *pane) typed(text string, base *folder) (reading, Problem) {
 
 // full is the path that a path the user wrote means; a relative one starts at base.
 func (p *pane) full(text string, base *folder) (string, error) {
+	full, err := p.written(text, base)
+	if server, ok := p.side.(remote); ok && err == nil { // the Mac tells by itself, see macPlace.real
+		full = server.spelled(full)
+	}
+	return full, err
+}
+
+func (p *pane) written(text string, base *folder) (string, error) {
 	switch {
 	case text == "~" || strings.HasPrefix(text, "~/"):
 		home, err := p.side.home()

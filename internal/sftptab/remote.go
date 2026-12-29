@@ -38,6 +38,24 @@ func newRemote(conn io.ReadWriteCloser) (remote, error) {
 	return remote{client: client, first: new(atomic.Pointer[fs.FileInfo])}, err
 }
 
+// spelled is a path with its accents in the form that the folders have: a server's disk can take
+// two forms for the same name, and one folder must not go by two paths.
+func (r remote) spelled(full string) string {
+	dir := "/"
+	for _, name := range steps(full) {
+		if odd(name) {
+			name = serverPlace{remote: r, dir: dir}.spelling(name)
+		}
+		dir = path.Join(dir, name)
+	}
+	return dir
+}
+
+// odd reports whether name has more than ASCII, so perhaps an accent.
+func odd(name string) bool {
+	return strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
+}
+
 // open opens a file for reading.
 func (r remote) open(path string) (serverFile, error) {
 	f, err := r.client.Open(path)

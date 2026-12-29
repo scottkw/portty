@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/pkg/sftp"
 	"golang.org/x/sys/unix"
@@ -25,6 +26,7 @@ type place interface {
 	// through a link: errMoved when one of them isn't a folder.
 	sub(names ...string) (place, error)
 	same() error                                      // whether it is still the folder that sub found
+	real() string                                     // its full path without links, as far as that can be known
 	items(ctx context.Context) ([]fs.FileInfo, error) // links as links
 	open(name string) (openFile, fs.FileInfo, error)  // a file, never through a link
 	// mkdir makes a folder only when nothing has the name (errExists), and gives it a
@@ -183,6 +185,15 @@ func (p *macPlace) close() {
 }
 
 func (p *macPlace) fd() int { return int(p.dir.Fd()) }
+
+// real asks for the path of the open folder, which also has the disk's own form of accents.
+func (p *macPlace) real() string {
+	var full [unix.PathMax]byte
+	if _, _, no := unix.Syscall(unix.SYS_FCNTL, uintptr(p.fd()), unix.F_GETPATH, uintptr(unsafe.Pointer(&full))); no != 0 {
+		return p.root.Name()
+	}
+	return unix.ByteSliceToString(full[:])
+}
 
 func (p *macPlace) sub(names ...string) (place, error) {
 	at := p
@@ -551,6 +562,13 @@ func (p serverPlace) same() error {
 		}
 	}
 	return nil
+}
+
+func (p serverPlace) real() string {
+	if full, err := p.client.RealPath(p.dir); err == nil && path.IsAbs(full) {
+		return full
+	}
+	return p.dir
 }
 
 func (p serverPlace) items(ctx context.Context) ([]fs.FileInfo, error) {

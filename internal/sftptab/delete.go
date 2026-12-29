@@ -7,7 +7,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // ErrNoTrash is what the function given to Trash returns for a disk without one.
@@ -68,7 +67,7 @@ type Count struct {
 // asked is a Count with what it counts. Tab.mu guards it, but for what the count itself does with r.
 type asked struct {
 	Count
-	r     *transfer // has no row yet; its batch notes what the user gives a name to meanwhile
+	r     *transfer // has no row yet; its batch began with the question
 	again *transfer // the row it repeats
 	stop  context.CancelFunc
 }
@@ -147,6 +146,7 @@ func newDelete(server, dir, real string, roots []piece) *transfer {
 }
 
 func (t *Tab) askDelete(server remote, dir string, roots []piece, again *transfer) (Count, Problem) {
+	batch := t.tabs.newBatch()
 	in, home, err := server.grounds(dir)
 	if err == nil && again != nil && again.real != in.dir {
 		err = errTaken
@@ -167,7 +167,7 @@ func (t *Tab) askDelete(server remote, dir string, roots []piece, again *transfe
 	}
 
 	c := &asked{r: newDelete(server.identity, dir, in.dir, roots), again: again}
-	c.r.batch = newBatch()
+	c.r.batch = batch
 	c.r.spare = func(way []string) error { return home.spare(in, way) }
 	c.Of, c.Path = c.r.Of, c.r.From
 	if c.Of == 1 {
@@ -189,11 +189,6 @@ func (t *Tab) askDelete(server remote, dir string, roots []piece, again *transfe
 		return Count{}, failed(errLost, "")
 	}
 	q.stopCount()
-	for _, r := range q.rows { // what these write is newer than what the question is about
-		if r.unfinished() && r.making != "" {
-			c.r.batch.given = append(c.r.batch.given, r.making)
-		}
-	}
 	t.asked++
 	c.ID = t.asked
 	var ctx context.Context
@@ -348,23 +343,20 @@ func (t *Tab) erase(ctx context.Context, r *transfer, server remote) error {
 // deletes in one step, so an instant is left in which something else can take the name.
 func (t *Tab) eraseOne(ctx context.Context, r *transfer, in serverPlace, i int) error {
 	way := r.way(i, false)
-	name := way[len(way)-1]
+	last := way[len(way)-1]
 	from, err := in.sub(way[:len(way)-1]...) // looks at every folder of the path, that none is a link
 	if err != nil {
 		return err
 	}
-	t.mu.Lock()
-	other := r.batch.isGiven(spot{r.to, way[0]})
-	t.mu.Unlock()
-	if other {
+	if r.batch.taken.since(r.batch.since, name{r.server, r.real}.in(way[0])) {
 		return errTaken
 	}
 	if r.all[i].kind != "folder" {
-		return from.remove(name)
+		return from.remove(last)
 	}
-	err = from.rmdir(name)
+	err = from.rmdir(last)
 	if err != nil && !gone(err) && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, errLost) { // SFTP has no word for it
-		if items, lerr := list(ctx, from, []string{name}); lerr == nil && len(items) > 0 {
+		if items, lerr := list(ctx, from, []string{last}); lerr == nil && len(items) > 0 {
 			return errNotEmpty
 		}
 	}
@@ -418,9 +410,6 @@ func (h house) spare(in serverPlace, way []string) error {
 	way = append(steps(in.dir), way...)
 	if len(way) <= len(h) && slices.EqualFunc(way, h[:len(way)], strings.EqualFold) {
 		return errHome
-	}
-	odd := func(name string) bool {
-		return strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII })
 	}
 	name := way[len(way)-1]
 	for i, own := range h {

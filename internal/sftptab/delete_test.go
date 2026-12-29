@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/pkg/sftp"
+
+	"github.com/scottkw/portty/internal/sshconn"
 )
 
 // More requests, see write_test.go.
@@ -1234,10 +1236,10 @@ func TestDelete_WhileOthersRun(t *testing.T) {
 			b.srv.hold(reqRealpath, "")
 			b.press(t)
 			b.kept(t, b.srv, 1)
+			b.srv.hold(reqRealpath, "nothing") // the renames ask, too
 			b.rename(t, item, "old").is(t, "", "", "")
 			b.again(t, 0)
 			b.rename(t, map[string]string{"file": "keep", "docs": "mine"}[item], item).is(t, "", "", "")
-			b.srv.hold(reqRealpath, "nothing")
 			b.srv.release(t, "")
 			b.over(t)
 			if r := b.erased(t); r.State != RowFailed || r.Reason != taken {
@@ -1250,6 +1252,26 @@ func TestDelete_WhileOthersRun(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a file gets the name in another tab, through a link", func(t *testing.T) {
+		t.Parallel()
+		b := newBench(t, Server)
+		plant(t, b.dir, "file=1", "keep=k")
+		b.show(t, "")
+		b.ask(t, "file")
+		b.counted(t)
+		other := b.tab.tabs.Open(sshconn.Target{Host: "h"}, "id:c2", b.from)
+		b.serve(t, other)
+		f := goServer(t, other, Where{Typed: linked(t, b.dir)})
+		other.Rename(Server, f.ID, find(t, f, "file").ID, "old").is(t, "", "", "")
+		f = goServer(t, other, Where{Folder: f.ID})
+		other.Rename(Server, f.ID, find(t, f, "keep").ID, "file").is(t, "", "", "")
+		b.press(t)
+		b.over(t)
+		if r := b.erased(t); r.State != RowFailed || r.Reason != taken {
+			t.Errorf("%+v", r)
+		}
+		has(t, b.dir, "old=1", "file=k")
+	})
 	t.Run("the folder moves away in the middle", func(t *testing.T) {
 		t.Parallel()
 		b := newBench(t, Server)

@@ -111,7 +111,7 @@ func (t *Tab) changing(side string, id int, do func(p *pane, f *folder, in place
 // NewFolder makes a folder in a folder on show.
 func (t *Tab) NewFolder(side string, in int, name string) Changed {
 	return t.changing(side, in, func(p *pane, f *folder, in place) Changed {
-		t.give(p, f.path, name)
+		defer t.give(in.real(), name)()
 		if err := newFolder(in, name); err != nil {
 			return refused(err, name)
 		}
@@ -148,7 +148,7 @@ func (t *Tab) Rename(side string, in, item int, name string) Changed {
 		if name == is.name {
 			return Changed{Select: item}
 		}
-		t.give(p, f.path, name)
+		defer t.give(in.real(), name)()
 		err := rename(in, is.name, name)
 		var s strayed
 		switch {
@@ -167,6 +167,17 @@ func (t *Tab) Rename(side string, in, item int, name string) Changed {
 		t.changedIn(side, f.path)
 		return Changed{Select: p.renamed(f.id, is.name, name)}
 	})
+}
+
+// give notes, before it happens, that the user gives this name to something in the folder dir:
+// no earlier answer for all transfers may replace that, and no delete that was asked about
+// before may take it. over is for afterwards.
+func (t *Tab) give(dir, called string) (over func()) {
+	if !usable(called) {
+		return func() {}
+	}
+	done := t.tabs.taken.begin(name{byUser, dir}.in(called))
+	return func() { done(true) } // it may have
 }
 
 // Move moves items of a folder on show into another folder of the same side, one by one.
@@ -208,11 +219,13 @@ func (t *Tab) Move(side string, from int, items []int, to Target) Changed {
 		}
 		defer into.close()
 
+		where := into.real()
 		var c Changed
 		var first Problem // as a sentence about one item
 		for i, item := range moving {
-			t.give(p, dir, item.name)
+			over := t.give(where, item.name)
 			err := moveNew(in, item.name, into, item.name)
+			over()
 			if err == nil {
 				continue
 			}
@@ -273,35 +286,6 @@ func (p *pane) target(to Target, base *folder) (string, Problem) {
 		return p.side.join(base.path, in.name), Problem{}
 	}
 	return base.path, Problem{}
-}
-
-// give notes, before it happens, that the user gives this name to something in dir: no
-// earlier answer for all transfers may replace that, and no delete that was asked about before may take it.
-func (t *Tab) give(p *pane, dir, name string) {
-	if !usable(name) {
-		return
-	}
-	full := p.side.join(dir, name)
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.queue.give(full, func(*transfer) bool { return true })
-}
-
-// give notes it for the rows that aren't over and the open question of a delete. Tab.mu is held.
-func (q *queue) give(full string, to func(*transfer) bool) {
-	note := func(b *batch) {
-		if !slices.Contains(b.given, full) {
-			b.given = append(b.given, full)
-		}
-	}
-	for _, r := range q.rows {
-		if r.unfinished() && to(r) {
-			note(r.batch)
-		}
-	}
-	if q.count != nil {
-		note(q.count.r.batch)
-	}
 }
 
 // changedIn lets the other pane read again when it shows one of these folders, too: the

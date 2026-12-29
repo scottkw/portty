@@ -1485,7 +1485,7 @@ func TestTransfers_ApplyToAllNever(t *testing.T) {
 			t.Errorf("asked %d times", asked)
 		}
 		// A server doesn't lose the step between two files, so this is all there is to see of the rule.
-		b := newBatch()
+		b := new(Tabs).newBatch()
 		b.all["file"] = "replace"
 		warned := &question{kind: "file", Conflict: Conflict{Gap: "part"}}
 		if b.answer(&question{kind: "file"}) != "replace" || b.answer(warned) != "" {

@@ -19,6 +19,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/sys/unix"
+
+	"github.com/scottkw/portty/internal/sshconn"
 )
 
 // bench is a folder on one side of a tab.
@@ -941,6 +943,94 @@ func TestManage_WhileTransfersRun(t *testing.T) {
 			})
 		}
 	})
+}
+
+// An answer for all covers no file that came after it, from wherever that was put there.
+func TestManage_NewerThanTheAnswer(t *testing.T) {
+	t.Parallel()
+	const folder = "Caf\u00e9"
+	same := func(_ *testing.T, dir string) string { return dir }
+	for how, c := range map[string]struct {
+		path  func(t *testing.T, dir string) string // another one to the same folder
+		other bool                                  // from another tab
+		batch bool                                  // by a transfer, not by the user
+	}{
+		"in another tab":  {path: same, other: true},
+		"through a link":  {path: linked},
+		"other capitals":  {path: func(_ *testing.T, dir string) string { return strings.ToUpper(dir) }},
+		"another accent":  {path: func(_ *testing.T, dir string) string { return strings.ReplaceAll(dir, "\u00e9", "e\u0301") }},
+		"all of it":       {path: func(t *testing.T, dir string) string { return linked(t, strings.ToUpper(dir)) }, other: true},
+		"another batch":   {path: same, batch: true},
+		"another tab's":   {path: same, batch: true, other: true},
+		"one with a link": {path: linked, batch: true, other: true},
+	} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			ways(t, func(t *testing.T, d *desk) {
+				from, to := d.sides()
+				plant(t, d.from, "a=new", "report="+long, "more/report=only")
+				plant(t, d.to, folder+"/a=old", folder+"/draft=only")
+				d.look(t)
+				source := d.folders[from]
+				d.srv.hold(reqLstat, "report") // up: the look at the name; down: at the source
+				ids := []int{find(t, source, "a").ID, find(t, source, "report").ID}
+				if p := d.tab.Transfer(from, source.ID, ids, Target{Folder: d.folders[to].ID, Item: find(t, d.folders[to], folder).ID}); p.Code != "" {
+					t.Fatalf("%+v", p)
+				}
+				q := d.asked(t, "a")
+				d.kept(t, d.srv, 1)
+				d.tab.AnswerConflict(q.ID, "replace", true)
+				d.becomes(t, "a", RowDone)
+				d.srv.hold(reqLstat, "nothing")
+
+				tab := d.tab
+				if c.other {
+					tab = tab.tabs.Open(sshconn.Target{Host: "h"}, "id:c2", d.from)
+					d.serve(t, tab)
+				}
+				show := func(side, dir string) Folder {
+					t.Helper()
+					f, p := tab.Go(side, Where{Typed: dir})
+					if p.Code != "" {
+						t.Fatalf("%s: %+v", dir, p)
+					}
+					return f
+				}
+				in := show(to, c.path(t, filepath.Join(d.to, folder)))
+				if c.batch {
+					more := show(from, filepath.Join(d.from, "more"))
+					if p := tab.Transfer(from, more.ID, []int{find(t, more, "report").ID}, Target{Folder: in.ID}); p.Code != "" {
+						t.Fatalf("%+v", p)
+					}
+					d.until(t, "copied", func() bool {
+						rows := tab.Transfers(0, 9)
+						return rows[len(rows)-1].State == RowDone
+					})
+				} else {
+					tab.Rename(to, in.ID, find(t, in, "draft").ID, "report").is(t, "", "", "")
+				}
+
+				d.srv.release(t, "report")
+				q = d.asked(t, "report")
+				if q.All || q.Case != "file" {
+					t.Errorf("%+v", q)
+				}
+				if got := content(t, filepath.Join(d.to, folder, "report")); got != "only" {
+					t.Errorf("the newer file has %.20q", got)
+				}
+				d.tab.AnswerConflict(q.ID, "skip", false)
+				d.over(t)
+			})
+		})
+	}
+}
+
+// linked is a link to dir.
+func linked(t *testing.T, dir string) string {
+	t.Helper()
+	link := filepath.Join(t.TempDir(), "link")
+	must(t, os.Symlink(dir, link))
+	return link
 }
 
 // deny refuses a request without passing it on; see wire.
