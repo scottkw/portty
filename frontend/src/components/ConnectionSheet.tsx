@@ -1,0 +1,226 @@
+// Portty 28 (CONN-01): the New and Edit Connection sheet (UI-SPEC section 2).
+// It holds no validation rule: Go judges the fields and words the messages.
+import React, { useEffect, useRef, useState } from 'react'
+import { ChooseKeyFile, SaveConnection, ValidateConnection, type Connection } from '../wailsjs/go/main/App'
+import { useDialogFocus } from '../lib/useDialogFocus'
+
+const AUTH = [
+  { id: 'auto', label: 'Automatic', caption: 'Uses your SSH config, SSH agent and keys, then asks for a password.' },
+  { id: 'key', label: 'Key File', caption: 'Tries this key first. If it has a passphrase, ssh asks for it in the tab.' },
+  { id: 'password', label: 'Password', caption: "ssh asks for the password in the tab. Keys aren't tried." },
+]
+/** As laid out, so focus lands on the first invalid one. */
+const FIELDS = ['name', 'host', 'port', 'user', 'auth', 'keyFile'] as const
+type Field = (typeof FIELDS)[number]
+
+// macOS would otherwise "correct" host names and paths.
+const PLAIN = { type: 'text', spellCheck: false, autoCapitalize: 'off', autoComplete: 'off', autoCorrect: 'off' } as const
+
+interface ConnectionSheetProps {
+  /** id '' creates a connection; a set id changes that one. */
+  initial: Connection
+  /** An invalid record's errors, shown from the start. */
+  initialErrors?: Record<string, string>
+  onSaved: () => void
+  onClose: () => void
+}
+
+export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: ConnectionSheetProps): React.ReactElement {
+  const [fields, setFields] = useState(initial)
+  const [errors, setErrors] = useState(initialErrors ?? {})
+  // Errors wait for the first Save; an invalid record shows them at once.
+  const [shown, setShown] = useState(!!initialErrors)
+  const [keyMissing, setKeyMissing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const fieldsRef = useRef(fields)
+  const savingRef = useRef(false)
+  // Only the newest check's answer counts.
+  const checkRef = useRef(0)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  const inputs = useRef<Partial<Record<Field, HTMLElement | null>>>({})
+  useDialogFocus(dialogRef, { onCancel: () => { if (!savingRef.current) onClose() } })
+
+  async function check(next: Connection, replaceErrors: boolean) {
+    const mine = ++checkRef.current
+    try {
+      const r = await ValidateConnection(next)
+      if (mine !== checkRef.current) return
+      setKeyMissing(r.keyMissing)
+      if (replaceErrors) setErrors(r.fieldErrors)
+    } catch (err) {
+      console.warn('[ConnectionSheet] ValidateConnection failed:', err) // Save checks again
+    }
+  }
+  // Only the key file caption: the record's own errors may say more than a check of these fields.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void check(initial, false) }, [])
+
+  function set(field: Field, value: string) {
+    fieldsRef.current = { ...fieldsRef.current, [field]: value }
+    setFields(fieldsRef.current)
+    void check(fieldsRef.current, true)
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (savingRef.current) return // a second Return must not save twice
+    savingRef.current = true
+    checkRef.current++
+    setSaving(true)
+    setFailure(null)
+    try {
+      const r = await SaveConnection(fieldsRef.current)
+      if (r.fieldErrors) {
+        setShown(true)
+        setErrors(r.fieldErrors)
+        const first = FIELDS.find((f) => r.fieldErrors![f])
+        if (first) inputs.current[first]?.focus()
+      } else if (r.error) {
+        setFailure(r.error)
+      } else {
+        onSaved()
+        return
+      }
+    } catch (err) {
+      setFailure(String(err))
+    }
+    savingRef.current = false
+    setSaving(false)
+  }
+
+  async function choose() {
+    const path = await ChooseKeyFile()
+    if (path) set('keyFile', path)
+  }
+
+  const error = (f: Field) => (shown ? errors[f] : undefined)
+  const described = (f: Field, also?: string) => ({
+    'aria-invalid': error(f) ? true : undefined,
+    'aria-describedby': [error(f) && `connection-${f}-error`, also].filter(Boolean).join(' ') || undefined,
+  })
+  const errorLine = (f: Field) =>
+    error(f) && <p className="dialog__error" id={`connection-${f}-error`}>{error(f)}</p>
+  const input = (f: Exclude<Field, 'auth'>, placeholder: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <input
+      {...PLAIN}
+      {...extra}
+      {...described(f, extra['aria-describedby'])}
+      id={`connection-${f}`}
+      ref={(el) => { inputs.current[f] = el }}
+      className="settings-input"
+      placeholder={placeholder}
+      value={fields[f]}
+      onChange={(e) => set(f, e.target.value)}
+    />
+  )
+  const label = (f: Field, text: string) => <label className="new-session-modal__section-label" htmlFor={`connection-${f}`}>{text}</label>
+
+  const host = fields.host.trim()
+  const user = fields.user.trim()
+  const auth = AUTH.find((a) => a.id === fields.auth)
+  const missing = fields.auth === 'key' && keyMissing
+
+  return (
+    <div className="dialog-scrim">
+      <form
+        ref={dialogRef}
+        className="dialog connection-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="connection-sheet-title"
+        noValidate
+        onSubmit={(e) => void save(e)}
+      >
+        <h2 className="dialog__title" id="connection-sheet-title">{initial.id ? 'Edit Connection' : 'New Connection'}</h2>
+        <div className="dialog__body">
+          <div className="connection-sheet__field">
+            {label('name', 'Name')}
+            {input('name', host ? (user ? `${user}@${host}` : host) : 'user@host')}
+            {errorLine('name')}
+          </div>
+          <div className="connection-sheet__field connection-sheet__row">
+            <div className="connection-sheet__grow">
+              {label('host', 'Host')}
+              {input('host', 'server.example.com', { 'aria-required': true })}
+              {errorLine('host')}
+            </div>
+            <div className="connection-sheet__port">
+              {label('port', 'Port')}
+              {input('port', '22', { inputMode: 'numeric' })}
+              {errorLine('port')}
+            </div>
+          </div>
+          <div className="connection-sheet__field">
+            {label('user', 'User')}
+            {input('user', 'Default')}
+            {errorLine('user')}
+          </div>
+          <div className="connection-sheet__field">
+            <span className="new-session-modal__section-label" id="connection-auth-label">Authentication</span>
+            <div
+              className="share-segbar settings-appearance"
+              role="radiogroup"
+              aria-labelledby="connection-auth-label"
+              {...described('auth', auth && 'connection-auth-caption')}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                const i = AUTH.findIndex((a) => a.id === fields.auth)
+                const next = AUTH[(i + (e.key === 'ArrowRight' ? 1 : -1) + AUTH.length) % AUTH.length].id
+                e.currentTarget.querySelector<HTMLElement>(`[data-auth="${next}"]`)?.focus()
+                set('auth', next)
+              }}
+            >
+              {AUTH.map((a, i) => {
+                const on = a.id === fields.auth
+                // One tab stop, also when a hand-edited value matches no choice.
+                const stop = on || (!auth && i === 0)
+                return (
+                  <button
+                    key={a.id}
+                    ref={stop ? (el) => { inputs.current.auth = el } : undefined}
+                    type="button"
+                    role="radio"
+                    data-auth={a.id}
+                    aria-checked={on}
+                    tabIndex={stop ? 0 : -1}
+                    className={on ? 'share-seg is-active' : 'share-seg'}
+                    onClick={() => set('auth', a.id)}
+                  >
+                    {a.label}
+                  </button>
+                )
+              })}
+            </div>
+            {auth && <p className="connection-sheet__caption" id="connection-auth-caption">{auth.caption}</p>}
+            {errorLine('auth')}
+          </div>
+          {fields.auth === 'key' && (
+            <div className="connection-sheet__field">
+              {label('keyFile', 'Key file')}
+              <div className="connection-sheet__row">
+                <div className="connection-sheet__grow">
+                  {input('keyFile', '~/.ssh/id_ed25519', { 'aria-describedby': missing ? 'connection-key-missing' : undefined })}
+                </div>
+                <button type="button" className="button button--secondary" onClick={() => void choose()}>Choose…</button>
+              </div>
+              {missing && <p className="connection-sheet__caption" id="connection-key-missing">No file at this path on this Mac.</p>}
+              {errorLine('keyFile')}
+            </div>
+          )}
+          <p className="connection-sheet__caption connection-sheet__field">
+            {"Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config."}
+          </p>
+          {failure && (
+            <p className="dialog__error" role="alert">{`Couldn't save the connection: ${failure}. Fix that, then save again.`}</p>
+          )}
+        </div>
+        <div className="dialog__buttons">
+          <button type="button" className="button button--secondary" data-dialog-cancel="" disabled={saving} onClick={onClose}>Cancel</button>
+          <button type="submit" className="button button--primary" data-dialog-primary="" disabled={saving}>Save Connection</button>
+        </div>
+      </form>
+    </div>
+  )
+}

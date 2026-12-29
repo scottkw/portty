@@ -1,0 +1,220 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { ConnectionSheet } from '../ConnectionSheet'
+import { ChooseKeyFile, SaveConnection, ValidateConnection, type Connection } from '../../wailsjs/go/main/App'
+
+// Portty 28 (CONN-01, CONN-05): the New and Edit Connection sheet. Go judges the
+// fields; here its answers are faked.
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  ChooseKeyFile: vi.fn(),
+  SaveConnection: vi.fn(),
+  ValidateConnection: vi.fn(),
+}))
+
+const EMPTY: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '' }
+const valid = { fieldErrors: {}, keyMissing: false }
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  vi.mocked(ValidateConnection).mockReset().mockResolvedValue(valid)
+  vi.mocked(SaveConnection).mockReset().mockResolvedValue({ id: 'new', error: '' })
+  vi.mocked(ChooseKeyFile).mockReset()
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  document.body.innerHTML = ''
+})
+
+async function render(props: Partial<Parameters<typeof ConnectionSheet>[0]> = {}) {
+  const all = { initial: EMPTY, onSaved: vi.fn(), onClose: vi.fn(), ...props }
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+  await act(async () => root.render(<ConnectionSheet {...all} />))
+  return all
+}
+
+const field = (label: string) =>
+  Array.from(container.querySelectorAll('label')).find((l) => l.textContent === label)?.control as HTMLInputElement | undefined ?? null!
+const button = (text: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text)!
+const errors = () => Array.from(container.querySelectorAll('.dialog__error'), (e) => e.textContent)
+const captions = () => Array.from(container.querySelectorAll('.connection-sheet__caption'), (e) => e.textContent)
+const radios = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+const checked = () => radios().find((r) => r.getAttribute('aria-checked') === 'true')?.textContent
+const click = (el: HTMLElement) => act(async () => { el.click() })
+const submit = () => act(async () => { container.querySelector('form')!.requestSubmit() })
+async function type(label: string, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(label), value)
+    field(label).dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const key = (el: Element | Window, k: string) =>
+  act(async () => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })) })
+
+describe('ConnectionSheet: new', () => {
+  it('starts on Name, with placeholders and no correction by the system', async () => {
+    await render()
+    expect(container.querySelector('h2')!.textContent).toBe('New Connection')
+    expect(document.activeElement).toBe(field('Name'))
+    expect([field('Name'), field('Host'), field('Port'), field('User')].map((i) => [i.placeholder, i.value])).toEqual([
+      ['user@host', ''], ['server.example.com', ''], ['22', ''], ['Default', ''],
+    ])
+    for (const i of container.querySelectorAll('input')) {
+      expect([i.getAttribute('spellcheck'), i.getAttribute('autocapitalize'), i.getAttribute('autocomplete'), i.getAttribute('autocorrect')])
+        .toEqual(['false', 'off', 'off', 'off'])
+    }
+    expect(field('Port').getAttribute('inputmode')).toBe('numeric')
+    expect(captions()).toContain("Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config.")
+  })
+
+  it('shows what the name will be as the fields below change', async () => {
+    await render()
+    await type('Host', 'box')
+    expect(field('Name').placeholder).toBe('box')
+    await type('User', 'me')
+    expect(field('Name').placeholder).toBe('me@box')
+  })
+
+  it('saves once on a double Return, then reports it', async () => {
+    let done!: () => void
+    vi.mocked(SaveConnection).mockReturnValue(new Promise((r) => { done = () => r({ id: 'new', error: '' }) }))
+    const p = await render()
+    await type('Host', 'box')
+    await submit()
+    await submit()
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, host: 'box' }]])
+    expect(button('Save Connection').disabled).toBe(true)
+    await key(window, 'Escape') // not while the write runs
+    expect(p.onClose).not.toHaveBeenCalled()
+    await act(async () => done())
+    expect(p.onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels on Esc and returns focus to what opened it', async () => {
+    const invoker = document.body.appendChild(document.createElement('button'))
+    invoker.focus()
+    const p = await render()
+    await key(window, 'Escape')
+    expect(p.onClose).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+    expect(document.activeElement).toBe(invoker)
+    root = createRoot(container)
+    expect(SaveConnection).not.toHaveBeenCalled()
+  })
+
+  it('shows errors only after Save, focuses the first, and then follows the typing', async () => {
+    vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: { host: 'host message' }, keyMissing: false })
+    const p = await render()
+    await type('Name', 'n')
+    await type('Host', 'a b')
+    expect(errors()).toEqual([])
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', error: '', fieldErrors: { user: 'user message', port: 'port message' } })
+    await submit()
+    expect(errors()).toEqual(['port message', 'user message'])
+    expect(document.activeElement).toBe(field('Port'))
+    expect(field('Port').getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(field('Port').getAttribute('aria-describedby')!)!.textContent).toBe('port message')
+    expect(field('Host').hasAttribute('aria-invalid')).toBe(false)
+    await type('Port', '23')
+    expect(errors()).toEqual(['host message'])
+    expect(p.onSaved).not.toHaveBeenCalled()
+  })
+
+  it('never lets an older answer replace a newer one', async () => {
+    await render({ initialErrors: { host: 'at first' } })
+    const answers: ((message: string) => void)[] = []
+    vi.mocked(ValidateConnection).mockImplementation(() =>
+      new Promise((r) => { answers.push((host) => r({ fieldErrors: { host }, keyMissing: false })) }))
+    await type('Host', 'a')
+    await type('Host', 'ab')
+    await act(async () => answers[1]('newer'))
+    await act(async () => answers[0]('older'))
+    expect(errors()).toEqual(['newer'])
+  })
+
+  it('keeps the sheet and says why when the write fails', async () => {
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', error: 'no space left' })
+    const p = await render({ initial: { ...EMPTY, host: 'box' } })
+    await submit()
+    expect(errors()).toEqual(["Couldn't save the connection: no space left. Fix that, then save again."])
+    expect(p.onSaved).not.toHaveBeenCalled()
+    expect(button('Save Connection').disabled).toBe(false)
+    await submit()
+    expect(SaveConnection).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ConnectionSheet: edit', () => {
+  const record: Connection = { id: 'a1', name: 'Office', host: 'h', port: '2222', user: 'u', auth: 'key', keyFile: '~/k' }
+
+  it('is prefilled and keeps the ID', async () => {
+    await render({ initial: record })
+    expect(container.querySelector('h2')!.textContent).toBe('Edit Connection')
+    expect(['Name', 'Host', 'Port', 'User', 'Key file'].map((l) => field(l).value)).toEqual(['Office', 'h', '2222', 'u', '~/k'])
+    expect(checked()).toBe('Key File')
+    expect(errors()).toEqual([])
+    await submit()
+    expect(SaveConnection).toHaveBeenCalledWith(record)
+  })
+
+  it('shows an invalid record’s errors at once, even those its fields alone would not give', async () => {
+    await render({ initial: { ...record, port: '22' }, initialErrors: { port: 'port message' } })
+    expect(errors()).toEqual(['port message'])
+  })
+})
+
+describe('ConnectionSheet: authentication', () => {
+  it('is one tab stop, moved by the arrow keys, with its own caption', async () => {
+    await render()
+    const group = container.querySelector('[role="radiogroup"]')!
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent).toBe('Authentication')
+    expect(radios().map((r) => [r.textContent, r.tabIndex])).toEqual([['Automatic', 0], ['Key File', -1], ['Password', -1]])
+    expect(captions()).toContain('Uses your SSH config, SSH agent and keys, then asks for a password.')
+    expect(field('Key file')).toBeNull()
+    await key(radios()[0], 'ArrowRight')
+    expect(checked()).toBe('Key File')
+    expect(document.activeElement).toBe(radios()[1])
+    expect(captions()).toContain('Tries this key first. If it has a passphrase, ssh asks for it in the tab.')
+    expect(field('Key file').placeholder).toBe('~/.ssh/id_ed25519')
+    await key(radios()[1], 'ArrowRight')
+    expect(captions()).toContain("ssh asks for the password in the tab. Keys aren't tried.")
+    expect(field('Key file')).toBeNull()
+    await key(radios()[2], 'ArrowRight')
+    expect(checked()).toBe('Automatic')
+    await key(radios()[0], 'ArrowLeft')
+    expect(checked()).toBe('Password')
+    expect(radios().map((r) => r.tabIndex)).toEqual([-1, -1, 0])
+  })
+
+  it('keeps a tab stop for a value that is no choice', async () => {
+    await render({ initial: { ...EMPTY, auth: 'publickey' }, initialErrors: { auth: 'auth message' } })
+    expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1])
+    expect(errors()).toEqual(['auth message'])
+  })
+
+  it('takes the chosen file, and says when there is none without blocking the save', async () => {
+    vi.mocked(ChooseKeyFile).mockResolvedValueOnce('').mockResolvedValue('~/.ssh/id')
+    vi.mocked(ValidateConnection).mockImplementation(async (c) => ({ fieldErrors: {}, keyMissing: c.keyFile === '~/.ssh/id' }))
+    const p = await render({ initial: { ...EMPTY, host: 'box', auth: 'key', keyFile: '/old' } })
+    await click(button('Choose…'))
+    expect(field('Key file').value).toBe('/old') // cancelled
+    await click(button('Choose…'))
+    expect(field('Key file').value).toBe('~/.ssh/id')
+    const caption = document.getElementById(field('Key file').getAttribute('aria-describedby')!)!
+    expect(caption.textContent).toBe('No file at this path on this Mac.')
+    await submit()
+    expect(p.onSaved).toHaveBeenCalled()
+  })
+
+  it('says at once that a saved key is missing', async () => {
+    vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
+    await render({ initial: { ...EMPTY, id: 'a', host: 'box', auth: 'key', keyFile: '/gone' } })
+    expect(captions()).toContain('No file at this path on this Mac.')
+  })
+})
