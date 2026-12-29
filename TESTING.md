@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files �
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 30 (SFTP), plan 30-06, Task 3 (files dropped from Finder): Go **320**, vitest **176**, Playwright **10**, build-script **3**, total **509** (recounted from `git ls-files`, leaving out spike/ and .claire/; no new file). Edited in place: internal/sftptab/transfer_test.go (dropped paths as one batch, paths that lead nowhere, a name in another form than the disk's), app_sftp_test.go (only what macOS says was in the last drag is uploaded; the drag is the test's own list, and files are told from links on a pasteboard of the test's own), SftpTab.drag.test.tsx (the ring, the status line and the drop, whether Wails or the page tells of it first, and links refused) and App.sftp.test.tsx (who listens for drops when, and that no link can be dropped anywhere in the app).
+
 > Note: Portty Phase 30 (SFTP), plan 30-06, Task 2 (dragging between and within the panes): Go **320**, vitest **176** (adds 2), Playwright **10**, build-script **3**, total **509** (recounted from `git ls-files`, leaving out spike/ and .claire/). New vitest: paneDrag.test.ts (what a drag over a place means, every row of the contract's two tables) and SftpTab.drag.test.tsx (the ring, the words and the drop from a press to the end, what ends a drag, a target that changes under a pointer that stays, a list that scrolls). Edited in place: internal/sftptab/tab_test.go (a folder knows the name of the one it is in).
 
 > Note: Portty Phase 30 (SFTP), plan 30-06, Task 1 (new folder, rename, move): Go **320** (adds 1), vitest **174** (adds 1), Playwright **10**, build-script **3**, total **507** (recounted from `git ls-files`, leaving out spike/ and .claire/). New Go: internal/sftptab/manage_test.go (new folders, new names and moves on both sides over macOS's own sftp-server, and that none takes the place of something: names that turn up at any moment, a disk without RENAME_EXCL, other capitals in two steps with either step refused or cut off, folders into themselves, and what a change does to a transfer that is on its way). New vitest: MoveDialog.test.tsx. Edited in place: internal/sftptab/write_test.go (the test server can refuse a request without passing it on), app_sftp_test.go (the three bindings over a real ssh), FilePane.test.tsx (the field for a name, the menus, every sentence about a change) and App.sftp.test.tsx (Move… steps aside for the close or quit question).
@@ -1428,6 +1430,12 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-03 | frontend/src/lib/__tests__/paneDrag.test.ts | vitest | Portty 30-06: what a drag means over every place; a real mouse on a signed build is M-274 |
 | SFTP-03 | frontend/src/components/__tests__/SftpTab.drag.test.tsx | vitest | Portty 30-06: a drag to the other pane copies what the label says, once, and nothing after Esc, a lost link or a changed target |
 | SFTP-06 | frontend/src/components/__tests__/SftpTab.drag.test.tsx | vitest | Portty 30-06: a drag onto a folder or Up of the same pane moves |
+| SFTP-02 | internal/sftptab/tab_test.go | Go | Portty 30-06: `TestFolder_Where` (a folder knows the name of the one it is in, for a drag onto Up) |
+| SFTP-03 | internal/sftptab/transfer_test.go | Go | Portty 30-06: `TestUploadDropped`; a real drop from Finder on a signed build is M-274 |
+| SFTP-03 | frontend/src/components/__tests__/SftpTab.drag.test.tsx | vitest | Portty 30-06: files from Finder go where the ring was, once, and nowhere else |
+| SFTP-03 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-06: the app listens for drops only while an SFTP tab is in front, and never in web mode |
+| SFTP-10 | app_sftp_test.go | Go | Portty 30-06: `TestSFTP_TransferEndToEnd`, `TestFilesOnPasteboard` (a path that macOS didn't have in the last drag isn't uploaded) |
+| SFTP-10 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-06: no link can be dropped, for Wails takes it for a file |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---
@@ -3516,6 +3524,16 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: both sides are the same but for the links, which the row names; Retry copies only what is missing; nothing ends a transfer without its question but Log Out; the alert comes to the front with the window; Return means Not Now; after Not Now the transfer goes on and the update can be installed later; no half file has a real name; a hidden copy is at most left on the server, where its row named it or the app had ended; and the update and the logout go through. Write down what Esc does in the alert: it should mean Not Now, and Wails gives a button one key only.
   - _Last run:_ not run yet (30-09).
   - _Why not automatable:_ a real installer replaces the running app, a real logout ends the session, and the alert is macOS's own; the tests use a fake installer, a fake alert and no window.
+
+- **M-274** Dragging, dropping from Finder, and names (SFTP-02, SFTP-03, SFTP-06, SFTP-10; Claude runs it in the portty-test VM on a signed build with a real mouse drag).
+  1. Go through every row of 30-UI-SPEC's two drag tables, in a normal and in a full-screen window, light and dark. End drags with Esc, outside the window, with ⌘Tab, and by cutting the link.
+  2. In a folder of 10,000 items hold a drag at the top and at the bottom edge, then drop on a folder row right after the list stops. Do the same while the folder is read again.
+  3. Drop from Finder a file, a folder, several items, a name with a line break and a name with an accent. Compare the accented name's bytes on the server with an upload of the same file from the left pane.
+  4. Drop files, a web link, a mailto link and a picture from a web page on the right pane, on the path field and on a terminal tab, in this build and in the last release.
+  5. Make a folder, rename and move on both sides.
+  PASS when: what happens is what the ring and the words said, exactly once; every other place takes nothing and leaves no ring or label; a drag selects no text and starts no drag of macOS; the name with the line break brings its message and the other items arrive; both accented names are the same; files on a terminal do what they do in the last release; links and pictures of a web page are taken nowhere and the app goes on running; and nothing that exists is replaced.
+  - _Last run:_ not run yet (30-09).
+  - _Why not automatable:_ a drag from Finder needs Finder, a person's mouse and WebKit's own window; the tests use the page's events, a pasteboard of their own and jsdom.
 
 ---
 

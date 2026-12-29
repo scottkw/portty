@@ -440,8 +440,8 @@ func TestUploadDropped(t *testing.T) {
 	must(t, os.Mkdir(filepath.Join(d.to, "in"), 0o755))
 	d.look(t)
 	srv := d.folders[Server]
-	good := []string{at("one/file"), at("two/folder"), at("one/link"), at("two/other")}
-	bad := []string{"file", "one/file", "./one", "", "~/file", at("gone"), "/", at("one/.."), at("one/half"), "of a name"}
+	good := []string{at("one/file"), at("two/folder") + "/", at("one/link"), at("two/other")}
+	bad := []string{"file", "one/file", "./one", "", "~/file", at("gone"), "/", at("one") + "/..", at("one/half"), "of a name"}
 
 	if p := d.tab.Upload(bad, Target{Folder: srv.ID}); p != (Problem{Code: "bad_drop"}) || d.tab.State().Transfers.Rows != 0 {
 		t.Errorf("nothing but bad paths: %+v, %+v", p, d.tab.Transfers(0, 100))
@@ -479,7 +479,7 @@ func TestUploadDropped(t *testing.T) {
 	d.becomes(t, "caf\u00e9", RowDone)
 
 	// One batch: an answer for all covers the rest of the drop.
-	if p := d.tab.Upload([]string{at("one/file"), at("two/other") + "/"}, Target{Folder: srv.ID, Item: find(t, srv, "in").ID}); p != (Problem{}) {
+	if p := d.tab.Upload([]string{at("one/file"), at("two/other")}, Target{Folder: srv.ID, Item: find(t, srv, "in").ID}); p != (Problem{}) {
 		t.Errorf("all good: %+v", p)
 	}
 	d.allAsk(t)

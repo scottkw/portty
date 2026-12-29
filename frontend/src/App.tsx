@@ -1235,6 +1235,21 @@ function App(): React.ReactElement {
     })
   }, [readSaveAsk])
 
+  // Wails' file drop, which SFTP tabs need, reads every dragged link as a path and ends the app when
+  // it has none, as a mailto link. So no link may be dropped anywhere, not even on a text field.
+  useEffect(() => {
+    if (mode === 'web') return
+    const refuse = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('text/uri-list')) return // a drag from Finder has only Files
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      e.dataTransfer.dropEffect = 'none'
+    }
+    const over = ['dragenter', 'dragover'] as const
+    over.forEach((type) => window.addEventListener(type, refuse, true))
+    return () => over.forEach((type) => window.removeEventListener(type, refuse, true))
+  }, [])
+
   // Phase 30 (CONN-02): goes to the row's most recently used SFTP tab, else opens one; fresh always opens one.
   const openSFTP = useCallback(async (row: ConnectionRow, fresh: boolean) => {
     const mine = tabsRef.current.filter((t) => t.sftp?.rowKey === row.key)

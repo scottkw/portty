@@ -255,6 +255,7 @@ describe('App: drops from other apps', () => {
     expect(refused(['Files'])).toBe(false)
     expect(refused(['text/plain'])).toBe(false)
     expect(refused(['text/uri-list', 'text/plain'])).toBe(true)
+    expect(refused(['Files', 'text/uri-list'])).toBe(true) // a picture of a web page
   })
 })
 

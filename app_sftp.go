@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -265,9 +266,24 @@ func (a *App) StartSFTPTransfers(tab, from string, folder int, items []int, to s
 	return sftptab.Problem{Code: "cancelled"}
 }
 
-// UploadDroppedFiles uploads what the user dropped from another app.
+// UploadDroppedFiles uploads what the user dropped from another app on the server's pane.
+// The page passes on what Wails told it, and a script in the page could make that up. So a
+// path counts only when macOS had it in the last drag.
 func (a *App) UploadDroppedFiles(tab string, paths []string, to sftptab.Target) sftptab.Problem {
-	return sftptab.Problem{}
+	t := a.sftpTabs().Get(tab)
+	if t == nil {
+		return sftptab.Problem{Code: "cancelled"}
+	}
+	dragged := map[string]bool{}
+	for _, path := range droppedPaths() {
+		dragged[path] = true
+	}
+	files := slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return !dragged[path] })
+	problem := t.Upload(files, to)
+	if problem.Code == "" && len(files) < len(paths) {
+		problem.Code = "bad_drop"
+	}
+	return problem
 }
 
 // NewSFTPFolder makes a folder in a folder of a pane, which nothing may have the name of.

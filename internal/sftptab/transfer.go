@@ -1,15 +1,20 @@
 package sftptab
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 // maxRunning is how many rows of a tab are copied at once.
@@ -258,20 +263,12 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 		kind, other = RowDownload, Mac
 	}
 	source, f := t.kept(from, folder)
-	target, into := t.kept(other, to.Folder)
-	if source == nil || target == nil {
-		return failed(errLost, "")
+	dir, err := t.into(other, to)
+	if source == nil {
+		err = errLost
 	}
-	if f == nil || into == nil {
-		return failed(errGone, "")
-	}
-	dir := into.path
-	if to.Item != 0 {
-		in := into.items[to.Item]
-		if in.kind != "folder" {
-			return failed(errGone, "")
-		}
-		dir = target.side.join(dir, in.name)
+	if err != nil || f == nil {
+		return failed(cmp.Or(err, errGone), "")
 	}
 	rows := make([]*transfer, len(items))
 	for i, id := range items {
@@ -279,16 +276,85 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 		if !ok {
 			return failed(errGone, "")
 		}
-		full := source.side.join(f.path, item.name)
-		r := &transfer{from: full, to: dir, all: []piece{{name: item.name, kind: item.kind, in: -1}}}
-		r.Kind, r.From, r.Folder = kind, source.short(full), item.kind == "folder"
-		if !r.Folder {
-			r.Size = item.size
-		}
-		r.Name, _ = shown(item.name)
-		rows[i] = r
+		rows[i] = source.transfer(kind, source.side.join(f.path, item.name), item, dir)
 	}
+	return t.start(rows)
+}
 
+// Upload copies files and folders that another app dropped, with their full paths, into a
+// folder on the server. The code bad_drop says that some paths lead to nothing; the others start.
+func (t *Tab) Upload(paths []string, to Target) Problem {
+	dir, err := t.into(Server, to)
+	if err != nil {
+		return failed(err, "")
+	}
+	var rows []*transfer
+	in := map[string][]fs.FileInfo{} // what is in the folders they come from
+	for _, full := range paths {
+		if full = strings.TrimRight(full, "/"); !filepath.IsAbs(full) || filepath.Clean(full) != full {
+			continue
+		}
+		item := entry{name: filepath.Base(full), kind: "file"}
+		info, err := os.Lstat(full)
+		if gone(err) {
+			continue
+		}
+		if err == nil { // else the row says why
+			item.kind, item.size = kind(info.Mode()), info.Size()
+			// Finder writes an accent in its own form, whatever form the disk has.
+			if strings.ContainsFunc(item.name, func(r rune) bool { return r > unicode.MaxASCII }) {
+				from := filepath.Dir(full)
+				if in[from] == nil {
+					in[from], _, _ = local{}.list(from)
+				}
+				item.name = spelled(item.name, in[from], func(i fs.FileInfo) bool { return os.SameFile(info, i) })
+				full = filepath.Join(from, item.name)
+			}
+		}
+		rows = append(rows, t.mac.transfer(RowUpload, full, item, dir))
+	}
+	if len(rows) > 0 {
+		if problem := t.start(rows); problem.Code != "" {
+			return problem
+		}
+	}
+	if len(rows) < len(paths) {
+		return Problem{Code: "bad_drop"}
+	}
+	return Problem{}
+}
+
+// into is the full path of the folder on a side that transfers go into.
+func (t *Tab) into(side string, to Target) (string, error) {
+	p, f := t.kept(side, to.Folder)
+	switch {
+	case p == nil:
+		return "", errLost
+	case f == nil:
+		return "", errGone
+	case to.Item == 0:
+		return f.path, nil
+	}
+	in := f.items[to.Item]
+	if in.kind != "folder" {
+		return "", errGone
+	}
+	return p.side.join(f.path, in.name), nil
+}
+
+// transfer is a row for item, which has the full path from on this side, into the folder to.
+func (p *pane) transfer(kind, from string, item entry, to string) *transfer {
+	r := &transfer{from: from, to: to, all: []piece{{name: item.name, kind: item.kind, in: -1}}}
+	r.Kind, r.From, r.Folder = kind, p.short(from), item.kind == "folder"
+	if !r.Folder {
+		r.Size = item.size
+	}
+	r.Name, _ = shown(item.name)
+	return r
+}
+
+// start puts rows on the list as one batch.
+func (t *Tab) start(rows []*transfer) Problem {
 	// Under this lock Unfinished counts, too: a count and a start can't cross.
 	t.tabs.mu.Lock()
 	defer t.tabs.mu.Unlock()
@@ -312,9 +378,6 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 	t.changed()
 	return Problem{}
 }
-
-// Upload copies files and folders with these full paths into a folder on the server.
-func (t *Tab) Upload(paths []string, to Target) Problem { return Problem{} }
 
 // add puts r at the end of the list, to wait for its turn.
 func (q *queue) add(r *transfer) {

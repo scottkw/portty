@@ -131,6 +131,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
         got={state?.macGot ?? 0}
         handle={macPane}
         drop={dropIn('mac')}
+        offered={false}
         onPress={(e, begin) => press('mac', e, begin)}
       />
       {listed ? (
@@ -148,6 +149,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
           got={state?.serverGot ?? 0}
           handle={serverPane}
           drop={dropIn('server')}
+          offered={drag?.what === ''}
           onPress={(e, begin) => press('server', e, begin)}
         />
       ) : (
@@ -191,7 +193,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
     <div className="sftp-tab" {...clicks}>
       {panes}
       {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails} />}
-      {drag && (
+      {drag?.what && (
         <div ref={labelRef} className="sftp-drag" aria-hidden="true">
           <div className="sftp-drag__line">{drag.what}</div>
           {drag.drop && <div className="sftp-drag__line sftp-drag__words">{drag.drop.words}</div>}

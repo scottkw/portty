@@ -669,7 +669,7 @@ describe('SftpTab: files dropped from Finder', () => {
 
   it('refuses links and text, for Wails takes a link for a file', async () => {
     await show()
-    for (const types of [['text/uri-list'], ['text/plain']]) {
+    for (const types of [['text/uri-list'], ['text/plain'], ['Files', 'text/uri-list']]) {
       for (const el of [list('server'), row('server', 'shop'), pane('server').querySelector('input')!, document.body]) {
         expect(await finder('dragenter', el, ++lastX, types)).toBe('none')
         expect(await finder('dragover', el, lastX, types)).toBe('none')

@@ -14,7 +14,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers,
+  CopySFTPPaths, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers, UploadDroppedFiles,
   type SFTPChanged, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
@@ -190,13 +190,15 @@ interface FilePaneProps {
   handle: React.RefObject<PaneHandle | null>
   /** What a drag that is over this pane would do here. */
   drop: DropMeaning | null
+  /** That drag comes from Finder: the status line says what it would do. */
+  offered: boolean
   /** The button went down on a row. begin is called if that becomes a drag, and returns what is dragged. */
   onPress: (e: React.PointerEvent, begin: () => SFTPItem[]) => void
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got, handle, drop, onPress }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got, handle, drop, offered, onPress }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -421,11 +423,14 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
 
   const copyWord = side === 'mac' ? 'Upload' : 'Download'
   const copyable = !down && into !== null && canCopy(chosen)
+  const started = async (asked: Promise<SFTPProblem>, word: string) => {
+    const { code, reason } = await asked.catch((err) => failure(err).problem)
+    if (code === 'installing') setMessage(`${reason}.`)
+    else if (code === 'bad_drop') setMessage("Portty couldn't read the name of a dropped item. Upload it from the left pane instead.")
+    else if (code !== 'cancelled') setMessage(code ? `Couldn't start the ${word}: ${reason}.` : null)
+  }
   const copyTo = async (items: SFTPItem[], to: SFTPTarget) => {
-    if (!folder) return
-    const problem = await StartSFTPTransfers(tab, side, folder.id, items.map((i) => i.id), to).catch((err) => failure(err).problem)
-    if (problem.code === 'installing') setMessage(`${problem.reason}.`)
-    else if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
+    if (folder) await started(StartSFTPTransfers(tab, side, folder.id, items.map((i) => i.id), to), copyWord.toLowerCase())
   }
   const starting = useRef(false)
   const copy = async () => {
@@ -523,6 +528,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       const wrong = await moveTo(items, to)
       if (wrong) setMessage(wrong)
     },
+    upload: (paths, to) => void started(UploadDroppedFiles(tab, paths, to), 'upload'),
   }))
   const pressRow = (e: React.PointerEvent, item: SFTPItem) => {
     if (e.button !== 0 || e.metaKey || e.shiftKey || e.ctrlKey || e.altKey || still) return
@@ -862,7 +868,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           </div>
         )}
       </div>
-      <div className="sftp-status" onContextMenu={barMenu}>{status}</div>
+      <div className="sftp-status" onContextMenu={barMenu}>{offered && drop ? drop.words : status}</div>
       {menu && (
         <ContextMenu
           x={menu.x}

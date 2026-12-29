@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as Click, type PointerEvent as Press, type RefObject } from 'react'
 import type { SFTPFolder, SFTPItem, SFTPTarget } from '../wailsjs/go/main/App'
+import { OnFileDrop, OnFileDropOff } from '../wailsjs/wailsjs/runtime/runtime'
 
 export type Side = 'mac' | 'server'
 
@@ -46,13 +47,16 @@ export interface PaneHandle {
   list: HTMLElement
   copy: (items: SFTPItem[], to: SFTPTarget) => void
   move: (items: SFTPItem[], to: SFTPTarget) => void
+  /** Uploads files that another app dropped. */
+  upload: (paths: string[], to: SFTPTarget) => void
 }
 
 const START_PX = 4
 const EDGE_PX = 28
 
 interface Drag {
-  from: Side
+  from: Side | 'finder'
+  /** None from Finder: the page hears what they are only after the drop. */
   items: SFTPItem[]
   /** The folder they are in. */
   folder: number
@@ -61,6 +65,8 @@ interface Drag {
   /** What lay at x and y when the pointer came there; null once that is no longer sure. */
   seen: string | null
   drop: DropMeaning | null
+  /** From Finder, let go: what that does once Wails brings the paths. */
+  landed?: DropMeaning | null
 }
 
 /** How far a list scrolls in a frame while the pointer is at y: the closer to the edge, the further. 0: it doesn't. */
@@ -73,8 +79,12 @@ function step(list: HTMLElement, y: number): number {
   return up > 0 && list.scrollTop > 0 ? -up : 0
 }
 
-/** Dragging in an SFTP tab, with pointer events: a drag holds items and their folder, never elements. */
+/**
+ * Dragging in an SFTP tab: with pointer events between the panes, with the page's own drag events from
+ * Finder. A drag holds items and their folder, never elements.
+ */
 export function usePaneDrag(panes: Record<Side, RefObject<PaneHandle | null>>, active: boolean, connected: boolean) {
+  /** what is empty for files from Finder: macOS draws those. */
   const [shown, setShown] = useState<{ what: string; drop: DropMeaning | null } | null>(null)
   const drag = useRef<Drag | null>(null)
   const frame = useRef(0)
@@ -87,6 +97,7 @@ export function usePaneDrag(panes: Record<Side, RefObject<PaneHandle | null>>, a
   const end = () => {
     drag.current = null
     cancelAnimationFrame(frame.current)
+    frame.current = 0
     pressed.current?.abort()
     setShown(null)
   }
@@ -142,7 +153,7 @@ export function usePaneDrag(panes: Record<Side, RefObject<PaneHandle | null>>, a
   const tick = () => {
     const d = drag.current
     if (!d) return
-    if (panes[d.from].current?.folder?.id !== d.folder) return end()
+    if (d.from !== 'finder' && panes[d.from].current?.folder?.id !== d.folder) return end()
     const list = paneAt(d.x, d.y)?.at.list
     if (list) list.scrollTop += step(list, d.y)
     look(d, d.x, d.y)
@@ -198,7 +209,65 @@ export function usePaneDrag(panes: Record<Side, RefObject<PaneHandle | null>>, a
   }
 
   useEffect(() => { if (!connected && drag.current) end() }, [connected])
-  useEffect(() => (active ? end : undefined), [active])
+  useEffect(() => {
+    if (!active) return
+    const stop = new AbortController()
+    const on = { capture: true, signal: stop.signal }
+    // The page never opens or takes what is dropped, and Wails' own listeners would accept it in every place.
+    const own = (e: DragEvent) => { e.preventDefault(); e.stopPropagation() }
+    const over = (e: DragEvent) => {
+      own(e)
+      const types = e.dataTransfer?.types
+      const files = types?.includes('Files') && !types.includes('text/uri-list') // that is a picture of a web page
+      if (files) {
+        if (drag.current?.from !== 'finder' || drag.current.landed !== undefined) {
+          end()
+          drag.current = { from: 'finder', items: [], folder: 0, x: NaN, y: NaN, seen: null, drop: null }
+        }
+        if (!frame.current) {
+          setShown({ what: '', drop: null })
+          frame.current = requestAnimationFrame(tick)
+        }
+        look(drag.current, e.clientX, e.clientY)
+      }
+      if (e.dataTransfer) e.dataTransfer.dropEffect = files && drag.current?.drop ? 'copy' : 'none'
+    }
+    const hide = (d: Drag) => {
+      d.drop = null
+      cancelAnimationFrame(frame.current)
+      frame.current = 0
+      setShown(null)
+    }
+    window.addEventListener('dragenter', over, on)
+    window.addEventListener('dragover', over, on)
+    window.addEventListener('dragleave', (e) => {
+      own(e)
+      // It leaves the window, or only an element: then a dragover follows at once.
+      if (drag.current?.from === 'finder' && !e.relatedTarget) hide(drag.current)
+    }, on)
+    window.addEventListener('drop', (e) => {
+      own(e)
+      const d = drag.current
+      if (d?.from !== 'finder' || d.landed !== undefined) return
+      d.landed = land(d, e.clientX, e.clientY)
+      hide(d)
+    }, on)
+    // No pointer moves in the page during a drag from outside: that one is over.
+    window.addEventListener('pointermove', () => { if (drag.current?.from === 'finder' && drag.current.landed === undefined) end() }, on)
+    // Wails tells of a drop before the page does, but nothing promises that.
+    OnFileDrop((x, y, paths) => {
+      const d = drag.current
+      if (d?.from !== 'finder') return
+      const drop = d.landed !== undefined ? d.landed : land(d, x, y)
+      end()
+      if (drop && paths.some((p) => p !== '')) panes.server.current?.upload(paths, drop.to)
+    }, false)
+    return () => {
+      stop.abort()
+      OnFileDropOff()
+      end()
+    }
+  }, [active])
 
   return { drag: shown, labelRef, press, clicks }
 }

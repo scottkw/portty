@@ -260,7 +260,9 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 		t.Errorf("a test sees the user's last drag: %+v", p)
 	}
 	old := droppedPaths
-	droppedPaths = func() []string { return []string{filepath.Join(outside, "dropped"), filepath.Join(outside, "two\nlines")} }
+	droppedPaths = func() []string {
+		return []string{filepath.Join(outside, "dropped"), filepath.Join(outside, "two\nlines")}
+	}
 	t.Cleanup(func() { droppedPaths = old })
 	if p := drop("never dragged"); p.Code != "bad_drop" || app.SFTPState(tab).Transfers.Rows != 0 {
 		t.Errorf("%+v, %+v", p, app.SFTPTransfers(tab, 0, 9))
@@ -275,6 +277,7 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	}
 	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
 	app.CancelSFTPTransfers(tab, nil)
+	app.ClearSFTPTransfers(tab)
 
 	start("server", "mac", "taken")
 	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })

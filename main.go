@@ -145,6 +145,8 @@ func runGUI() {
 		OnDomReady:    app.domReady,
 		OnShutdown:    app.shutdown,
 		OnBeforeClose: app.beforeClose,
+		// Files dropped from Finder: only an SFTP tab in front listens (frontend/src/lib/paneDrag.ts).
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 		Bind: []interface{}{
 			app,
 		},
