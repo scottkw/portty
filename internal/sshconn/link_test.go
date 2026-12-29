@@ -390,6 +390,38 @@ func TestRun_EndsBeforeSignIn(t *testing.T) {
 	}
 }
 
+// The refusal of macOS's Local Network setting can't be made here, so a
+// ProxyCommand says what ssh says then. Nothing is connected to or looked up.
+func TestRun_LocalNetworkHint(t *testing.T) {
+	const hint = "Portty: if this server is on your local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
+	for _, c := range []struct {
+		host, reason string
+		want         bool
+	}{
+		{"192.168.64.7", "No route to host", true},
+		{"fe80::1", "No route to host", true},
+		{"nas.local", "No route to host", true}, // a name: not looked up
+		{"203.0.113.9", "No route to host", false},
+		{"100.101.102.103", "No route to host", false}, // a tailnet address
+		{"192.168.64.7", "Connection refused", false},
+	} {
+		t.Run(c.host+" "+c.reason, func(t *testing.T) {
+			isolate(t)
+			said := fmt.Sprintf("ssh: connect to host %s port 22: %s", c.host, c.reason)
+			script := filepath.Join(t.TempDir(), "proxy")
+			if err := os.WriteFile(script, []byte("echo '"+said+"' >&2\nexit 255\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			testutil.ScratchSSH(t, "Host box\n  ProxyCommand /bin/sh "+script+"\n")
+			out := start(t, Target{Host: "box"}).held()
+			failed, at := strings.Index(out, said), strings.Index(out, hint)
+			if failed < 0 || (at >= 0) != c.want || c.want && (at < failed || at > strings.Index(out, closingLine)) {
+				t.Errorf("hint at %d, ssh's line at %d, want a hint: %v; output %q", at, failed, c.want, out)
+			}
+		})
+	}
+}
+
 func TestRun_KeepaliveDefaults(t *testing.T) {
 	for name, c := range map[string]struct {
 		config string

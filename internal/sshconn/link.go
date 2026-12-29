@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"os"
 	"os/signal"
 	"regexp"
@@ -120,6 +121,19 @@ var lossLines = []*regexp.Regexp{
 // deniedLine is ssh giving up because the server took none of what it offered.
 var deniedLine = regexp.MustCompile(`: Permission denied \(|: Too many authentication failures$`)
 
+// noRouteLine is ssh's failure when macOS keeps Portty off the local network,
+// among other causes. A jump host's ssh writes it too, for the jump host.
+var noRouteLine = regexp.MustCompile(`^ssh: connect to host (\S+) port \d+: No route to host$`)
+
+const localNetworkLine = "Portty: if this server is on your local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
+
+// maybeLocal is false only for an address that is not on a private network. A
+// name can't be judged without looking it up, so it counts; the line says "if".
+func maybeLocal(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	return err != nil || addr.IsPrivate() || addr.IsLinkLocalUnicast()
+}
+
 // endLines also end a session that lost nothing, so they are no sign of a loss:
 // ssh's goodbye, and the server's own reason for one.
 var endLines = regexp.MustCompile(`^(Connection to .+ closed\.$|Received disconnect from )`)
@@ -136,7 +150,8 @@ type errOut struct {
 	held []byte
 	lost bool // ssh reported a lost link
 
-	denied bool // ssh reported that the server let nothing in
+	denied  bool // ssh reported that the server let nothing in
+	noRoute bool // ssh found no route to a server that may be on the local network
 
 	// Set when ssh is asked to name the accepted key (key.go): those lines and
 	// the mark after the sign-in stay out of the tab. marked is closed at the
@@ -210,6 +225,9 @@ func (e *errOut) Write(p []byte) (int, error) {
 		loss := isLoss(text)
 		e.lost = e.lost || loss
 		e.denied = e.denied || deniedLine.Match(text)
+		if m := noRouteLine.FindSubmatch(text); m != nil {
+			e.noRoute = maybeLocal(string(m[1]))
+		}
 		if !shown && (loss || endLines.Match(text)) {
 			e.held = append(e.held, chunk...)
 		} else {

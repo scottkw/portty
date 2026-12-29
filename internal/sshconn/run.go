@@ -343,6 +343,9 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 			if ask != nil && !in && said.denied {
 				ask.keyRefused()
 			}
+			if !in && said.noRoute {
+				fmt.Print(localNetworkLine + "\r\n")
+			}
 			return cmd.ProcessState.ExitCode(), in || len(signedIn) > 0, false, nil
 		}
 	}

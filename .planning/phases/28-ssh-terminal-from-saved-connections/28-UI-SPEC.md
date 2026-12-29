@@ -252,6 +252,7 @@ Before line 2, terminal modes are reset (leave the alternate screen, mouse repor
 | Situation | What the tab shows |
 |-----------|--------------------|
 | Connecting | Line 1, then nothing until ssh speaks. A wait of a minute or more is possible for an unreachable host |
+| No route to a server that may be on the local network (a private or link-local address, or a name, which Portty doesn't look up) | ssh's message, then **Portty: if this server is on your local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab.**, then line 2 |
 | New host key | ssh's fingerprint question; waits for `yes` or `no` |
 | Password, key passphrase, one-time code | ssh's own prompt; typed input is not echoed |
 | Refused, unreachable, unknown host, bad config line | ssh's message, then line 2 |
