@@ -343,9 +343,10 @@ var macUmask = func() fs.FileMode {
 // What a disk can refuse, for tests.
 var (
 	fsetxattr  = unix.Fsetxattr
-	renameExcl = func(dir int, part, name string) error {
-		return unix.RenameatxNp(dir, part, dir, name, unix.RENAME_EXCL)
+	renameExcl = func(from int, item string, to int, name string) error {
+		return unix.RenameatxNp(from, item, to, name, unix.RENAME_EXCL)
 	}
+	renameat = unix.Renameat
 )
 
 func (p *macPlace) lstat(name string) (seen, error) {
@@ -415,7 +416,7 @@ func (p *macPlace) commitNew(part, name string) error {
 	if err := check(part, name); err != nil {
 		return err
 	}
-	switch err := renameExcl(p.fd(), part, name); {
+	switch err := renameExcl(p.fd(), part, p.fd(), name); {
 	case errors.Is(err, unix.EEXIST):
 		return errExists
 	case errors.Is(err, unix.ENOTSUP), errors.Is(err, unix.EOPNOTSUPP), errors.Is(err, unix.EINVAL):

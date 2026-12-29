@@ -50,6 +50,7 @@ const (
 	sever          // the request never arrives, and the link is gone
 	lose           // it is carried out; its answer and the link are gone
 	refuse         // it is carried out; the answer is a failure
+	deny           // it never arrives; the answer is a failure
 )
 
 // wire is a pipe to a server of the test.
@@ -95,8 +96,13 @@ func (w *wire) Write(p []byte) (int, error) {
 		if w.dead {
 			return 0, io.ErrClosedPipe
 		}
+		id := binary.BigEndian.Uint32(packet[5:])
+		if v == deny {
+			go func() { _, _ = w.out.Write(failure(id)) }()
+			continue
+		}
 		if v != pass {
-			w.answers[binary.BigEndian.Uint32(packet[5:])] = v
+			w.answers[id] = v
 		}
 		if _, err := w.server.Write(packet); err != nil {
 			return 0, err
@@ -164,15 +170,20 @@ func (w *wire) pump(from io.Reader) {
 		case lose:
 			return
 		case refuse:
-			body = binary.BigEndian.AppendUint32([]byte{101}, id)
-			body = append(body, 0, 0, 0, 4, 0, 0, 0, 7)
-			body = append(body, "Failure\x00\x00\x00\x00"...)
-			head = binary.BigEndian.AppendUint32(nil, uint32(len(body)))
+			head, body = nil, failure(id)
 		}
 		if _, err := w.out.Write(append(head, body...)); err != nil {
 			return
 		}
 	}
+}
+
+// failure is the answer to the request id that it failed.
+func failure(id uint32) []byte {
+	body := binary.BigEndian.AppendUint32([]byte{101}, id)
+	body = append(body, 0, 0, 0, 4, 0, 0, 0, 7)
+	body = append(body, "Failure\x00\x00\x00\x00"...)
+	return append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)
 }
 
 // server is an SFTP server of the test, and the client for it.
@@ -456,7 +467,7 @@ func TestWrite_RaceNew(t *testing.T) {
 	refusing := func(t *testing.T, f func()) {
 		t.Helper()
 		real := renameExcl
-		renameExcl = func(int, string, string) error { f(); return unix.ENOTSUP }
+		renameExcl = func(int, string, int, string) error { f(); return unix.ENOTSUP }
 		t.Cleanup(func() { renameExcl = real })
 	}
 	t.Run("down, without RENAME_EXCL", func(t *testing.T) {

@@ -113,10 +113,13 @@ type Stamp struct {
 	Time int64 `json:"time"` // Unix seconds
 }
 
-// Target is the folder that is copied into: Folder, or the folder Item in it.
+// Target is the folder that is copied or moved into: Folder, or the folder Item in it.
 type Target struct {
 	Folder int `json:"folder"`
 	Item   int `json:"item"`
+	// Only for a move: a path the user wrote, or the folder above.
+	Typed string `json:"typed"`
+	Up    bool   `json:"up"`
 }
 
 // transfer is a row with all it needs.

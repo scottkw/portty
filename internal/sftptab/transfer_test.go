@@ -403,7 +403,7 @@ func TestTransfers_Items(t *testing.T) {
 		must(t, os.Mkdir(filepath.Join(d.to, "in"), 0o755))
 		d.look(t)
 		mac, srv := d.folders[Mac], d.folders[Server]
-		if p := d.tab.Transfer(Mac, mac.ID, []int{find(t, mac, "file").ID}, Target{srv.ID, find(t, srv, "in").ID}); p.Code != "" {
+		if p := d.tab.Transfer(Mac, mac.ID, []int{find(t, mac, "file").ID}, Target{Folder: srv.ID, Item: find(t, srv, "in").ID}); p.Code != "" {
 			t.Fatal(p)
 		}
 		d.over(t)
