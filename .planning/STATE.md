@@ -5,17 +5,17 @@ milestone_name: SSH & SFTP
 current_phase: 30
 current_phase_name: SFTP Browser and Transfers
 status: executing
-stopped_at: "Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-29T12:15:56.879Z"
+stopped_at: "Completed 30-01-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-29T15:28:43.452Z"
 last_activity: 2026-12-29
-last_activity_desc: 29-06 done; signed builds checked in the VM
-state_head: fd4dd8a4fd6251ac88bcb3c2ab5f9190a0e4cba3
+last_activity_desc: 30-01 done; SFTP tab with this Mac's files
+state_head: 40202f8f821ef08180a0190b84b2e4de3854207b
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 18
-  completed_plans: 17
-  percent: 0
+  total_plans: 27
+  completed_plans: 18
+  percent: 17
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 ## Current Position
 
-Phase: 30 (SFTP Browser and Transfers) — STARTING
-Plan: 0 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
-Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-01 next
-Last activity: 2026-12-29 — 29-06 done: signed builds checked in the VM
+Phase: 30 (SFTP Browser and Transfers) — EXECUTING
+Plan: 1 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-02 next. tests/check-share-removal.sh fails since b45d70dd, fix before the next push (30's deferred-items.md)
+Last activity: 2026-12-29 — 30-01 done: SFTP tab with this Mac's files
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 
 ## Performance Metrics
@@ -185,6 +185,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 29 P04 | 39min | 4 tasks | 47 files |
 | Phase 29 P05 | 53min | 3 tasks | 30 files |
 | Phase 29 P06 | 160min | 4 tasks | 18 files |
+| Phase 30 P01 | 66min | 3 tasks | 35 files |
 
 ## Accumulated Context
 
@@ -465,6 +466,8 @@ Recent decisions affecting current work:
 - [Phase 29]: Signed builds prove the phase in the VM (39 PASS, 3 PARTIAL); owner-iphone, owner-other-mac and owner-sleep are open, so SSHT-07 stays open
 - [Phase 29]: Portty waits 250 ms after another viewer's Reconnect before it drops typed input, so a late Return never reaches the new shell
 - [Phase 29]: A program takes the size a banner leaves with the next key (INPT-06); the rule stays
+- [Phase 30]: All six WebKit facts passed in the VM, so no fallback of 30-UI-SPEC is in use; a list prevents only the keys it knows, plus Esc and Space (30-01)
+- [Phase 30]: The page names SFTP folders and items by ID only; the raw names stay in the app's Go part (30-01)
 
 ### Pending Todos
 
@@ -644,8 +647,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T12:15:56.847Z
-Stopped at: Completed 29-06-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-29T15:28:42.597Z
+Stopped at: Completed 30-01-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps

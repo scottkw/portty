@@ -214,11 +214,11 @@ Plans:
   4. Server errors appear inline, and after a dropped link the user reconnects to the same folder. A changed host key stops SFTP and SSH with a clear warning, even when `~/.ssh/config` turns checking off. (SFTP-12, SSHT-05)
   5. A server that sends names such as `../x` or `a/b` cannot write outside the folder the user chose. Requests from a browser, the iPhone view or another Mac find no way to SFTP or the connection list, and no other device can read or list a saved credential. (SFTP-10, SFTP-13)
 
-**Plans:** 0/8 plans executed
+**Plans:** 1/9 plans executed
 
 Plans:
 
-- [ ] 30-01-PLAN.md — Facts from a real WKWebView in the VM, then the SFTP tab with this Mac's files on the left (wave 1, needs the external drive)
+- [x] 30-01-PLAN.md — Facts from a real WKWebView in the VM, then the SFTP tab with this Mac's files on the left (wave 1, needs the external drive)
 - [ ] 30-02-PLAN.md — The server's files on the right: one ssh start shared with the terminal, questions in dialogs, changed host key stops, licence notices (wave 2)
 - [ ] 30-03-PLAN.md — Saved sign-ins, the save question, lost link and Reconnect to the same folder (wave 3)
 - [ ] 30-04-PLAN.md — Files up and down through the one safe write routine: conflicts, progress, Cancel, Retry (wave 4)
@@ -289,6 +289,6 @@ Plans:
 | 27. Signing and iCloud Spike | v3.0 | 6/6 | Complete | 2026-12-29 |
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
-| 30. SFTP Browser and Transfers | v3.0 | 0/8 | Not started | - |
+| 30. SFTP Browser and Transfers | v3.0 | 1/9 | In Progress | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/TBD | Not started | - |
 | 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/TBD | Not started | - |

@@ -6,7 +6,7 @@
     {
       "number": "27",
       "name": "Signing and iCloud Spike",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "28",
@@ -21,7 +21,7 @@
     {
       "number": "30",
       "name": "SFTP Browser and Transfers",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "31",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 3 of 6 · 0% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 4 of 6 · 17% · executing"
   },
-  "updated_at": "2026-12-29T12:15:55.227Z"
+  "updated_at": "2026-12-29T15:28:38.527Z"
 }
