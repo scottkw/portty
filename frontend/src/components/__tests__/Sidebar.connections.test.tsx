@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Sidebar } from '../Sidebar'
-import type { SessionInfo } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SessionInfo } from '../../wailsjs/go/main/App'
 
 // Portty 28 (CONN-03, SSHT-01): the sidebar's Connections group.
 
@@ -38,6 +38,10 @@ function render(overrides: Partial<Props> = {}) {
     connections: { hosts: ['box'], configStatus: 'ok', saved: [], savedStatus: 'ok', savedPath: '' },
     onOpenConnection: vi.fn(),
     onConnectNew: vi.fn(),
+    onNewConnection: vi.fn(),
+    onEditConnection: vi.fn(),
+    onDuplicateConnection: vi.fn(),
+    onDeleteConnection: vi.fn(),
     ...overrides,
   }
   const rerender = (next: Partial<Props>) => act(() => root!.render(<Sidebar {...Object.assign(props, next)} />))
@@ -162,9 +166,9 @@ describe('Sidebar: Connections', () => {
     const notes = () => Array.from(group(c, 'Connections')!.querySelectorAll('li'), (li) => li.textContent)
     expect(notes()).toEqual([])
     rerender({ connections: { hosts: [], configStatus: 'none', saved: [], savedStatus: 'ok', savedPath: '' } })
-    expect(notes()).toEqual(['Hosts in ~/.ssh/config also appear here.'])
+    expect(notes()).toEqual(['New Connection', 'Hosts in ~/.ssh/config also appear here.'])
     rerender({ connections: { hosts: [], configStatus: 'unreadable', saved: [], savedStatus: 'ok', savedPath: '' } })
-    expect(notes()).toEqual(["Couldn't read ~/.ssh/config, so its hosts aren't listed. Check that you can open the file."])
+    expect(notes()).toEqual(["Couldn't read ~/.ssh/config, so its hosts aren't listed. Check that you can open the file.", 'New Connection'])
     rerender({ connections: { hosts: ['box'], configStatus: 'partial', saved: [], savedStatus: 'ok', savedPath: '' } })
     expect(notes()).toEqual(["Some of ~/.ssh/config couldn't be read. Check the files it includes.", 'boxconfig'])
   })
@@ -183,5 +187,128 @@ describe('Sidebar: Connections', () => {
     } finally {
       delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
     }
+  })
+})
+
+function saved(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
+  return { id, name: '', host: 'h.lan', port: '', user: '', auth: 'auto', keyFile: '', displayName, ...extra }
+}
+const lists = (conns: SavedConnection[], hosts: string[] = [], extra: { savedStatus?: string; configStatus?: string } = {}) =>
+  ({ hosts, configStatus: 'ok', saved: conns, savedStatus: 'ok', savedPath: '~/Library/Application Support/portty/connections.json', ...extra })
+const savedRow = (c: HTMLElement, name: string) =>
+  buttons(group(c, 'Connections')!).find((b) => !b.hasAttribute('aria-label') && b.querySelector('.sidebar__row-name')?.textContent === name)!
+const add = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('button[aria-label="New Connection"]')!
+const actionRow = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLButtonElement>('.sidebar__row--action')).find((b) => b.textContent === 'New Connection')
+const labels = () => menuItems().map((i) => i.textContent)
+const inert = () => menuItems().filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent)
+const described = (el: Element) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent
+const separators = () => document.querySelectorAll('.context-menu__separator').length
+const click = (el: HTMLElement) => act(() => { el.click() })
+
+describe('Sidebar: saved connections', () => {
+  it('lists a saved and a config host of one name, told apart by mark, tooltip and name', () => {
+    const { c, props } = render({ connections: lists([saved('1', 'web', { user: 'me', port: '2222' })], ['web']) })
+    const own = savedRow(c, 'web')
+    expect(own.textContent).toBe('web')
+    expect(own.title).toBe('me@h.lan:2222')
+    expect(own.querySelector('.sidebar__row-name')!.getAttribute('title')).toBe('web')
+    expect(connectionRow(c, 'web').textContent).toBe('webconfig')
+    click(own)
+    expect(props.onOpenConnection).toHaveBeenCalledWith(expect.objectContaining({ key: 'saved:1' }))
+  })
+
+  it.each([
+    [{ user: '', port: '' }, 'h.lan'],
+    [{ user: 'me', port: '' }, 'me@h.lan'],
+    [{ user: '', port: '22' }, 'h.lan:22'],
+  ])('leaves unset parts out of the tooltip: %o', (extra, title) => {
+    const { c } = render({ connections: lists([saved('1', 'n', extra)]) })
+    expect(savedRow(c, 'n').title).toBe(title)
+  })
+
+  it('opens the sheet from + always, and from a New Connection row only when nothing is listed', () => {
+    const { c, props, rerender } = render({ connections: lists([], [], { configStatus: 'none' }) })
+    expect(add(c).title).toBe('New Connection')
+    expect(group(c, 'Connections')!.classList.contains('sidebar__group--empty')).toBe(true)
+    click(add(c))
+    click(actionRow(c)!)
+    expect(props.onNewConnection).toHaveBeenCalledTimes(2)
+    expect(group(c, 'Connections')!.textContent).toContain('Hosts in ~/.ssh/config also appear here.')
+    for (const l of [lists([saved('1', 'n')]), lists([], ['box'])]) {
+      rerender({ connections: l })
+      expect(actionRow(c)).toBeUndefined()
+      expect(group(c, 'Connections')!.textContent).not.toContain('also appear here')
+      expect(add(c)).not.toBeNull()
+    }
+  })
+
+  it('gives each kind of row its menu', () => {
+    const conn = saved('1', 'mine')
+    const bad = saved('2', 'bad', { fieldErrors: { host: 'x' } })
+    const running = session('s', 'mine', undefined, { ssh: { connectionId: '1', name: 'mine', server: 'h.lan' } })
+    const { c, props, rerender } = render({ connections: lists([conn, bad], ['box']) })
+
+    openMenu(savedRow(c, 'mine'))
+    expect(labels()).toEqual(['Connect', 'Edit…', 'Duplicate…', 'Delete…'])
+    expect(separators()).toBe(2)
+    expect(inert()).toEqual([])
+    click(menuItems()[0])
+    expect(props.onConnectNew).toHaveBeenCalledWith(expect.objectContaining({ key: 'saved:1' }))
+    for (const [item, fn] of [['Edit…', props.onEditConnection], ['Duplicate…', props.onDuplicateConnection], ['Delete…', props.onDeleteConnection]] as const) {
+      openMenu(savedRow(c, 'mine'))
+      click(menuItems().find((i) => i.textContent === item)!)
+      expect(fn).toHaveBeenLastCalledWith(conn)
+    }
+
+    openMenu(savedRow(c, 'bad'))
+    expect(labels()).toEqual(['Edit…', 'Delete…'])
+    expect(separators()).toBe(1)
+    escape()
+
+    openMenu(connectionRow(c))
+    expect(labels()).toEqual(['Connect'])
+    escape()
+
+    rerender({ sessions: [running] })
+    openMenu(savedRow(c, 'mine'))
+    expect(labels()).toEqual(['Connect in New Tab', 'Edit…', 'Duplicate…', 'Delete…'])
+  })
+
+  it('opens the menu from the keyboard', () => {
+    const { c } = render({ connections: lists([saved('1', 'mine')]) })
+    key(savedRow(c, 'mine'), { key: 'F10', shiftKey: true })
+    expect(labels()).toHaveLength(4)
+  })
+
+  it('says an unreadable file was left alone, shows its path and blocks adding', () => {
+    const line = "Couldn't read your saved connections. Portty left the file unchanged. Fix or move it, then reopen Portty: ~/Library/Application Support/portty/connections.json"
+    const { c, props } = render({ connections: lists([], [], { savedStatus: 'unreadable' }) })
+    expect(group(c, 'Connections')!.textContent).toContain(line)
+    for (const el of [add(c), actionRow(c)!]) {
+      expect(el.getAttribute('aria-disabled')).toBe('true')
+      expect(described(el)).toBe(line)
+      click(el)
+    }
+    expect(props.onNewConnection).not.toHaveBeenCalled()
+  })
+
+  it('lists and connects a newer file’s rows but changes nothing', () => {
+    const line = 'Your connections were saved by a newer Portty. Update Portty to change them.'
+    const { c, props } = render({ connections: lists([saved('1', 'mine'), saved('2', 'bad', { fieldErrors: { host: 'x' } })], [], { savedStatus: 'newer' }) })
+    expect(group(c, 'Connections')!.textContent).toContain(line)
+    expect(add(c).getAttribute('aria-disabled')).toBe('true')
+    click(add(c))
+    openMenu(savedRow(c, 'mine'))
+    expect(inert()).toEqual(['Edit…', 'Duplicate…', 'Delete…'])
+    for (const i of menuItems().slice(1)) {
+      expect(described(i)).toBe(line)
+      click(i)
+    }
+    expect([props.onNewConnection, props.onEditConnection, props.onDuplicateConnection, props.onDeleteConnection].map((f) => vi.mocked(f!).mock.calls.length))
+      .toEqual([0, 0, 0, 0])
+    click(menuItems()[0])
+    expect(props.onConnectNew).toHaveBeenCalled()
+    // An invalid row there can neither connect nor be edited.
+    expect(savedRow(c, 'bad').getAttribute('aria-disabled')).toBe('true')
   })
 })

@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
-import type { SessionInfo } from '../../wailsjs/go/main/App'
+import type { Connection, SavedConnection, SessionInfo } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({
   TerminalPanel: (p: { sessionId: string }) =>
@@ -28,8 +28,11 @@ function ssh(id: string, name: string, extra: Partial<SessionInfo> = {}): Sessio
 }
 
 /** A daemon that keeps what it created, as the 3 s poll would report it. */
-function fakeDaemon(start: SessionInfo[] = []) {
+function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
   const sessions = [...start]
+  let savedList = [...saved]
+  let deleteReason = ''
+  const changes = { saved: [] as Connection[], deleted: [] as string[] }
   const calls = { list: 0, order: [] as string[], create: [] as unknown[], kill: [] as unknown[] }
   let refuse: { errorCode: string; detail: string } | null = null
   let hold: Promise<void> | null = null
@@ -40,7 +43,18 @@ function fakeDaemon(start: SessionInfo[] = []) {
     ListConnections: () => {
       calls.list++
       calls.order.push('list')
-      return { hosts: ['box'], configStatus: 'ok' }
+      return { hosts: ['box'], configStatus: 'ok', saved: [...savedList], savedStatus: 'ok', savedPath: '' }
+    },
+    ValidateConnection: () => ({ fieldErrors: {}, keyMissing: false }),
+    SaveConnection: (c: unknown) => {
+      changes.saved.push(c as Connection)
+      return { id: 'saved', error: '' }
+    },
+    DeleteConnection: (id: unknown) => {
+      if (deleteReason) return deleteReason
+      changes.deleted.push(id as string)
+      savedList = savedList.filter((c) => c.id !== id)
+      return ''
     },
     CreateSSHSession: async (req: unknown) => {
       calls.create.push(req)
@@ -49,7 +63,11 @@ function fakeDaemon(start: SessionInfo[] = []) {
       if (refuse) return { sessionId: '', ...refuse }
       const { name } = req as { name: string }
       const id = `n${calls.create.length}`
-      sessions.push(ssh(id, name, { createdAt: new Date().toISOString() }))
+      const { connectionId } = req as { connectionId?: string }
+      sessions.push(ssh(id, name, {
+        createdAt: new Date().toISOString(),
+        ...(connectionId ? { ssh: { connectionId, name, server: 'h' } } : {}),
+      }))
       return { sessionId: id, errorCode: '', detail: '' }
     },
     KillSession: (id: unknown) => { calls.kill.push(id) },
@@ -57,6 +75,8 @@ function fakeDaemon(start: SessionInfo[] = []) {
   return {
     impl,
     calls,
+    changes,
+    failDelete: (reason: string) => { deleteReason = reason },
     refuse: (r: typeof refuse) => { refuse = r },
     /** Keeps the next create pending until the returned function is called. */
     hold: () => {
@@ -194,5 +214,136 @@ describe('App: connect from the sidebar', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')) })
     expect(d.calls.list).toBe(0)
     expect(document.body.textContent).not.toContain('Connections')
+  })
+})
+
+function conn(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
+  return { id, name: displayName, host: 'h', port: '', user: 'me', auth: 'auto', keyFile: '', displayName, ...extra }
+}
+const savedRow = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-row-key^="saved:"]'))
+  .find((b) => b.querySelector('.sidebar__row-name')!.textContent === name)!
+const sheet = () => document.querySelector<HTMLFormElement>('form.connection-sheet')
+const sheetTitle = () => sheet()?.querySelector('h2')!.textContent
+const value = (id: string) => document.querySelector<HTMLInputElement>(`#connection-${id}`)!.value
+const press = (text: string) => click(Array.from(dialog().querySelectorAll('button')).find((b) => b.textContent === text)!)
+
+describe('App: saved connections', () => {
+  it('connects by ID, lists the session under it and numbers the next one', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office')])
+    await mountApp(d.impl)
+    await click(savedRow('Office'))
+    expect(d.calls.create).toEqual([{ connectionId: 'c1', name: 'Office', cols: 0, rows: 0 }])
+    expect(nested().map((b) => b.textContent)).toEqual(['Office'])
+    await menu(savedRow('Office'), 'Connect in New Tab')
+    expect(d.calls.create[1]).toEqual(expect.objectContaining({ connectionId: 'c1', name: 'Office 2' }))
+  })
+
+  it('opens the sheet with the errors for an invalid row, and its session when one runs', async () => {
+    const bad = conn('c1', 'bad', { fieldErrors: { host: 'the message' } })
+    const d = fakeDaemon([], [bad])
+    await mountApp(d.impl)
+    await click(savedRow('bad'))
+    expect(sheetTitle()).toBe('Edit Connection')
+    expect(sheet()!.textContent).toContain('the message')
+    expect(d.calls.create).toEqual([])
+    await unmountApp()
+
+    const running = fakeDaemon([ssh('a', 'bad', { ssh: { connectionId: 'c1', name: 'bad', server: 'h' } })], [bad])
+    await mountApp(running.impl)
+    await click(savedRow('bad'))
+    expect(sheet()).toBeNull()
+    expect(nested()[0].getAttribute('aria-current')).toBe('page')
+    expect(running.calls.create).toEqual([])
+  })
+
+  it('opens New from +, Edit with the ID kept, and Duplicate as a new copy that isn’t saved yet', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office', { port: '2222' })])
+    await mountApp(d.impl)
+    await click(document.querySelector<HTMLButtonElement>('button[aria-label="New Connection"]')!)
+    expect([sheetTitle(), value('name'), value('host')]).toEqual(['New Connection', '', ''])
+    await press('Cancel')
+    expect(sheet()).toBeNull()
+
+    savedRow('Office').focus()
+    await menu(savedRow('Office'), 'Duplicate…')
+    expect([sheetTitle(), value('name'), value('port')]).toEqual(['New Connection', 'Office copy', '2222'])
+    expect(d.changes.saved).toEqual([])
+    await press('Cancel')
+    expect(document.activeElement).toBe(savedRow('Office'))
+
+    await menu(savedRow('Office'), 'Edit…')
+    expect(sheetTitle()).toBe('Edit Connection')
+    const reads = d.calls.list
+    await press('Save Connection')
+    expect(d.changes.saved).toEqual([{ id: 'c1', name: 'Office', host: 'h', port: '2222', user: 'me', auth: 'auto', keyFile: '' }])
+    expect(sheet()).toBeNull()
+    expect(d.calls.list).toBe(reads + 1)
+  })
+
+  const WARNING = 'This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.'
+  const running = (n: number) => Array.from({ length: n }, (_, i) =>
+    ssh(`r${i}`, `Office ${i}`, { ssh: { connectionId: 'c1', name: 'Office', server: 'me@h' } }))
+
+  it.each([
+    [0, ''],
+    [1, '1 session to this server is running. It stays open until it ends.'],
+    [2, '2 sessions to this server are running. They stay open until they end.'],
+  ])('asks before deleting, with %i sessions running, and ends none', async (n, note) => {
+    const d = fakeDaemon(running(n), [conn('c1', 'Office')])
+    await mountApp(d.impl)
+    await menu(savedRow('Office'), 'Delete…')
+    expect(dialog().querySelector('h2')!.textContent).toBe('Delete “Office”?')
+    expect(dialog().querySelector('p')!.textContent).toBe(WARNING + note)
+    expect(document.activeElement?.textContent).toBe('Cancel')
+    await press('Delete Connection')
+    expect(d.changes.deleted).toEqual(['c1'])
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(d.calls.kill).toEqual([])
+    expect(nested()).toHaveLength(n)
+  })
+
+  it('keeps the dialog and the row when the delete can’t be written', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office')])
+    d.failDelete('permission denied')
+    await mountApp(d.impl)
+    await menu(savedRow('Office'), 'Delete…')
+    await press('Delete Connection')
+    expect(dialog().textContent).toContain("Couldn't delete the connection: permission denied. Fix that, then try again.")
+    expect(savedRow('Office')).toBeDefined()
+    await press('Cancel')
+    expect(document.activeElement).toBe(savedRow('Office'))
+  })
+
+  it('moves focus to the next row after a delete, or to + after the last', async () => {
+    const d = fakeDaemon([], [conn('c1', 'aaa'), conn('c2', 'zzz')])
+    await mountApp(d.impl)
+    await menu(savedRow('aaa'), 'Delete…')
+    await press('Delete Connection')
+    expect(document.activeElement).toBe(connectionRow()) // "box" sorts between them
+    await menu(savedRow('zzz'), 'Delete…')
+    await press('Delete Connection')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('New Connection')
+  })
+
+  it('says which key file is missing, and Edit… opens the sheet', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office', { auth: 'key', keyFile: '~/k' })])
+    d.refuse({ errorCode: 'key_missing', detail: '~/k' })
+    await mountApp(d.impl)
+    await click(savedRow('Office'))
+    expect(banners()).toEqual(['Couldn\'t connect to “Office”: the key file ~/k isn\'t on this Mac.'])
+    expect(tabCount()).toBe(0)
+    await click(document.querySelector<HTMLButtonElement>('.banner-stack .banner__action')!)
+    expect([sheetTitle(), value('keyFile')]).toEqual(['Edit Connection', '~/k'])
+    expect(banners()).toEqual([])
+  })
+
+  it('opens the sheet when the service finds the record invalid', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office')])
+    d.refuse({ errorCode: 'invalid_connection', detail: 'not valid' })
+    await mountApp(d.impl)
+    await click(savedRow('Office'))
+    expect(sheetTitle()).toBe('Edit Connection')
+    expect(banners()).toEqual([])
+    expect(tabCount()).toBe(0)
   })
 })

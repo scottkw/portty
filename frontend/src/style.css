@@ -432,6 +432,14 @@ textarea {
 .sidebar__group-add:hover {
   background-color: var(--color-control-hover);
 }
+.sidebar__group-add[aria-disabled="true"] svg,
+.sidebar__row[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
+}
+.sidebar__group-add[aria-disabled="true"]:hover,
+button.sidebar__row[aria-disabled="true"]:hover {
+  background-color: transparent;
+}
 /* Opacity, not display, so the button stays in the tab order and focus reveals it.
    No transition: Finder reveals instantly. */
 .sidebar__group-head:hover .sidebar__group-add,
@@ -519,6 +527,7 @@ button.sidebar__row:hover:not([aria-current="page"]) {
 
 .sidebar__muted {
   padding: 4px 8px;
+  overflow-wrap: anywhere; /* a file path in a status line is never cut */
   font-size: 12px;
   line-height: 16px;
   color: var(--color-text-secondary);
@@ -1159,6 +1168,10 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   gap: 8px;
   align-items: flex-start;
 }
+/* Key file and Choose… share a centre line; Host and Port align by their labels. */
+.connection-sheet__row:not(.connection-sheet__field) {
+  align-items: center;
+}
 .connection-sheet__grow {
   flex: 1;
   min-width: 0;
@@ -1173,6 +1186,7 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   margin: 4px 0 0;
 }
 .connection-sheet .settings-input {
+  display: block;
   width: 100%;
   box-sizing: border-box;
 }

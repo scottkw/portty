@@ -1,14 +1,22 @@
 import React, { useState } from 'react'
-import { ServerIcon } from '@heroicons/react/24/outline'
-import type { ConnectionList, SessionInfo } from '../wailsjs/go/main/App'
+import { PlusIcon, ServerIcon } from '@heroicons/react/24/outline'
+import type { ConnectionList, SavedConnection, SessionInfo } from '../wailsjs/go/main/App'
 import { connectionRows, type ConnectionRow } from '../lib/connections'
-import { ContextMenu, isMenuKey } from './ContextMenu'
+import { ContextMenu, isMenuKey, type ContextMenuItem } from './ContextMenu'
 
 const CONFIG_STATUS: Record<string, string> = {
   unreadable: "Couldn't read ~/.ssh/config, so its hosts aren't listed. Check that you can open the file.",
   partial: "Some of ~/.ssh/config couldn't be read. Check the files it includes.",
 }
 const NO_HOSTS = 'Hosts in ~/.ssh/config also appear here.'
+const NEWER = 'Your connections were saved by a newer Portty. Update Portty to change them.'
+const unreadable = (path: string) =>
+  `Couldn't read your saved connections. Portty left the file unchanged. Fix or move it, then reopen Portty: ${path}`
+/** The line that says why the saved connections can't be changed. */
+const LOCKED_ID = 'sidebar-connections-locked'
+
+/** user@host:port, unset parts left out. */
+const address = (c: SavedConnection) => `${c.user ? `${c.user}@` : ''}${c.host}${c.port ? `:${c.port}` : ''}`
 
 interface ConnectionsGroupProps {
   /** null until the first read. */
@@ -20,25 +28,65 @@ interface ConnectionsGroupProps {
   onConnectNew: (row: ConnectionRow) => void
   /** Sidebar's session row, so an SSH session behaves like a shell's. */
   renderSession: (session: SessionInfo) => React.ReactNode
+  /** The + button and the New Connection row. */
+  onNew: () => void
+  onEdit: (connection: SavedConnection) => void
+  onDuplicate: (connection: SavedConnection) => void
+  onDelete: (connection: SavedConnection) => void
 }
 
 // Portty 28 (CONN-03, SSHT-01): connections with their running sessions nested under them.
-export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, renderSession }: ConnectionsGroupProps): React.ReactElement {
+export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, renderSession, onNew, onEdit, onDuplicate, onDelete }: ConnectionsGroupProps): React.ReactElement {
   const [menu, setMenu] = useState<{ row: ConnectionRow; x: number; y: number; invoker: HTMLElement } | null>(null)
-  const note = connections && (CONFIG_STATUS[connections.configStatus] ?? (connections.hosts.length === 0 ? NO_HOSTS : null))
+  const configNote = connections && CONFIG_STATUS[connections.configStatus]
+  // A file Portty can't read, or that a newer one wrote, is never written.
+  const locked = connections?.savedStatus === 'unreadable'
+    ? unreadable(connections.savedPath)
+    : connections?.savedStatus === 'newer' ? NEWER : null
+  const lockedProps = locked ? { 'aria-disabled': true, 'aria-describedby': LOCKED_ID } : {}
+  const empty = !!connections && connections.hosts.length === 0 && connections.saved.length === 0
+  const rows = connectionRows(connections, sessions)
+  const add = () => { if (!locked) onNew() }
+
+  function menuItems(row: ConnectionRow): ContextMenuItem[] {
+    const connect = { label: row.sessions.length > 0 ? 'Connect in New Tab' : 'Connect', onSelect: () => onConnectNew(row) }
+    const saved = row.saved
+    if (!saved) return [connect]
+    const change = (label: string, run: (c: SavedConnection) => void, separatorBefore = false): ContextMenuItem =>
+      ({ label, separatorBefore, onSelect: () => run(saved), disabled: !!locked, describedBy: locked ? LOCKED_ID : undefined })
+    if (saved.fieldErrors) return [change('Edit…', onEdit), change('Delete…', onDelete, true)]
+    return [connect, change('Edit…', onEdit, true), change('Duplicate…', onDuplicate), change('Delete…', onDelete, true)]
+  }
 
   return (
-    <section className="sidebar__group" aria-labelledby="sidebar-group-connections">
+    <section className={`sidebar__group${rows.length === 0 ? ' sidebar__group--empty' : ''}`} aria-labelledby="sidebar-group-connections">
       <div className="sidebar__group-head">
         <h2 id="sidebar-group-connections" className="sidebar__group-header">
           <ServerIcon className="sidebar__group-icon" aria-hidden="true" />
           <span className="sidebar__group-label">Connections</span>
         </h2>
+        <button type="button" className="sidebar__group-add" aria-label="New Connection" title="New Connection" {...lockedProps} onClick={add}>
+          <PlusIcon aria-hidden="true" />
+        </button>
       </div>
       <ul className="sidebar__rows">
-        {note && <li className="sidebar__muted">{note}</li>}
-        {connectionRows(connections, sessions).map((row, i) => {
+        {configNote && <li className="sidebar__muted">{configNote}</li>}
+        {locked && <li id={LOCKED_ID} className="sidebar__muted">{locked}</li>}
+        {empty && (
+          <>
+            <li>
+              <button type="button" className="sidebar__row sidebar__row--action" {...lockedProps} onClick={add}>
+                <PlusIcon className="sidebar__row-icon" aria-hidden="true" />
+                <span className="sidebar__row-name">New Connection</span>
+              </button>
+            </li>
+            {!configNote && <li className="sidebar__muted">{NO_HOSTS}</li>}
+          </>
+        )}
+        {rows.map((row, i) => {
           const nameId = `sidebar-connection-${i}`
+          // Neither connects nor can be edited: the line above says why.
+          const stuck = !!locked && !!row.saved?.fieldErrors && row.sessions.length === 0
           return (
             <li key={row.key}>
               {row.kind === 'gone' ? (
@@ -51,8 +99,10 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
                 <button
                   type="button"
                   className="sidebar__row"
-                  aria-label={`${row.name}, from SSH config`}
-                  title="From ~/.ssh/config"
+                  data-row-key={row.key}
+                  aria-label={row.kind === 'config' ? `${row.name}, from SSH config` : undefined}
+                  title={row.saved ? address(row.saved) : 'From ~/.ssh/config'}
+                  {...(stuck ? lockedProps : {})}
                   onClick={() => onOpen(row)}
                   onContextMenu={(e) => {
                     e.preventDefault()
@@ -68,7 +118,7 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
                   <ServerIcon className="sidebar__row-icon" aria-hidden="true" />
                   {/* A shortened name shows whole on hover; the rest of the row keeps its own title. */}
                   <span id={nameId} className="sidebar__row-name" title={row.name}>{row.name}</span>
-                  <span className="sidebar__row-hint">{row.hint}</span>
+                  {row.hint && <span className="sidebar__row-hint">{row.hint}</span>}
                 </button>
               )}
               {row.sessions.length > 0 && (
@@ -86,7 +136,7 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
           y={menu.y}
           invoker={menu.invoker}
           onClose={() => setMenu(null)}
-          items={[{ label: menu.row.sessions.length > 0 ? 'Connect in New Tab' : 'Connect', onSelect: () => onConnectNew(menu.row) }]}
+          items={menuItems(menu.row)}
         />
       )}
     </section>

@@ -1,12 +1,15 @@
 // Portty 28: what the sidebar's Connections group lists (UI-SPEC section 1).
-import type { ConnectionList, SessionInfo } from '../wailsjs/go/main/App'
+import type { Connection, ConnectionList, SavedConnection, SessionInfo } from '../wailsjs/go/main/App'
 import { clean } from './shareCopy'
 
 export interface ConnectionRow {
+  /** saved:{id} or config:{alias}; a session's sessionKey names its row. */
   key: string
-  /** gone: the host left the config while sessions run. */
-  kind: 'config' | 'gone'
+  /** gone: the connection was deleted, or the host left the config, while sessions run. */
+  kind: 'saved' | 'config' | 'gone'
   alias?: string
+  /** Set for a saved row. */
+  saved?: SavedConnection
   name: string
   hint?: string
   /** Oldest first. */
@@ -21,26 +24,61 @@ export function connectError(name: string, detail: string): string {
   return `Couldn't connect to “${name}”: ${clean(detail)}.`
 }
 
+export const NEW_CONNECTION: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '' }
+
+/** The record without what only the list adds to it. */
+export const toConnection = ({ id, name, host, port, user, auth, keyFile }: Connection): Connection =>
+  ({ id, name, host, port, user, auth, keyFile })
+
+/** A saved connection is matched by its ID, a config host by its alias. */
+export const sessionKey = (ssh: NonNullable<SessionInfo['ssh']>) =>
+  ssh.connectionId ? `saved:${ssh.connectionId}` : `config:${ssh.alias ?? ssh.name}`
+
+/** Equal names: saved before config. */
+const KIND_ORDER = { saved: 0, config: 1, gone: 2 }
+
 const created = (s: SessionInfo) => Date.parse(s.createdAt)
 
 export function connectionRows(list: ConnectionList | null, sessions: SessionInfo[]): ConnectionRow[] {
   const running = new Map<string, SessionInfo[]>()
   for (const s of [...sessions].sort((a, b) => created(a) - created(b))) {
     if (!s.ssh) continue
-    const alias = s.ssh.alias ?? s.ssh.name
-    running.set(alias, [...(running.get(alias) ?? []), s])
+    const key = sessionKey(s.ssh)
+    running.set(key, [...(running.get(key) ?? []), s])
   }
-  const rows: ConnectionRow[] = (list?.hosts ?? []).map((alias) => {
-    const own = running.get(alias) ?? []
-    running.delete(alias)
-    return { key: `config:${alias}`, kind: 'config', alias, name: alias, hint: 'config', sessions: own }
-  })
-  // Only a file read completely says that a host is not in it.
-  const complete = list?.configStatus === 'ok' || list?.configStatus === 'none'
-  for (const [alias, own] of running) {
-    rows.push({ key: `config:${alias}`, kind: 'gone', alias, name: own[0].ssh!.name, hint: complete ? 'not listed' : undefined, sessions: own })
+  const take = (key: string) => {
+    const own = running.get(key) ?? []
+    running.delete(key)
+    return own
   }
-  return rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
+  const rows: ConnectionRow[] = [
+    ...(list?.saved ?? []).map((saved): ConnectionRow => {
+      const key = `saved:${saved.id}`
+      return { key, kind: 'saved', saved, name: saved.displayName, hint: saved.fieldErrors ? 'invalid' : undefined, sessions: take(key) }
+    }),
+    ...(list?.hosts ?? []).map((alias): ConnectionRow => {
+      const key = `config:${alias}`
+      return { key, kind: 'config', alias, name: alias, hint: 'config', sessions: take(key) }
+    }),
+  ]
+  // Only a file that was read says that something is not in it.
+  const notListed = list?.configStatus === 'ok' || list?.configStatus === 'none' ? 'not listed' : undefined
+  const deleted = list && list.savedStatus !== 'unreadable' ? 'deleted' : undefined
+  for (const [key, own] of running) {
+    const { connectionId, alias, name } = own[0].ssh!
+    rows.push({
+      key,
+      kind: 'gone',
+      // A saved connection's name at connect; a config host is its alias.
+      name: connectionId ? name : (alias ?? name),
+      hint: connectionId ? deleted : notListed,
+      sessions: own,
+    })
+  }
+  return rows.sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) ||
+    KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+    a.key.localeCompare(b.key))
 }
 
 /** '{name}', then '{name} 2', '{name} 3': the lowest one no running session has. */

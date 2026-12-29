@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { connectionRows, mostRecentSession, newSessionName } from '../connections'
-import type { SessionInfo } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SessionInfo } from '../../wailsjs/go/main/App'
 
 function session(id: string, name: string, alias?: string, createdAt = '2026-01-01T00:00:00Z'): SessionInfo {
   return {
@@ -46,6 +46,49 @@ describe('connectionRows', () => {
       expect(summary(connectionRows(l, sessions))).toEqual([['config:box', 'gone', undefined, ['s']]])
     }
     expect(connectionRows(null, [])).toEqual([])
+  })
+})
+
+function saved(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
+  return { id, name: displayName, host: 'h', port: '', user: '', auth: 'auto', keyFile: '', displayName, ...extra }
+}
+const savedSession = (id: string, connectionId: string, name: string, createdAt?: string): SessionInfo => ({
+  ...session(id, name, 'x', createdAt), ssh: { connectionId, name, server: 'u@h' },
+})
+const both = (conns: SavedConnection[], hosts: string[], savedStatus = 'ok') => ({ ...list(hosts), saved: conns, savedStatus })
+
+describe('connectionRows: saved connections', () => {
+  it('mixes them with config hosts in one order, a saved one first among equal names', () => {
+    const rows = connectionRows(both([saved('2', 'web'), saved('1', 'Web'), saved('3', 'alpha')], ['web', 'beta']), [])
+    expect(rows.map((r) => r.key)).toEqual(['saved:3', 'config:beta', 'saved:1', 'saved:2', 'config:web'])
+  })
+
+  it('matches a saved session by its connection, not by name', () => {
+    const rows = connectionRows(both([saved('c1', 'box')], ['box']), [
+      savedSession('s', 'c1', 'box'),
+      session('a', 'box 2', 'box'),
+    ])
+    expect(summary(rows)).toEqual([
+      ['saved:c1', 'saved', undefined, ['s']],
+      ['config:box', 'config', 'config', ['a']],
+    ])
+  })
+
+  it('marks an invalid record', () => {
+    expect(connectionRows(both([saved('c', 'n', { fieldErrors: { host: 'x' } })], []), [])[0].hint).toBe('invalid')
+  })
+
+  it('keeps a deleted connection’s sessions under its name, and claims nothing while the file can’t be read', () => {
+    const sessions = [savedSession('s', 'gone', 'Office')]
+    expect(connectionRows(both([], []), sessions)).toMatchObject([{ kind: 'gone', name: 'Office', hint: 'deleted' }])
+    expect(connectionRows(both([], [], 'newer'), sessions)[0].hint).toBe('deleted')
+    expect(connectionRows(both([], [], 'unreadable'), sessions)[0].hint).toBeUndefined()
+    expect(connectionRows(null, sessions)[0].hint).toBeUndefined()
+  })
+
+  it('heads a gone host with its alias, not with a numbered tab name', () => {
+    const s = { ...session('s', 'box 2', 'box'), ssh: { alias: 'box', name: 'box 2', server: 'box' } }
+    expect(connectionRows(list([]), [s])[0].name).toBe('box')
   })
 })
 

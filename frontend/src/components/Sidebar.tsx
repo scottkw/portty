@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { CommandLineIcon, ComputerDesktopIcon, GlobeAltIcon, PlusIcon, SignalIcon } from '@heroicons/react/24/outline'
 import type { Tab } from './TabBar'
-import type { ConnectionList, SessionInfo } from '../wailsjs/go/main/App'
+import type { ConnectionList, SavedConnection, SessionInfo } from '../wailsjs/go/main/App'
 import type { ConnectionRow } from '../lib/connections'
 import type { RemotePeerSessions, RemoteSession } from '../lib/remoteSession'
 import type { TailscaleHealth } from '../lib/tailscale'
@@ -66,6 +66,10 @@ interface SidebarProps {
   connections?: ConnectionList | null
   onOpenConnection?: (row: ConnectionRow) => void
   onConnectNew?: (row: ConnectionRow) => void
+  onNewConnection?: () => void
+  onEditConnection?: (connection: SavedConnection) => void
+  onDuplicateConnection?: (connection: SavedConnection) => void
+  onDeleteConnection?: (connection: SavedConnection) => void
 }
 
 export function Sidebar({
@@ -87,6 +91,10 @@ export function Sidebar({
   connections,
   onOpenConnection,
   onConnectNew,
+  onNewConnection,
+  onEditConnection,
+  onDuplicateConnection,
+  onDeleteConnection,
 }: SidebarProps): React.ReactElement {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; invoker: HTMLElement } | null>(null)
@@ -297,6 +305,10 @@ export function Sidebar({
             onOpen={(row) => onOpenConnection?.(row)}
             onConnectNew={(row) => onConnectNew?.(row)}
             renderSession={sessionRow}
+            onNew={() => onNewConnection?.()}
+            onEdit={(c) => onEditConnection?.(c)}
+            onDuplicate={(c) => onDuplicateConnection?.(c)}
+            onDelete={(c) => onDeleteConnection?.(c)}
           />
         )}
       </div>

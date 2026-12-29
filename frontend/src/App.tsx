@@ -5,7 +5,8 @@ import { EmptyState } from './components/EmptyState'
 import { desktopTabId, hostlessWebSessionId, nextActiveTabId, peerTabsRemoved, renameInList, tabLabel, webSessionTabId } from './lib/tabs'
 import { RegenerateKeyModal } from './components/RegenerateKeyModal'
 import { Sidebar } from './components/Sidebar'
-import { connectError, mostRecentSession, newSessionName, SSH_DAEMON_OUTDATED, type ConnectionRow } from './lib/connections'
+import { connectError, connectionRows, mostRecentSession, newSessionName, NEW_CONNECTION, sessionKey, SSH_DAEMON_OUTDATED, toConnection, type ConnectionRow } from './lib/connections'
+import { ConnectionSheet } from './components/ConnectionSheet'
 import { SettingsSheet, type Appearance } from './components/SettingsSheet'
 import { ShareDesktopSheet } from './components/ShareDesktopSheet'
 import { AdmitSheet } from './components/AdmitSheet'
@@ -19,6 +20,7 @@ import { useVisualViewportInset } from './lib/visualViewportInset'
 import {
   CreateSession,
   CreateSSHSession,
+  DeleteConnection,
   ListConnections,
   ListSessions,
   ListSessionsChecked,
@@ -46,7 +48,7 @@ import {
   GetDaemonUpdateNeeded,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { ConnectionList, SessionInfo, RemotePeerSessions } from './wailsjs/go/main/App'
+import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -201,7 +203,13 @@ function App(): React.ReactElement {
   sessionsRef.current = sessions
   // Portty 28: the Connections group's list (null until read) and the last refused connect.
   const [connections, setConnections] = useState<ConnectionList | null>(null)
-  const [connectFailure, setConnectFailure] = useState<string | null>(null)
+  // edit: the saved connection the banner's Edit… opens.
+  const [connectFailure, setConnectFailure] = useState<{ text: string; edit?: string } | null>(null)
+  // The open New/Edit Connection sheet, and the connection Delete asks about.
+  const [sheet, setSheet] = useState<{ initial: Connection; errors?: Record<string, string> } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<SavedConnection | null>(null)
+  // The sidebar row to focus once a delete closes its dialog; '' is the + button.
+  const focusAfterDeleteRef = useRef<string | null>(null)
   // Rows with a connect in flight, so a double-click makes one session.
   const sshConnectingRef = useRef(new Set<string>())
   // When each session's tab last became active, as a rising number: a row click goes to the highest.
@@ -997,7 +1005,10 @@ function App(): React.ReactElement {
     try {
       const list = await ListConnections()
       if (list) setConnections(list)
-    } catch { /* keep the last list */ }
+      return list
+    } catch {
+      return null // keep the last list
+    }
   }, [])
   useEffect(() => {
     if (mode === 'web') return // connections never leave the Mac app
@@ -1007,37 +1018,74 @@ function App(): React.ReactElement {
     return () => window.removeEventListener('focus', read)
   }, [mode, readConnections])
 
+  const editConnection = useCallback((c: SavedConnection) => {
+    // A late answer from a connect never replaces a sheet that is already open.
+    setSheet((open) => open ?? { initial: toConnection(c), errors: c.fieldErrors })
+  }, [])
+
   // Opens a new SSH tab to a row. It never opens a shell instead.
   const connect = useCallback(async (row: ConnectionRow) => {
-    const alias = row.alias
-    if (!alias || sshConnectingRef.current.has(row.key)) return
+    const { alias, saved } = row
+    if ((!alias && !saved) || sshConnectingRef.current.has(row.key)) return
     sshConnectingRef.current.add(row.key)
     setConnectFailure(null)
     try {
       await readConnections()
-      const name = newSessionName(row.name, sessionsRef.current.filter((s) => s.ssh?.alias === alias))
+      const name = newSessionName(row.name, sessionsRef.current.filter((s) => s.ssh && sessionKey(s.ssh) === row.key))
       const grid = measureGrid()
-      const r = await CreateSSHSession({ alias, name, cols: grid?.cols ?? 0, rows: grid?.rows ?? 0 })
+      const target = saved ? { connectionId: saved.id } : { alias }
+      const r = await CreateSSHSession({ ...target, name, cols: grid?.cols ?? 0, rows: grid?.rows ?? 0 })
       if (r.errorCode) {
-        setConnectFailure(r.errorCode === 'daemon_outdated' ? SSH_DAEMON_OUTDATED : connectError(row.name, r.detail))
+        if (r.errorCode === 'daemon_outdated') {
+          setConnectFailure({ text: SSH_DAEMON_OUTDATED })
+        } else if (saved && r.errorCode === 'key_missing') {
+          setConnectFailure({ text: connectError(row.name, `the key file ${r.detail} isn't on this Mac`), edit: saved.id })
+        } else {
+          // The record changed under us: show what is in the file now.
+          const list = saved ? await readConnections() : null
+          const record = list?.savedStatus === 'ok' ? list.saved.find((c) => c.id === saved!.id) : undefined
+          if (record && r.errorCode === 'invalid_connection') editConnection(record)
+          else setConnectFailure({ text: connectError(row.name, r.detail) })
+        }
         return
       }
       // The sidebar button holds focus after the click; a password must be typeable at once.
       focusTerminalRef.current = r.sessionId
-      addSessionTab(r.sessionId, name, grid, { ssh: { alias, name: row.name, server: alias } })
+      // What the daemon captures, until the next poll brings it.
+      const server = saved ? (saved.user ? `${saved.user}@${saved.host}` : saved.host) : alias!
+      addSessionTab(r.sessionId, name, grid, { ssh: { ...target, name: row.name, server } })
     } catch (err) {
-      setConnectFailure(connectError(row.name, String(err)))
+      setConnectFailure({ text: connectError(row.name, String(err)) })
     } finally {
       sshConnectingRef.current.delete(row.key)
     }
-  }, [readConnections, measureGrid, addSessionTab])
+  }, [readConnections, measureGrid, addSessionTab, editConnection])
 
-  // A click on a row: the most recently used of its sessions, else connect.
+  // A click on a row: the most recently used of its sessions, else connect. An invalid record
+  // never connects; its click opens the sheet, unless the file can't be written.
   const openConnection = useCallback((row: ConnectionRow) => {
     const recent = mostRecentSession(row.sessions, lastActiveRef.current)
     if (recent) handleOpenSessionTab(recent.id, recent.name)
-    else void connect(row)
-  }, [handleOpenSessionTab, connect])
+    else if (!row.saved?.fieldErrors) void connect(row)
+    else if (connections?.savedStatus === 'ok') editConnection(row.saved)
+  }, [handleOpenSessionTab, connect, connections, editConnection])
+
+  const askDelete = useCallback((c: SavedConnection) => {
+    // Where focus goes if the delete happens: the next row that can take it, else +.
+    const rows = connectionRows(connections, sessionsRef.current)
+    const next = rows.slice(rows.findIndex((r) => r.saved?.id === c.id) + 1).find((r) => r.kind !== 'gone')
+    focusAfterDeleteRef.current = next?.key ?? ''
+    setDeleteTarget(c)
+  }, [connections])
+
+  // After the dialog has handed focus back to the row that is now gone.
+  useEffect(() => {
+    const key = focusAfterDeleteRef.current
+    if (deleteTarget || key === null) return
+    focusAfterDeleteRef.current = null
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).find((el) => el.dataset.rowKey === key)
+    ;(row ?? document.querySelector<HTMLElement>('.sidebar__group-add[aria-label="New Connection"]'))?.focus()
+  }, [deleteTarget])
 
   // Phase 120-06 / 155-03 — web-mode bootstrap: when the SPA loads under /app/
   // with a ?session=<id> param, open the session view (WebShareSessionView:
@@ -1310,6 +1358,10 @@ function App(): React.ReactElement {
         connections={connections}
         onOpenConnection={openConnection}
         onConnectNew={(row) => void connect(row)}
+        onNewConnection={() => setSheet({ initial: NEW_CONNECTION })}
+        onEditConnection={editConnection}
+        onDuplicateConnection={(c) => setSheet({ initial: { ...toConnection(c), id: '', name: `${c.displayName} copy` } })}
+        onDeleteConnection={askDelete}
         peerView={peerView(tailscaleOff, remoteLoaded, remotePeers, reconnectingHost)}
         onOpenPeer={(peer, s) => void handleOpenRemoteSession(adaptRemoteSession(peer, s))}
         onOpenDesktop={handleOpenDesktop}
@@ -1390,7 +1442,20 @@ function App(): React.ReactElement {
             {connectFailure !== null && (
               <div className="banner banner--warning" role="status">
                 <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
-                <span className="banner__message">{connectFailure}</span>
+                <span className="banner__message">{connectFailure.text}</span>
+                {connectFailure.edit && (
+                  <button
+                    type="button"
+                    className="banner__action"
+                    onClick={() => {
+                      const record = connections?.saved.find((c) => c.id === connectFailure.edit)
+                      setConnectFailure(null)
+                      if (record) editConnection(record)
+                    }}
+                  >
+                    Edit…
+                  </button>
+                )}
                 <button type="button" className="banner__dismiss" onClick={() => setConnectFailure(null)} aria-label="Dismiss">
                   <XMarkIcon aria-hidden="true" />
                 </button>
@@ -1698,6 +1763,56 @@ function App(): React.ReactElement {
               setEndSessionTarget(null)
             }}
             onCancel={() => setEndSessionTarget(null)}
+          />
+        )
+      })()}
+
+      {/* Portty 28: connections exist only in the Mac app. A cancelled delete leaves focus on its row. */}
+      {mode !== 'web' && sheet && (
+        <ConnectionSheet
+          initial={sheet.initial}
+          initialErrors={sheet.errors}
+          onSaved={() => {
+            setSheet(null)
+            void readConnections()
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+
+      {mode !== 'web' && (() => {
+        const running = sessions.filter((s) => s.ssh?.connectionId === deleteTarget?.id).length
+        return (
+          <RegenerateKeyModal
+            isOpen={!!deleteTarget}
+            titleId="delete-connection-title"
+            title={`Delete “${deleteTarget?.displayName}”?`}
+            body={
+              <>
+                This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.
+                {running > 0 && (
+                  <span className="end-session__note">
+                    {running === 1
+                      ? '1 session to this server is running. It stays open until it ends.'
+                      : `${running} sessions to this server are running. They stay open until they end.`}
+                  </span>
+                )}
+              </>
+            }
+            confirmLabel="Delete Connection"
+            actingLabel="Deleting…"
+            cancelLabel="Cancel"
+            destructive
+            onConfirm={async () => {
+              const reason = await DeleteConnection(deleteTarget!.id)
+              if (reason) throw new Error(`Couldn't delete the connection: ${reason}. Fix that, then try again.`)
+              await readConnections()
+              setDeleteTarget(null)
+            }}
+            onCancel={() => {
+              focusAfterDeleteRef.current = null
+              setDeleteTarget(null)
+            }}
           />
         )
       })()}
