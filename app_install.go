@@ -61,9 +61,9 @@ func bundleForUpdates() string {
 }
 
 // installerStartWait bounds spawn to started marker only: the download, verify, staging and the
-// installer copy all happen before the clock starts. 18-10 Task 2 measured spawn-to-marker at
-// 417 ms on a Developer ID build in the VM (row P2d-bundle), so 3 s keeps over 2x headroom.
-const installerStartWait = 3 * time.Second
+// installer copy all happen before the clock starts. 18-10 measured 417 ms, but on macOS 27.3
+// Gatekeeper's first scan of the fresh copy held the launch for 9 s (28-06), so 3 s killed it.
+const installerStartWait = 30 * time.Second
 
 // installerCopyTimeout bounds copyBundle (ditto, the codesign check, the quarantine strip).
 const installerCopyTimeout = 2 * time.Minute

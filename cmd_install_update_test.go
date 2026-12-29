@@ -213,6 +213,14 @@ func TestStartInstaller_CopiesRunningBundle(t *testing.T) {
 	}
 }
 
+// The installer is a fresh copy of the app, so macOS scans it before it runs; that took 9 s in
+// the VM (28-06).
+func TestInstallerStartWait_CoversFirstLaunchScan(t *testing.T) {
+	if installerStartWait < 30*time.Second {
+		t.Fatalf("installerStartWait = %v, want at least 30s", installerStartWait)
+	}
+}
+
 func TestStartInstaller_FailureCleansUp(t *testing.T) {
 	boom := errors.New("boom")
 	for _, tc := range []struct {
