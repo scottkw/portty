@@ -40,7 +40,8 @@ interface SidebarProps {
   /** Every daemon session, in the order the daemon returns them. */
   sessions: SessionInfo[]
   activeTab: Tab | null
-  onOpenLocal: (sessionId: string, name: string) => void
+  /** pointer: opened with the mouse, not with Return or Space. */
+  onOpenLocal: (sessionId: string, name: string, pointer: boolean) => void
   /** Peer area state from peerView(); see lib/sidebarPeers.ts. */
   peerView: PeerView
   onOpenPeer: (peer: RemotePeerSessions, session: RemoteSession) => void
@@ -64,7 +65,7 @@ interface SidebarProps {
   desktopStates?: Record<string, DesktopRowState>
   /** Portty 28: the Connections group renders only when App passes this; null until the first read. */
   connections?: ConnectionList | null
-  onOpenConnection?: (row: ConnectionRow) => void
+  onOpenConnection?: (row: ConnectionRow, pointer: boolean) => void
   onConnectNew?: (row: ConnectionRow) => void
   onNewConnection?: () => void
   onEditConnection?: (connection: SavedConnection) => void
@@ -141,7 +142,7 @@ export function Sidebar({
           className="sidebar__row"
           aria-current={s.id === activeLocalId ? 'page' : undefined}
           title={isDisconnected(s) ? 'SSH connection lost' : undefined}
-          onClick={() => onOpenLocal(s.id, s.name)}
+          onClick={(e) => onOpenLocal(s.id, s.name, e.detail > 0)}
           onContextMenu={(e) => {
             e.preventDefault()
             setMenu({ id: s.id, x: e.clientX, y: e.clientY, invoker: e.currentTarget })
@@ -304,7 +305,7 @@ export function Sidebar({
           <ConnectionsGroup
             connections={connections}
             sessions={sessions}
-            onOpen={(row) => onOpenConnection?.(row)}
+            onOpen={(row, pointer) => onOpenConnection?.(row, pointer)}
             onConnectNew={(row) => onConnectNew?.(row)}
             renderSession={sessionRow}
             onNew={() => onNewConnection?.()}

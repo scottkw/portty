@@ -105,6 +105,11 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
   return at === -1 ? [...prev, tab] : [...prev.slice(0, at + 1), tab, ...prev.slice(at + 1)]
 }
 
+/** Gives the keyboard to a tab's terminal. */
+function focusTerminal(tabId: string): void {
+  document.getElementById(`tabpanel-${tabId}`)?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()
+}
+
 /** Phase 29: one tab's question to save, and what became of the answer. */
 interface TabSaveAsk {
   sessionId: string
@@ -762,7 +767,7 @@ function App(): React.ReactElement {
     setFocusPreview((f) => (f === activeId ? f : null))
     if (activeId !== null && focusTerminalRef.current === activeId) {
       focusTerminalRef.current = null
-      document.getElementById(`tabpanel-${activeId}`)?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()
+      focusTerminal(activeId)
     }
   }, [activeId])
 
@@ -1017,8 +1022,14 @@ function App(): React.ReactElement {
   // a session created in another window (or whose tab was closed) can be reopened.
   // NOTE: the Hub surfaces this via an explicit "Open" button rather than a
   // whole-card click — card-click is reserved for the Phase 134 modal gesture.
-  const handleOpenSessionTab = useCallback((sessionId: string, name: string) => {
+  // pointer: a mouse click also moves the keyboard to the terminal. Return and Space leave it
+  // on the row: a held Return would go on into the shell.
+  const handleOpenSessionTab = useCallback((sessionId: string, name: string, pointer = false) => {
     if (exitedIdsRef.current.has(sessionId)) return // no exit event would ever close it
+    if (pointer) {
+      if (activeIdRef.current === sessionId) focusTerminal(sessionId)
+      else focusTerminalRef.current = sessionId // once it is shown
+    }
     const existing = tabs.find((t) => t.id === sessionId)
     if (existing) {
       setActiveId(existing.id)
@@ -1150,9 +1161,9 @@ function App(): React.ReactElement {
 
   // A click on a row: the most recently used of its sessions, else connect. An invalid record
   // never connects; its click opens the sheet, unless the file can't be written.
-  const openConnection = useCallback((row: ConnectionRow) => {
+  const openConnection = useCallback((row: ConnectionRow, pointer: boolean) => {
     const recent = mostRecentSession(row.sessions, lastActiveRef.current)
-    if (recent) handleOpenSessionTab(recent.id, recent.name)
+    if (recent) handleOpenSessionTab(recent.id, recent.name, pointer)
     else if (!row.saved?.fieldErrors) void connect(row)
     else if (connections?.savedStatus === 'ok') editConnection(row.saved)
   }, [handleOpenSessionTab, connect, connections, editConnection])
@@ -1566,7 +1577,7 @@ function App(): React.ReactElement {
                 onSave={() => void answerSaveAsk(activeId, 'save')}
                 onNever={() => void answerSaveAsk(activeId, 'never')}
                 onDismiss={() => dismissSaveAsk(activeId)}
-                focusTerminal={() => document.getElementById(`tabpanel-${activeId}`)?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
+                focusTerminal={() => focusTerminal(activeId)}
               />
             )}
             {(webglContextLost || webglSoftwareDetected) && !webglBannerDismissed && (

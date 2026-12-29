@@ -100,6 +100,12 @@ async function click(el: HTMLElement) {
   await act(async () => { el.click() })
   await flush()
 }
+/** A mouse click as WebKit does it: the press takes the focus away, and the button doesn't get it. */
+async function mouse(el: HTMLElement) {
+  (document.activeElement as HTMLElement | null)?.blur()
+  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+  await flush()
+}
 async function menu(row: HTMLElement, item: string) {
   await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
   await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === item)!)
@@ -142,6 +148,36 @@ describe('App: connect from the sidebar', () => {
     expect(d.calls.create.length).toBe(2)
     expect(tabCount()).toBe(1)
     expect(banners()).toEqual([])
+  })
+
+  it('moves the keyboard to the terminal of a session clicked with the mouse, shell or SSH', async () => {
+    const d = fakeDaemon([ssh('s', 'shell 1', { ssh: undefined }), ssh('a', 'box')])
+    await mountApp(d.impl)
+    const shell = document.querySelector<HTMLButtonElement>('.sidebar__group button.sidebar__row')!
+    const focused = () => document.activeElement?.getAttribute('aria-label')
+    await mouse(nested()[0])
+    expect(focused()).toBe('input a')
+    await mouse(nested()[0]) // its tab is already shown
+    expect(focused()).toBe('input a')
+    await mouse(shell)
+    expect(focused()).toBe('input s')
+    await mouse(connectionRow()) // goes to its running session
+    expect(focused()).toBe('input a')
+    await act(async () => { wailsEvents.get('menu:close-tab')!() })
+    await mouse(nested()[0]) // detached: a new tab
+    expect(focused()).toBe('input a')
+
+    // Return and Space click without a pointer: the row keeps the keyboard.
+    shell.focus()
+    await click(shell)
+    expect(shell.getAttribute('aria-current')).toBe('page')
+    expect(document.activeElement).toBe(shell)
+
+    // The double-click that renames ends in the name, not in the terminal.
+    await mouse(shell)
+    await mouse(shell)
+    await act(async () => { shell.querySelector('.sidebar__row-name')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    expect(focused()).toBe('Session name')
   })
 
   it('goes to the most recently used session, reopening its tab, and numbers further ones', async () => {

@@ -23,7 +23,7 @@ interface ConnectionsGroupProps {
   connections: ConnectionList | null
   sessions: SessionInfo[]
   /** A click: go to the most recent session, else connect. */
-  onOpen: (row: ConnectionRow) => void
+  onOpen: (row: ConnectionRow, pointer: boolean) => void
   /** The menu's Connect / Connect in New Tab. */
   onConnectNew: (row: ConnectionRow) => void
   /** Sidebar's session row, so an SSH session behaves like a shell's. */
@@ -103,7 +103,7 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
                   aria-label={row.kind === 'config' ? `${row.name}, from SSH config` : undefined}
                   title={row.saved ? address(row.saved) : 'From ~/.ssh/config'}
                   {...(stuck ? lockedProps : {})}
-                  onClick={() => onOpen(row)}
+                  onClick={(e) => onOpen(row, e.detail > 0)}
                   onContextMenu={(e) => {
                     e.preventDefault()
                     setMenu({ row, x: e.clientX, y: e.clientY, invoker: e.currentTarget })

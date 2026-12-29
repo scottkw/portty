@@ -92,7 +92,7 @@ describe('Sidebar: This Mac (NAV-01)', () => {
     const onOpenLocal = vi.fn()
     const { c } = render({ sessions: [session('a', 'alpha'), session('b', 'beta')], onOpenLocal })
     act(() => rows(c, 'This Mac')[1].click())
-    expect(onOpenLocal).toHaveBeenCalledWith('b', 'beta')
+    expect(onOpenLocal).toHaveBeenCalledWith('b', 'beta', false)
   })
 
   it('two sessions with the same name render two rows, each opening its own id', () => {
@@ -102,7 +102,7 @@ describe('Sidebar: This Mac (NAV-01)', () => {
     expect(r.length).toBe(2)
     act(() => r[0].click())
     act(() => r[1].click())
-    expect(onOpenLocal.mock.calls).toEqual([['s1', 'shell'], ['s2', 'shell']])
+    expect(onOpenLocal.mock.calls).toEqual([['s1', 'shell', false], ['s2', 'shell', false]])
   })
 
   it('marks only the active local tab row with aria-current="page"', () => {
@@ -447,7 +447,7 @@ describe('Sidebar: local row menu and rename (Portty 02-08)', () => {
     const onOpenLocal = vi.fn()
     const { c } = render({ sessions: [session('a', 'shell 1')], onRename, onOpenLocal })
     act(() => rows(c, 'This Mac')[0].click())
-    expect(onOpenLocal).toHaveBeenCalledWith('a', 'shell 1')
+    expect(onOpenLocal).toHaveBeenCalledWith('a', 'shell 1', false)
     act(() => { c.querySelector('.sidebar__row-name')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
     const input = c.querySelector<HTMLInputElement>('input[aria-label="Session name"]')!
     expect(input).not.toBeNull()

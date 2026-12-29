@@ -127,7 +127,7 @@ describe('Sidebar: Connections', () => {
     expect(row.title).toBe('From ~/.ssh/config')
     expect(row.querySelector('.sidebar__row-hint')!.textContent).toBe('config')
     act(() => row.click())
-    expect(props.onOpenConnection).toHaveBeenCalledWith(expect.objectContaining({ key: 'config:box', alias: 'box' }))
+    expect(props.onOpenConnection).toHaveBeenCalledWith(expect.objectContaining({ key: 'config:box', alias: 'box' }), false)
     expect(props.onConnectNew).not.toHaveBeenCalled()
   })
 
@@ -160,7 +160,7 @@ describe('Sidebar: Connections', () => {
     expect(Array.from(c.querySelectorAll('[aria-current="page"]'), (e) => e.textContent)).toEqual(['migration'])
 
     act(() => sessionButton(c, 'box').click())
-    expect(props.onOpenLocal).toHaveBeenCalledWith('s1', 'box')
+    expect(props.onOpenLocal).toHaveBeenCalledWith('s1', 'box', false)
 
     openMenu(sessionButton(c, 'migration'))
     expect(menuItems().map((i) => i.textContent)).toEqual(['Rename', 'Stop Sharing', 'End Session…'])
@@ -238,7 +238,7 @@ describe('Sidebar: saved connections', () => {
     expect(own.querySelector('.sidebar__row-name')!.getAttribute('title')).toBe('web')
     expect(connectionRow(c, 'web').textContent).toBe('webconfig')
     click(own)
-    expect(props.onOpenConnection).toHaveBeenCalledWith(expect.objectContaining({ key: 'saved:1' }))
+    expect(props.onOpenConnection).toHaveBeenCalledWith(expect.objectContaining({ key: 'saved:1' }), false)
   })
 
   it.each([
