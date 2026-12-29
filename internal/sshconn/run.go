@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -240,64 +239,26 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 	}
 	fmt.Println(line + "…")
 
-	cmd, remove, err := command(t)
-	if err != nil {
-		return 0, false, false, err
-	}
-	defer remove()
-
-	// Before the connect: what the config would do to host keys. A config ssh
-	// can't evaluate is one Portty can't check, so nothing connects.
 	ctx, unwatch := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM)
-	overrides, own, err := knownHostsOverrides(ctx, t, cmd.Args[2]) // [1] is -F
-	ended := ctx.Err() != nil
+	a, err := prepare(ctx, t, notNow, func() bool { return len(interrupt) > 0 }) // Ctrl-C while ssh -G ran
 	unwatch()
 	var no rejected
 	switch {
-	case ended:
+	case errors.Is(err, context.Canceled):
 		return 0, false, true, nil
 	case errors.As(err, &no):
 		_, _ = os.Stderr.Write(no.said)
 		return 255, false, false, nil
+	case errors.Is(err, errInterrupted):
+		return 255, false, false, nil
 	case err != nil:
 		return 0, false, false, err
-	case len(interrupt) > 0: // Ctrl-C while ssh -G ran
-		return 255, false, false, nil
 	}
-	if len(overrides) > 0 {
-		f, err := files()
-		if err != nil {
-			return 0, false, false, err
-		}
-		if err := os.WriteFile(cmd.Args[2], []byte(configText(f, overrides)), 0o600); err != nil {
-			return 0, false, false, fmt.Errorf("write the ssh config: %w", err)
-		}
-	}
-
+	defer a.cleanup()
+	cmd, ask := a.cmd, a.ask
+	said.names = a.names
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
-	var ask *signIn // saved connections only (contract 5)
-	if askpassWanted(t) {
-		if ask = newSignIn(t, own, filepath.Dir(cmd.Args[2]), notNow); ask != nil {
-			defer ask.end()
-			cmd.Env = append(cmd.Env, ask.env()...)
-			if !t.PasswordOnly {
-				// Options go after -F <file>, so before -i with the key file.
-				cmd.Args = slices.Insert(cmd.Args, 3, ask.useSavedKey(filepath.Dir(cmd.Args[2]), own.identities)...)
-				if offer, _ := savedOffer(t.ConnectionID); offer == OfferKey && !t.NoOffer {
-					said.names = true
-					cmd.Args = slices.Insert(cmd.Args, 3, nameKeyOptions...)
-				}
-			}
-		}
-	}
-	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own, said.names)...)
-	// Without its file a connection got this far because a key is saved for it:
-	// ssh must neither warn about the path nor try its default keys instead.
-	if i := slices.Index(cmd.Args, t.KeyFile); t.KeyFile != "" && i > 0 {
-		if _, ok := FindKey(t.KeyFile); !ok {
-			cmd.Args[i-1], cmd.Args[i] = "-o", "IdentityFile=none"
-		}
-	}
+	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(a.own, said.names)...)
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
 	if t.Reconnect {
 		// Said again here: an older build's supervisor came this way without it.
