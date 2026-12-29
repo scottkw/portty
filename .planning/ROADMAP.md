@@ -183,7 +183,17 @@ Plans:
   4. If the user, host, port or jump host of a connection changes, or the server rejects the saved secret, Portty asks again and does not retry the old one in a loop. The user can remove a saved credential, and deleting a connection says what else is removed. (CRED-05, CRED-06)
   5. After sign-ins with a saved password, passphrase and key, no secret is found in the terminal, session history, process arguments, environment, logs or any shared view, and no key file is on disk. One-time codes are never offered for saving. (CRED-04, CRED-07)
 
-**Plans**: TBD
+**Plans:** 0/6 plans executed
+
+Plans:
+
+- [ ] 29-01-PLAN.md — A lost link keeps the tab and its history; Return reconnects; ssh's reason stays readable after full-screen programs (wave 1)
+- [ ] 29-02-PLAN.md — Keychain proof on two signed builds in the VM: askpass, saved password; stops for the owner if it fails (wave 2, needs the external drive)
+- [ ] 29-03-PLAN.md — Link state and the Reconnect button in every viewer; a lost tab survives an update (wave 3)
+- [ ] 29-04-PLAN.md — Save question on this Mac and the other Mac, passphrases, "Offer to save", refusal for browsers (wave 4)
+- [ ] 29-05-PLAN.md — Private key in the Keychain, Remove, Delete, leak test (wave 5)
+- [ ] 29-06-PLAN.md — Signed builds in the VM: cuts, Keychain, update, viewers; closes the requirements (wave 6, needs the external drive)
+
 **Notes**:
 - Any viewer may press Reconnect (owner decision 2026-12-28). Terminal shares open only for the host's own Tailscale account, so no guest gets this.
 - Start with a short proof of the two unproven parts: `SSH_ASKPASS` answering a real sign-in, and a Keychain read from the launchd daemon. A Keychain prompt that nobody can click must fail with a clear message, not hang the tab. If the proof fails, stop and ask the owner; the research fallback is typing the secret at every sign-in.
@@ -202,7 +212,7 @@ Plans:
   2. The user uploads and downloads files and folders with buttons, by dragging between panes and by dropping from Finder, including a file larger than the Mac's memory. Each transfer shows progress, can be cancelled alone or with all others, and can be retried; one failure does not stop the rest. (SFTP-03, SFTP-04, SFTP-11)
   3. An existing name offers Replace, Skip or Keep Both with "Apply to all", and rename, move and new folder never overwrite silently. Local deletes go to the Trash; remote deletes ask first with an item count and leave symlink targets alone. Remote permissions can be changed. Cutting the link or cancelling mid-transfer leaves no partial file under the real name. (SFTP-05, SFTP-06, SFTP-07, SFTP-08, SFTP-09)
   4. Server errors appear inline, and after a dropped link the user reconnects to the same folder. A changed host key stops SFTP and SSH with a clear warning, even when `~/.ssh/config` turns checking off. (SFTP-12, SSHT-05)
-  5. A server that sends names such as `../x` or `a/b` cannot write outside the folder the user chose. Requests from a browser, the iPhone view or another Mac find no way to SFTP, the connection list or saved credentials. (SFTP-10, SFTP-13)
+  5. A server that sends names such as `../x` or `a/b` cannot write outside the folder the user chose. Requests from a browser, the iPhone view or another Mac find no way to SFTP or the connection list, and no other device can read or list a saved credential. (SFTP-10, SFTP-13)
 
 **Plans**: TBD
 **Notes**:
@@ -266,7 +276,7 @@ Plans:
 |-------|-----------|----------------|--------|-----------|
 | 27. Signing and iCloud Spike | v3.0 | 4/6 | In Progress | - |
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
-| 29. Reconnect and Saved Credentials | v3.0 | 0/TBD | Not started | - |
+| 29. Reconnect and Saved Credentials | v3.0 | 0/6 | Planned | - |
 | 30. SFTP Browser and Transfers | v3.0 | 0/TBD | Not started | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/TBD | Not started | - |
 | 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/TBD | Not started | - |

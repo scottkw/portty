@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
-current_phase: 28
-current_phase_name: SSH Terminal from Saved Connections
+current_phase: 29
+current_phase_name: Reconnect and Saved Credentials
 status: executing
-stopped_at: "Completed 28-05-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
+stopped_at: "Phase 29 planned; 29-01 next. Open: 28-06 owner checks (iPhone, other Mac), 27-05 (office Mac)"
 last_updated: "2026-12-29T01:56:49.930Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 28 planned; Phase 27 waits for the office Mac
+last_activity_desc: 28-06 VM checks done; Phase 29 planned
 state_head: b36c28f7f234dfa9091bd89950f5c5e05964c586
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 12
+  total_plans: 18
   completed_plans: 9
   percent: 0
 ---
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 27 — Signing and iCloud Spike
+**Current focus:** Phase 29 — Reconnect and Saved Credentials
 
 ## Current Position
 
-Phase: 28 (SSH Terminal from Saved Connections) — READY TO EXECUTE
-Plan: 6 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
+Phase: 29 (Reconnect and Saved Credentials) — READY TO EXECUTE
+Plan: 1 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
-Last activity: 2026-12-28 — Phase 28 planned; Phase 27 waits for the office Mac
+Last activity: 2026-12-28 — 28-06 VM checks done, Phase 29 planned
 
 Progress: [░░░░░░░░░░] 0%
 

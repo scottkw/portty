@@ -51,7 +51,21 @@ All checks that need no owner have a result. Open: owner-iphone, owner-other-mac
 - **kitty's own clipboard protocol.** Behind `portty attach` in the kitty terminal, a server can ask for your clipboard through OSC 5522, which Portty does not filter. kitty asks you before every read. (T-28-41)
 - **A Mac still on an older Portty** that views an SSH tab does not get the new link rules (from 28-04).
 
+- **Known-hosts override.** Portty replaces only `UserKnownHostsFile /dev/null` and `none`. Any other file named in the config is used as written.
+- **Sharing from the sidebar with one click** does not show the line "Viewers get a shell on {server}."; the share popover does.
+- **A newer saved file:** clicking a row whose connection is invalid does nothing.
+
+## Small defects to fix later (28-06 findings)
+
+- After Don't Allow in the Local Network question, the tab says only "No route to host", with no hint about the setting.
+- Clicking a row of a running session does not move the keyboard to the terminal (shell tabs too).
+- After the connection sheet, opened with the mouse, is closed with Esc, the focus is not back on the + button.
+- The port's error text wraps to three lines.
+- An installed v2.x waits only 3 s for the update installer (fixed in b289e8cf for updates from v3.0 on). The update from v2.1.0 to v3.0.0 may stop at the download: test it in the VM and say it in the release notes (Phase 32).
+
 ## For later phases
+
+- Phase 32: the two owner checks (iPhone, other Mac) need a notarized v3.0 build on both Macs, so they can run on the release candidate.
 
 - Phase 29: how long a silent dead link stays quiet was not measured here. Portty sets no ServerAlive option, so it is left to ssh, the SSH config and TCP. ssh's own reason for a dropped link is hidden after a full-screen program (dropped-fullscreen); keeping it needs the supervisor to read ssh's error output.
 - Phase 30: a jump ssh is started with the same `-F` file as the connection (seen in the process list), and a changed key on the jump host stops the connect whatever the config says.
