@@ -21,9 +21,14 @@ func TestSSHLockdown_ShareViewer(t *testing.T) {
 	png := wpcPNGFile(t)
 
 	conn := wpcDial(t, ws, client, sid, "read,write")
-	if m := wpcReplayMeta(t, conn); m["pathClick"] != nil {
-		t.Errorf("replay meta %v, want no pathClick key", m)
+	if m := wpcReplayMeta(t, conn); m["ssh"] != true || m["pathClick"] != nil {
+		t.Errorf("replay meta %v, want ssh true and no pathClick key", m)
 	}
+	ro := wpcDial(t, ws, client, sid, "read")
+	if m := wpcReplayMeta(t, ro); m["ssh"] != true {
+		t.Errorf("read-only replay meta %v, want ssh true", m)
+	}
+	ro.CloseNow() //nolint:errcheck
 	wpcPrint(t, conn, ptyW, "\x1b]52;c;?\x07"+png+"\r\nServing on http://localhost:8000/\r\n% ", "localhost:8000")
 
 	send := func(frame []byte) {

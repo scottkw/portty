@@ -112,6 +112,12 @@ type MetaPayload struct {
 	// understands MsgPathClick and will honour this viewer's clicks (PATH-02).
 	// Hosts older than Phase 12 never send it, so viewers offer no path links.
 	PathClick *bool `json:"pathClick,omitempty"`
+	// SSH rides the replay meta of every viewer of a locked session: what the
+	// session prints comes from another machine, so the viewer refuses
+	// localhost links and clipboard reads. It means "locked" and names no
+	// server; shells never send it. Older viewers ignore it, and the host still
+	// refuses paths, ports and clipboard replies.
+	SSH *bool `json:"ssh,omitempty"`
 	// Notice is a one-viewer message with a fixed code (NoticePath*), sent only
 	// to the viewer that clicked, never broadcast.
 	Notice *string `json:"notice,omitempty"`

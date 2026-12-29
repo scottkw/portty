@@ -1780,6 +1780,8 @@ type Replay struct {
 	// replay meta; read-only viewers, locked sessions, and any host older than
 	// Phase 12, never get it, and the viewer offers no links.
 	PathClick bool
+	// SSH: the session is locked (MetaPayload.SSH), for every viewer.
+	SSH bool
 }
 
 // Join subscribes sub and captures its catch-up replay as one atomic step, and
@@ -1841,7 +1843,8 @@ type Replay struct {
 // grid), so the #109 raw replay keeps the common never-resized case.
 func (h *Hub) Join(sub *Subscriber, resume uint64, hasResume bool) Replay {
 	r, data, raw := h.joinLocked(sub, resume, hasResume)
-	r.PathClick = !sub.ReadOnly && h.userShell.Load()
+	shell := h.userShell.Load()
+	r.PathClick, r.SSH = !sub.ReadOnly && shell, !shell
 	// Strip and chunk outside emuMu so the drain loop is not held up.
 	if raw {
 		data = stripRingQueries(data)
@@ -1862,6 +1865,9 @@ func (r Replay) Frames() [][]byte {
 	meta := MetaPayload{Replay: &mode}
 	if r.PathClick {
 		meta.PathClick = &r.PathClick
+	}
+	if r.SSH {
+		meta.SSH = &r.SSH
 	}
 	frames = append(frames, MakeMeta(meta))
 	frames = append(frames, r.Chunks...)

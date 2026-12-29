@@ -70,6 +70,28 @@ func TestHub_LockedByDefault(t *testing.T) {
 	}
 }
 
+// The replay meta says "locked" to every viewer of a locked session, one that
+// can't write included, and nothing to the viewers of a shell.
+func TestHub_ReplayMetaSSH(t *testing.T) {
+	hub := NewHub("meta", strings.NewReader(""), io.Discard, DefaultScrollbackBytes, nil)
+	for _, shell := range []bool{false, true} {
+		if shell {
+			hub.MarkShell()
+		}
+		for _, readOnly := range []bool{false, true} {
+			sub, _ := previewSub()
+			sub.ReadOnly = readOnly
+			meta := string(hub.Join(sub, 0, false).Frames()[0][1:])
+			if got := strings.Contains(meta, `"ssh":true`); got == shell {
+				t.Errorf("shell %v, read-only %v: replay meta %s", shell, readOnly, meta)
+			}
+			if shell && strings.Contains(meta, "ssh") {
+				t.Errorf("shell replay meta holds an ssh key: %s", meta)
+			}
+		}
+	}
+}
+
 // parseProduct calls fn for every Go file of the product, tests left out.
 func parseProduct(t *testing.T, fn func(rel string, f *ast.File)) {
 	t.Helper()
