@@ -185,7 +185,7 @@ func TestPeerQuestion_OldHost(t *testing.T) {
 	}
 	// An outcome this build doesn't know is not passed on.
 	odd := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"outcome":"your password is hunter2","question":{}}`))
+		_, _ = w.Write([]byte(`{"outcome":"your password is hunter2","question":{"id":"q1"}}`))
 	}))
 	t.Cleanup(odd.Close)
 	nothingThere(t, oneOff(t, odd.URL))

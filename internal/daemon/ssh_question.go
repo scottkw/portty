@@ -7,6 +7,7 @@ package daemon
 // post. Socket only.
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -99,23 +100,34 @@ func (a *API) askChanged(sid string) {
 }
 
 func (a *API) handleGetSSHQuestion(w http.ResponseWriter, r *http.Request) {
-	a.askMu.Lock()
-	ask := a.asks[r.PathValue("id")]
-	open := ask != nil && ask.outcome == nil
-	var q sshconn.SaveQuestion
-	if open {
-		q = ask.q
-	}
-	a.askMu.Unlock()
-	if !open {
+	q := a.openQuestion(r.PathValue("id"))
+	if q == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	writeJSON(w, http.StatusOK, q)
 }
 
-// handleAnswerSSHQuestion hands the action to the waiting supervisor and returns
-// what became of it. The first answer wins.
+// openQuestion is the session's question while nobody has answered it.
+func (a *API) openQuestion(sid string) *sshconn.SaveQuestion {
+	a.askMu.Lock()
+	defer a.askMu.Unlock()
+	ask := a.asks[sid]
+	if ask == nil || ask.outcome != nil {
+		return nil
+	}
+	q := ask.q
+	return &q
+}
+
+// SSHQuestion is webserver.SSHQuestions, for the owner's other Mac.
+func (a *API) SSHQuestion(sid string) (*sshconn.SaveQuestion, bool) {
+	if a.engine.sshInfo(sid) == nil {
+		return nil, false
+	}
+	return a.openQuestion(sid), true
+}
+
 func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
 	var answer SSHQuestionAnswer
@@ -124,41 +136,48 @@ func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
-	reply := func(outcome string) {
-		log.Printf("ssh-question: session %.8q action %s outcome %s", sid, answer.Action, outcome)
+	if outcome := a.AnswerSSHQuestion(r.Context(), sid, answer.ID, answer.Action); outcome != "" {
 		writeJSON(w, http.StatusOK, SSHQuestionOutcome{Outcome: outcome})
+	}
+}
+
+// AnswerSSHQuestion hands the action to the waiting supervisor and returns what
+// became of it, "" when ctx ended first. The first answer wins.
+func (a *API) AnswerSSHQuestion(ctx context.Context, sid, id, action string) string {
+	reply := func(outcome string) string {
+		log.Printf("ssh-question: session %.8q action %s outcome %s", sid, action, outcome)
+		return outcome
 	}
 
 	a.askMu.Lock()
 	ask := a.asks[sid]
-	if ask == nil || ask.q.ID != answer.ID || ask.outcome != nil {
+	if ask == nil || ask.q.ID != id || ask.outcome != nil {
 		a.askMu.Unlock()
-		reply(sshconn.OutcomeExpired)
-		return
+		return reply(sshconn.OutcomeExpired)
 	}
 	// Written here and not by the supervisor: a file that can't be written leaves
 	// the question as it was.
-	if answer.Action == sshconn.ActionNever {
+	if action == sshconn.ActionNever {
 		info := a.engine.sshInfo(sid)
 		if info == nil || sshconn.OpenCatalog(daemonConfigDir()).SetOffer(info.ConnectionID, sshconn.OfferNever) != nil {
 			a.askMu.Unlock()
-			reply(sshconn.OutcomeFailed)
-			return
+			return reply(sshconn.OutcomeFailed)
 		}
 	}
 	outcome := make(chan string, 1)
 	ask.outcome = outcome
-	ask.action <- answer.Action
+	ask.action <- action
 	a.askMu.Unlock()
 	a.askChanged(sid) // the first answer wins: it leaves every other app
 
 	select {
 	case o := <-outcome:
-		reply(o)
+		return reply(o)
 	case <-time.After(saveAnswerTimeout):
 		a.dropAsk(sid, ask, sshconn.OutcomeFailed)
-		reply(sshconn.OutcomeFailed)
-	case <-r.Context().Done():
+		return reply(sshconn.OutcomeFailed)
+	case <-ctx.Done():
+		return ""
 	}
 }
 

@@ -596,6 +596,10 @@ func (ws *WebServer) setupRoutes() {
 		mux.HandleFunc(m+" /api/peer/sessions/{id}/ports/{port}", ws.requireSameUser(ws.handlePortProxy))
 	}
 
+	// Phase 29: the question to save a sign-in of an SSH tab, for the owner's
+	// other Mac only (ssh_question.go has the check order).
+	mux.HandleFunc("POST /api/peer/sessions/{id}/ssh-question", ws.requireSameUser(ws.handlePeerSSHQuestion))
+
 	// GET /api/sessions — the discovery probe. Same-user gated (MOB-05, user
 	// decision 2026-11-22: it returns the session name, status and hostname),
 	// then capability-gated; handleListSessions returns ONLY the single session

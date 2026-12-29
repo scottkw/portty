@@ -190,10 +190,18 @@ func (a *App) signInClient() *daemon.DaemonClient {
 // (remote) on the Mac this one views it from; nil for none. It never throws.
 func (a *App) SSHSaveQuestion(sessionID string, remote bool) *SSHQuestion {
 	client := a.signInClient()
-	if client == nil || remote {
+	if client == nil {
 		return nil
 	}
-	q, err := client.SSHSaveQuestion(sessionID)
+	var q *sshconn.SaveQuestion
+	var err error
+	if remote {
+		var reply daemon.SSHPeerReply
+		reply, err = client.PeerSSHQuestion(sessionID, "", "")
+		q = reply.Question
+	} else {
+		q, err = client.SSHSaveQuestion(sessionID)
+	}
 	if err != nil {
 		log.Printf("save question: %v", err)
 	}
@@ -206,17 +214,26 @@ func (a *App) SSHSaveQuestion(sessionID string, remote bool) *SSHQuestion {
 // AnswerSSHSave answers it: action is a sshconn.Action* value, the result an
 // sshconn.Outcome* value, or "unreachable" for another Mac. It never throws.
 func (a *App) AnswerSSHSave(sessionID string, remote bool, id, action string) string {
-	client := a.signInClient()
+	failed := sshconn.OutcomeFailed
 	if remote {
-		return "unreachable"
+		failed = "unreachable"
 	}
+	client := a.signInClient()
 	if client == nil {
-		return sshconn.OutcomeFailed
+		return failed
 	}
-	outcome, err := client.AnswerSSHSave(sessionID, id, action)
+	var outcome string
+	var err error
+	if remote {
+		var reply daemon.SSHPeerReply
+		reply, err = client.PeerSSHQuestion(sessionID, id, action)
+		outcome = reply.Outcome
+	} else {
+		outcome, err = client.AnswerSSHSave(sessionID, id, action)
+	}
 	if err != nil {
 		log.Printf("save question: %v", err)
-		return sshconn.OutcomeFailed
+		return failed
 	}
 	return outcome
 }

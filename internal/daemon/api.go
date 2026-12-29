@@ -192,9 +192,9 @@ func NewAPI(engine *SessionEngine) *API {
 // WR-01 (it2): the drain is short, so no slow route may hold the gate.
 // /peers/connect and /peers/desktop only cache a peer's token, which no handoff
 // moves; PUT share, PUT /desktop and POST /desktop/share take the gate themselves after their slow health check and
-// cert warm-up. POST ssh-question waits for a person and PUT for that POST:
-// neither touches what a handoff moves, and a question that breaks off is asked
-// again (ssh_question.go).
+// cert warm-up. POST ssh-question waits for a person, PUT for that POST and
+// /peers/ssh-question for another Mac: none touches what a handoff moves, and a
+// question that breaks off is asked again (ssh_question.go).
 func (a *API) freezeGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/handoff" ||
@@ -246,6 +246,8 @@ func (a *API) registerRoutes() {
 	a.mux.HandleFunc("POST /sessions/{id}/ssh-question", a.handleAskSSHQuestion)
 	a.mux.HandleFunc("GET /sessions/{id}/ssh-question", a.handleGetSSHQuestion)
 	a.mux.HandleFunc("PUT /sessions/{id}/ssh-question", a.handleAnswerSSHQuestion)
+	// The same question of a session this Mac views (ssh_question_peer.go).
+	a.mux.HandleFunc("POST /peers/ssh-question", a.handlePeerSSHQuestion)
 	// The link state of an SSH session, from its supervisor (ssh.go): this
 	// socket only.
 	a.mux.HandleFunc("PUT /sessions/{id}/link", a.handlePutLink)

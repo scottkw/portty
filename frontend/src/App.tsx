@@ -1700,6 +1700,7 @@ function App(): React.ReactElement {
                 canWrite={mode === 'web' ? webCanWrite : undefined}
                 keyboardUp={mode === 'web' ? keyboardUp : undefined}
                 onPreview={(ev) => handlePreview(sessionTabId, ev)}
+                onSSHLink={mode !== 'web' && peerHost && activeWebTab ? () => void readSaveAsk(activeWebTab.id, wsSessionId, true, shortHost(peerHost)) : undefined}
               />
               </ErrorBoundary>
             </div>

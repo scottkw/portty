@@ -242,7 +242,7 @@ describe('App: the question to save on the other Mac', () => {
 // A browser viewer gets the link state too, and asks nothing.
 describe('App: in a browser', () => {
   it('calls neither binding', async () => {
-    window.history.pushState({}, '', '/?session=a&cap=C')
+    window.history.pushState({}, '', '/app/?session=a&cap=C')
     let calls = 0
     const count = () => { calls++; return null }
     await mountApp({ SSHSaveQuestion: count, AnswerSSHSave: count })

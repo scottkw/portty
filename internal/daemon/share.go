@@ -300,6 +300,8 @@ func (a *API) wireShareServer(ws *webserver.WebServer, h webserver.TailscaleHeal
 	// The relay accepts Origins naming its own port, so a proxied request to it
 	// (Phase 13 port routes) would pass that check; never grant or proxy it.
 	ws.SetDeniedPorts(a.relayPort)
+	// Phase 29: the owner's other Mac reads and answers an SSH tab's question.
+	ws.SetSSHQuestions(a)
 	// The /desktop/ routes read the always-available grant and viewers through
 	// the daemon, so they follow turn-off and key changes without a restart.
 	ws.SetDesktopBackend(a.desktopBackend())

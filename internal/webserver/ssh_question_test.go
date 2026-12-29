@@ -92,18 +92,26 @@ func TestPeerQuestion_Route(t *testing.T) {
 
 	other, otherF := newQuestionEnv(t, ppOpts{who: whoIsAs(7)})
 	refusals := map[string]func() answer{
-		"garbage capability":     func() answer { return e.ask(t, e.sid, "not.a-token", "application/json", answerBody, nil) },
-		"no capability":          func() answer { return e.ask(t, e.sid, "", "application/json", answerBody, nil) },
-		"read-only capability":   func() answer { return e.ask(t, e.sid, issueCapFor(t, e.ws, e.sid, "read"), "application/json", answerBody, nil) },
-		"foreign capability":     func() answer { return e.ask(t, e.sid, issueCapFor(t, e.ws, "another", "read,write"), "application/json", answerBody, nil) },
-		"another account":        func() answer { return other.ask(t, other.sid, other.capTok, "application/json", answerBody, nil) },
-		"text/plain":             func() answer { return e.ask(t, e.sid, e.capTok, "text/plain", answerBody, nil) },
-		"no content type":        func() answer { return e.ask(t, e.sid, e.capTok, "", answerBody, nil) },
-		"over 1 KiB":             func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"pad":"`+strings.Repeat("a", 1100)+`"}`, nil) },
-		"not JSON":               func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `save`, nil) },
-		"an action with no id":   func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"action":"save"}`, nil) },
-		"an id with no action":   func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"id":"Q-ID-7f3"}`, nil) },
-		"an unknown action":      func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"id":"Q-ID-7f3","action":"show"}`, nil) },
+		"garbage capability": func() answer { return e.ask(t, e.sid, "not.a-token", "application/json", answerBody, nil) },
+		"no capability":      func() answer { return e.ask(t, e.sid, "", "application/json", answerBody, nil) },
+		"read-only capability": func() answer {
+			return e.ask(t, e.sid, issueCapFor(t, e.ws, e.sid, "read"), "application/json", answerBody, nil)
+		},
+		"foreign capability": func() answer {
+			return e.ask(t, e.sid, issueCapFor(t, e.ws, "another", "read,write"), "application/json", answerBody, nil)
+		},
+		"another account": func() answer { return other.ask(t, other.sid, other.capTok, "application/json", answerBody, nil) },
+		"text/plain":      func() answer { return e.ask(t, e.sid, e.capTok, "text/plain", answerBody, nil) },
+		"no content type": func() answer { return e.ask(t, e.sid, e.capTok, "", answerBody, nil) },
+		"over 1 KiB": func() answer {
+			return e.ask(t, e.sid, e.capTok, "application/json", `{"pad":"`+strings.Repeat("a", 1100)+`"}`, nil)
+		},
+		"not JSON":             func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `save`, nil) },
+		"an action with no id": func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"action":"save"}`, nil) },
+		"an id with no action": func() answer { return e.ask(t, e.sid, e.capTok, "application/json", `{"id":"Q-ID-7f3"}`, nil) },
+		"an unknown action": func() answer {
+			return e.ask(t, e.sid, e.capTok, "application/json", `{"id":"Q-ID-7f3","action":"show"}`, nil)
+		},
 		"a session that isn't SSH": func() answer {
 			return e.ask(t, "shell", issueCapFor(t, shareShell(t, e), "shell", "read,write"), "application/json", answerBody, nil)
 		},

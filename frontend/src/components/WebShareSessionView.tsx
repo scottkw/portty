@@ -73,6 +73,8 @@ export interface WebShareSessionViewProps {
   snapshotHost?: string
   /** Phase 11: passed through to TerminalPanel, this view's preview events. */
   onPreview?: (event: PreviewEvent) => void
+  /** Phase 29: passed to the terminal; see TerminalPanel. */
+  onSSHLink?: () => void
   /** Phase 11: false while App keeps this view mounted but hidden behind one of its previews. Default true. */
   isActive?: boolean
   /** Portty 14-10: false when the capability has no write (no key bar); undefined (info call failed) shows it, the server still drops the input. */
@@ -119,6 +121,7 @@ export function WebShareSessionView({
   onReconnectingChange,
   snapshotHost,
   onPreview,
+  onSSHLink,
   isActive = true,
   canWrite,
   keyboardUp,
@@ -266,6 +269,7 @@ export function WebShareSessionView({
         onReconnectingChange={onReconnectingChange}
         snapshotHost={snapshotHost}
         onPreview={onPreview}
+        onSSHLink={onSSHLink}
         keyInputRef={keyInputRef}
         inputTransform={inputTransform}
         canWrite={canWrite}
