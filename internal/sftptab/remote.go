@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unicode"
@@ -51,6 +52,63 @@ func (f serverFile) Stat() (fs.FileInfo, error) {
 }
 
 func (f serverFile) Close() error { return said(f.File.Close()) }
+
+// Copies read so many pieces of a file at once, each as long as every server can give it. The
+// library has the same numbers.
+const (
+	piecesAhead = 64
+	pieceSize   = 32 << 10
+)
+
+// WriteTo copies the file to w. The library's own way takes a read that gives less than was asked
+// for as the end of its piece, but a server may answer so at any time.
+func (f serverFile) WriteTo(w io.Writer) (written int64, err error) {
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	type piece struct {
+		b   []byte
+		err error
+	}
+	size, stop := max(0, info.Size()), make(chan struct{})
+	pieces := make(chan chan piece, piecesAhead)
+	var asking sync.WaitGroup
+	defer asking.Wait()
+	defer close(stop)
+	asking.Go(func() {
+		defer close(pieces)
+		for off := int64(0); off <= size; off += pieceSize {
+			// At the end a byte more, which must not be there.
+			b := make([]byte, min(pieceSize, size-off+1))
+			got := make(chan piece, 1)
+			select {
+			case pieces <- got:
+			case <-stop:
+				return
+			}
+			asking.Go(func() {
+				n, err := f.ReadAt(b, off) // asks again until b is full
+				got <- piece{b[:n], err}
+			})
+		}
+	})
+	for got := range pieces {
+		p := <-got
+		n, err := w.Write(p.b)
+		written += int64(n)
+		if err == nil {
+			err = p.err
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
+}
 
 // Sync puts the file on the server's disk, where the server offers that.
 func (f serverFile) Sync() error {

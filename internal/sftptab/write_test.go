@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1157,6 +1158,81 @@ func (sized) ModTime() time.Time { return time.Unix(1e9, 0) }
 func (sized) IsDir() bool        { return false }
 func (sized) Sys() any           { return nil }
 
+// sipper gives less for a read than was asked for, which SFTP allows at any time.
+type sipper struct {
+	liar
+	text  string
+	most  func(off int64) int // for the read at off
+	grows *atomic.Bool        // it says one byte more once it was read; nil: it doesn't
+}
+
+func (s sipper) Fileread(*sftp.Request) (io.ReaderAt, error) { return s, nil }
+func (s sipper) ReadAt(p []byte, off int64) (int, error) {
+	if s.grows != nil {
+		s.grows.Store(true)
+	}
+	if off >= int64(len(s.text)) {
+		return 0, io.EOF
+	}
+	return copy(p[:min(len(p), s.most(off))], s.text[off:]), nil
+}
+
+func (s sipper) Filelist(*sftp.Request) (sftp.ListerAt, error) {
+	if s.grows != nil && s.grows.Load() {
+		s.says++
+	}
+	return s.liar, nil
+}
+
+func TestWrite_ShortReads(t *testing.T) {
+	t.Parallel()
+	for name, most := range map[string]func(off int64) int{
+		"4 KB":           func(int64) int { return 4 << 10 },
+		"changing sizes": func(off int64) int { return 1 + int(off*7919%40_000) },
+		"now and then":   func(off int64) int { return map[bool]int{true: 100, false: 1 << 20}[off == 3*32<<10] },
+	} {
+		for _, size := range []int{0, 1, 4 << 10, 32 << 10, 32<<10 + 1, 1_000_003} {
+			t.Run(fmt.Sprint(name, ", ", size, " bytes"), func(t *testing.T) {
+				t.Parallel()
+				want, dir := text(size), t.TempDir()
+				dst, err := openMacPlace(dir)
+				must(t, err)
+				defer dst.close()
+				src, err := served(t, sipper{liar: liar{says: int64(size)}, text: want, most: most}).open("/file")
+				must(t, err)
+				must(t, writeFile(t.Context(), src, dst, "name", nil, "", nil))
+				if got := content(t, filepath.Join(dir, "name")); got != want {
+					t.Errorf("%d bytes arrived, or others", len(got))
+				}
+			})
+		}
+	}
+	const size = 300_000
+	for name, s := range map[string]sipper{
+		"it grew":            {liar: liar{says: size}, text: text(size), grows: new(atomic.Bool)},
+		"it has more":        {liar: liar{says: size}, text: text(size + 1)},
+		"it has less":        {liar: liar{says: size}, text: text(size - 1)},
+		"it ends far sooner": {liar: liar{says: size}, text: text(10)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			dst, err := openMacPlace(dir)
+			must(t, err)
+			defer dst.close()
+			s.most = func(int64) int { return 4 << 10 }
+			src, err := served(t, s).open("/file")
+			must(t, err)
+			if err := writeFile(t.Context(), src, dst, "name", nil, "", nil); !errors.Is(err, errMoved) {
+				t.Error(err)
+			}
+			if items, _ := os.ReadDir(dir); len(items) != 0 {
+				t.Errorf("left %v", items)
+			}
+		})
+	}
+}
+
 // moded is a file as the library describes one with this mode; 0: none was sent.
 type moded struct {
 	sized
@@ -1166,18 +1242,26 @@ type moded struct {
 func (m moded) Mode() fs.FileMode { return (&sftp.FileStat{Mode: m.mode}).FileMode() }
 func (m moded) Sys() any          { return &sftp.FileStat{Mode: m.mode} }
 
+// served is the client of a server with h's files.
+func served(t *testing.T, h interface {
+	sftp.FileReader
+	sftp.FileWriter
+	sftp.FileCmder
+	sftp.FileLister
+}) remote {
+	t.Helper()
+	here, there := net.Pipe()
+	go func() {
+		_ = sftp.NewRequestServer(there, sftp.Handlers{FileGet: h, FilePut: h, FileCmd: h, FileList: h}).Serve()
+	}()
+	r, err := newRemote(here)
+	must(t, err)
+	t.Cleanup(func() { _ = r.client.Close() })
+	return r
+}
+
 func TestWrite_LyingServer(t *testing.T) {
 	t.Parallel()
-	connect := func(t *testing.T, l liar) remote {
-		here, there := net.Pipe()
-		go func() {
-			_ = sftp.NewRequestServer(there, sftp.Handlers{FileGet: l, FilePut: l, FileCmd: l, FileList: l}).Serve()
-		}()
-		r, err := newRemote(here)
-		must(t, err)
-		t.Cleanup(func() { _ = r.client.Close() })
-		return r
-	}
 	for name, l := range map[string]liar{
 		"more":             {says: 100_000, has: 1 << 40},
 		"a little more":    {says: 100_000, has: 100_001},
@@ -1191,7 +1275,7 @@ func TestWrite_LyingServer(t *testing.T) {
 			dst, err := openMacPlace(dir)
 			must(t, err)
 			defer dst.close()
-			src, err := connect(t, l).open("/file")
+			src, err := served(t, l).open("/file")
 			must(t, err)
 			most := int64(0)
 			err = writeFile(t.Context(), src, dst, "name", nil, "", func(n int64) { most = n })
@@ -1210,7 +1294,7 @@ func TestWrite_LyingServer(t *testing.T) {
 		must(t, err)
 		defer src.Close()
 		removed := ""
-		dst := serverPlace{remote: connect(t, liar{says: 5, removed: &removed}), dir: "/"}
+		dst := serverPlace{remote: served(t, liar{says: 5, removed: &removed}), dir: "/"}
 		if err := writeFile(t.Context(), src, hookedPlace{place: dst, left: -1, create_: nameFree}, "name", nil, "", nil); !errors.Is(err, errShort) {
 			t.Error(err)
 		}
