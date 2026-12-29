@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -35,6 +36,8 @@ type SSHDOptions struct {
 	KeyThenPassword  bool            // an authorized key alone is not enough: the password follows
 	Greeting         string          // printed when the shell starts
 	Silent           bool            // accept the TCP connection and say nothing until Release
+	// SFTP serves the subsystem "sftp" until it returns; nil refuses it.
+	SFTP func(io.ReadWriteCloser)
 }
 
 // SSHD is a running test server. Its shell echoes what is typed; a line
@@ -58,6 +61,7 @@ type SSHD struct {
 	env    []string
 	keys   []ssh.PublicKey
 	agents int
+	asked  []string
 }
 
 // NewSSHSigner returns a fresh ed25519 key.
@@ -142,6 +146,15 @@ func ScratchLogin(t testing.TB, o SSHDOptions) (*SSHD, string) {
 		}
 	}
 	return s, dir
+}
+
+// SFTPServer is macOS's own SFTP server, for SSHDOptions.SFTP. Its home is dir.
+func SFTPServer(dir string) func(io.ReadWriteCloser) {
+	return func(c io.ReadWriteCloser) {
+		cmd := exec.Command("/usr/libexec/sftp-server", "-e", "-d", dir)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = c, c, io.Discard
+		_ = cmd.Run()
+	}
 }
 
 // StartSSHD serves until the test ends.
@@ -231,7 +244,7 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 					<-s.release
 					return
 				}
-				s.serve(freezable{c, s}, cfg, o.Greeting)
+				s.serve(freezable{c, s}, cfg, o)
 				s.mu.Lock()
 				s.closed++
 				s.mu.Unlock()
@@ -300,13 +313,20 @@ func (c freezable) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
-func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, greeting string) {
+func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, o SSHDOptions) {
 	conn, chans, reqs, err := ssh.NewServerConn(c, cfg)
 	if err != nil {
 		return
 	}
 	defer conn.Close()
-	go ssh.DiscardRequests(reqs)
+	go func() {
+		for req := range reqs {
+			s.request(req.Type)
+			if req.WantReply {
+				_ = req.Reply(false, nil)
+			}
+		}
+	}()
 	for nc := range chans {
 		if nc.ChannelType() != "session" {
 			_ = nc.Reject(ssh.UnknownChannelType, "sessions only")
@@ -316,14 +336,15 @@ func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, greeting string) {
 		if err != nil {
 			return
 		}
-		go s.session(c, ch, requests, greeting)
+		go s.session(c, ch, requests, o)
 	}
 }
 
 // session answers one session channel.
-func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request, greeting string) {
+func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request, o SSHDOptions) {
 	for req := range requests {
-		ok := true
+		s.request(req.Type)
+		ok, served := true, func() {}
 		switch req.Type {
 		case "pty-req":
 			var p struct {
@@ -355,15 +376,31 @@ func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request,
 			s.mu.Lock()
 			s.shells = append(s.shells, ch)
 			s.mu.Unlock()
-			_, _ = io.WriteString(ch, greeting)
+			_, _ = io.WriteString(ch, o.Greeting)
 			go s.shell(c, ch)
+		case "subsystem":
+			var p struct{ Name string }
+			if ok = ssh.Unmarshal(req.Payload, &p) == nil && p.Name == "sftp" && o.SFTP != nil; ok {
+				served = func() {
+					o.SFTP(ch)
+					_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+					_ = ch.Close()
+				}
+			}
 		default:
 			ok = false
 		}
 		if req.WantReply {
 			_ = req.Reply(ok, nil)
 		}
+		go served()
 	}
+}
+
+func (s *SSHD) request(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked = append(s.asked, kind)
 }
 
 func (s *SSHD) shell(c net.Conn, ch ssh.Channel) {
@@ -477,6 +514,14 @@ func (s *SSHD) AgentRequests() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.agents
+}
+
+// Requests are the types of everything the client asked for after signing in,
+// oldest first.
+func (s *SSHD) Requests() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.asked)
 }
 
 // Alias is a config block that names this server.
