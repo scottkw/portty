@@ -346,17 +346,19 @@ func (w *way) clean(t *testing.T, but ...string) {
 	}
 }
 
+// parts are the part files anywhere below dir, by their paths in it.
 func parts(t *testing.T, dir string) (all []string) {
 	t.Helper()
-	items, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, i := range items {
-		if strings.HasSuffix(i.Name(), ".portty-part") {
-			all = append(all, i.Name())
+	must(t, filepath.WalkDir(dir, func(at string, _ fs.DirEntry, err error) error {
+		if strings.HasSuffix(at, ".portty-part") {
+			name, _ := filepath.Rel(dir, at)
+			all = append(all, name)
 		}
-	}
+		if errors.Is(err, fs.ErrPermission) || errors.Is(err, unix.ENAMETOOLONG) { // no test puts one there
+			return nil
+		}
+		return err
+	}))
 	return all
 }
 

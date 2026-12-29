@@ -326,6 +326,11 @@ func (s shelf) serve(c io.ReadWriteCloser) {
 // shelfDesk is a desk whose server is s; its folder is "/".
 func shelfDesk(t *testing.T, up bool, s shelf) *desk {
 	t.Helper()
+	return fakeDesk(t, up, s.serve)
+}
+
+func fakeDesk(t *testing.T, up bool, serve func(io.ReadWriteCloser)) *desk {
+	t.Helper()
 	d := &desk{up: up, from: "/", to: "/", news: make(chan struct{}, 1)}
 	mac := &d.to
 	if up {
@@ -338,7 +343,7 @@ func shelfDesk(t *testing.T, up bool, s shelf) *desk {
 		}
 	})
 	d.open(t)
-	connected(t, d.tab, s.serve)
+	connected(t, d.tab, serve)
 	return d
 }
 

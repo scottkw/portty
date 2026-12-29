@@ -41,6 +41,7 @@ const (
 	RowSkipped    = "skipped"
 	RowLink       = "link" // skipped, because links aren't copied
 	RowFailed     = "failed"
+	RowPartly     = "partly" // a folder with some of it copied and some not
 )
 
 // Row is one transfer, as the page shows it.
@@ -58,6 +59,16 @@ type Row struct {
 	Whole  bool   `json:"whole"`  // Part is the whole new file: Portty never removes it
 	Unsure bool   `json:"unsure"` // with Whole: the rename wasn't answered, so the file may have its real name
 	Retry  bool   `json:"retry"`  // it can be tried again
+
+	// A folder's own.
+	Folder    bool   `json:"folder"`
+	Reading   bool   `json:"reading"` // what is in it isn't known yet
+	Files     int    `json:"files"`   // known so far, without those below a folder that is left out
+	FilesDone int    `json:"filesDone"`
+	Failed    int    `json:"failed"`  // files and folders
+	Links     int    `json:"links"`   // left out, as links are
+	Skipped   int    `json:"skipped"` // left out otherwise: by an answer, or for being no file
+	PartOf    string `json:"partOf"`  // the file in it that Part is a copy of
 }
 
 func (r Row) unfinished() bool {
@@ -84,13 +95,14 @@ type Totals struct {
 // Conflict is the question what to do about a name that exists.
 type Conflict struct {
 	ID       int    `json:"id"`
-	Case     string `json:"case"`     // file, file_on_folder, link, other: what the new file meets
+	Case     string `json:"case"`     // file, folder, file_on_folder, folder_on_file, link, other: what meets what
+	All      bool   `json:"all"`      // "Apply to all" may be offered
 	Name     string `json:"name"`     // the existing item's own spelling
 	New      string `json:"new"`      // the new item's
 	Folder   string `json:"folder"`   // its own name
 	KeepBoth string `json:"keepBoth"` // the name the new item would get
 	Now      Stamp  `json:"now"`
-	Then     Stamp  `json:"then"`     // the new one
+	Then     Stamp  `json:"then"`     // the new one's
 	SameName bool   `json:"sameName"` // the two differ only in capitals or accents
 	Link     string `json:"link"`     // the file a link on the server leads to; "mac" for a link on the Mac
 	Owner    bool   `json:"owner"`    // it belongs to somebody else on the server
