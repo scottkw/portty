@@ -20,6 +20,7 @@ export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession'
 export const OpenSFTPTab             = (connectionID, alias) => Call('main.App.OpenSFTPTab', [connectionID, alias])
 export const SFTPState               = (tab) => Call('main.App.SFTPState', [tab])
 export const ConnectSFTP             = (tab) => Call('main.App.ConnectSFTP', [tab])
+export const ReconnectSFTP           = (tab) => Call('main.App.ReconnectSFTP', [tab])
 export const CancelSFTPConnect       = (tab) => Call('main.App.CancelSFTPConnect', [tab])
 export const AnswerSFTPQuestion      = (tab, id, ok, answer) => Call('main.App.AnswerSFTPQuestion', [tab, id, ok, answer])
 export const SFTPSaveQuestion        = (tab) => Call('main.App.SFTPSaveQuestion', [tab])

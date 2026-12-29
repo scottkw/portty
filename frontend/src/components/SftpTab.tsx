@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ServerIcon } from '@heroicons/react/24/outline'
-import { CancelSFTPConnect, ConnectSFTP, type SFTPState } from '../wailsjs/go/main/App'
+import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
+import { CancelSFTPConnect, ConnectSFTP, ReconnectSFTP, type SFTPState } from '../wailsjs/go/main/App'
 import { FilePane } from './FilePane'
+import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
 
 interface SftpTabProps {
@@ -36,6 +37,29 @@ function failure(kind: string, server: string): { heading: string; before?: stri
   return { heading: "Couldn't Connect" }
 }
 
+/** What the server's pane says over its list while the link is down (30-UI-SPEC section 9). */
+function LinkStrip({ tab, server, state }: { tab: string; server: string; state: SFTPState }): React.ReactElement {
+  const [pressedIn, setPressedIn] = useState<SFTPState | null>(null) // the next state takes a press again
+  const pressed = pressedIn === state
+  const reconnect = () => { setPressedIn(state); void ReconnectSFTP(tab) }
+  if (state.link === 'gone') return <SessionEndedBanner kind="ssh-gone" />
+  if (state.link === 'lost' && !state.reason) return <SessionEndedBanner kind="ssh-lost" onReconnect={reconnect} reconnectPressed={pressed} />
+  const failed = state.link === 'lost'
+  return (
+    <div className="banner banner--info" role="status" aria-live="polite" onMouseDown={(e) => e.preventDefault()}>
+      <InformationCircleIcon className="banner__icon" aria-hidden="true" />
+      <span className="banner__message">
+        {failed ? `Couldn't reconnect: ${state.reason}.` : `Connecting to ${server}…${state.notice && ` ${state.notice}`}`}
+      </span>
+      {failed ? (
+        <button type="button" className="banner__action" aria-disabled={pressed || undefined} onClick={() => { if (!pressed) reconnect() }}>Reconnect</button>
+      ) : (
+        <button type="button" className="banner__action" onClick={() => void CancelSFTPConnect(tab)}>Cancel</button>
+      )}
+    </div>
+  )
+}
+
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
 export function SftpTab({ tab, server, port, state, active }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
@@ -44,15 +68,23 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
   // The user did something in this Mac's pane while the server connected: the focus stays there.
   const busyRef = useRef(false)
   const link = state?.link ?? 'connecting'
-  const up = link === 'up'
+  const down = link === 'lost' || link === 'reconnecting' || link === 'gone'
+  const listed = link === 'up' || down // the list outlives the link
 
   const focusList = (side: 'mac' | 'server') =>
     panesRef.current?.children[side === 'mac' ? 0 : 1].querySelector<HTMLElement>('[role="listbox"]')?.focus()
 
   const activeRef = useRef(active)
   activeRef.current = active
+  const wasListed = useRef(false)
   useEffect(() => {
-    if (!up) return
+    if (!listed) {
+      // Another host key took the list away, and the focus with it.
+      if (wasListed.current && activeRef.current && document.activeElement === document.body) focusList('mac')
+      wasListed.current = false
+      return
+    }
+    wasListed.current = true
     if (!activeRef.current) {
       if (!busyRef.current) setFront('server') // it gets the focus when the tab comes to the front
       return
@@ -61,7 +93,7 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
     // On nothing: the button of the connecting state had it and is gone.
     const free = !at || at === document.body || (!busyRef.current && panesRef.current!.children[0].contains(at))
     if (free) focusList('server')
-  }, [up])
+  }, [listed])
 
   const act = () => {
     busyRef.current = false
@@ -82,7 +114,7 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
         onOther={() => focusList('server')}
         onTouched={touched}
       />
-      {up ? (
+      {listed ? (
         <FilePane
           {...pane}
           side="server"
@@ -90,6 +122,8 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
           front={front === 'server'}
           onFront={() => setFront('server')}
           onOther={() => focusList('mac')}
+          // Another strip for each state: a second press meant for the old button must not reach the next.
+          strip={down && <LinkStrip key={`${link} ${state!.reason}`} tab={tab} server={server} state={state!} />}
         />
       ) : (
         <section className="sftp-pane" role="group" aria-label={server}>

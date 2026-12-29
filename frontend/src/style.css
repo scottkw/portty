@@ -2226,6 +2226,10 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .sftp-path [aria-disabled="true"] {
   opacity: var(--opacity-disabled);
 }
+/* Above the list, not on it: its rows stay readable. */
+.sftp-pane .session-ended-banner {
+  position: static;
+}
 /* 4px from the pane's edge and 8px of padding, as the rows have. */
 .sftp-columns {
   display: flex;

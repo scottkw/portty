@@ -1522,9 +1522,12 @@ function App(): React.ReactElement {
   // A tab of another Mac is named "host › session"; the question names the session and the Mac.
   const saveSession = clean(saveTab ? peerTabParts(saveTab)?.session ?? tabLabel(saveTab, sessions) : '')
   // Phase 30: the question of the SFTP tab in front, under no other dialog.
-  const asking = saveTab?.sftp && {
-    id: saveTab.sftp.id, server: saveTab.sftp.server, question: sftpStates[saveTab.sftp.id]?.question,
+  // The server of the newest attempt: the connection can have been edited since the tab opened.
+  const sftpNow = (sftp: NonNullable<Tab['sftp']>) => {
+    const s = sftpStates[sftp.id]
+    return s?.server ? { ...sftp, server: s.server, port: s.port } : sftp
   }
+  const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question }
   const dialogOpen = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
     sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
   const previewProgress = useMemo(() => Object.fromEntries(previews
@@ -1573,6 +1576,7 @@ function App(): React.ReactElement {
         <TabBar
           tabs={tabs.map((t) => ({
             ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!sftpStates[t.sftp.id]?.question,
+            sftp: t.sftp && sftpNow(t.sftp),
           }))}
           activeId={activeId}
           onSelect={setActiveId}
@@ -1922,6 +1926,7 @@ function App(): React.ReactElement {
         {mode !== 'web' && tabs.map((tab) => {
           if (!tab.sftp) return null
           const hidden = tab.id !== activeId
+          const { id, server, port } = sftpNow(tab.sftp)
           return (
             <div
               key={tab.id}
@@ -1932,7 +1937,7 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="sftp">
-                <SftpTab tab={tab.sftp.id} server={tab.sftp.server} port={tab.sftp.port} state={sftpStates[tab.sftp.id]} active={!hidden} />
+                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} />
               </ErrorBoundary>
             </div>
           )
@@ -2022,6 +2027,7 @@ function App(): React.ReactElement {
 
       {mode !== 'web' && (() => {
         const running = sessions.filter((s) => s.ssh?.connectionId === deleteTarget?.id).length
+        const sftpOpen = tabs.filter((t) => t.sftp?.rowKey === `saved:${deleteTarget?.id}`).length
         const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
         const sentence = deleteSentence(saved?.status ?? 'reading', saved?.kinds ?? [])
         return (
@@ -2039,6 +2045,13 @@ function App(): React.ReactElement {
                       ? '1 session to this server is running. It stays open until it ends.'
                       : `${running} sessions to this server are running. They stay open until they end.`}
                     {" If one loses its connection, it can't reconnect."}
+                  </span>
+                )}
+                {sftpOpen > 0 && (
+                  <span className="end-session__note">
+                    {sftpOpen === 1
+                      ? "An SFTP tab to this server is open. It stays open, but it can't reconnect."
+                      : `${sftpOpen} SFTP tabs to this server are open. They stay open, but they can't reconnect.`}
                   </span>
                 )}
               </>

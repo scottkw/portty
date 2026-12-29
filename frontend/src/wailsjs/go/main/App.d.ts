@@ -155,16 +155,24 @@ export interface SFTPQuestion {
 /** A tab's connection, whole; also the payload of the event sftp:state. */
 export interface SFTPState {
   tab: string
-  link: string // '' before the first attempt, connecting, up, cancelled, failed
+  link: string // '' before the first attempt, connecting, up, cancelled, failed; once it was up: lost, reconnecting, gone
   error: string // failed: hostkey, saved_key, no_sftp, failed
   /** failed: ssh's own text. */
   said: string
+  /** lost: why a reconnect failed, as the end of a sentence. */
+  reason: string
+  /** As of the newest attempt: the connection can have been edited. */
+  server: string
+  /** 0 when the connection sets none. */
+  port: number
   /** connecting: which saved sign-in is used, or a notice of ssh. */
   notice: string
   question: SFTPQuestion | null
 }
 export function SFTPState(tab: string): Promise<SFTPState>
 export function ConnectSFTP(tab: string): Promise<void>
+/** Brings a lost connection back, as it is saved now. */
+export function ReconnectSFTP(tab: string): Promise<void>
 export function CancelSFTPConnect(tab: string): Promise<void>
 /** ok false gives the sign-in up; a yes-or-no question takes "yes" or "no". */
 export function AnswerSFTPQuestion(tab: string, id: number, ok: boolean, answer: string): Promise<void>

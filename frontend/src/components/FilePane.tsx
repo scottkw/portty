@@ -71,11 +71,13 @@ interface FilePaneProps {
   onOther: () => void
   /** A key or the mouse was pressed in this pane. */
   onTouched?: () => void
+  /** The link is down, and this says so: the list stays but takes nothing. Without it again, the folder is read anew. */
+  strip?: React.ReactNode
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -97,6 +99,11 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const askedTargets = useRef(new Set<number>())
   const keys = useRef({ text: '', at: 0 })
   const revealRef = useRef(false)
+  const stripRef = useRef<HTMLDivElement>(null)
+  // Read before React changes anything: a button that goes drops its focus.
+  const held = stripRef.current?.contains(document.activeElement) ?? false
+  const down = !!strip
+  const still = busy || down // nothing in the list can be used
   const fieldNext = useRef(false) // Go to Folder… was chosen: the closing menu gives the focus to the list first
 
   const rows = useMemo(() => arrange(folder?.items ?? [], sort, showHidden), [folder, sort, showHidden])
@@ -123,6 +130,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   // Opens a folder, or reads the one on show again. The app answers only the newest call of a pane.
   // quiet: nobody asked for it, so nothing dims and a failure says nothing.
   const go = async (to: Partial<SFTPWhere>, opts: { heading?: string; name?: string; quiet?: boolean } = {}) => {
+    if (down) return
     const r = reads.current
     const where = { ...NOWHERE, ...to }
     const key = JSON.stringify(where)
@@ -190,6 +198,25 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     return () => { r.last++; r.running = ''; clearTimeout(r.timer) }
   }, [tab, side])
 
+  const wasDown = useRef(false)
+  useEffect(() => {
+    if (down === wasDown.current) return
+    wasDown.current = down
+    if (down) { // the strip says it all; what was being read doesn't come any more
+      reads.current.last++
+      finish()
+      setMessage(null)
+      if (document.activeElement?.closest('[role="menu"]')) listRef.current?.focus()
+      setMenu(null)
+    } else {
+      void goRef.current(folder ? { folder: folder.id } : {}, { name: folder?.name })
+      setBusy(true) // at once: the old list was dimmed until now
+    }
+  }, [down])
+  useLayoutEffect(() => {
+    if (held && !stripRef.current?.contains(document.activeElement)) listRef.current?.focus()
+  })
+
   // Only this Mac's side: a server isn't asked each time the user comes back to Portty.
   const shownId = folder?.id
   useEffect(() => {
@@ -244,12 +271,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     }
   }, [tab, side])
   useEffect(() => {
-    if (!folder || !wanted) return
+    if (!folder || !wanted || down) return
     const ask = wanted.split(',').map(Number).filter((id) => !askedTargets.current.has(id))
     if (ask.length === 0) return
     ask.forEach((id) => askedTargets.current.add(id))
     void askTargets(folder.id, ask)
-  }, [folder, wanted, askTargets])
+  }, [folder, wanted, askTargets, down])
 
   const openItem = (item: SFTPItem | undefined) => {
     if (!folder || !item || (item.kind !== 'folder' && item.kind !== 'link')) return
@@ -264,7 +291,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const refresh = () => { if (folder) void go({ folder: folder.id }, { name: folder.name }) }
   const toField = () => { fieldRef.current?.focus() }
   const copyPaths = async () => {
-    if (!folder || chosen.length === 0 || chosen.some((i) => !i.exact)) return
+    if (down || !folder || chosen.length === 0 || chosen.some((i) => !i.exact)) return
     try {
       await CopySFTPPaths(tab, side, folder.id, chosen.map((i) => i.id))
       setMessage(null)
@@ -293,7 +320,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const clickRow = (e: React.MouseEvent, i: number) => {
     e.stopPropagation()
     listRef.current?.focus()
-    if (busy) return
+    if (still) return
     const id = rows[i].id
     if (e.metaKey) {
       const next = new Set(chosen.map((r) => r.id))
@@ -316,7 +343,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
 
   // Takes only the keys it knows: a key it takes never reaches the menu bar.
   const onListKey = (e: React.KeyboardEvent) => {
-    const take = () => { e.preventDefault(); return !busy }
+    const take = () => { e.preventDefault(); return !still }
     if (isMenuKey(e)) {
       if (!take()) return
       const r = (document.getElementById(rowId(current)) ?? listRef.current!).getBoundingClientRect()
@@ -331,7 +358,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           if (take()) onShowHidden(!showHidden)
         } else if (key === 'g') {
           e.preventDefault()
-          toField()
+          if (!down) toField()
         }
         return
       }
@@ -400,7 +427,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const barMenu = (e: React.MouseEvent) => {
     if (e.target === fieldRef.current) return // a text field has its own menu
     e.preventDefault()
-    setMenu({ of: 'folder', x: e.clientX, y: e.clientY })
+    if (!down) setMenu({ of: 'folder', x: e.clientX, y: e.clientY })
   }
   const TitleIcon = side === 'mac' ? ComputerDesktopIcon : ServerIcon
 
@@ -420,7 +447,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         <span className="sftp-title__name" title={title}>{title}</span>
       </div>
       <div className="sftp-path" onContextMenu={barMenu}>
-        <button type="button" className="tab-bar__icon-button" aria-label="Enclosing Folder" title="Enclosing Folder" aria-disabled={atTop && !busy ? true : undefined} onClick={(e) => { up(); back(e) }}>
+        <button type="button" className="tab-bar__icon-button" aria-label="Enclosing Folder" title="Enclosing Folder" aria-disabled={down || (atTop && !busy) || undefined} onClick={(e) => { up(); back(e) }}>
           <ArrowUpIcon aria-hidden="true" />
         </button>
         <input
@@ -430,6 +457,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           aria-label={`Folder on ${title}`}
           title={path}
           value={typed ?? path}
+          readOnly={down}
+          aria-disabled={down || undefined}
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
@@ -444,10 +473,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={onFieldKey}
         />
-        <button type="button" className="tab-bar__icon-button" aria-label="Refresh" title="Refresh" onClick={(e) => { refresh(); back(e) }}>
+        <button type="button" className="tab-bar__icon-button" aria-label="Refresh" title="Refresh" aria-disabled={down || undefined} onClick={(e) => { refresh(); back(e) }}>
           <ArrowPathIcon aria-hidden="true" />
         </button>
       </div>
+      {/* A held Return presses once. */}
+      {strip && <div ref={stripRef} onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>{strip}</div>}
       {message !== null && (
         <div className="banner banner--warning" role="status">
           <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
@@ -478,20 +509,21 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       <div className="sftp-body">
         <div
           ref={listRef}
-          className={`sftp-list${busy ? ' sftp-list--busy' : ''}`}
+          className={`sftp-list${still ? ' sftp-list--busy' : ''}`}
           role="listbox"
           tabIndex={0}
           aria-label={`Files in ${folder?.path ?? ''} on ${title}`}
           aria-multiselectable="true"
           aria-busy={busy || undefined}
+          aria-disabled={down || undefined}
           aria-activedescendant={now >= 0 ? rowId(current) : undefined}
           onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
           onKeyDown={onListKey}
-          onClick={() => { listRef.current?.focus(); if (!busy) select([], 0) }}
+          onClick={() => { listRef.current?.focus(); if (!still) select([], 0) }}
           onContextMenu={(e) => {
             e.preventDefault()
             listRef.current?.focus()
-            if (busy) return
+            if (still) return
             select([], 0)
             setMenu({ of: 'folder', x: e.clientX, y: e.clientY })
           }}
@@ -515,12 +547,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                   title={!item.exact ? ODD_NAME : item.kind === 'link' ? `${item.name}, ${link}` : item.name}
                   style={{ top: i * ROW_HEIGHT }}
                   onClick={(e) => clickRow(e, i)}
-                  onDoubleClick={() => { if (!busy) openItem(item) }}
+                  onDoubleClick={() => { if (!still) openItem(item) }}
                   onContextMenu={(e) => {
                     e.preventDefault()
                     e.stopPropagation()
                     listRef.current?.focus()
-                    if (busy) return
+                    if (still) return
                     if (!selected.has(item.id)) select([item.id], item.id)
                     setMenu({ of: 'items', x: e.clientX, y: e.clientY })
                   }}
