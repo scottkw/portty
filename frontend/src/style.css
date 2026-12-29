@@ -1153,10 +1153,11 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 }
 
 /* --- Connection sheet (Portty 28) --- */
-/* The body scrolls, so it would clip the focus ring of a full-width field. */
+/* The body scrolls and reaches the dialog's edges: it doesn't clip the focus ring of a full-width field, and a
+   scrollbar that is always shown (a Mac with a mouse) covers the empty edge, not the fields. */
 .connection-sheet .dialog__body {
-  margin: 0 -4px;
-  padding: 0 4px 4px;
+  margin: 0 -24px;
+  padding: 0 24px 4px;
 }
 .connection-sheet__field {
   margin: 12px 0 0;

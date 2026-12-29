@@ -136,3 +136,9 @@ describe('29-06: the selected sidebar row', () => {
     expect(cssRaw).toMatch(/\.sidebar__row\[aria-current="page"\] \.sidebar__row-hint \{\s*color: inherit;/)
   })
 })
+
+describe('29-06: the connection sheet', () => {
+  it('leaves the scrollbar room beside the fields', () => {
+    expect(cssRaw).toMatch(/\.connection-sheet \.dialog__body \{\s*margin: 0 -24px;\s*padding: 0 24px 4px;/)
+  })
+})
