@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 29
 current_phase_name: Reconnect and Saved Credentials
 status: executing
-stopped_at: "Completed 29-01-PLAN.md; 29-02 next. Open: 28-06 owner checks (iPhone, other Mac), 27-05 (office Mac)"
-last_updated: "2026-12-29T05:32:40.289Z"
+stopped_at: "Completed 29-02-PLAN.md; 29-03 next. Open: 28-06 owner checks (iPhone, other Mac), 27-05 (office Mac)"
+last_updated: "2026-12-29T06:46:11.986Z"
 last_activity: 2026-12-28
 last_activity_desc: 29-01 done; a lost SSH tab comes back with Return
-state_head: c8bab29100c4c89c1833fa10db69a2c51faa3b01
+state_head: 2e25588b91cfd492c9a8a5ba5b465ccbceca7f26
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 18
-  completed_plans: 10
+  completed_plans: 11
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 29 (Reconnect and Saved Credentials) — READY TO EXECUTE
-Plan: 2 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
+Plan: 3 of 6 (still open: 28-06 owner checks on the iPhone and the other Mac; 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
 Last activity: 2026-12-28 — 29-01 done: a lost SSH tab comes back with Return
 
@@ -180,6 +180,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 28 P04 | 17min | 2 tasks | 20 files |
 | Phase 28 P05 | 20min | 3 tasks | 13 files |
 | Phase 29 P01 | 16 min | 2 tasks | 14 files |
+| Phase 29 P02 | 61min | 3 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -447,6 +448,8 @@ Recent decisions affecting current work:
 - [Phase 28]: A config ssh can't evaluate connects nowhere; known hosts thrown away with /dev/null or none are replaced by the normal file, per host
 - [Phase 29]: 29-01: a lost SSH link is the sign-in marker, exit 255 and one of ssh's loss lines; the next attempt is an exec of the installed program in the same process
 - [Phase 29]: 29-01: keepalive 15 s x 3 is a default below the user's ssh config, so their own value wins
+- [Phase 29]: The file-based login Keychain answers ssh on a signed build with nobody at the screen and across an update (M-257 proof=PASS): 29-04 and 29-05 run as planned
+- [Phase 29]: Delete Connection removes the Keychain item before the record; a refused Keychain delete keeps both
 
 ### Pending Todos
 
@@ -626,8 +629,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T05:32:40.257Z
-Stopped at: Completed 29-01-PLAN.md; 29-02 next. Open: 28-06 owner checks (iPhone, other Mac), 27-05 (office Mac)
+Last session: 2026-12-29T06:46:11.955Z
+Stopped at: Completed 29-02-PLAN.md; 29-03 next. Open: 28-06 owner checks (iPhone, other Mac), 27-05 (office Mac)
 Resume file: None
 
 ## Operator Next Steps
