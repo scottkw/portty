@@ -18,6 +18,10 @@ function byName(a: SFTPItem, b: SFTPItem): number {
 /** The size a row shows: none for a folder or a link. */
 export const shownSize = (i: SFTPItem): number | null => (i.kind === 'folder' || i.kind === 'link' ? null : i.size)
 
+const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
+/** A time in Unix seconds; 0 when it isn't known. */
+export const shownDate = (seconds: number): string => (seconds === 0 ? '—' : dates.format(seconds * 1000))
+
 /** The rows of a folder in order: folders first, then everything else; equal ones by name. */
 export function arrange(items: SFTPItem[], { key, desc }: Sort, showHidden: boolean): SFTPItem[] {
   const value = (i: SFTPItem) => (key === 'time' ? i.time : shownSize(i) ?? -1)

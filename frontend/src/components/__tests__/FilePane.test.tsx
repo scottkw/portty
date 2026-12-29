@@ -7,9 +7,10 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
   OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel, ReconnectSFTP: api.reconnect,
+  StartSFTPTransfers: api.start, SFTPTransfers: async () => [],
 }))
 import { SftpTab } from '../SftpTab'
 
@@ -33,7 +34,7 @@ const EMPTY = folder(200, '~/apps', [])
 const LOGS = item(1, 'logs', { kind: 'folder', mode: 0o1777 })
 const INDEX = item(2, 'index.html')
 const SITE = folder(100, '/var/www', [LOGS, INDEX])
-const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null }
+const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, macGot: 0, serverGot: 0 }
 
 let root: Root
 let box: HTMLDivElement
@@ -45,6 +46,7 @@ beforeEach(() => {
   api.connect.mockReset().mockResolvedValue(undefined)
   api.cancel.mockReset().mockResolvedValue(undefined)
   api.reconnect.mockReset().mockResolvedValue(undefined)
+  api.start.mockReset().mockResolvedValue({ code: '', reason: '', name: '' })
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -188,8 +190,8 @@ describe('FilePane: what it shows', () => {
     expect(row('a\\nb').title).toBe("This name has characters that can't be shown.")
     expect(row('a\\nb').getAttribute('aria-label')).toMatch(/^a\\nb, this name has characters that can't be shown, 4 KB, modified /)
     await rightClick(row('a\\nb'))
-    expect(menuItems()[0].getAttribute('aria-disabled')).toBe('true')
-    expect(menuItems()[0].title).toBe("This name has characters that can't be shown.")
+    expect(menuItems()[1].getAttribute('aria-disabled')).toBe('true')
+    expect(menuItems()[1].title).toBe("This name has characters that can't be shown.")
     await press('Escape')
     await press('c', cmd, list())
     expect(api.copy).not.toHaveBeenCalled()
@@ -617,8 +619,8 @@ describe('FilePane: a folder that takes its time', () => {
 
 describe('FilePane: menus', () => {
   it.each([
-    ['apps', ['Open ⌘O', '-', 'Copy Path ⌘C']],
-    ['file2', ['Copy Path ⌘C']],
+    ['apps', ['Open ⌘O', '-', 'Upload', '-', 'Copy Path ⌘C']],
+    ['file2', ['Upload', '-', 'Copy Path ⌘C']],
     ['current', ['Open ⌘O', '-', 'Copy Path ⌘C']],
   ])('of %s', async (name, items) => {
     await show()
@@ -632,7 +634,7 @@ describe('FilePane: menus', () => {
     await click(row('apps'))
     await click(row('file2'), cmd)
     await rightClick(row('file2'))
-    expect(menu()).toEqual(['Copy 2 Paths ⌘C'])
+    expect(menu()).toEqual(['Upload 2 Items', '-', 'Copy 2 Paths ⌘C'])
     await choose('Copy 2 Paths')
     expect(api.copy).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [APPS.id, FILE2.id])
     expect(document.activeElement).toBe(list())
@@ -1027,5 +1029,107 @@ describe('SftpTab: a lost link', () => {
     await click(right().querySelector('.empty-state__button')!)
     expect(api.connect).toHaveBeenCalledExactlyOnceWith('sftp-1')
     expect(api.reconnect).not.toHaveBeenCalled()
+  })
+})
+
+describe('FilePane: Upload and Download', () => {
+  const START = { code: '', reason: '', name: '' }
+  const copy = (name: string) => Array.from(box.querySelectorAll<HTMLButtonElement>('.sftp-title button')).find((b) => b.textContent === name)!
+  const off = (name: string) => copy(name).getAttribute('aria-disabled') === 'true'
+  const server = () => box.querySelectorAll<HTMLElement>('[role="group"]')[1]
+  const serverRow = (name: string) => Array.from(server().querySelectorAll<HTMLElement>('[role="option"]')).find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
+  const both = async () => {
+    api.open.mockImplementation(async (_t: string, side: string) => ok(side === 'mac' ? HOME : SITE))
+    await show({ link: 'up' })
+  }
+
+  it('copy the selected files into the folder that the other pane shows', async () => {
+    await both()
+    expect(copy('Upload').title).toBe('Copy the selected items to /var/www')
+    expect(copy('Download').title).toBe('Copy the selected items to ~')
+    await click(row('file2'))
+    await click(row('file10'), cmd)
+    await click(row('current'), cmd) // a link: Go says in its row that it isn't copied
+    await click(copy('Upload'))
+    expect(api.start.mock.calls).toEqual([['sftp-1', 'mac', HOME.id, [LINK.id, FILE2.id, FILE10.id], { folder: SITE.id, item: 0 }]])
+    expect(document.activeElement).toBe(list())
+    await click(serverRow('index.html'))
+    await click(copy('Download'))
+    expect(api.start.mock.lastCall).toEqual(['sftp-1', 'server', SITE.id, [INDEX.id], { folder: HOME.id, item: 0 }])
+  })
+
+  it('do the same from the menu', async () => {
+    await both()
+    await click(row('file2'))
+    await click(row('file10'), cmd)
+    await rightClick(row('file2'))
+    await choose('Upload 2 Items')
+    expect(api.start.mock.lastCall![3]).toEqual([FILE2.id, FILE10.id])
+    await rightClick(serverRow('index.html'))
+    await choose('Download')
+    expect(api.start.mock.lastCall!.slice(1, 4)).toEqual(['server', SITE.id, [INDEX.id]])
+  })
+
+  it('need something that can be copied', async () => {
+    await both()
+    expect(off('Upload')).toBe(true)
+    for (const [names, disabled] of [[['current'], true], [['apps'], true], [['file2'], false], [['file2', 'apps'], true], [['file2', 'current'], false]] as [string[], boolean][]) {
+      await click(row(names[0]))
+      for (const n of names.slice(1)) await click(row(n), cmd)
+      expect([names, off('Upload')]).toEqual([names, disabled])
+      const before = api.start.mock.calls.length
+      await click(copy('Upload'))
+      expect(api.start.mock.calls.length - before).toBe(disabled ? 0 : 1)
+    }
+  })
+
+  it('need a connection, and point to the text that says there is none', async () => {
+    await show()
+    await click(row('file2'))
+    expect(off('Upload')).toBe(true)
+    await both()
+    await click(serverRow('index.html'))
+    expect(off('Upload')).toBe(false)
+    expect(off('Download')).toBe(false)
+    await show({ link: 'lost' })
+    for (const name of ['Upload', 'Download']) {
+      expect(off(name)).toBe(true)
+      expect(document.getElementById(copy(name).getAttribute('aria-describedby')!)!.textContent).toContain('SSH connection lost.')
+      await click(copy(name))
+    }
+    await rightClick(row('file2'))
+    expect(menuItems()[0].textContent).toBe('Upload')
+    expect(menuItems()[0].getAttribute('aria-disabled')).toBe('true')
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('start once for two presses, and say why nothing started', async () => {
+    let done!: (p: SFTPProblem) => void
+    api.start.mockReturnValue(new Promise((r) => { done = r }))
+    await both()
+    await click(row('file2'))
+    await click(copy('Upload'))
+    await click(copy('Upload'))
+    expect(api.start).toHaveBeenCalledOnce()
+    await act(async () => { done({ code: 'failed', reason: "it's no longer there", name: '' }) })
+    await settle()
+    expect(message()).toBe("Couldn't start the upload: it's no longer there.")
+    api.start.mockResolvedValue(START)
+    await click(copy('Upload'))
+    expect(message()).toBeUndefined()
+  })
+
+  it('read the folder again that got a file, with its selection', async () => {
+    await both()
+    await click(serverRow('index.html'))
+    api.open.mockClear()
+    api.open.mockImplementation(async () => ok({ ...SITE, items: [...SITE.items, item(9, 'new.txt')] }))
+    await show({ link: 'up', serverGot: 1 })
+    expect(api.open.mock.calls.map((c) => c[1])).toEqual(['server'])
+    expect(lastWhere()).toEqual(where({ folder: SITE.id }))
+    expect(serverRow('new.txt')).toBeDefined()
+    expect(serverRow('index.html').getAttribute('aria-selected')).toBe('true')
+    await show({ link: 'up', serverGot: 1 })
+    expect(api.open).toHaveBeenCalledOnce()
   })
 })

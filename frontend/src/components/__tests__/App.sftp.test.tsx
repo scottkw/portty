@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
-import type { SavedConnection, SessionInfo, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SessionInfo, SFTPConflict, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({
   TerminalPanel: (p: { sessionId: string }) =>
@@ -31,8 +31,12 @@ const saved: SavedConnection = {
   id: 'c1', name: 'shop', displayName: 'shop', host: 'shop.example', port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '',
 }
 
-const state = (s: Partial<SFTPState>): SFTPState =>
-  ({ tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null, ...s })
+const totals = (t: Partial<SFTPTotals>): SFTPTotals =>
+  ({ rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
+const state = (s: Partial<SFTPState>): SFTPState => ({
+  tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null,
+  transfers: totals({}), conflict: null, macGot: 0, serverGot: 0, ...s,
+})
 const PASSWORD: SFTPQuestion = { id: 7, kind: 'password', text: "www@shop.example's password: ", line: '', key: '', other: false }
 
 function fake(overrides: Record<string, (...args: unknown[]) => unknown> = {}) {
@@ -297,6 +301,93 @@ describe('App: the sign-in of an SFTP tab', () => {
     release()
     await flush()
     expect(document.body.textContent).not.toContain('Connecting to')
+  })
+})
+
+describe('App: the transfers of an SFTP tab', () => {
+  const tell = async (s: Partial<SFTPState>) => {
+    await act(async () => { wailsEvents.get('sftp:state')!(state({ link: 'up', ...s })) })
+    await flush()
+  }
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const press = (name: string) => click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === name)!)
+  const conflict = (id: number, name: string): SFTPConflict => ({
+    id, case: 'file', name, new: name, folder: 'me', keepBoth: `${name} 2`, now: { size: 1, time: 1 }, then: { size: 2, time: 2 },
+    sameName: false, link: '', owner: false, gap: '',
+  })
+  const withAnswers = () => {
+    const answers: unknown[][] = []
+    const starts: unknown[][] = []
+    const f = fake({
+      AnswerSFTPConflict: (...args: unknown[]) => { answers.push(args) },
+      StartSFTPTransfers: (...args: unknown[]) => { starts.push(args); return { code: '', reason: '', name: '' } },
+      SFTPTransfers: () => [{ id: 1, kind: 'upload', name: 'notes.txt', from: '~/notes.txt', state: 'running', bytes: 30, size: 100, speed: 9, reason: '', part: '', whole: false, unsure: false, retry: false }],
+    })
+    return { ...f, answers, starts }
+  }
+
+  it('goes from the button to the row and the line under the tab', async () => {
+    const f = withAnswers()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({})
+    const file = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((o) => o.textContent!.includes('notes.txt'))!
+    await click(file)
+    await click(Array.from(document.querySelectorAll<HTMLElement>('.sftp-title button')).find((b) => b.textContent === 'Upload')!)
+    expect(f.starts).toEqual([['sftp-1', 'mac', HOME.id, [2], { folder: HOME.id, item: 0 }]])
+
+    const line = () => document.querySelector<HTMLElement>('.tab__progress')!.style.transform
+    expect(line()).toBe('scaleX(0)')
+    await tell({ transfers: totals({ rows: 1, unfinished: 1, bytes: 30, size: 100, speed: 9 }) })
+    expect(document.querySelector('.sftp-transfers')!.textContent).toContain('0 of 1 done, 30 bytes of 100 bytes, 9 bytes/s')
+    expect(document.querySelector('.sftp-transfers [role="listitem"]')!.textContent).toContain('notes.txt')
+    expect(line()).toBe('scaleX(0.3)')
+    await tell({ transfers: totals({ rows: 1, done: 1, bytes: 100, size: 100 }) })
+    expect(line()).toBe('scaleX(0)')
+  })
+
+  it('asks about a name in the tab in front, one question after the other', async () => {
+    const f = withAnswers()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({ conflict: conflict(3, 'a.txt') })
+    expect(dialog()!.textContent).toContain('“a.txt” already exists in “me”')
+    expect(document.activeElement!.textContent).toBe('Skip')
+    await press('Replace')
+    expect(f.answers).toEqual([['sftp-1', 3, 'replace', false]])
+    await tell({ conflict: conflict(4, 'b.txt') })
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(dialog()!.textContent).toContain('“b.txt” already exists')
+    expect(document.activeElement!.textContent).toBe('Skip')
+    await tell({})
+    expect(dialog()).toBeNull()
+    expect(document.activeElement!.getAttribute('role')).toBe('listbox')
+  })
+
+  it('waits with the question while another tab is in front', async () => {
+    const f = withAnswers()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row('box'), 'Open SFTP')
+    await tell({ conflict: conflict(3, 'a.txt') })
+    expect(dialog()).toBeNull()
+    expect(tabs()[0].textContent).toBe('shop · waiting')
+    await click(tabs()[0])
+    expect(tabs()[0].textContent).toBe('shop')
+    expect(dialog()!.textContent).toContain('“a.txt” already exists')
+    expect(f.answers).toEqual([])
+  })
+
+  it('shows one dialog at a time', async () => {
+    const f = withAnswers()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row(), 'Edit…')
+    await tell({ conflict: conflict(3, 'a.txt') })
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(dialog()!.textContent).toContain('Edit Connection')
+    await press('Cancel')
+    expect(dialog()!.textContent).toContain('“a.txt” already exists')
   })
 })
 

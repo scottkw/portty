@@ -168,7 +168,78 @@ export interface SFTPState {
   /** connecting: which saved sign-in is used, or a notice of ssh. */
   notice: string
   question: SFTPQuestion | null
+  transfers: SFTPTotals
+  /** The open question of a transfer: what to do about a name that exists. */
+  conflict: SFTPConflict | null
+  /** These change when a transfer put files into the folder on show, at most once a second: read it again. */
+  macGot: number
+  serverGot: number
 }
+/** The numbers over a tab's transfer list. bytes and size leave out what won't be copied any more. */
+export interface SFTPTotals {
+  rows: number
+  done: number
+  failed: number
+  /** Failed and cancelled rows that can be tried again. */
+  retry: number
+  unfinished: number
+  bytes: number
+  size: number
+  /** Bytes a second. */
+  speed: number
+}
+export interface SFTPTransfer {
+  id: number
+  kind: string // upload, download
+  name: string
+  /** The source's full path, as shown. */
+  from: string
+  state: string // waiting, running, stalled, asking, cancelling, cancelled, done, skipped, link, failed
+  bytes: number
+  size: number
+  speed: number
+  reason: string
+  /** A copy that may be left. */
+  part: string
+  /** part is the whole new file: Portty never removes it. */
+  whole: boolean
+  /** With whole: the file may have its real name by now. */
+  unsure: boolean
+  retry: boolean
+}
+/** A file's size, and its time in Unix seconds. */
+export interface SFTPStamp { size: number; time: number }
+export interface SFTPConflict {
+  id: number
+  case: string // file, folder, file_on_folder, folder_on_file, link, other
+  /** The existing item's own spelling. */
+  name: string
+  new: string
+  folder: string
+  keepBoth: string
+  now: SFTPStamp
+  /** The new one. */
+  then: SFTPStamp
+  /** name and new differ only in capitals or accents. */
+  sameName: boolean
+  /** The file a link on the server leads to; "mac" for a link on the Mac. */
+  link: string
+  /** It belongs to somebody else on the server. */
+  owner: boolean
+  /** The unfinished copy's name, when the server can't swap a file in one step. */
+  gap: string
+}
+/** Copies files of a folder into the one the other pane shows; from is the side they are on. item 0: the folder itself. */
+export function StartSFTPTransfers(tab: string, from: string, folder: number, items: number[], to: { folder: number; item: number }): Promise<SFTPProblem>
+/** The rows that are drawn. sftp:state says when they changed. */
+export function SFTPTransfers(tab: string, first: number, count: number): Promise<SFTPTransfer[]>
+/** action: replace, skip, keep_both, merge, or cancel, which ends all that was started together. */
+export function AnswerSFTPConflict(tab: string, id: number, action: string, all: boolean): Promise<void>
+/** No rows: all of them. */
+export function CancelSFTPTransfers(tab: string, rows: number[]): Promise<void>
+/** No rows: all that failed or were cancelled. */
+export function RetrySFTPTransfers(tab: string, rows: number[]): Promise<void>
+export function ClearSFTPTransfers(tab: string): Promise<void>
 export function SFTPState(tab: string): Promise<SFTPState>
 export function ConnectSFTP(tab: string): Promise<void>
 /** Brings a lost connection back, as it is saved now. */
