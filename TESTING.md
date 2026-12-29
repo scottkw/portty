@@ -3136,7 +3136,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. With one SSH tab printing a counter, one waiting on its closing line and one shell tab, install the next build through the app.
   2. Again from the older build: swap the bundle in /Applications by rename while the service runs, ask the old service for a new SSH session, then restart the service through the app.
   PASS when: after step 1 the same sessions are under the same connections with no gap in the counter, typing works, Return closes the waiting tab and a printed path in an SSH tab is still no link; in step 2 the new session works before and after the restart.
-  - _Last run:_ not run yet (28-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS (live, held, between) after b289e8cf, with builds that are not notarized (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
   - _Why not automatable:_ a real bundle swap between two signed builds; the handoff itself is in `TestHandoff_LiveSSHSession` and `TestHandoff_HeldSSHSession`.
 
 - **M-254** Other viewers of an SSH tab (SSHT-03, SSHT-09; Claude runs it in the portty-test VM, then the owner with an iPhone and another Mac).

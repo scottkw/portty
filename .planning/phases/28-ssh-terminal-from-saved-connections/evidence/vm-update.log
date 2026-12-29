@@ -1,0 +1,38 @@
+Phase 28, plan 06, task 3 (M-253). portty-test, macOS 27.3, Gatekeeper assessments enabled, 2026-12-29 (guest
+UTC). Update feed: the Phase 18 rig's local feed on the guest's loopback.
+
+Builds: 2.9.1 and 2.9.2, Developer ID signed, not notarized. This Mac has no notary login (profile
+portty-notarize not found), so the updater's two notarization questions were answered by the rig's VM-only
+switch (verify-mode "adhoc", only in vmpreview builds; removed afterwards). Without the switch the updater
+refused the download: "The download didn't pass the signature check, so Portty deleted it."
+
+== first attempts: the update did not start (builds from e4a56481) ==
+"Portty couldn't start the installer. The download is shown in Finder." update.log:
+"update: installer not started: no-marker". Seen 3 times (Developer ID builds once, ad-hoc re-signed
+builds twice). macOS log of one try, times from the launch of the installer's copy of the app:
+  0.0 s  GK performScan of .../update/run-*/Portty.app
+  2.8 s  "ASP: Security policy would not allow process"  (Portty killed it after its 3 s wait)
+  8.6 s  GK evaluateScanResult
+A second virtual Mac was running or starting during all three. Fixed in b289e8cf: the wait is 30 s.
+Both builds were then rebuilt from b289e8cf.
+
+== update-live and update-held (2.9.1 -> 2.9.2 through the app) ==
+Three tabs: "server" printing "tick N" every second, "hop" on its closing line (its sshd session killed),
+"shell 1". Update in the banner. update.log: "installer started (copy 18ms, start 1822ms)" (no second
+virtual Mac running then), "installer: updated".
+                 before                      after
+  version        2.9.1                       2.9.2
+  service        new process                 another new process, /health v2.9.2
+  session ids    server, hop, shell 1        the same three ids, names, and connections
+  ssh            one process for "server"    the same process id, supervisors also the same
+Counter saved with Save Terminal As after the update: 240 lines, 1 to 240, none missing or double.
+Ctrl-C and typing worked in "server". Command-click on a .md path: opens a preview from the shell tab, nothing
+from the SSH tab, and the service logged no path click for it. Return on "hop" closed the waiting tab. After
+that Return the keyboard was not in the next tab until a click.
+
+== update-between (bundle swapped under the running 2.9.1 service) ==
+/Applications/Portty.app renamed away and 2.9.2 renamed into its place; /health still v2.9.1. POST
+/ssh-sessions {"alias":"server"} on the socket: the old service started "Portty ssh-run -- server", whose
+executable is the 2.9.2 file (by inode). The tab signed in and ran a command. Then the window program was
+stopped and opened again: /health v2.9.2, the same ssh process, the tab with its output, typing worked.
+A second POST to the 2.9.2 service gave a second signed-in tab.
