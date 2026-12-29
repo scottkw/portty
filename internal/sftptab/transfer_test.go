@@ -357,7 +357,6 @@ func TestTransfers_Items(t *testing.T) {
 		put(t, at("gone"), "", 0o644)
 		put(t, at("became a folder"), "", 0o644)
 		put(t, at("became a link"), "", 0o644)
-		must(t, os.Mkdir(at("folder"), 0o755))
 		names := []string{"link", "pipe", "gone", "became a folder", "became a link", "file"}
 		d.look(t)
 		from, to := d.sides()
@@ -372,10 +371,6 @@ func TestTransfers_Items(t *testing.T) {
 			ids = append(ids, id(name))
 		}
 		target := Target{Folder: d.folders[to].ID}
-		// Folders come later, and nothing is left out without a word.
-		if p := d.tab.Transfer(from, d.folders[from].ID, append(slices.Clone(ids), id("folder")), target); p.Code != "failed" || p.Name != "folder" {
-			t.Errorf("with a folder: %+v", p)
-		}
 		if p := d.tab.Transfer(from, d.folders[from].ID, []int{id("file"), 9999}, target); p.Reason != "it's no longer there" {
 			t.Errorf("an unknown item: %+v", p)
 		}

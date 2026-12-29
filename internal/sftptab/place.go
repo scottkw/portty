@@ -1,12 +1,14 @@
 package sftptab
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -16,9 +18,21 @@ import (
 	"github.com/scottkw/portty/internal/updater"
 )
 
-// place is one folder that is written into. Every name is a single checked part
-// of a path.
+// place is one folder that is read or written into. Every name is a single checked
+// part of a path.
 type place interface {
+	// sub is the folder that the names lead to, one inside the other and never
+	// through a link: errMoved when one of them isn't a folder.
+	sub(names ...string) (place, error)
+	same() error                                      // whether it is still the folder that sub found
+	items(ctx context.Context) ([]fs.FileInfo, error) // links as links
+	open(name string) (openFile, fs.FileInfo, error)  // a file, never through a link
+	// mkdir makes a folder only when nothing has the name (errExists), and gives it a
+	// download's mark on the Mac. all is mode less what the umask withholds; until
+	// setMode the folder has that and everything for its owner, so it can be filled.
+	mkdir(name string, mode fs.FileMode) (all fs.FileMode, err error)
+	setMode(name string, mode fs.FileMode) error // of a folder
+	rmdir(name string) error                     // an empty folder
 	lstat(name string) (seen, error)
 	// spelling is the name as the folder has it, for the page only: a disk can
 	// treat other capitals or another form of an accent as the same name.
@@ -37,6 +51,12 @@ type place interface {
 	remove(name string) error
 	free() (int64, error) // bytes left, to tell "the disk is full" from other failures
 	close()
+}
+
+// openFile is a source that is closed when it was copied.
+type openFile interface {
+	source
+	io.Closer
 }
 
 // partFile is an open file that is written.
@@ -63,11 +83,26 @@ type seen struct {
 func (s seen) replaceable() bool { return s.kind == "file" || s.leads }
 
 var (
-	errExists  = errors.New("something already has this name")
-	errChanged = errors.New("something else has the name than before")
-	errNoSwap  = errors.New("the server can't swap a file in one step")
-	errName    = errors.New("the name can't be used")
+	errExists   = errors.New("something already has this name")
+	errChanged  = errors.New("something else has the name than before")
+	errNoSwap   = errors.New("the server can't swap a file in one step")
+	errName     = errors.New("the name can't be used")
+	errIsLink   = errors.New("links aren't copied")
+	errNotAFile = errors.New("it isn't a file or a folder")
 )
+
+// isFile is why what has this mode can't be copied as a file.
+func isFile(mode fs.FileMode) error {
+	switch kind(mode) {
+	case "link":
+		return errIsLink
+	case "folder":
+		return errMoved
+	case "other":
+		return errNotAFile
+	}
+	return nil
+}
 
 // lookAt is info as a question shows it.
 func lookAt(info fs.FileInfo) seen {
@@ -147,6 +182,156 @@ func (p *macPlace) close() {
 
 func (p *macPlace) fd() int { return int(p.dir.Fd()) }
 
+func (p *macPlace) sub(names ...string) (place, error) {
+	at := p
+	for _, name := range names {
+		next, err := at.into(name)
+		if at != p {
+			at.close()
+		}
+		if err != nil {
+			return nil, err
+		}
+		at = next
+	}
+	return at, nil
+}
+
+// into opens a folder of p. os.Root would follow a link that stays inside, so what is
+// open then must be what was looked at.
+func (p *macPlace) into(name string) (*macPlace, error) {
+	if err := check(name); err != nil {
+		return nil, err
+	}
+	was, err := p.root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !was.IsDir() {
+		return nil, errMoved
+	}
+	root, err := p.root.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := root.Open(".")
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	in := &macPlace{root, dir}
+	if now, err := dir.Stat(); err != nil || !os.SameFile(was, now) {
+		in.close()
+		return nil, errMoved
+	}
+	return in, nil
+}
+
+func (p *macPlace) same() error { return nil }
+
+func (p *macPlace) items(ctx context.Context) (all []fs.FileInfo, err error) {
+	dir, err := p.root.Open(".") // a handle of its own: reading moves it on
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	for ctx.Err() == nil {
+		names, err := dir.Readdirnames(1000)
+		for _, name := range names {
+			switch info, err := p.root.Lstat(name); {
+			case err == nil:
+				all = append(all, info)
+			case !gone(err):
+				all = append(all, undescribed(name))
+			}
+		}
+		if err == io.EOF {
+			return all, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return nil, ctx.Err()
+}
+
+// undescribed is an item that macOS names but doesn't describe. It counts as a file,
+// so opening it says why.
+type undescribed string
+
+func (u undescribed) Name() string     { return string(u) }
+func (undescribed) Size() int64        { return 0 }
+func (undescribed) Mode() fs.FileMode  { return 0 }
+func (undescribed) ModTime() time.Time { return time.Time{} }
+func (undescribed) IsDir() bool        { return false }
+func (undescribed) Sys() any           { return nil }
+
+func (p *macPlace) open(name string) (openFile, fs.FileInfo, error) {
+	if err := check(name); err != nil {
+		return nil, nil, err
+	}
+	info, err := p.root.Lstat(name)
+	if err == nil {
+		err = isFile(info.Mode())
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	// A pipe or a link that took the name just now must not hold this back or lead away.
+	fd, err := unix.Openat(p.fd(), name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	_ = unix.SetNonblock(fd, false)
+	return os.NewFile(uintptr(fd), name), info, nil
+}
+
+func (p *macPlace) mkdir(name string, mode fs.FileMode) (fs.FileMode, error) {
+	if err := check(name); err != nil {
+		return 0, err
+	}
+	err := p.root.Mkdir(name, 0o700)
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return 0, errExists
+	case err != nil:
+		return 0, err
+	}
+	mode = mode.Perm() &^ macUmask
+	in, err := p.into(name)
+	if err == nil {
+		defer in.close()
+		if err = in.mark(in.dir); err == nil {
+			err = in.dir.Chmod(mode | 0o700)
+		}
+	}
+	if err != nil {
+		_ = p.rmdir(name)
+	}
+	return mode, err
+}
+
+// mark gives f the mark of a download.
+func (*macPlace) mark(f *os.File) error {
+	return fsetxattr(int(f.Fd()), updater.QuarantineAttr, []byte(updater.QuarantineFlag(time.Now())), 0)
+}
+
+func (p *macPlace) setMode(name string, mode fs.FileMode) error {
+	in, err := p.into(name)
+	if err != nil {
+		return err
+	}
+	defer in.close()
+	return in.dir.Chmod(mode.Perm())
+}
+
+func (p *macPlace) rmdir(name string) error {
+	if err := check(name); err != nil {
+		return err
+	}
+	return unix.Unlinkat(p.fd(), name, unix.AT_REMOVEDIR)
+}
+
 // macUmask is what this Mac withholds from new files, read before anything runs
 // beside it: the only way to read it sets it.
 var macUmask = func() fs.FileMode {
@@ -220,8 +405,7 @@ func (p *macPlace) create(name string, mode fs.FileMode, exact bool) (partFile, 
 		mode &^= macUmask
 	}
 	// macOS refuses the mark on a file that can't be written, so it comes first.
-	err = fsetxattr(int(f.Fd()), updater.QuarantineAttr, []byte(updater.QuarantineFlag(time.Now())), 0)
-	if err == nil {
+	if err = p.mark(f); err == nil {
 		err = f.Chmod(mode.Perm())
 	}
 	return f, err
@@ -286,15 +470,127 @@ func (p *macPlace) free() (int64, error) {
 
 // serverPlace is a folder of the server. SFTP knows no handle of a folder, so it
 // is the full path: whoever may change the folders above it on the server decides
-// where that leads.
+// where that leads. For the folders of a transfer Portty looks right before each
+// step that none has become a link, which leaves them an instant.
 type serverPlace struct {
 	remote
-	dir string
+	dir  string
+	deep int // how many folders at the end of dir may be no links
 }
+
+// maxPath is the longest path a real server takes. One that names folders inside
+// folders without end is cut short by it.
+const maxPath = 4096
 
 func (p serverPlace) close() {}
 
 func (p serverPlace) at(name string) string { return path.Join(p.dir, name) }
+
+func (p serverPlace) sub(names ...string) (place, error) {
+	if err := check(names...); err != nil {
+		return nil, err
+	}
+	p.dir, p.deep = path.Join(append([]string{p.dir}, names...)...), p.deep+len(names)
+	if len(p.dir) > maxPath {
+		return nil, syscall.ENAMETOOLONG
+	}
+	if err := p.same(); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// same asks about all the folders at once.
+func (p serverPlace) same() error {
+	errs := make([]error, p.deep)
+	var asking sync.WaitGroup
+	dir := p.dir
+	for i := p.deep - 1; i >= 0; i-- {
+		at := dir
+		asking.Go(func() {
+			info, err := p.remote.lstat(at)
+			if err == nil && !info.IsDir() {
+				err = errMoved
+			}
+			errs[i] = err
+		})
+		dir = path.Dir(dir)
+	}
+	asking.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p serverPlace) items(ctx context.Context) ([]fs.FileInfo, error) {
+	items, err := p.client.ReadDirContext(ctx, p.dir)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return items, said(err)
+}
+
+func (p serverPlace) open(name string) (openFile, fs.FileInfo, error) {
+	if err := check(name); err != nil {
+		return nil, nil, err
+	}
+	info, err := p.remote.lstat(p.at(name))
+	if err == nil {
+		err = isFile(info.Mode())
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := p.remote.open(p.at(name))
+	if err != nil {
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+// mkdir: the library can't send the permissions along, so the server gives its own,
+// which show what its umask allows.
+func (p serverPlace) mkdir(name string, mode fs.FileMode) (fs.FileMode, error) {
+	if err := check(name); err != nil {
+		return 0, err
+	}
+	if err := said(p.client.Mkdir(p.at(name))); err != nil {
+		if !errors.Is(err, errLost) && p.has(name) { // SFTP has no word for it
+			err = errExists
+		}
+		return 0, err
+	}
+	now, err := p.lstat(name)
+	mode &= now.mode.Perm()
+	if want := mode | 0o700; err == nil && want != now.mode.Perm() {
+		err = p.setMode(name, want)
+	}
+	if err != nil && !errors.Is(err, errLost) {
+		_ = p.rmdir(name)
+	}
+	return mode, err
+}
+
+func (p serverPlace) setMode(name string, mode fs.FileMode) error {
+	now, err := p.lstat(name)
+	switch {
+	case err != nil:
+		return err
+	case now.kind != "folder":
+		return errMoved
+	}
+	return said(p.client.Chmod(p.at(name), mode.Perm()|now.mode&^fs.ModePerm))
+}
+
+func (p serverPlace) rmdir(name string) error {
+	if err := check(name); err != nil {
+		return err
+	}
+	return said(p.client.RemoveDirectory(p.at(name)))
+}
 
 func (p serverPlace) lstat(name string) (seen, error) {
 	if err := check(name); err != nil {
@@ -352,7 +648,7 @@ func (p serverPlace) follow(name string, was seen) (place, string) {
 	if was.file == "" {
 		return p, name
 	}
-	return serverPlace{p.remote, path.Dir(was.file)}, path.Base(was.file)
+	return serverPlace{remote: p.remote, dir: path.Dir(was.file)}, path.Base(was.file)
 }
 
 // create leaves an empty file with the server's own default mode for a round trip:
