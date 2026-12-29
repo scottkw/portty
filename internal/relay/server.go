@@ -160,10 +160,9 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	// applies the same absorber for the web-share path; this one catches
 	// the daemon-direct attach path used by the Wails desktop GUI and by
 	// CLI `portty attach`. State must persist across MsgInput frames
-	// because envelopes may split across frames — the zero-value
-	// &InputAbsorber{} is the legitimate "outside, empty buffers" state.
+	// because envelopes may split across frames.
 	readDone := make(chan struct{})
-	absorber := &InputAbsorber{}
+	absorber := hub.NewInputAbsorber()
 	in := hub.OpenInput(sub) // INPT-01: queue input so the pump never blocks on the PTY
 	pongs := NewPongOwed()
 	go func() {

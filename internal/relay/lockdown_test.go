@@ -70,11 +70,10 @@ func TestHub_LockedByDefault(t *testing.T) {
 	}
 }
 
-// Only the engine (and the browser-test fixture) may unlock a hub, and no
-// product code may set the spawn command that the engine takes for a shell.
-func TestMarkShell_OnlyTheEngine(t *testing.T) {
+// parseProduct calls fn for every Go file of the product, tests left out.
+func parseProduct(t *testing.T, fn func(rel string, f *ast.File)) {
+	t.Helper()
 	const root = "../.."
-	var marks []string
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -95,24 +94,73 @@ func TestMarkShell_OnlyTheEngine(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch sel, _ := n.(*ast.SelectorExpr); {
-			case sel == nil:
-			case sel.Sel.Name == "MarkShell":
-				marks = append(marks, filepath.ToSlash(rel))
-			case sel.Sel.Name == "SetSpawnCommandForTest":
-				t.Errorf("%s calls SetSpawnCommandForTest", rel)
-			}
-			return true
-		})
+		fn(filepath.ToSlash(rel), f)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Only the engine (and the browser-test fixture) may unlock a hub, and no
+// product code may set the spawn command that the engine takes for a shell.
+func TestMarkShell_OnlyTheEngine(t *testing.T) {
+	var marks []string
+	parseProduct(t, func(rel string, f *ast.File) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch sel, _ := n.(*ast.SelectorExpr); {
+			case sel == nil:
+			case sel.Sel.Name == "MarkShell":
+				marks = append(marks, rel)
+			case sel.Sel.Name == "SetSpawnCommandForTest":
+				t.Errorf("%s calls SetSpawnCommandForTest", rel)
+			}
+			return true
+		})
+	})
 	slices.Sort(marks)
 	want := []string{"cmd/playwright-fixture/main.go", "internal/daemon/engine.go"}
 	if got := slices.Compact(marks); !slices.Equal(got, want) {
 		t.Errorf("MarkShell is called from %v, want exactly %v", got, want)
+	}
+}
+
+// A read pump that builds its own absorber would let clipboard replies through
+// in a locked session: only Hub.NewInputAbsorber builds one.
+func TestLockdown_NoBareAbsorber(t *testing.T) {
+	const name = "InputAbsorber"
+	named := func(e ast.Expr) bool {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return x.Name == name
+		case *ast.SelectorExpr:
+			return x.Sel.Name == name
+		}
+		return false
+	}
+	built := 0
+	parseProduct(t, func(rel string, f *ast.File) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.StarExpr:
+				return !named(x.X) // a pointer type builds nothing
+			case *ast.TypeSpec:
+				if x.Name.Name == name {
+					return false
+				}
+			case *ast.Ident:
+				if x.Name != name {
+					break
+				}
+				if rel != "internal/relay/hub.go" {
+					t.Errorf("%s builds or holds an %s", rel, name)
+				}
+				built++
+			}
+			return true
+		})
+	})
+	if built != 1 {
+		t.Errorf("%s is built %d times, want once", name, built)
 	}
 }

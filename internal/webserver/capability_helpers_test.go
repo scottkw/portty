@@ -139,11 +139,24 @@ func testServer(t *testing.T) (*WebServer, *http.Client) {
 // PTY-output stream, and a reader to observe input captured from the hub.
 func testServerWithHub(t *testing.T, sessionID string) (*WebServer, *http.Client, *io.PipeWriter, *io.PipeReader) {
 	t.Helper()
+	ws, client, ptyW, ptyIn := testServerWithLockedHub(t, sessionID)
+	hub, ok := ws.manager.Get(sessionID)
+	if !ok {
+		t.Fatal("no hub")
+	}
+	hub.MarkShell()
+	return ws, client, ptyW, ptyIn
+}
+
+// testServerWithLockedHub is testServerWithHub for a session that runs
+// something other than the user's shell, such as ssh.
+func testServerWithLockedHub(t *testing.T, sessionID string) (*WebServer, *http.Client, *io.PipeWriter, *io.PipeReader) {
+	t.Helper()
 
 	manager := relay.NewHubManager()
 	ptyOutputR, ptyOutputW := io.Pipe()
 	inputCaptureR, inputCaptureW := io.Pipe()
-	manager.Create(sessionID, ptyOutputR, inputCaptureW, nil).MarkShell()
+	manager.Create(sessionID, ptyOutputR, inputCaptureW, nil)
 
 	tlsCfg, client := selfSignedTLSForTest(t)
 	cfg := Config{

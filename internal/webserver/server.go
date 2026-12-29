@@ -1047,7 +1047,7 @@ func (ws *WebServer) handleWSSRelay(w http.ResponseWriter, r *http.Request) {
 
 	// Read pump — client → PTY
 	readDone := make(chan struct{})
-	absorber := &relay.InputAbsorber{} // Phase 111 / Issue #54: absorb OSC 10/11/DA1 replies. Phase 115: type moved to relay package.
+	absorber := hub.NewInputAbsorber() // Phase 111 / Issue #54: absorb OSC 10/11/DA1 replies.
 	in := hub.OpenInput(sub)           // INPT-01: queue input so the pump never blocks on the PTY
 	pongs := relay.NewPongOwed()
 	go func() {

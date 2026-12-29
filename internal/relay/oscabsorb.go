@@ -22,10 +22,14 @@ import (
 // All other input (user keystrokes, arrow keys, function keys, OSC 52 clipboard,
 // OSC 8 hyperlinks, bracketed-paste markers, …) is forwarded byte-for-byte.
 //
+// In a locked session (SSH) the server must not get the clipboard: finished
+// OSC 52 replies are absorbed too, and stripClipboard removes the content of
+// any reply that gets past the envelope states.
+//
 // The absorber is per-WebSocket-subscriber. It MUST persist across MsgInput
-// frames because envelopes may split across frames. The zero-value
-// (&InputAbsorber{}) is the legitimate "outside, empty buffers" starting state
-// — do not add a constructor.
+// frames because envelopes may split across frames. Hub.NewInputAbsorber is the
+// only place that builds one, so a locked session can't get the shell's filter;
+// the zero value is that shell filter, "outside, empty buffers".
 
 const maxEnvelopeBytes = 4096
 
@@ -39,15 +43,30 @@ const (
 	stateInCSI
 )
 
+// clipIntro starts a clipboard reply. The states after its last byte: in the
+// selection name, in a selection name that is not base64, in the content.
+const (
+	clipIntro     = "\x1b]52;"
+	clipSelection = len(clipIntro)
+	clipOther     = clipSelection + 1
+	clipData      = clipSelection + 2
+)
+
 // InputAbsorber is a streaming state machine that filters OSC 10/11 and DA1
 // replies out of the browser→PTY input stream.
 //
 // The Filter method is the only public surface. Single-goroutine use only
 // (the WS read pump goroutine).
 type InputAbsorber struct {
-	state  absorbState
-	oscBuf []byte // body of an in-progress OSC envelope (after "\x1b]", excludes terminator)
-	csiBuf []byte // body of an in-progress CSI envelope (after "\x1b[", includes the final byte once seen)
+	dropClipboard bool // the session is locked (SSH): no clipboard content gets out
+	state         absorbState
+	oscBuf        []byte // body of an in-progress OSC envelope (after "\x1b]", excludes terminator)
+	csiBuf        []byte // body of an in-progress CSI envelope (after "\x1b[", includes the final byte once seen)
+
+	// stripClipboard's progress through the outgoing bytes, kept across calls.
+	clip     int  // bytes of clipIntro already out, or a state after it
+	utf8Left int  // continuation bytes the current UTF-8 character still needs
+	prev     byte // the last byte out
 }
 
 // Filter consumes in and returns the bytes that should be forwarded to the PTY.
@@ -61,8 +80,9 @@ type InputAbsorber struct {
 // encodeInputFrames' 32767-byte chunking splits a frame, and only pastes get
 // that large). The one accepted cost: a raw terminal behind `portty attach` that
 // split a reply exactly between ESC and ']' (or '[') now leaks the rest of the
-// reply to the PTY as text; a split after the introducer is still absorbed
-// (stateInOSC and stateInCSI persist across frames).
+// reply to the PTY as text, except a clipboard's content in a locked session;
+// a split after the introducer is still absorbed (stateInOSC and stateInCSI
+// persist across frames).
 func (a *InputAbsorber) Filter(in []byte) []byte {
 	out := make([]byte, 0, len(in))
 	for _, b := range in {
@@ -155,17 +175,68 @@ func (a *InputAbsorber) Filter(in []byte) []byte {
 		out = append(out, 0x1b)
 		a.state = stateOutside
 	}
+	if a.dropClipboard {
+		out = a.stripClipboard(out)
+	}
 	return out
 }
 
+// stripClipboard is the last step before the PTY of a locked session. A reply
+// can leave the states above in pieces (cut after ESC, behind an Alt+], longer
+// than the buffer), so this follows the bytes that go out: the introducer
+// passes at once, and after it base64 and ';' are removed until another byte.
+// It holds nothing back. It works on out in place.
+func (a *InputAbsorber) stripClipboard(out []byte) []byte {
+	kept := out[:0]
+	for _, b := range out {
+		text := b >= 0x20 && b != 0x7f // not a control byte
+		switch {
+		case a.clip >= clipSelection && b == ';':
+			a.clip = clipData
+			continue
+		case (a.clip == clipSelection || a.clip == clipData) && isBase64(b):
+			continue
+		// The selection name is the server's and a terminal may echo it, so
+		// another byte there does not end the search for the content.
+		case (a.clip == clipSelection || a.clip == clipOther) && text:
+			a.clip = clipOther
+		case b == 0x1b:
+			a.clip = 1
+		// 0x9D is ESC ] in one byte, unless it ends a UTF-8 character other
+		// than U+009D itself.
+		case b == 0x9d && (a.utf8Left == 0 || a.prev == 0xc2):
+			a.clip = 2
+		case a.clip < clipSelection && b == clipIntro[a.clip]:
+			a.clip++
+		default:
+			a.clip = 0
+		}
+		switch {
+		case a.utf8Left > 0 && b&0xc0 == 0x80:
+			a.utf8Left--
+		case b >= 0xc2 && b <= 0xdf:
+			a.utf8Left = 1
+		case b >= 0xe0 && b <= 0xef:
+			a.utf8Left = 2
+		case b >= 0xf0 && b <= 0xf4:
+			a.utf8Left = 3
+		default:
+			a.utf8Left = 0
+		}
+		a.prev = b
+		kept = append(kept, b)
+	}
+	return kept
+}
+
 // completeOSC decides whether the just-finished OSC envelope should be absorbed
-// (OSC 10 or OSC 11 color reply) or flushed as passthrough (OSC 52, OSC 8,
-// anything else). Reconstructs with the BEL terminator on passthrough — both
+// (OSC 10 or OSC 11 color reply, and OSC 52 in a locked session) or flushed as
+// passthrough (OSC 52, OSC 8, anything else). Reconstructs with the BEL terminator on passthrough — both
 // terminators are accepted by OSC consumers, so the canonicalization is safe.
 func (a *InputAbsorber) completeOSC(out []byte) []byte {
 	code, _, _ := bytes.Cut(a.oscBuf, []byte{';'})
 	codeStr := string(code)
-	if codeStr == "10" || codeStr == "11" {
+	if codeStr == "10" || codeStr == "11" || a.dropClipboard && codeStr == "52" {
 		slog.Debug("oscabsorb: absorbed OSC envelope",
 			slog.String("code", codeStr),
 			slog.Int("len_envelope", len(a.oscBuf)+3)) // +"\x1b]" + terminator
@@ -291,4 +362,9 @@ func scanString(b []byte, j int) int {
 		}
 	}
 	return j
+}
+
+// isBase64 reports a byte of a base64 text.
+func isBase64(b byte) bool {
+	return b == '+' || b == '/' || b == '=' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
 }

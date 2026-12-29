@@ -1761,6 +1761,12 @@ func (h *Hub) pendingWrapLocked(pos uv.Position) string {
 // user's own shell.
 func (h *Hub) MarkShell() { h.userShell.Store(true) }
 
+// NewInputAbsorber returns the input filter of one connection to this hub. In a
+// locked session it also removes the content of clipboard replies.
+func (h *Hub) NewInputAbsorber() *InputAbsorber {
+	return &InputAbsorber{dropClipboard: !h.userShell.Load()}
+}
+
 // Replay is what Join captured for a joining viewer: Mode is ReplayFull or
 // ReplayDelta, Chunks are MsgOutput frames of at most ReplayChunk payload each
 // (none when there is nothing to replay), End is the ring end offset the

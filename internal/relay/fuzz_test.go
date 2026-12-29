@@ -8,6 +8,7 @@ package relay
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -40,26 +41,72 @@ func FuzzParseFrame(f *testing.F) {
 	})
 }
 
+// The clipboard filter of a locked session and the shell's absorber over the
+// same frames. cuts gives the frame lengths, repeated; 0 takes the rest. After
+// in, a viewer answers a clipboard query whose selection name is sel.
 func FuzzInputAbsorberFilter(f *testing.F) {
-	f.Add([]byte("\x1b]11;rgb:0000/0000/0000\x1b\\"), uint(5))
-	f.Add([]byte("\x1b[?62;22c"), uint(3))
-	f.Add([]byte("plain text ls -la\r"), uint(4))
-	f.Add([]byte("\x1b]10;rgb:ffff/ffff/ffff\x07after"), uint(1)) // split right after ESC
-	f.Add([]byte("\x1b[A\x1bb\x1b]52;c;aGk=\x07"), uint(7))
+	f.Add([]byte("\x1b]11;rgb:0000/0000/0000\x1b\\"), []byte{5}, []byte("c"))
+	f.Add([]byte("\x1b[?62;22c"), []byte{3}, []byte("c"))
+	f.Add([]byte("plain text ls -la\r"), []byte{4}, []byte("c"))
+	f.Add([]byte("\x1b]10;rgb:ffff/ffff/ffff\x07after"), []byte{1}, []byte("c")) // split right after ESC
+	f.Add([]byte("\x1b[A\x1bb\x1b]52;c;aGk=\x07"), []byte{7}, []byte("c"))
+	f.Add([]byte("\x1b]\x1b]52;c;aGk=\x1b\\"), []byte{1, 3}, []byte("c"))
+	f.Add([]byte("\x1b[\x1b]52;!;aGk=\x07"), []byte{1}, []byte("c"))
+	f.Add([]byte("é\x9d52;\xc2\x9d;aGk=\xc2\x9c”52;x"), []byte{2, 1}, []byte("c"))
+	f.Add([]byte("\x1b]52; \x1b]52;c;aGk=\x07"), []byte{0}, []byte("! é"))
 
-	f.Fuzz(func(t *testing.T, in []byte, split uint) {
-		k := int(split % uint(len(in)+1))
-		var a InputAbsorber // zero value is the valid start state
-		out := append(a.Filter(in[:k]), a.Filter(in[k:])...)
+	f.Fuzz(func(t *testing.T, in, cuts, sel []byte) {
+		var shell InputAbsorber // zero value is the valid start state
+		locked := InputAbsorber{dropClipboard: true}
+		feed := func(a *InputAbsorber, b []byte) (calls []string) {
+			for i := 0; len(b) > 0; i++ {
+				n := len(b)
+				if len(cuts) > 0 && cuts[i%len(cuts)] != 0 {
+					n = min(n, int(cuts[i%len(cuts)]))
+				}
+				calls = append(calls, string(a.Filter(b[:n])))
+				b = b[n:]
+			}
+			return calls
+		}
+		shellCalls, lockedCalls := feed(&shell, in), feed(&locked, in)
+		out, safe := strings.Join(shellCalls, ""), strings.Join(lockedCalls, "")
 		// The absorber only drops or re-emits buffered input; it never adds bytes.
-		if len(out) > len(in) {
-			t.Fatalf("output %d bytes > input %d bytes (in=%q split=%d out=%q)", len(out), len(in), in, k, out)
+		if len(out) > len(in) || len(safe) > len(in) {
+			t.Fatalf("output longer than input (in=%q cuts=%v out=%q locked=%q)", in, cuts, out, safe)
 		}
 		if !bytes.Contains(in, []byte{0x1b}) {
 			var fresh InputAbsorber
 			if got := fresh.Filter(in); !bytes.Equal(got, in) {
 				t.Fatalf("ESC-free input changed: in=%q out=%q", in, got)
 			}
+		}
+		// No clipboard content: nothing that could be it follows an introducer.
+		for _, intro := range []string{"\x1b]52;", "\x9d52;"} {
+			for i := 0; ; i++ {
+				j := strings.Index(safe[i:], intro)
+				if j < 0 {
+					break
+				}
+				i += j
+				if intro[0] != 0x1b && i > 0 && safe[i-1] >= 0x80 && safe[i-1] != 0xc2 {
+					continue // the end of a UTF-8 character
+				}
+				if rest := safe[i+len(intro):]; rest != "" && (rest[0] == ';' || isBase64(rest[0])) {
+					t.Fatalf("content after %q (in=%q cuts=%v locked=%q)", intro, in, cuts, safe)
+				}
+			}
+		}
+		// Without an introducer every key arrives in the same call, unchanged.
+		if !strings.Contains(out, "\x1b]52") && !strings.Contains(out, "\x9d52;") && !slices.Equal(lockedCalls, shellCalls) {
+			t.Fatalf("locked changed ordinary input: in=%q cuts=%v shell=%q locked=%q", in, cuts, shellCalls, lockedCalls)
+		}
+		// A reply after all that: a selection name is any text without ';'.
+		const content = "Q2xpcGJvYXJk"
+		name := slices.DeleteFunc(slices.Clone(sel), func(b byte) bool { return b < 0x20 || b == 0x7f || b == ';' })
+		answer := strings.Join(feed(&locked, []byte("\x1b]52;"+string(name)+";"+content+"\x07")), "")
+		if strings.Contains(safe+answer, content) && !bytes.Contains(in, []byte(content)) {
+			t.Fatalf("the reply's content got out (in=%q cuts=%v sel=%q out=%q)", in, cuts, name, answer)
 		}
 	})
 }

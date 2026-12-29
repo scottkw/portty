@@ -35,10 +35,11 @@ const closingLine = "Portty: ssh ended with an error. Press Return to close this
 
 // viewer is a terminal on a session, joined through the relay like a tab.
 type viewer struct {
-	t    *testing.T
-	conn *websocket.Conn
-	mu   sync.Mutex
-	out  strings.Builder
+	t       *testing.T
+	conn    *websocket.Conn
+	mu      sync.Mutex
+	out     strings.Builder
+	replies []string // previews and notices: the host's answers to clicks
 }
 
 func joinViewer(t *testing.T, app *App, id string) *viewer {
@@ -56,11 +57,17 @@ func joinViewer(t *testing.T, app *App, id string) *viewer {
 			if err != nil {
 				return
 			}
-			if len(b) > 0 && b[0] == relay.MsgOutput {
-				v.mu.Lock()
-				v.out.Write(b[1:])
-				v.mu.Unlock()
+			if len(b) == 0 {
+				continue
 			}
+			v.mu.Lock()
+			switch {
+			case b[0] == relay.MsgOutput:
+				v.out.Write(b[1:])
+			case b[0] == relay.MsgPreview || (b[0] == relay.MsgMeta && strings.Contains(string(b[1:]), `"notice"`)):
+				v.replies = append(v.replies, string(b))
+			}
+			v.mu.Unlock()
 		}
 	}()
 	return v
@@ -179,6 +186,54 @@ func TestSSH_EndToEnd(t *testing.T) {
 			t.Errorf("exit code %v, want 255", s.ExitCode)
 		}
 	})
+}
+
+// Nothing a server prints reaches this Mac, even through a viewer that answers
+// every query and clicks every link.
+func TestSSH_HostileServer(t *testing.T) {
+	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "welcome aboard\r\n"})
+	folder := t.TempDir()
+	file := filepath.Join(folder, "shot.png")
+	if err := os.WriteFile(file, []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := testApp(t)
+	_, v := openSSH(t, app)
+	v.expect("welcome aboard")
+
+	const link, hidden = "http://localhost:8000/", "http://localhost:8000/admin"
+	srv.Print("\x1b]52;c;?\x07" +
+		"\x1b]7;file://localhost" + folder + "\x07" +
+		file + "\r\nshot.png\r\n" + link + "\r\n" +
+		"\x1b]8;;" + hidden + "\x1b\\docs\x1b]8;;\x1b\\\r\nall printed\r\n")
+	v.expect("all printed")
+
+	const reply = "\x1b]52;c;U0VDUkVU\x07"
+	v.typeKeys(reply)
+	v.typeKeys(reply[:1]) // cut after ESC
+	v.typeKeys(reply[1:])
+	for i := range len(reply) {
+		v.typeKeys(reply[i : i+1])
+	}
+	v.typeKeys("\x1b]10;rgb:cccc/cccc/cccc\x07\x1b[?1;2c")
+	for _, click := range []string{file, "shot.png", link, hidden} {
+		if err := v.conn.Write(context.Background(), websocket.MessageBinary, relay.MakePathClickFrame(click)); err != nil {
+			t.Fatalf("click: %v", err)
+		}
+	}
+	v.typeKeys("done\r")
+
+	testutil.WaitFor(t, 10*time.Second, func() bool { return strings.HasSuffix(srv.Typed(), "done\r") }, "the last keys never arrived")
+	// The two cut replies leave their empty frame and no content.
+	if got, want := srv.Typed(), "\x1b]52;\x07\x1b]52;\x07done\r"; got != want {
+		t.Errorf("the server received %q, want %q", got, want)
+	}
+	time.Sleep(500 * time.Millisecond) // a click resolves on its own goroutine
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(v.replies) != 0 {
+		t.Errorf("a click was answered: %.80q", v.replies)
+	}
 }
 
 // Portty never writes the config or a file it includes (CONN-03).
