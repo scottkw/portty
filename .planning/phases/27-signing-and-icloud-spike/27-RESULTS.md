@@ -146,3 +146,6 @@ Done. Nothing waits on the owner but the removal of the probe from the office Ma
 - `release.yml` passes `PROFILE=build/Portty.provisionprofile` and `build/entitlements.plist` gains the four keys, in one change.
 - When Apple grants request T558S9Q5B3, enable it on the App ID, regenerate the one profile and replace the file.
 - M-248: the launch gate step of `release.yml` has not run on a tag; its first tag run comes before v3.0.0 is published.
+- The GitHub secrets `MACOS_CERTIFICATE` and `MACOS_CERTIFICATE_PWD` most likely still hold the old certificate (they are older than the new one; it expires 2027-02-01). The profile names the new one, so the gate will refuse the build until the owner replaces both. Before the first v3.0 test release; the steps are tested first.
+- The strict VM gate (M-245) is a step by hand: nothing in `release.yml` waits for it, and a final tag publishes at once. So: no final tag before M-245 has passed on the release candidate.
+- `internal/updater/release_workflow_test.go` pins where the gate step sits, but an added `if:` or `|| true` on it would still pass. Pin that too when `release.yml` changes for the profile.
