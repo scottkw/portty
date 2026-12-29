@@ -66,7 +66,8 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
                   }}
                 >
                   <ServerIcon className="sidebar__row-icon" aria-hidden="true" />
-                  <span id={nameId} className="sidebar__row-name">{row.name}</span>
+                  {/* A shortened name shows whole on hover; the rest of the row keeps its own title. */}
+                  <span id={nameId} className="sidebar__row-name" title={row.name}>{row.name}</span>
                   <span className="sidebar__row-hint">{row.hint}</span>
                 </button>
               )}

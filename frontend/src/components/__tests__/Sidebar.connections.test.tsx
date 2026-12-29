@@ -77,6 +77,14 @@ describe('Sidebar: Connections', () => {
     expect(group(web, 'Connections')).toBeUndefined()
   })
 
+  it('shows a long host name whole on hover over the name, and the file on the rest of the row', () => {
+    const long = 'a-very-long-host-alias.internal.example.com'
+    const { c } = render({ connections: { hosts: [long], configStatus: 'ok', saved: [], savedStatus: 'ok', savedPath: '' } })
+    const row = connectionRow(c, long)
+    expect(row.querySelector('.sidebar__row-name')!.getAttribute('title')).toBe(long)
+    expect(row.title).toBe('From ~/.ssh/config')
+  })
+
   it('never lists an SSH session under This Mac, which keeps its New Session row and visible +', () => {
     const { c } = render({ sessions: [session('s', 'box', 'box')] })
     const local = group(c, 'This Mac')!
