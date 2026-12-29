@@ -1,0 +1,30 @@
+Phase 28, plan 06, task 1: the test VM portty-test, 2026-12-29 (guest UTC). Guest home shown as ~.
+
+guest: macOS 27.3 (26C62)
+csrutil: System Integrity Protection status: enabled.
+gatekeeper: assessments enabled
+screen access: tart --vnc-experimental and spike/icloud/build/vm/rfb.py; proven by a screenshot and a click seen in the next one
+
+builds: Portty 2.9.1 and 2.9.2, both from commit e4a56481, rig build (tags wailsassets vmpreview: fake Tailscale,
+update feed on the guest's loopback), one throwaway worktree each on the external drive, removed afterwards.
+Signed with scripts/sign-bundle.sh (release entitlements, no profile).
+verify-bundle.sh --signed: 2.9.1 exit 0, 2.9.2 exit 0
+spctl on the installed 2.9.1: rejected, source=Unnotarized Developer ID. It was copied in without quarantine, so it opens.
+notarization: tried for 2.9.2; this Mac has no notarytool profile "portty-notarize" ("No Keychain password item found
+for profile"). Nothing was submitted.
+wails build regenerated frontend/src/wailsjs: App.d.ts and App.js equal the committed stubs; go/models.ts differs
+(the generated file has the new classes the stub leaves as plain shapes) and tsc passed in the build.
+
+test servers, all on the guest's loopback: the system sshd on 22 (its files unchanged), a second sshd on 2222 and a
+third on 2223 (UsePAM, PAMServiceName portty-code, keyboard-interactive only), both with scratch host keys and
+PerSourcePenalties off. Throwaway user sshcheck (added to the guest's SSH access group), keys made for this check:
+one only in the login agent (its file deleted), one key file, one with a passphrase.
+PAM module: rig/pam_portty_code.c, built here as x86_64 + arm64e, signed with the Developer ID, installed only in the
+guest. The guest's sshd loaded it. From the guest's own shell: right code -> signed in
+("Accepted keyboard-interactive/pam" on 2223), wrong code -> asked again, "PAM: authentication error". Password
+sign-in also works from the shell on 22 and 2222.
+guest ~/.ssh/config: hosts server (22), hop (2222), behind (ProxyJump hop), code (2223), and an Include file with extra.
+
+Portty 2.9.1 deployed with the rig and opened from Finder (double click in Applications):
+health: version v2.9.1, api 6, handoff 1, launchd true; launchd job app.portty.Portty.daemon
+Connections group lists behind, code, extra, hop, server, each marked "config" (extra comes from the Include file)
