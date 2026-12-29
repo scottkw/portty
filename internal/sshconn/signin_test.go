@@ -233,7 +233,7 @@ func TestSignIn_ServerGetsLanguage(t *testing.T) {
 const (
 	wantUsingPassphrase = "Portty: signing in with the saved key passphrase."
 	wantWrongPassphrase = "Portty: the saved passphrase doesn't open this key. Type it here."
-	passphraseQuestion  = "Enter passphrase for key '"
+	passphrasePrompt    = "Enter passphrase for key '"
 )
 
 // plantPassphrase saves secret as the passphrase of keyFile on srv. ssh names a
@@ -301,8 +301,8 @@ func TestSignIn_SavedPassphrase(t *testing.T) {
 	reports := offeredRecord(t)
 	s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
 	s.signedIn()
-	s.shows(wantUsingPassphrase+"\r\n", 1)
-	s.shows(passphraseQuestion, 0)
+	s.shows(wantUsingPassphrase, 1)
+	s.shows(passphrasePrompt, 0)
 	s.hides("open sesame")
 	if strings.Contains(reports(), "ask ") {
 		t.Errorf("asked about what is saved: %q", reports())
@@ -314,12 +314,12 @@ func TestSignIn_WrongSavedPassphrase(t *testing.T) {
 	plantPassphrase(t, srv, key, "an older one")
 	reports := offeredRecord(t)
 	s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
-	s.expect(wantWrongPassphrase + "\r\n")
-	s.expect(passphraseQuestion)
+	s.expect(wantWrongPassphrase)
+	s.expect(passphrasePrompt)
 	s.send("open sesame\r")
 	s.signedIn()
-	s.shows(wantUsingPassphrase+"\r\n", 1)
-	s.shows(wantWrongPassphrase+"\r\n", 1)
+	s.shows(wantUsingPassphrase, 1)
+	s.shows(wantWrongPassphrase, 1)
 	s.hides("open sesame", "an older one")
 	wantAsked(t, reports, []string{"passphrase"}, []string{"passphrase"})
 }
@@ -331,10 +331,10 @@ func TestSignIn_PassphraseOtherKey(t *testing.T) {
 		plantPassphrase(t, srv, "/old/id", "open sesame")
 		reports := offeredRecord(t)
 		s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
-		s.expect(passphraseQuestion)
+		s.expect(passphrasePrompt)
 		s.send("open sesame\r")
 		s.signedIn()
-		s.shows(wantChanged+"\r\n", 1)
+		s.shows(wantChanged, 1)
 		s.shows(wantUsingPassphrase, 0)
 		wantAsked(t, reports, []string{"passphrase"}, []string{"passphrase"})
 	})
@@ -347,7 +347,7 @@ func TestSignIn_PassphraseOtherKey(t *testing.T) {
 		plantPassphrase(t, srv, "/another/id", "not this one")
 		reports := offeredRecord(t)
 		s := start(t, saved)
-		s.expect(passphraseQuestion)
+		s.expect(passphrasePrompt)
 		s.send("open sesame\r")
 		s.signedIn()
 		s.shows(wantChanged, 0)

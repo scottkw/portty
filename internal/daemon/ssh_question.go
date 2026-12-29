@@ -102,7 +102,7 @@ func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
 	var answer SSHQuestionAnswer
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSSHQuestion)).Decode(&answer); err != nil ||
-		answer.Action != sshconn.ActionSave && answer.Action != sshconn.ActionNotNow {
+		!slices.Contains([]string{sshconn.ActionSave, sshconn.ActionNever, sshconn.ActionNotNow}, answer.Action) {
 		http.Error(w, "invalid answer", http.StatusBadRequest)
 		return
 	}
@@ -117,6 +117,16 @@ func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 		a.askMu.Unlock()
 		reply(sshconn.OutcomeExpired)
 		return
+	}
+	// Written here and not by the supervisor: a file that can't be written leaves
+	// the question as it was.
+	if answer.Action == sshconn.ActionNever {
+		info := a.engine.sshInfo(sid)
+		if info == nil || sshconn.OpenCatalog(daemonConfigDir()).SetOffer(info.ConnectionID, sshconn.OfferNever) != nil {
+			a.askMu.Unlock()
+			reply(sshconn.OutcomeFailed)
+			return
+		}
 	}
 	outcome := make(chan string, 1)
 	ask.outcome = outcome
@@ -135,4 +145,11 @@ func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 		reply(sshconn.OutcomeFailed)
 	case <-r.Context().Done():
 	}
+}
+
+// sshInfo is what an SSH session connected to, nil for any other.
+func (e *SessionEngine) sshInfo(id string) *SSHInfo {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.sshInfos[id]
 }

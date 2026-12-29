@@ -153,6 +153,7 @@ func (c *Catalog) Save(conn Connection) (id string, err error) {
 		for field, value := range map[string]any{
 			"name": conn.Name, "host": conn.Host, "port": port,
 			"user": conn.User, "auth": conn.Auth, "keyFile": conn.KeyFile,
+			"offerToSave": knownOffer(conn.Offer),
 		} {
 			r[field] = raw(value)
 		}
@@ -165,7 +166,32 @@ func (c *Catalog) Save(conn Connection) (id string, err error) {
 }
 
 // SetOffer changes only what Portty offers to save for a saved connection.
-func (c *Catalog) SetOffer(id, offer string) error { return errors.New("not yet") }
+func (c *Catalog) SetOffer(id, offer string) error {
+	found := false
+	err := c.change(func(records map[string]record) bool {
+		r := records[id]
+		if r == nil || deleted(r) {
+			return false
+		}
+		found = true
+		r["updatedAt"] = c.stamp(r)
+		r["offerToSave"] = raw(knownOffer(offer))
+		return true
+	})
+	if err == nil && !found {
+		err = ErrNotFound
+	}
+	return err
+}
+
+// knownOffer reads a value this build doesn't know as never: it then offers
+// nothing the user may not want. It never makes a record invalid.
+func knownOffer(offer string) string {
+	if offer == OfferPasswords || offer == OfferKey {
+		return offer
+	}
+	return OfferNever
+}
 
 // Delete turns the record into a tombstone: the ID, the times and unknown
 // fields stay, and the server's address does not. A record that is already
@@ -177,7 +203,7 @@ func (c *Catalog) Delete(id string) error {
 			return false
 		}
 		at := c.stamp(r)
-		for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile"} {
+		for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile", "offerToSave"} {
 			delete(r, field)
 		}
 		r["updatedAt"], r["deletedAt"] = at, at
@@ -333,6 +359,13 @@ func entry(id string, r record) Entry {
 			}
 			wrong["port"] = true
 		}
+	}
+	if v, ok := r["offerToSave"]; ok {
+		var offer string
+		if string(v) == "null" || json.Unmarshal(v, &offer) != nil {
+			offer = OfferNever
+		}
+		conn.Offer = knownOffer(offer)
 	}
 	conn = conn.trimmed()
 	errs := Validate(conn)

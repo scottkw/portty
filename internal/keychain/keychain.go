@@ -49,6 +49,20 @@ func Write(account string, data []byte) error {
 	return err
 }
 
+// Exists reports whether account has an item, without reading its data.
+func Exists(account string) (bool, error) {
+	var err error
+	if testing.Testing() {
+		_, err = fakeRead(account)
+	} else {
+		_, err = bounded(func() ([]byte, error) { return nil, find(account) })
+	}
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Delete removes the item of account; no item is not an error.
 func Delete(account string) error {
 	if testing.Testing() {

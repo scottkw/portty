@@ -19,6 +19,7 @@ var errAliasGone = errors.New("the ssh config no longer lists this host")
 func (t Target) again(dir, home string) (Target, error) {
 	if t.ConnectionID != "" {
 		next, _, err := SavedTarget(dir, t.ConnectionID)
+		next.NoOffer = t.NoOffer // the tab's, not the record's
 		return next, err
 	}
 	// Without a list read in full, a name that isn't in it proves nothing.

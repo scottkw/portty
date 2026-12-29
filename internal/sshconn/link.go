@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"sync"
@@ -213,7 +212,7 @@ func reconnect(saved *unix.Termios, stop <-chan os.Signal, wake chan os.Signal, 
 // restart replaces this process with the supervisor of the next attempt, for
 // the connection as it is saved now. It returns only if that can't be done.
 func restart(saved *unix.Termios, stop <-chan os.Signal, links *reporter, t Target) error {
-	base, err := os.UserConfigDir()
+	dir, err := catalogDir()
 	if err != nil {
 		return err
 	}
@@ -221,7 +220,7 @@ func restart(saved *unix.Termios, stop <-chan os.Signal, links *reporter, t Targ
 	if err != nil {
 		return err
 	}
-	if t, err = t.again(filepath.Join(base, "portty"), home); err != nil {
+	if t, err = t.again(dir, home); err != nil {
 		return err
 	}
 	t.Reconnect = true

@@ -536,17 +536,29 @@ func TestDeleteConnection_SavedPassword(t *testing.T) {
 	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
 	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
 	for _, c := range []string{id, keep} {
-		if err := keychain.Write(c+":password", []byte("item of "+c)); err != nil {
-			t.Fatal(err)
+		for _, kind := range []string{":password", ":passphrase"} {
+			if err := keychain.Write(c+kind, []byte("item of "+c)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	// item: every item is there; one left behind reads as half.
 	has := func(c string) (item, record bool) {
 		t.Helper()
-		_, err := keychain.Read(c + ":password")
-		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
-			t.Fatal(err)
+		items := 0
+		for _, kind := range []string{":password", ":passphrase"} {
+			_, err := keychain.Read(c + kind)
+			if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+				t.Fatal(err)
+			}
+			if err == nil {
+				items++
+			}
 		}
-		return err == nil, slices.ContainsFunc(app.ListConnections().Saved, func(s SavedConnection) bool { return s.ID == c })
+		if items == 1 {
+			t.Errorf("%s: one item of two is left", c)
+		}
+		return items > 0, slices.ContainsFunc(app.ListConnections().Saved, func(s SavedConnection) bool { return s.ID == c })
 	}
 
 	locked := filepath.Join(dir, "keychain-locked")

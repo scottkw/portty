@@ -52,7 +52,7 @@ func (t Target) Server() string {
 // old daemon can start the new supervisor. Only add flags; never rename or
 // remove one.
 //
-//	ssh-run [--user U] [--port N] [--key PATH] [--password-only] [--connection ID] [--reconnect] -- HOST
+//	ssh-run [--user U] [--port N] [--key PATH] [--password-only] [--connection ID] [--reconnect] [--no-offer] -- HOST
 func (t Target) RunArgs() []string {
 	args := []string{RunCommand}
 	if t.User != "" {
@@ -73,6 +73,9 @@ func (t Target) RunArgs() []string {
 	if t.Reconnect {
 		args = append(args, "--reconnect")
 	}
+	if t.NoOffer {
+		args = append(args, "--no-offer")
+	}
 	return append(args, "--", t.Host)
 }
 
@@ -92,6 +95,8 @@ func parseRunArgs(args []string) (Target, error) {
 			t.PasswordOnly = true
 		case "--reconnect":
 			t.Reconnect = true
+		case "--no-offer":
+			t.NoOffer = true
 		case "--user", "--port", "--key", "--connection":
 			if i++; i == len(args) {
 				return Target{}, fmt.Errorf("%s needs a value", flag)
@@ -193,9 +198,12 @@ func Run(args []string, service Service) int {
 	links := newReporter(service)
 	var code int
 	var in, stopped bool
+	var notNow atomic.Bool // Not Now was pressed in this tab
 	t, err := parseRunArgs(args)
 	if err == nil {
-		code, in, stopped, err = connect(t, said, service, links, stop, interrupt, signedIn)
+		notNow.Store(t.NoOffer)
+		code, in, stopped, err = connect(t, &notNow, said, service, links, stop, interrupt, signedIn)
+		t.NoOffer = notNow.Load() // the next attempt is told
 	}
 	switch {
 	case stopped:
@@ -225,7 +233,7 @@ func Run(args []string, service Service) int {
 
 // connect runs ssh for t until it ends and returns its exit status and whether
 // the sign-in worked, or stopped when a signal ended the session.
-func connect(t Target, said *errOut, service Service, links *reporter, stop, interrupt, signedIn <-chan os.Signal) (code int, in, stopped bool, err error) {
+func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links *reporter, stop, interrupt, signedIn <-chan os.Signal) (code int, in, stopped bool, err error) {
 	line := "Connecting to " + t.Server()
 	if t.Port != 0 && t.Port != 22 {
 		line += " port " + strconv.Itoa(t.Port)
@@ -269,8 +277,8 @@ func connect(t Target, said *errOut, service Service, links *reporter, stop, int
 	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own)...) // after -F <file>
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
 	var ask *signIn // saved connections only (contract 5)
-	if t.ConnectionID != "" {
-		if ask = newSignIn(t, own, filepath.Dir(cmd.Args[2])); ask != nil {
+	if askpassWanted(t) {
+		if ask = newSignIn(t, own, filepath.Dir(cmd.Args[2]), notNow); ask != nil {
 			defer ask.end()
 			cmd.Env = append(cmd.Env, ask.env()...)
 		}

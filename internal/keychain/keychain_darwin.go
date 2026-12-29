@@ -44,6 +44,20 @@ static OSStatus pk_read(const char *service, const char *account, void **out, in
 	return status;
 }
 
+// Attributes only: the secret is not touched, so its access list is not asked.
+static OSStatus pk_find(const char *service, const char *account) {
+	CFMutableDictionaryRef q = pk_query(service, account);
+	CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
+	CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
+	CFTypeRef found = NULL;
+	OSStatus status = SecItemCopyMatching(q, &found);
+	CFRelease(q);
+	if (status == errSecSuccess) {
+		CFRelease(found);
+	}
+	return status;
+}
+
 static OSStatus pk_write(const char *service, const char *account, const void *data, int n) {
 	CFMutableDictionaryRef q = pk_query(service, account);
 	CFDataRef d = CFDataCreate(NULL, data, n);
@@ -97,6 +111,17 @@ func read(account string) ([]byte, error) {
 	C.memset(out, 0, C.size_t(n))
 	C.free(out)
 	return data, nil
+}
+
+func find(account string) error {
+	quiet()
+	service, name := C.CString(service), C.CString(account)
+	defer C.free(unsafe.Pointer(service))
+	defer C.free(unsafe.Pointer(name))
+	if status := C.pk_find(service, name); status != C.errSecSuccess {
+		return failure(status)
+	}
+	return nil
 }
 
 func write(account string, data []byte) error {

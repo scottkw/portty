@@ -24,6 +24,7 @@ type hostConfig struct {
 	jumps        []string // ProxyJump's hops
 	localCommand string   // the user's own, when their config permits it
 	logLevel     string
+	prompts      int // how often ssh asks for one passphrase
 	// Where a sign-in goes (contract 7), and every jump host on the way.
 	user, hostName, port, proxyCommand string
 	chain                              []string
@@ -125,6 +126,8 @@ func evaluate(ctx context.Context, h Target, wrapper string, env []string) (c ho
 			permitted = value == "yes"
 		case "localcommand": // printed as written, tokens and all
 			localCommand = value
+		case "numberofpasswordprompts":
+			c.prompts, _ = strconv.Atoi(value)
 		case "loglevel":
 			c.logLevel = strings.ToUpper(value)
 		case "user":
