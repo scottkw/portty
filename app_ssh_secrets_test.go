@@ -38,6 +38,7 @@ import (
 
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/relay"
+	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
@@ -176,6 +177,7 @@ type leakScene struct {
 	folders map[string]string // place name to folder
 	ownKeys []string          // the key files the test itself wrote
 	viewers []*viewer
+	pages   []*sftpPage       // what the Mac app's own page was told
 	open    []string          // sessions still running
 	shares  map[string]string // session to its share link
 }
@@ -246,6 +248,10 @@ func newLeakScene(t *testing.T) *leakScene {
 	s.tap.start(t, tapSock, sock)
 	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", tapSock) // the supervisors go through it too
 	s.app = &App{ctx: context.Background(), client: daemon.NewDaemonClient(tapSock)}
+	t.Cleanup(s.app.closeSFTP)
+	oldHome := sftpHome
+	sftpHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { sftpHome = oldHome })
 
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -397,6 +403,12 @@ func (s *leakScene) places() map[string][]byte {
 		p["terminal"] = append(p["terminal"], v.out.String()+strings.Join(v.replies, "\n")...)
 		v.mu.Unlock()
 	}
+	for _, page := range s.pages {
+		page.mu.Lock()
+		p["events"] = append(p["events"], bytes.Join(page.events, []byte("\n"))...)
+		p["binding results"] = append(p["binding results"], bytes.Join(page.results, []byte("\n"))...)
+		page.mu.Unlock()
+	}
 	list, err := s.app.client.ListSessions()
 	if err != nil {
 		s.t.Fatal(err)
@@ -505,6 +517,25 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 		v.expect(ready)
 		s.check("typing the secret")
 	}
+	// The app's own sign-in for SFTP: typed, saved, and forgotten again.
+	page := newSFTPPage(s.t, s.app, x.typed)
+	s.pages = append(s.pages, page)
+	tab := page.open(record.ID)
+	s.check("typing the secret for SFTP")
+	page.list(tab)
+	ask := page.question(tab)
+	if !slices.Equal(ask.Kinds, x.kinds) {
+		s.t.Fatalf("SFTP asked about %v, want %v", ask.Kinds, x.kinds)
+	}
+	if got := page.got(s.app.AnswerSFTPSave(tab, ask.ID, "save")); got != "saved" {
+		s.t.Fatalf("save from SFTP: %q", got)
+	}
+	s.check("the save from SFTP")
+	s.app.CloseSFTPTab(tab)
+	if got := s.app.RemoveSavedSignIn(record.ID); got != "" {
+		s.t.Fatal(got)
+	}
+
 	id, v := s.connect(record.ID)
 	typeIt(v)
 	var q *SSHQuestion
@@ -545,6 +576,22 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 	testutil.WaitFor(s.t, 15*time.Second, func() bool { return strings.Count(v.output(), ready) >= 2 }, "never reconnected")
 	s.check("a reconnect")
 
+	_, asked, _ := page.told(tab)
+	tab = page.open(record.ID)
+	page.list(tab)
+	s.check("SFTP with what is saved")
+	srv.Reset()
+	page.until(tab, sftptab.LinkFailed)
+	s.check("a lost link of SFTP")
+	s.app.ConnectSFTP(tab)
+	page.until(tab, sftptab.LinkUp)
+	page.list(tab)
+	s.check("a reconnect of SFTP")
+	if _, now, _ := page.told(tab); now != asked {
+		s.t.Error("SFTP asked although it is saved")
+	}
+	s.app.CloseSFTPTab(tab)
+
 	record.Port = strconv.Itoa(other.Port)
 	saveOK(s.t, s.app, record)
 	_, v = s.connect(record.ID)
@@ -563,18 +610,19 @@ func TestSecretsNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	serve := testutil.SFTPServer(t.TempDir())
 	s.run(leakSignIn{auth: sshconn.AuthPassword, prompt: "password:", typed: leakPassword, kinds: []string{"password"}},
-		testutil.SSHDOptions{Password: leakPassword})
+		testutil.SSHDOptions{Password: leakPassword, SFTP: serve})
 	passphraseKey, public := s.keyFile("passphrase_key")
 	s.run(leakSignIn{auth: sshconn.AuthKey, keyFile: passphraseKey, prompt: "Enter passphrase for key", typed: leakPassphrase, kinds: []string{"passphrase"}},
-		testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}})
+		testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}, SFTP: serve})
 	savedKey, public := s.keyFile("saved_key")
 	s.run(leakSignIn{auth: sshconn.AuthKey, keyFile: savedKey, offer: sshconn.OfferKey, prompt: "Enter passphrase for key", typed: leakPassphrase, kinds: []string{"passphrase", "key"}, usesKey: true},
-		testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}})
+		testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}, SFTP: serve})
 
 	// What the searches above looked at was really there.
 	seen := string(s.ps.all())
-	for _, want := range []string{"/usr/bin/ssh ", " ssh-run ", "PORTTY_SESSION_ID="} {
+	for _, want := range []string{"/usr/bin/ssh ", " -s -- 127.0.0.1 sftp", " ssh-run ", "PORTTY_SESSION_ID="} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("no %q in the sampled processes", want)
 		}
@@ -619,6 +667,11 @@ func TestSecretsNowhere_SearchWorks(t *testing.T) {
 	v.typeKeys(leakPassword + "\r")
 	v.expect(leakPassword)
 
+	page := newSFTPPage(t, s.app, "")
+	s.pages = append(s.pages, page)
+	s.app.emitEvent("sftp:state", sftptab.State{Notice: leakPassword})
+	page.got(leakPassword)
+
 	log.Print("planted " + base64.StdEncoding.EncodeToString(file))
 	for _, place := range []string{"home folder", "ssh folder", "temp folder", "key folder"} {
 		lines := strings.Split(string(file), "\n")
@@ -630,6 +683,7 @@ func TestSecretsNowhere_SearchWorks(t *testing.T) {
 	want := []string{
 		"processes: password", "processes: password in hex", "terminal: password", "history: password",
 		"replay: password", "handoff frame: password", "share list: password", "share frames: password",
+		"events: password", "binding results: password",
 		"socket: password", "log folder: planted_key file in base64", "home folder: planted_key line 1",
 		"ssh folder: planted_key line 1", "temp folder: planted_key line 1", "key folder: planted_key line 1",
 	}

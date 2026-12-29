@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -243,4 +245,232 @@ func TestCopyPaths(t *testing.T) {
 	if got := app.SFTPLinkTargets("nope", "mac", 1, []int{1}); got == nil || len(got) != 0 {
 		t.Errorf("no tab: %v", got)
 	}
+}
+
+// sftpPage is the page of a test: it hears the app, and types typed at every
+// question of a sign-in.
+type sftpPage struct {
+	t     *testing.T
+	app   *App
+	typed string
+
+	mu     sync.Mutex
+	states map[string]sftptab.State
+	asked  int
+	saves  map[string]int // the events sftp:save, by tab
+	// Everything the page was told, for the search for secrets.
+	events, results [][]byte
+}
+
+func newSFTPPage(t *testing.T, app *App, typed string) *sftpPage {
+	t.Helper()
+	p := &sftpPage{t: t, app: app, typed: typed, states: map[string]sftptab.State{}, saves: map[string]int{}}
+	app.emitEventFunc = func(name string, data any) {
+		b, err := json.Marshal(data)
+		if err != nil {
+			t.Error(err)
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.events = append(p.events, []byte(name), b)
+		switch name {
+		case "sftp:save":
+			p.saves[data.(string)]++
+		case "sftp:state":
+			s := data.(sftptab.State)
+			p.states[s.Tab] = s
+			if s.Question != nil {
+				p.asked++
+				go app.AnswerSFTPQuestion(s.Tab, s.Question.ID, true, p.typed)
+			}
+		}
+	}
+	return p
+}
+
+// got records what a binding returned.
+func (p *sftpPage) got(result string) string {
+	p.record(result)
+	return result
+}
+
+func (p *sftpPage) record(result any) {
+	b, err := json.Marshal(result)
+	if err != nil {
+		p.t.Error(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.results = append(p.results, b)
+}
+
+func (p *sftpPage) told(tab string) (state sftptab.State, asked, saves int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.states[tab], p.asked, p.saves[tab]
+}
+
+// until waits for the tab's link to be link.
+func (p *sftpPage) until(tab, link string) {
+	p.t.Helper()
+	testutil.WaitFor(p.t, 20*time.Second, func() bool { s, _, _ := p.told(tab); return s.Link == link }, "never %s", link)
+}
+
+// open opens a tab for the connection and waits until it is up.
+func (p *sftpPage) open(id string) string {
+	p.t.Helper()
+	res := p.app.OpenSFTPTab(id, "")
+	if res.Error != "" {
+		p.t.Fatalf("OpenSFTPTab: %+v", res)
+	}
+	p.until(res.ID, sftptab.LinkUp)
+	return res.ID
+}
+
+// list reads the first folder of the server.
+func (p *sftpPage) list(tab string) {
+	p.t.Helper()
+	res := p.app.OpenSFTPFolder(tab, "server", sftptab.Where{})
+	p.record(res)
+	p.record(p.app.SFTPState(tab))
+	if res.Problem.Code != "" {
+		p.t.Fatalf("the first folder: %+v", res.Problem)
+	}
+}
+
+func (p *sftpPage) question(tab string) SSHQuestion {
+	p.t.Helper()
+	var q SSHQuestion
+	testutil.WaitFor(p.t, 15*time.Second, func() bool {
+		_, _, saves := p.told(tab)
+		q = p.app.SFTPSaveQuestion(tab)
+		return q.ID != "" && saves > 0
+	}, "the page wasn't told of a question to save")
+	p.record(q)
+	return q
+}
+
+// quiet checks that no question comes for a moment.
+func (p *sftpPage) quiet(tab, when string) {
+	p.t.Helper()
+	time.Sleep(300 * time.Millisecond)
+	if q := p.app.SFTPSaveQuestion(tab); q.ID != "" {
+		p.t.Errorf("asked %s: %+v", when, q)
+	}
+}
+
+func TestSFTPSave(t *testing.T) {
+	const typed = "s3cret"
+	start := func(t *testing.T) (p *sftpPage, srv *testutil.SSHD, dir, id string) {
+		t.Helper()
+		app, _ := sftpApp(t)
+		srv = testutil.StartSSHD(t, testutil.SSHDOptions{Password: typed, SFTP: testutil.SFTPServer(t.TempDir())})
+		dir = testutil.ScratchSSH(t, "")
+		for name, text := range map[string]string{"config": srv.Alias("box"), "known_hosts": srv.KnownHostsLine(srv.HostKey)} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return newSFTPPage(t, app, typed), srv, dir, saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthPassword})
+	}
+	answer := func(t *testing.T, p *sftpPage, tab, id, action, want string) {
+		t.Helper()
+		if got := p.app.AnswerSFTPSave(tab, id, action); got != want {
+			t.Errorf("%s: %q, want %q", action, got, want)
+		}
+	}
+
+	t.Run("save", func(t *testing.T) {
+		p, _, dir, id := start(t)
+		tab := p.open(id)
+		p.quiet(tab, "before the first folder")
+		p.list(tab)
+		q := p.question(tab)
+		if len(q.Kinds) != 1 || q.Kinds[0] != "password" || len(q.Replace) != 0 {
+			t.Errorf("asked %+v", q)
+		}
+		answer(t, p, tab, "another", "save", "expired")
+		answer(t, p, tab, q.ID, "delete everything", "failed")
+		locked := filepath.Join(dir, "keychain-locked")
+		if err := os.WriteFile(locked, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		answer(t, p, tab, q.ID, "save", "locked")
+		if again := p.question(tab); again.ID != q.ID { // it can be tried again
+			t.Errorf("asked %+v", again)
+		}
+		if err := os.Remove(locked); err != nil {
+			t.Fatal(err)
+		}
+		answer(t, p, tab, q.ID, "save", "saved")
+		answer(t, p, tab, q.ID, "save", "expired")
+		p.quiet(tab, "after the save")
+
+		_, before, _ := p.told(tab)
+		second := p.open(id)
+		p.list(second)
+		p.quiet(second, "about what is saved")
+		if _, after, _ := p.told(second); after != before {
+			t.Error("the saved password was asked for")
+		}
+		if got := p.app.SavedSignIn(id); len(got.Kinds) != 1 || got.Kinds[0] != "password" {
+			t.Errorf("saved %+v", got)
+		}
+	})
+	t.Run("never", func(t *testing.T) {
+		p, _, _, id := start(t)
+		tab := p.open(id)
+		p.list(tab)
+		answer(t, p, tab, p.question(tab).ID, "never", "done")
+		if offer := p.app.ListConnections().Saved[0].Offer; offer != sshconn.OfferNever {
+			t.Errorf("the connection offers %q", offer)
+		}
+		second := p.open(id)
+		p.list(second)
+		p.quiet(second, "after Never")
+	})
+	t.Run("not now", func(t *testing.T) {
+		p, srv, _, id := start(t)
+		tab := p.open(id)
+		p.list(tab)
+		answer(t, p, tab, p.question(tab).ID, "not_now", "done")
+		srv.Reset()
+		p.until(tab, sftptab.LinkFailed)
+		p.app.ConnectSFTP(tab)
+		p.until(tab, sftptab.LinkUp)
+		p.list(tab)
+		p.quiet(tab, "again in this tab")
+		second := p.open(id)
+		p.list(second)
+		p.question(second)
+	})
+	t.Run("ends with the tab", func(t *testing.T) {
+		p, _, _, id := start(t)
+		tab := p.open(id)
+		p.list(tab)
+		q := p.question(tab)
+		_, _, before := p.told(tab)
+		p.app.CloseSFTPTab(tab)
+		if left := p.app.SFTPSaveQuestion(tab); left.ID != "" {
+			t.Errorf("still asks %+v", left)
+		}
+		if _, _, after := p.told(tab); after == before {
+			t.Error("the page wasn't told")
+		}
+		answer(t, p, tab, q.ID, "save", "expired")
+	})
+	t.Run("connection deleted", func(t *testing.T) {
+		p, _, _, id := start(t)
+		tab := p.open(id)
+		p.list(tab)
+		q := p.question(tab)
+		if reason := p.app.DeleteConnection(id); reason != "" {
+			t.Fatal(reason)
+		}
+		answer(t, p, tab, q.ID, "never", "failed") // there is nowhere to write it
+		answer(t, p, tab, p.question(tab).ID, "save", "expired")
+		if got := p.app.SavedSignIn(id); len(got.Kinds) != 0 {
+			t.Errorf("saved for a deleted connection: %+v", got)
+		}
+	})
 }

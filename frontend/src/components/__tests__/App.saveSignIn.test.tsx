@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import React, { act } from 'react'
 
-import { mountApp, unmountApp, flush } from './appHarness'
+import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
 import type { SessionInfo } from '../../wailsjs/go/main/App'
 
 const heard: Record<string, () => void> = {}
@@ -236,6 +236,71 @@ describe('App: the question to save on the other Mac', () => {
     await click(button('Save Password')!)
     expect(banners()).toEqual([line])
     expect(document.body.textContent).not.toContain('hunter2')
+  })
+})
+
+// Phase 30 (SFTP-12): the app itself asks for an SFTP tab; the service never hears of it.
+describe('App: the question to save of an SFTP tab', () => {
+  const folder = { id: 1, path: '~', name: 'me', more: false, unusable: 0, select: 0, missing: '', items: [] }
+  let question: Question | null = null
+  const list = (side: string) => document.querySelector<HTMLElement>(`[role="listbox"][aria-label$="on ${side}"]`)!
+  const tell = async (event: string, data: unknown) => {
+    await act(async () => { wailsEvents.get(event)!(data) })
+    await flush()
+  }
+
+  async function openSFTP(over: Record<string, (...args: unknown[]) => unknown> = {}) {
+    question = null
+    await mountApp({
+      ...impl,
+      ListConnections: () => ({ hosts: ['shop'], configStatus: 'ok', saved: [], savedStatus: 'ok', savedPath: '' }),
+      OpenSFTPTab: () => ({ id: 'sftp-1', server: 'www@shop', port: 0, error: '', detail: '' }),
+      SFTPState: () => ({ tab: 'sftp-1', link: 'up', error: '', said: '', notice: '', question: null }),
+      OpenSFTPFolder: () => ({ folder, problem: { code: '', reason: '', name: '' } }),
+      SFTPSaveQuestion: (tab: unknown) => (tab === 'sftp-1' && question) || { id: '', kinds: null, replace: null },
+      AnswerSFTPSave: (...args: unknown[]) => { answers.push(args); return answer() },
+      SSHSaveQuestion: () => { throw new Error('the service was asked') },
+      ...over,
+    })
+    const shop = Array.from(document.querySelectorAll<HTMLElement>('button[data-row-key]')).find((b) => b.textContent?.startsWith('shop'))!
+    await act(async () => { shop.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === 'Open SFTP')!)
+  }
+
+  it('shows while the tab is in front, with its name, and goes with the question', async () => {
+    await openSFTP()
+    question = q()
+    await tell('sftp:save', 'sftp-1')
+    expect(banners()).toEqual(['Save the password for “shop” in the Keychain on this Mac?'])
+    await click(row('one'))
+    expect(banners()).toEqual([])
+    await click(document.querySelector<HTMLElement>('[role="tab"][aria-label="shop, SFTP"]')!)
+    expect(banners()).toHaveLength(1)
+    question = null
+    await tell('sftp:save', 'sftp-1')
+    expect(banners()).toEqual([])
+    await tell('sftp:save', 'sftp-9') // no such tab
+    expect(banners()).toEqual([])
+  })
+
+  it('answers in the app, and gives the focus back to the active pane', async () => {
+    await openSFTP()
+    for (const side of ['This Mac', 'www@shop']) {
+      question = q({ id: side })
+      await tell('sftp:save', 'sftp-1')
+      await act(async () => { list(side).focus() })
+      button('Not Now')!.focus()
+      await click(button('Not Now')!)
+      expect(answers.pop()).toEqual(['sftp-1', side, 'not_now'])
+      expect(banners()).toEqual([])
+      expect(document.activeElement).toBe(list(side))
+    }
+    question = q()
+    await tell('sftp:save', 'sftp-1')
+    answer = () => 'saved'
+    await click(button('Save Password')!)
+    expect(answers).toEqual([['sftp-1', 'q1', 'save']])
+    expect(banners()).toEqual(['Saved in the Keychain on this Mac.'])
   })
 })
 

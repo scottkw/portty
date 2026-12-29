@@ -18,12 +18,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -569,6 +571,247 @@ func TestSFTP_NoSecretInProcess(t *testing.T) {
 			if bytes.Contains(seen, []byte(form)) {
 				t.Errorf("%q is in a process", form)
 			}
+		}
+	}
+}
+
+// saver is the app of a test: it gives one answer to each question to save, and
+// none after the last.
+type saver struct {
+	asked   chan SaveQuestion
+	answers chan string
+}
+
+func newSaver(answers ...string) saver {
+	s := saver{make(chan SaveQuestion, 8), make(chan string, 8)}
+	for _, a := range answers {
+		s.answers <- a
+	}
+	return s
+}
+
+func (s saver) AskToSave(ctx context.Context, q SaveQuestion) (string, error) {
+	s.asked <- q
+	select {
+	case a := <-s.answers:
+		return a, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func (saver) ReportLink(context.Context, LinkReport) error { return nil }
+
+func (s saver) next(t *testing.T) SaveQuestion {
+	t.Helper()
+	select {
+	case q := <-s.asked:
+		return q
+	case <-time.After(15 * time.Second):
+		t.Fatal("no question to save")
+		return SaveQuestion{}
+	}
+}
+
+// none closes conn, which lets everything about it end, and checks that nothing
+// was asked.
+func (s saver) none(t *testing.T, conn *SFTP) {
+	t.Helper()
+	_ = conn.Close()
+	select {
+	case q := <-s.asked:
+		t.Errorf("asked %+v", q)
+	default:
+	}
+}
+
+// savedNow is the connection as it is saved now.
+func savedNow(t *testing.T) Target {
+	t.Helper()
+	dir, err := catalogDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _, err := SavedTarget(dir, connID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+// What a terminal saved opens SFTP, and what SFTP saved opens a terminal.
+func TestSFTP_SavedSignIns(t *testing.T) {
+	for _, c := range []struct {
+		name, offer string
+		locked, key bool
+		kinds       []string
+		said        string
+	}{
+		{"password", OfferPasswords, false, false, []string{SecretPassword}, "Signing in with the saved password."},
+		{"passphrase", OfferPasswords, true, true, []string{SecretPassphrase}, "Signing in with the saved key passphrase."},
+		{"private key", OfferKey, false, true, []string{SecretKey}, "Signing in with the saved private key."},
+		{"locked private key", OfferKey, true, true, []string{SecretPassphrase, SecretKey}, "Signing in with the saved private key."},
+	} {
+		prepare := func(t *testing.T) (keyTab, string, string) {
+			tmp := isolate(t)
+			o, path, typed := testutil.SSHDOptions{Password: "s3cret"}, "", "s3cret"
+			if c.key {
+				typed = ""
+				if c.locked {
+					typed = keyPassphrase
+				}
+				var pub ssh.PublicKey
+				path, pub = keyFile(t, typed)
+				o = testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}}
+			}
+			sftpServer(t, o)
+			return keyRecord(t, c.offer, path), typed, tmp
+		}
+		t.Run(c.name+" from a terminal", func(t *testing.T) {
+			tabs, typed, tmp := prepare(t)
+			s := tabs.open()
+			if typed != "" {
+				s.expect(map[bool]string{true: passphrasePrompt, false: "password:"}[c.locked])
+				s.send(typed + "\r")
+			}
+			tabs.up(s)
+			if got := tabs.save(); got != OutcomeSaved {
+				t.Fatalf("outcome %q", got)
+			}
+			s.send("exit 0\r")
+			s.exit()
+
+			ui, app := answers(), newSaver()
+			conn := startSFTP(t, savedNow(t), ui)
+			mustHello(t, conn)
+			if len(ui.questions()) != 0 || !slices.Equal(ui.said, []string{c.said}) {
+				t.Errorf("asked %+v, said %q", ui.questions(), ui.said)
+			}
+			conn.SignedIn(app, new(atomic.Bool))
+			time.Sleep(1200 * time.Millisecond) // it waits a second at most for ssh's word on the key
+			app.none(t, conn)
+			gone(t, conn, tmp)
+		})
+		t.Run(c.name+" from SFTP", func(t *testing.T) {
+			tabs, typed, tmp := prepare(t)
+			ui := answers()
+			if typed != "" {
+				ui = answers(typed)
+			}
+			app := newSaver(ActionSave)
+			conn := startSFTP(t, savedNow(t), ui)
+			mustHello(t, conn)
+			select {
+			case q := <-app.asked:
+				t.Fatalf("asked before the sign-in was good for something: %+v", q)
+			case <-time.After(100 * time.Millisecond):
+			}
+			conn.SignedIn(app, new(atomic.Bool))
+			q := app.next(t)
+			if !slices.Equal(q.Kinds, c.kinds) || q.Replace != nil || q.Outcome != "" || q.ID == "" {
+				t.Errorf("asked %+v", q)
+			}
+			if after := app.next(t); after.Outcome != OutcomeSaved || after.ID != q.ID {
+				t.Errorf("after the save %+v", after)
+			}
+			gone(t, conn, tmp)
+
+			s := tabs.open()
+			tabs.finish(s, nil, nil)
+			s.shows("Portty: s"+strings.TrimPrefix(c.said, "S"), 1)
+		})
+	}
+}
+
+// One question, with the line that says why the saved one didn't do.
+func TestSFTP_SavedRefused(t *testing.T) {
+	password := func(t *testing.T, item func(dir string, port int) []byte) *dialogs {
+		t.Helper()
+		srv, dir := sftpServer(t, testutil.SSHDOptions{Password: "s3cret"})
+		plant(t, item(dir, srv.Port))
+		if strings.HasSuffix(t.Name(), "locked") {
+			if err := os.WriteFile(filepath.Join(dir, "keychain-locked"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ui := answers("s3cret")
+		mustHello(t, startSFTP(t, saved, ui))
+		return ui
+	}
+	once := func(t *testing.T, ui *dialogs, kind, line string) {
+		t.Helper()
+		if q := ui.questions(); len(q) != 1 || q[0].Kind != kind || q[0].Line != line || q[0].Other {
+			t.Errorf("asked %+v, want one with %q", q, line)
+		}
+	}
+	item := func(secret string, by int) func(string, int) []byte {
+		return func(_ string, port int) []byte { return itemJSON(1, "tester", "127.0.0.1", port+by, "", secret) }
+	}
+	t.Run("password refused", func(t *testing.T) {
+		once(t, password(t, item("an older one", 0)), AskPassword, "The server didn't accept the saved password. Type it here.")
+	})
+	t.Run("details changed", func(t *testing.T) {
+		once(t, password(t, item("s3cret", 1)), AskPassword, "This connection's details changed since the sign-in was saved, so the saved one isn't used.")
+	})
+	t.Run("keychain locked", func(t *testing.T) {
+		once(t, password(t, item("s3cret", 0)), AskPassword, "The Keychain on this Mac is locked or didn't answer. Type it here.")
+	})
+	t.Run("item unusable", func(t *testing.T) {
+		once(t, password(t, func(string, int) []byte { return []byte(`{"version":2}`) }), AskPassword, "Couldn't use the saved sign-in from the Keychain. Type it here.")
+	})
+	t.Run("passphrase wrong", func(t *testing.T) {
+		path, pub := keyFile(t, keyPassphrase)
+		srv, _ := sftpServer(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}})
+		plantPassphrase(t, srv, path, "an older one")
+		ui := answers(keyPassphrase)
+		mustHello(t, startSFTP(t, Target{Host: "box", ConnectionID: connID, KeyFile: path}, ui))
+		once(t, ui, AskPassphrase, "The saved passphrase doesn't open this key. Type it here.")
+	})
+}
+
+// A locked Keychain answers every read with a line, so a question without one
+// shows that nothing was read.
+func TestSFTP_ConfigHostReadsNoKeychain(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		srv, dir := sftpServer(t, testutil.SSHDOptions{Password: "s3cret"})
+		for _, id := range []string{"", "box", connID} {
+			if err := keychain.Write(id+":password", "", itemJSON(1, "tester", "127.0.0.1", srv.Port, "", "s3cret")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if locked {
+			if err := os.WriteFile(filepath.Join(dir, "keychain-locked"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		keyRecord(t, OfferKey, "")
+		ui, app := answers("s3cret"), newSaver()
+		conn := startSFTP(t, Target{Host: "box"}, ui)
+		mustHello(t, conn)
+		if q := ui.questions(); len(q) != 1 || q[0].Line != "" || len(ui.said) != 0 {
+			t.Errorf("locked %v: asked %+v, said %q", locked, q, ui.said)
+		}
+		conn.SignedIn(app, new(atomic.Bool))
+		time.Sleep(100 * time.Millisecond)
+		app.none(t, conn)
+	}
+}
+
+// The end of ssh meets the question at every moment of it.
+func TestSFTP_SignedInWhileItEnds(t *testing.T) {
+	sftpServer(t, testutil.SSHDOptions{Password: "s3cret"})
+	keyRecord(t, OfferPasswords, "")
+	for i := range 3 {
+		app := newSaver()
+		conn := startSFTP(t, savedNow(t), answers("s3cret"))
+		mustHello(t, conn)
+		conn.SignedIn(app, new(atomic.Bool))
+		time.Sleep(time.Duration(i) * time.Millisecond)
+		_ = conn.Close()
+		select {
+		case <-conn.ask.ctx.Done():
+		default:
+			t.Fatal("the question outlives ssh")
 		}
 	}
 }
