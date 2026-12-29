@@ -22,6 +22,8 @@ import {
   CreateSSHSession,
   OpenSFTPTab,
   CloseSFTPTab,
+  SFTPState,
+  AnswerSFTPQuestion,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -79,6 +81,7 @@ import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
 import { SftpTab } from './components/SftpTab'
+import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
 import type { UpdateStatus } from './components/UpdateBanner'
@@ -257,6 +260,8 @@ function App(): React.ReactElement {
   // Rows with a connect in flight, so a double-click makes one session.
   const sshConnectingRef = useRef(new Set<string>())
   const sftpOpeningRef = useRef(new Set<string>())
+  // Phase 30: the connection of each SFTP tab, by its ID in Go.
+  const [sftpStates, setSftpStates] = useState<Record<string, SFTPState>>({})
   // When each session's tab last became active, as a rising number: a row click goes to the highest.
   const lastActiveRef = useRef<Record<string, number>>({})
   const activeSeqRef = useRef(0)
@@ -745,7 +750,9 @@ function App(): React.ReactElement {
   const closeTab = useCallback((id: string) => {
     const sftp = tabsRef.current.find((t) => t.id === id)?.sftp
     removeTabState(id)
-    if (sftp) void CloseSFTPTab(sftp.id)
+    if (!sftp) return
+    void CloseSFTPTab(sftp.id)
+    setSftpStates((prev) => { const n = { ...prev }; delete n[sftp.id]; return n })
   }, [removeTabState])
   closeTabRef.current = closeTab
 
@@ -1176,6 +1183,12 @@ function App(): React.ReactElement {
     }
   }, [readConnections, measureGrid, addSessionTab, showRefusal])
 
+  // Phase 30: files are for the Mac app alone, so a browser never listens.
+  useEffect(() => {
+    if (mode === 'web') return
+    return EventsOn('sftp:state', (s: SFTPState) => setSftpStates((prev) => ({ ...prev, [s.tab]: s })))
+  }, [])
+
   // Phase 30 (CONN-02): goes to the row's most recently used SFTP tab, else opens one; fresh always opens one.
   const openSFTP = useCallback(async (row: ConnectionRow, fresh: boolean) => {
     const mine = tabsRef.current.filter((t) => t.sftp?.rowKey === row.key)
@@ -1196,9 +1209,12 @@ function App(): React.ReactElement {
       const id = `sftp:${r.id}`
       setTabs((prev) => {
         const name = newSessionName(row.name, prev.filter((t) => t.sftp?.rowKey === row.key))
-        return [...prev, { id, sessionId: id, name, type: 'sftp', sftp: { id: r.id, server: r.server, rowKey: row.key } }]
+        return [...prev, { id, sessionId: id, name, type: 'sftp', sftp: { id: r.id, server: r.server, port: r.port, rowKey: row.key } }]
       })
       setActiveId(id)
+      // For events from before the page listened; one that has come since is newer than this answer.
+      const first = await SFTPState(r.id)
+      setSftpStates((prev) => (prev[r.id] ? prev : { ...prev, [r.id]: first }))
     } catch (err) {
       setConnectFailure({ text: connectError(row.name, String(err)) })
     } finally {
@@ -1489,6 +1505,12 @@ function App(): React.ReactElement {
   const saveTab = tabs.find((t) => t.id === activeId)
   // A tab of another Mac is named "host › session"; the question names the session and the Mac.
   const saveSession = clean(saveTab ? peerTabParts(saveTab)?.session ?? tabLabel(saveTab, sessions) : '')
+  // Phase 30: the question of the SFTP tab in front, under no other dialog.
+  const asking = saveTab?.sftp && {
+    id: saveTab.sftp.id, server: saveTab.sftp.server, question: sftpStates[saveTab.sftp.id]?.question,
+  }
+  const dialogOpen = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
+    sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
   const previewProgress = useMemo(() => Object.fromEntries(previews
     .filter((e) => e.state === 'receiving' || e.refreshing)
     .map((e) => [e.tabId, e.size > 0 ? (100 * e.received) / e.size : 0])), [previews])
@@ -1533,7 +1555,9 @@ function App(): React.ReactElement {
       )}
       <div className="app__content">
         <TabBar
-          tabs={tabs.map((t) => ({ ...t, name: tabLabel(t, sessions) }))}
+          tabs={tabs.map((t) => ({
+            ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!sftpStates[t.sftp.id]?.question,
+          }))}
           activeId={activeId}
           onSelect={setActiveId}
           onClose={closeTab}
@@ -1892,7 +1916,7 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="sftp">
-                <SftpTab tab={tab.sftp.id} server={tab.sftp.server} active={!hidden} />
+                <SftpTab tab={tab.sftp.id} server={tab.sftp.server} port={tab.sftp.port} state={sftpStates[tab.sftp.id]} active={!hidden} />
               </ErrorBoundary>
             </div>
           )
@@ -1957,6 +1981,15 @@ function App(): React.ReactElement {
           />
         )
       })()}
+
+      {asking?.question && !dialogOpen && (
+        <SftpSignInDialog
+          key={`${asking.id} ${asking.question.id}`}
+          server={asking.server}
+          question={asking.question}
+          onAnswer={(ok, answer) => void AnswerSFTPQuestion(asking.id, asking.question!.id, ok, answer)}
+        />
+      )}
 
       {/* Portty 28: connections exist only in the Mac app. A cancelled delete leaves focus on its row. */}
       {mode !== 'web' && sheet && (

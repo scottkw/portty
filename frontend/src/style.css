@@ -2256,6 +2256,13 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   outline: 3px solid var(--color-focus-ring);
   outline-offset: 1px;
 }
+/* As the buttons beside it, but it sorts nothing. */
+.sftp-columns__label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--color-text-secondary);
+}
 .sftp-columns__arrow {
   width: 12px;
   height: 12px;
@@ -2274,10 +2281,72 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   justify-content: flex-end;
   text-align: right;
 }
+.sftp-col--permissions {
+  width: 88px;
+  flex-shrink: 0;
+}
+@container (max-width: 459.98px) {
+  .sftp-col--permissions {
+    display: none;
+  }
+}
 @container (max-width: 359.98px) {
   .sftp-col--modified {
     display: none;
   }
+}
+/* The server's pane without a connection. Its text can be longer than the pane is high. */
+.sftp-link {
+  align-items: safe center;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 64px;
+}
+.sftp-link .empty-state__content,
+.sftp-link__text {
+  width: 100%;
+  max-width: 400px;
+}
+/* Words of ssh or a server: a box, so that they can't pass for Portty's. */
+.sftp-said {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 160px;
+  overflow-y: auto;
+  margin: 12px 0;
+  padding: 8px;
+  background: var(--color-field);
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  font-family: var(--hub-font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sftp-said:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
+}
+/* As in the connection sheet: the focus ring of a full-width field isn't clipped. */
+.sftp-question .dialog__body {
+  margin: 0 -24px;
+  padding: 0 24px 4px;
+}
+.sftp-question p {
+  margin: 0 0 12px;
+}
+.sftp-question .new-session-modal__section-label {
+  margin: 0 0 4px;
+}
+.sftp-question .settings-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
 }
 .sftp-body {
   position: relative;

@@ -18,6 +18,10 @@ export const ListConnections         = ()    => Call('main.App.ListConnections',
 export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession', [req])
 // Portty 30: SFTP tabs, for the Mac app's own page only.
 export const OpenSFTPTab             = (connectionID, alias) => Call('main.App.OpenSFTPTab', [connectionID, alias])
+export const SFTPState               = (tab) => Call('main.App.SFTPState', [tab])
+export const ConnectSFTP             = (tab) => Call('main.App.ConnectSFTP', [tab])
+export const CancelSFTPConnect       = (tab) => Call('main.App.CancelSFTPConnect', [tab])
+export const AnswerSFTPQuestion      = (tab, id, ok, answer) => Call('main.App.AnswerSFTPQuestion', [tab, id, ok, answer])
 export const CloseSFTPTab            = (tab) => Call('main.App.CloseSFTPTab', [tab])
 export const OpenSFTPFolder          = (tab, side, where) => Call('main.App.OpenSFTPFolder', [tab, side, where])
 export const SFTPLinkTargets         = (tab, side, folder, items) => Call('main.App.SFTPLinkTargets', [tab, side, folder, items])

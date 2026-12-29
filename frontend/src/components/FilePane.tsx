@@ -16,7 +16,7 @@ import {
   CopySFTPPaths, OpenSFTPFolder, SFTPLinkTargets,
   type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPWhere,
 } from '../wailsjs/go/main/App'
-import { arrange, drawnRows, range, ROW_HEIGHT, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
+import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
 import { ContextMenu, isMenuKey, type ContextMenuItem } from './ContextMenu'
 
@@ -67,11 +67,15 @@ interface FilePaneProps {
   onFront: () => void
   showHidden: boolean
   onShowHidden: (on: boolean) => void
+  /** ← or → was pressed toward the other pane. */
+  onOther: () => void
+  /** A key or the mouse was pressed in this pane. */
+  onTouched?: () => void
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -354,6 +358,9 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     }
     if (key in goal && !e.altKey) {
       if (take()) move(goal[key], e.shiftKey)
+    } else if ((key === 'ArrowLeft' || key === 'ArrowRight') && !e.shiftKey && !e.altKey) {
+      e.preventDefault()
+      if ((key === 'ArrowLeft') === (side === 'server')) onOther()
     } else if (key === 'Escape') {
       e.preventDefault() // else it ends full screen
       if (opening() || busy) cancel()
@@ -406,7 +413,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   }
 
   return (
-    <section className={`sftp-pane${front ? ' sftp-pane--front' : ''}`} role="group" aria-label={title} onFocus={onFront}>
+    <section className={`sftp-pane${front ? ' sftp-pane--front' : ''}`} role="group" aria-label={title} onFocus={onFront} onMouseDownCapture={onTouched} onKeyDownCapture={onTouched}>
       <div className="visually-hidden" aria-live="polite">{said}</div>
       <div className="sftp-title">
         <TitleIcon className="sftp-title__icon" aria-hidden="true" />
@@ -466,6 +473,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
             </button>
           )
         })}
+        {side === 'server' && <span className="sftp-columns__label sftp-col--permissions">Permissions</span>}
       </div>
       <div className="sftp-body">
         <div
@@ -503,7 +511,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                   aria-selected={selected.has(item.id)}
                   aria-posinset={i + 1}
                   aria-setsize={rows.length}
-                  aria-label={`${item.name}, ${item.exact ? '' : "this name has characters that can't be shown, "}${what}`}
+                  aria-label={`${item.name}, ${item.exact ? '' : "this name has characters that can't be shown, "}${what}${side === 'server' ? `, permissions ${permissions(item.mode)}` : ''}`}
                   title={!item.exact ? ODD_NAME : item.kind === 'link' ? `${item.name}, ${link}` : item.name}
                   style={{ top: i * ROW_HEIGHT }}
                   onClick={(e) => clickRow(e, i)}
@@ -521,6 +529,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                   <span className="sftp-row__name">{item.name}</span>
                   <span className="sftp-row__detail sftp-col--modified">{date(item)}</span>
                   <span className="sftp-row__detail sftp-col--size">{size(item)}</span>
+                  {side === 'server' && <span className="sftp-row__detail sftp-col--permissions">{permissions(item.mode)}</span>}
                 </div>
               )
             })}

@@ -132,11 +132,42 @@ export interface SFTPFolderResult {
 export interface SFTPTabResult {
   id: string
   server: string
+  /** 0 when the connection sets none. */
+  port: number
   /** One of CreateSSHSession's codes, with its detail. */
   error: string
   detail: string
 }
 export function OpenSFTPTab(connectionID: string, alias: string): Promise<SFTPTabResult>
+/** The open question of a sign-in. */
+export interface SFTPQuestion {
+  id: number
+  kind: string // password, passphrase, answer, confirm, hostkey
+  /** ssh's own words. */
+  text: string
+  /** Why it is asked, for above the field. */
+  line: string
+  /** The key file, for a passphrase. */
+  key: string
+  /** It can come from a server on the way. */
+  other: boolean
+}
+/** A tab's connection, whole; also the payload of the event sftp:state. */
+export interface SFTPState {
+  tab: string
+  link: string // '' before the first attempt, connecting, up, cancelled, failed
+  error: string // failed: hostkey, saved_key, no_sftp, failed
+  /** failed: ssh's own text. */
+  said: string
+  /** connecting: which saved sign-in is used, or a notice of ssh. */
+  notice: string
+  question: SFTPQuestion | null
+}
+export function SFTPState(tab: string): Promise<SFTPState>
+export function ConnectSFTP(tab: string): Promise<void>
+export function CancelSFTPConnect(tab: string): Promise<void>
+/** ok false gives the sign-in up; a yes-or-no question takes "yes" or "no". */
+export function AnswerSFTPQuestion(tab: string, id: number, ok: boolean, answer: string): Promise<void>
 export function CloseSFTPTab(tab: string): Promise<void>
 export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */

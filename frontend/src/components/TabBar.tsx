@@ -25,7 +25,9 @@ export interface Tab {
   sessionId: string
   type?: 'terminal' | 'web-session' | 'preview' | 'desktop' | 'sftp'
   /** Phase 30: an SFTP tab: its ID in the app's Go part, the server, and the Connections row it was opened from. */
-  sftp?: { id: string; server: string; rowKey: string }
+  sftp?: { id: string; server: string; port?: number; rowKey: string }
+  /** Phase 30: its sign-in has a question, and it isn't in front. */
+  waiting?: boolean
   /** Phase 168-03 (FIX-03) — per-tab remote peer origin for 'web-session' tabs
    *  opened via handleOpenRemoteSession. undefined for the app's own web-share
    *  bootstrap tab (which falls back to the mount-stable webParams). */
@@ -263,7 +265,7 @@ export function TabBar({
                 className="tab__label"
                 aria-selected={active}
                 aria-controls={`tabpanel-${tab.id}`}
-                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? label : undefined}
+                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? `${label}${tab.waiting ? ', waiting for an answer' : ''}` : undefined}
                 tabIndex={active ? 0 : -1}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(e) => {
@@ -290,6 +292,7 @@ export function TabBar({
                   onDoubleClick={webMode || !isLocal(tab) ? undefined : () => setEditingId(tab.id)}
                 >
                   {peer ? <>{peer.session}<span className="tab__host"> · {peer.host}</span></> : tab.name}
+                  {tab.waiting && <span className="tab__host"> · waiting</span>}
                 </span>
                 {playing && <SpeakerWaveIcon className="tab__sound" aria-hidden="true" />}
                 {peer && tab.peerHost && <PeerDot hostname={tab.peerHost} />}

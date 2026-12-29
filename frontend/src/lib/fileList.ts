@@ -49,3 +49,13 @@ export function typeAhead(rows: SFTPItem[], text: string): number {
 export function range(rows: SFTPItem[], from: number, to: number): number[] {
   return rows.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.id)
 }
+
+/** Permission bits as ls writes them: rwxr-xr-x, with s and t for the special ones. */
+export function permissions(mode: number): string {
+  const bit = (at: number, letter: string) => (mode & at ? letter : '-')
+  const x = (at: number, special: number, letter: string) =>
+    mode & special ? (mode & at ? letter : letter.toUpperCase()) : bit(at, 'x')
+  return bit(0o400, 'r') + bit(0o200, 'w') + x(0o100, 0o4000, 's') +
+    bit(0o40, 'r') + bit(0o20, 'w') + x(0o10, 0o2000, 's') +
+    bit(0o4, 'r') + bit(0o2, 'w') + x(0o1, 0o1000, 't')
+}
