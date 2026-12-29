@@ -225,7 +225,7 @@ Do not reuse `classifyLoopbackUrl` for the gate (RESEARCH). Compare `new URL(uri
 
 ## Metadata
 
-**Analog search scope:** `/Users/ken/dev/portty` root Go files, `internal/daemon`, `internal/relay`, `internal/desktop`, `internal/updater`, `frontend/src/components` and `__tests__`, `frontend/src/wailsjs`, `tests/`, `TESTING.md`
+**Analog search scope:** `~/dev/portty` root Go files, `internal/daemon`, `internal/relay`, `internal/desktop`, `internal/updater`, `frontend/src/components` and `__tests__`, `frontend/src/wailsjs`, `tests/`, `TESTING.md`
 **Files scanned:** about 30 (targeted reads and greps; no full-file loads)
 **Not checked:** `internal/daemon/handoff*_test.go` exact names, `TerminalPanel.tsx` line numbers beyond the RESEARCH citations, `hub.go:1842-1854` contents, and the tracked-source gate for `.gsd` mirror paths (no mirror paths are named here)
 **Pattern extraction date:** 2026-12-28
