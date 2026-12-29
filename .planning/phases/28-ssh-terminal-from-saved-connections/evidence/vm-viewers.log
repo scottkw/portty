@@ -1,0 +1,34 @@
+Phase 28, plan 06, task 4 (M-254). portty-test, macOS 27.3, 2026-12-29 (guest UTC). Portty 2.9.2, Developer ID
+signed, not notarized; its share server is the vmpreview one on the guest's loopback with a certificate it
+signs itself. The shared tab is a signed-in SSH session to the config host "server". A small web server
+listened on the guest's loopback port 8765 and logged every request. The clipboard held "known-guest-text".
+The session printed: an existing path of the guest, http://localhost:8765/, a hidden (OSC 8) link to
+127.0.0.1:8765, a clipboard query (OSC 52 ?) and a clipboard write (OSC 52).
+
+== popover ==
+"Share this session", then "Viewers get a shell on server." before and after the switch is on.
+
+== Mac app tab ==
+No link on the path. Command-click on the localhost address and a click on the hidden link: banner "Links to
+localhost don't open from an SSH tab.", web server received nothing. A hidden link to an outside address
+shows "Confirm link destination" with the real address. The query printed clipboard-answer=[]. The write set
+the clipboard; with Settings, Clipboard (OSC 52) off, it did not.
+
+== portty attach, in Apple Terminal ==
+First try (build from b289e8cf): after the third printed line nothing more was drawn, though the bytes
+arrived. Terminal ignores ESC [s and ESC [u, so after a status bar redraw the output went to the bar's row.
+A test of the two pairs in Terminal showed ESC 7 and ESC 8 work and ESC [s / ESC [u do not. Shell tabs have
+the same code, so this was not an SSH-only fault. Fixed in 44432a05, rebuilt and signed, attach run again:
+all lines drawn, typing works, clipboard-answer=[], clipboard unchanged (Terminal does not do OSC 52 writes).
+Nothing opened by itself. Command-double-click on the printed localhost address: Terminal opened Safari and
+the web server received GET /. That is Terminal's own link handling, as with plain ssh; Portty passes the
+bytes on. The hidden link did nothing in Terminal.
+
+== browser (Safari, private window, certificate accepted for that window) ==
+The tab works as a shell. No link on the path. Both localhost links: the same banner, no request at the web
+server. clipboard-answer=[]; the write set the clipboard.
+The same at Safari's "iPhone size" (393 x 852, Responsive Design Mode): typed a command, both localhost links
+showed the banner. The pointer there is still a mouse, so the phone's touch layout is not exercised.
+
+== shell tab beside it ==
+Command-click on the same path opened the preview tab.

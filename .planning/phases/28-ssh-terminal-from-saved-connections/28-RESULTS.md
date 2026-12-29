@@ -1,6 +1,6 @@
 # Phase 28 results: signed-build checks in the virtual Mac (plan 28-06)
 
-Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf), guest macOS 27.3 with SIP on. Evidence paths are relative to this folder.
+Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf; the viewer checks: 2.9.2 from 44432a05), guest macOS 27.3 with SIP on. Evidence paths are relative to this folder.
 
 ## Checks
 
@@ -22,9 +22,9 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf),
 - check=update-live item=M-253 result=PASS evidence=evidence/vm-update.log note=needed a fix (b289e8cf); same sessions, no gap in the counter; builds not notarized, the rig answered the updater's checks
 - check=update-held item=M-253 result=PASS evidence=evidence/vm-update.log note=the waiting tab survived; Return closed it
 - check=update-between item=M-253 result=PASS evidence=evidence/vm-update.log note=the old service started the new supervisor and the session worked
-- check=attach item=M-254 result=PENDING evidence=- note=-
-- check=browser item=M-254 result=PENDING evidence=- note=-
-- check=nothing-opens item=M-254 result=PENDING evidence=- note=-
+- check=attach item=M-254 result=PASS evidence=evidence/vm-viewers.log note=works as a shell after a fix (44432a05): Apple Terminal lost all output after a status bar redraw, in shell tabs too
+- check=browser item=M-254 result=PASS evidence=evidence/vm-viewers.log note=normal and iPhone size; touch layout needs the real iPhone
+- check=nothing-opens item=M-254 result=PARTIAL evidence=evidence/vm-viewers.log note=nothing opens by itself and the app and browser refuse localhost links; behind portty attach, Apple Terminal itself opens a printed localhost address on Command-double-click; owner decides
 - check=look-light item=M-256 result=PENDING evidence=- note=-
 - check=look-dark item=M-256 result=PENDING evidence=- note=-
 - check=owner-iphone item=M-254 result=PENDING evidence=- note=-
