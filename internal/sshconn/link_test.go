@@ -7,6 +7,7 @@ package sshconn
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -289,6 +290,18 @@ func TestLossLine(t *testing.T) {
 	}
 	if !e.lost {
 		t.Error("a loss line in two pieces was missed")
+	}
+}
+
+// A server's own program can write such lines without end.
+func TestErrOut_HoldsTheLastOnly(t *testing.T) {
+	line := []byte("Connection closed by 10.0.0.1 port 22\n")
+	e := &errOut{out: io.Discard}
+	for range maxSaid {
+		_, _ = e.Write(line)
+	}
+	if len(e.held) != maxSaid || !bytes.HasSuffix(e.held, line) {
+		t.Errorf("%d bytes held, ending in %q", len(e.held), e.held[max(0, len(e.held)-50):])
 	}
 }
 

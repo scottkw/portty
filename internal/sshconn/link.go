@@ -147,7 +147,7 @@ const maxLine = 1024
 type errOut struct {
 	out  io.Writer
 	line []byte // the unfinished line, which is already on screen
-	held []byte
+	held tail
 	lost bool // ssh reported a lost link
 
 	denied  bool // ssh reported that the server let nothing in
@@ -229,7 +229,7 @@ func (e *errOut) Write(p []byte) (int, error) {
 			e.noRoute = maybeLocal(string(m[1]))
 		}
 		if !shown && (loss || endLines.Match(text)) {
-			e.held = append(e.held, chunk...)
+			_, _ = e.held.Write(chunk)
 		} else {
 			_, _ = e.out.Write(chunk)
 		}
