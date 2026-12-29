@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -264,7 +266,7 @@ func TestTransfers_Order(t *testing.T) {
 		if got := d.states(); !strings.HasPrefix(got, "bad failed, x ") {
 			t.Error(got)
 		}
-		d.tab.AnswerConflict(d.asked(t, "x").ID, "skip")
+		d.tab.AnswerConflict(d.asked(t, "x").ID, "skip", false)
 		d.tab.ClearTransfers()
 		if s := d.tab.State().Transfers; s != (Totals{}) {
 			t.Errorf("cleared: %+v", s)
@@ -502,15 +504,15 @@ func TestTransfers_Conflict(t *testing.T) {
 				t.Errorf("%s:\n%+v, want\n%+v", c.name, got, c.want)
 			}
 			if c.want.Case != "file" {
-				d.tab.AnswerConflict(got.ID, "replace") // isn't offered
+				d.tab.AnswerConflict(got.ID, "replace", false) // isn't offered
 			}
-			d.tab.AnswerConflict(got.ID, "nonsense")
-			d.tab.AnswerConflict(got.ID+1, "skip")
+			d.tab.AnswerConflict(got.ID, "nonsense", false)
+			d.tab.AnswerConflict(got.ID+1, "skip", false)
 			if s := d.tab.State(); s.Conflict == nil || *s.Conflict != got {
 				t.Errorf("%s: after answers that count for nothing: %+v", c.name, s.Conflict)
 			}
-			d.tab.AnswerConflict(got.ID, c.action)
-			d.tab.AnswerConflict(got.ID, "cancel") // late
+			d.tab.AnswerConflict(got.ID, c.action, false)
+			d.tab.AnswerConflict(got.ID, "cancel", false) // late
 			d.over(t)
 			if r := d.row(t, c.name); r.State != c.state {
 				t.Errorf("%+v, want %s", r, c.state)
@@ -536,7 +538,7 @@ func TestTransfers_Conflict(t *testing.T) {
 		q := d.asked(t, "taken")
 		d.start(t, "waits1", "waits2")
 		d.kept(t, d.srv, 3)
-		d.tab.AnswerConflict(q.ID, "cancel")
+		d.tab.AnswerConflict(q.ID, "cancel", false)
 		if got, want := d.states(), "slow1 running, slow2 cancelling, taken cancelled, waits1 running, waits2 waiting"; got != want {
 			t.Errorf("%s, want %s", got, want)
 		}
@@ -563,7 +565,7 @@ func TestTransfers_Conflict(t *testing.T) {
 		if got := content(t, filepath.Join(d.to, "name")); got != q.Name {
 			t.Errorf("%q has the name", got)
 		}
-		d.tab.AnswerConflict(q.ID, "keep_both")
+		d.tab.AnswerConflict(q.ID, "keep_both", false)
 		d.over(t)
 		if got := content(t, filepath.Join(d.to, q.KeepBoth)); got != q.New {
 			t.Errorf("%s has %q", q.KeepBoth, got)
@@ -581,7 +583,7 @@ func TestTransfers_AskedAgain(t *testing.T) {
 		first := d.asked(t, "a.txt")
 		again := func(id int, action string) Conflict {
 			t.Helper()
-			d.tab.AnswerConflict(id, action)
+			d.tab.AnswerConflict(id, action, false)
 			d.until(t, "asked again", func() bool { c := d.tab.State().Conflict; return c != nil && c.ID != id })
 			return *d.tab.State().Conflict
 		}
@@ -599,7 +601,7 @@ func TestTransfers_AskedAgain(t *testing.T) {
 			t.Error("a file was touched")
 		}
 		must(t, os.Remove(at)) // then there is nothing to ask
-		d.tab.AnswerConflict(third.ID, "replace")
+		d.tab.AnswerConflict(third.ID, "replace", false)
 		d.over(t)
 		if r := d.row(t, "a.txt"); r.State != RowDone || content(t, at) != "new" {
 			t.Errorf("%+v", r)
@@ -623,13 +625,13 @@ func TestTransfers_AskingHoldsNoPlace(t *testing.T) {
 		t.Errorf("%s, want %s", got, want)
 	}
 	on := *d.tab.State().Conflict
-	d.tab.AnswerConflict(on.ID, "skip")
+	d.tab.AnswerConflict(on.ID, "skip", false)
 	other := *d.tab.State().Conflict
 	if on.New == other.New || !strings.HasPrefix(on.New, "ask") || !strings.HasPrefix(other.New, "ask") {
 		t.Errorf("asked %+v, then %+v", on, other)
 	}
 	// Its answer waits for a place, and gets the next one.
-	d.tab.AnswerConflict(other.ID, "replace")
+	d.tab.AnswerConflict(other.ID, "replace", false)
 	if r := d.row(t, other.New); r.State != RowWaiting {
 		t.Errorf("%+v", r)
 	}
@@ -667,7 +669,7 @@ func TestTransfers_NoSwapAsksEvenAfterAll(t *testing.T) {
 		}
 		delete(gaps, q.New)
 		last = q.ID
-		d.tab.AnswerConflict(q.ID, "replace")
+		d.tab.AnswerConflict(q.ID, "replace", false)
 	}
 	d.over(t)
 	if content(t, filepath.Join(d.to, "one")) != "new" || content(t, filepath.Join(d.to, "two")) != "through the link" {
@@ -847,7 +849,7 @@ func cutInGap(t *testing.T, d *desk, name string, cut func(*server)) Row {
 	if cut != nil {
 		cut(d.srv)
 	}
-	d.tab.AnswerConflict(q.ID, "replace")
+	d.tab.AnswerConflict(q.ID, "replace", false)
 	r := d.becomes(t, name, RowFailed)
 	if r.Part != q.Gap || !r.Whole {
 		t.Fatalf("%+v, want %q", r, q.Gap)
@@ -927,7 +929,7 @@ func TestTransfers_KeptPart(t *testing.T) {
 				t.Fatalf("%+v", now)
 			}
 			if c.old {
-				d.tab.AnswerConflict(d.asked(t, "name").ID, "skip")
+				d.tab.AnswerConflict(d.asked(t, "name").ID, "skip", false)
 			}
 			d.over(t)
 			kept(t, d, r)
@@ -955,7 +957,7 @@ func TestTransfers_KeptPart(t *testing.T) {
 				q := d.asked(t, "name")
 				frozen := make(chan struct{})
 				d.srv.onRequest(reqRemove, pass, func() { d.srv.signal(syscall.SIGSTOP); close(frozen) })
-				d.tab.AnswerConflict(q.ID, "replace")
+				d.tab.AnswerConflict(q.ID, "replace", false)
 				<-frozen
 				d.tab.CancelTransfers(nil)
 				if got := d.states(); got != "name cancelling" {
@@ -990,7 +992,7 @@ func TestTransfers_KeptPart(t *testing.T) {
 		d.tab.RetryTransfers(nil)
 		q := d.asked(t, "name")
 		afterRemove(d.srv)
-		d.tab.AnswerConflict(q.ID, "replace")
+		d.tab.AnswerConflict(q.ID, "replace", false)
 		second := d.becomes(t, "name", RowFailed)
 		if second.ID == first.ID || second.Part != q.Gap || first.Part == second.Part {
 			t.Errorf("%+v, then %+v", first, second)
@@ -1099,13 +1101,507 @@ func TestTransfers_Retry(t *testing.T) {
 			t.Errorf("slow is %s", got)
 		}
 		d.tab.RetryTransfers(nil)
-		d.tab.AnswerConflict(d.asked(t, "slow").ID, "keep_both")
+		d.tab.AnswerConflict(d.asked(t, "slow").ID, "keep_both", false)
 		d.over(t)
 		for name, want := range map[string]string{"bad": "new bad", "slow": "theirs", "slow 2": "new slow", "slow too": "new slow too", "fine": "new fine"} {
 			if got := content(t, filepath.Join(d.to, name)); got != want {
 				t.Errorf("%s has %q", name, got)
 			}
 		}
+	})
+}
+
+// allAsk waits until every row has its question.
+func (d *desk) allAsk(t *testing.T) {
+	t.Helper()
+	d.until(t, "all asking", func() bool {
+		rows := d.tab.Transfers(0, 100)
+		return !slices.ContainsFunc(rows, func(r Row) bool { return r.unfinished() && r.State != RowAsking })
+	})
+}
+
+// each calls answer for every question until all is over.
+func (d *desk) each(t *testing.T, answer func(Conflict) (action string, all bool)) {
+	t.Helper()
+	for last := 0; ; {
+		d.until(t, "the next question", func() bool {
+			s := d.tab.State()
+			return s.Transfers.Unfinished == 0 || s.Conflict != nil && s.Conflict.ID != last
+		})
+		q := d.tab.State().Conflict
+		if q == nil {
+			return
+		}
+		last = q.ID
+		action, all := answer(*q)
+		d.tab.AnswerConflict(q.ID, action, all)
+	}
+}
+
+func TestTransfers_ApplyToAll(t *testing.T) {
+	t.Parallel()
+	ways(t, func(t *testing.T, d *desk) {
+		plant(t, d.from, "f1=n", "f2=n", "f3=n", "g1/x=n", "g2/x=n", "c1=n", "c2=n", "c3/x=n")
+		plant(t, d.to, "f1=o", "f2=o", "f3=o", "g1/x=o", "g2/old=o", "c1/", "c2/", "c3=o")
+		d.start(t, "f1", "f2", "f3", "g1", "g2", "c1", "c2", "c3")
+		d.allAsk(t)
+		asked := map[string]int{}
+		d.each(t, func(q Conflict) (string, bool) {
+			if !q.All {
+				t.Errorf("%+v", q)
+			}
+			switch q.Case {
+			case "file":
+				asked["file"]++
+				return "replace", true
+			case "folder":
+				asked["folder"]++
+				return "merge", true
+			}
+			asked["can't"]++
+			return "keep_both", true
+		})
+		if want := map[string]int{"file": 1, "folder": 1, "can't": 1}; !maps.Equal(asked, want) {
+			t.Errorf("asked %v", asked)
+		}
+		has(t, d.to, "f1=n", "f2=n", "f3=n", "g1/", "g1/x=n", "g2/", "g2/x=n", "g2/old=o", "c1/", "c2/", "c3=o",
+			"c1 2=n", "c2 2=n", "c3 2/", "c3 2/x=n")
+
+		// It ends with its batch.
+		d.start(t, "f1", "f2")
+		d.allAsk(t)
+		if q := d.tab.State().Conflict; !q.All {
+			t.Errorf("%+v", q)
+		}
+		d.start(t, "f3", "c1")
+		d.allAsk(t)
+		first := d.tab.State().Conflict
+		d.tab.AnswerConflict(first.ID, "skip", true)
+		if got, want := d.states(), "f1 skipped, f2 skipped, f3 asking, c1 asking"; got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+		d.tab.AnswerConflict(d.tab.State().Conflict.ID, "cancel", true)
+		if got, want := d.states(), "f1 skipped, f2 skipped, f3 cancelled, c1 cancelled"; got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+
+		// An answer for one doesn't answer for more, and the last one gets no checkbox.
+		d.tab.ClearTransfers()
+		d.start(t, "f1", "f2")
+		d.allAsk(t)
+		d.tab.AnswerConflict(d.tab.State().Conflict.ID, "skip", false)
+		if s := d.tab.State(); s.Transfers.Unfinished != 1 || s.Conflict == nil {
+			t.Errorf("%+v", s)
+		}
+	})
+	t.Run("Merge is no answer for a file", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, "g1/x=n", "g1/y=n", "g1/in/z=n", "g2/x=n")
+			plant(t, d.to, "g1/x=o", "g1/y=o", "g1/in/z=o", "g2/x=o")
+			d.start(t, "g1", "g2")
+			d.allAsk(t)
+			var kinds []string
+			d.each(t, func(q Conflict) (string, bool) {
+				if kinds = append(kinds, q.Case); q.Case == "folder" {
+					return "merge", true
+				}
+				return "skip", true
+			})
+			if want := []string{"folder", "file"}; !slices.Equal(kinds, want) {
+				t.Errorf("asked about %q", kinds)
+			}
+			has(t, d.to, "g1/", "g1/x=o", "g1/y=o", "g1/in/", "g1/in/z=o", "g2/", "g2/x=o")
+		})
+	})
+}
+
+func TestTransfers_ApplyToAllNever(t *testing.T) {
+	t.Parallel()
+	t.Run("links and capitals", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			names := []string{"f1", "f2", "l1", "l2", "cap1", "cap2", "broken"}
+			for _, name := range names {
+				plant(t, d.from, name+"=n")
+			}
+			plant(t, d.to, "f1=o", "f2=o", "CAP1=o", "CAP2=o", "theirs=t", "l1>theirs", "l2>theirs", "broken>nowhere")
+			d.start(t, names...)
+			d.allAsk(t)
+			var asked []string
+			d.each(t, func(q Conflict) (string, bool) {
+				if strings.HasPrefix(q.New, "f") {
+					if !q.All {
+						t.Errorf("%+v", q)
+					}
+					return "replace", true
+				}
+				if asked = append(asked, q.New); q.All {
+					t.Errorf("%+v", q)
+				}
+				return "skip", true // the page doesn't offer it
+			})
+			if slices.Sort(asked); !slices.Equal(asked, []string{"broken", "cap1", "cap2", "l1", "l2"}) {
+				t.Errorf("asked about %q", asked)
+			}
+			has(t, d.to, "f1=n", "f2=n", "CAP1=o", "CAP2=o", "theirs=t", "l1>theirs", "l2>theirs", "broken>nowhere")
+		})
+	})
+	t.Run("what the batch brought itself", func(t *testing.T) {
+		t.Parallel()
+		d := fakeDesk(t, false, grove("/T/", "/T/f", "/T/g", "/T/A", "/T/a", "/T/B/", "/T/b/", "/T/C/", "/T/C/x").serve)
+		plant(t, d.to, "T/f=o", "T/g=o", "T/C/old=o", "T/C/x=o")
+		d.start(t, "T")
+		var asked []string
+		d.each(t, func(q Conflict) (string, bool) {
+			asked = append(asked, fmt.Sprint(q.New, " ", q.All))
+			if q.Case == "folder" {
+				return "merge", true
+			}
+			return "replace", true
+		})
+		if want := []string{"T false", "f true", "a false", "b false"}; !slices.Equal(asked, want) {
+			t.Errorf("asked %q", asked)
+		}
+		has(t, d.to, "T/", "T/f=/T/f", "T/g=/T/g", "T/A=/T/a", "T/B/", "T/C/", "T/C/old=o", "T/C/x=/T/C/x")
+	})
+	t.Run("another's file", func(t *testing.T) {
+		t.Parallel()
+		names := []string{"mine1", "mine2", "theirs1", "theirs2", "theirs3"}
+		d := shelfDesk(t, true, shelf{names: names, owner: func(name string) uint32 {
+			if strings.HasPrefix(name, "theirs") {
+				return 502
+			}
+			return 501
+		}})
+		for _, name := range names {
+			plant(t, d.from, name+"=n")
+		}
+		d.start(t, names...)
+		d.allAsk(t)
+		if q := *d.tab.State().Conflict; q.Owner { // whichever was first
+			d.tab.AnswerConflict(q.ID, "replace", false)
+		}
+		var asked []bool
+		d.each(t, func(q Conflict) (string, bool) {
+			asked = append(asked, q.Owner)
+			return "replace", true
+		})
+		if !slices.Equal(asked, []bool{false, true}) {
+			t.Errorf("asked about another's: %v", asked)
+		}
+	})
+	t.Run("no swap in one step", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true, "-P", "posix-rename")
+		plant(t, d.from, "a=n", "b=n", "c=n")
+		plant(t, d.to, "a=o", "b=o", "c=o")
+		d.start(t, "a", "b", "c")
+		d.allAsk(t)
+		asked := 0
+		d.each(t, func(q Conflict) (string, bool) {
+			if asked++; q.Gap == "" || !q.All {
+				t.Errorf("%+v", q)
+			}
+			return "replace", true
+		})
+		if has(t, d.to, "a=n", "b=n", "c=n"); asked != 1 {
+			t.Errorf("asked %d times", asked)
+		}
+		// A server doesn't lose the step between two files, so this is all there is to see of the rule.
+		b := newBatch()
+		b.all["file"] = "replace"
+		warned := &question{kind: "file", Conflict: Conflict{Gap: "part"}}
+		if b.answer(&question{kind: "file"}) != "replace" || b.answer(warned) != "" {
+			t.Error("the warning is covered without having been read")
+		}
+		if b.gap = true; b.answer(warned) != "replace" {
+			t.Error("the warning isn't covered")
+		}
+	})
+}
+
+func TestTransfers_RetryFolder(t *testing.T) {
+	t.Parallel()
+	good := []string{"g1=1", "g2=2", "g3=3", "shut/g4=4", "shut/g5=5"}
+	bad := []string{"b1=1", "b2=2", "shut/b3=3"}
+	late := []string{"shut/later/n1=1", "shut/later/n2=2"}
+	all := slices.Concat(good, bad, late)
+	// begin copies docs until its last folder, with three files that can't be read.
+	begin := func(t *testing.T, d *desk) {
+		t.Helper()
+		loosen(t, d.from, d.to)
+		for _, line := range all {
+			plant(t, d.from, "docs/"+line)
+		}
+		for _, line := range bad {
+			must(t, os.Chmod(filepath.Join(d.from, "docs", line[:len(line)-2]), 0))
+		}
+		must(t, os.Chmod(filepath.Join(d.from, "docs/shut"), 0o555))
+		d.srv.hold(reqOpen, "/later/")
+		d.start(t, "docs")
+		d.kept(t, d.srv, 1)
+	}
+	// again lets Retry finish it, and checks that it opens as many files.
+	again := func(t *testing.T, d *desk, opens int) {
+		t.Helper()
+		for _, line := range bad {
+			must(t, os.Chmod(filepath.Join(d.from, "docs", line[:len(line)-2]), 0o644))
+		}
+		got := 0
+		d.srv.hook(func(kind byte) verdict {
+			if kind == reqOpen {
+				got++
+			}
+			return pass
+		})
+		id := d.row(t, "docs").ID
+		d.tab.RetryTransfers(nil)
+		d.until(t, "over without a question", func() bool {
+			if s := d.tab.State(); s.Conflict != nil {
+				t.Fatalf("%+v", s.Conflict)
+			}
+			return d.tab.State().Transfers.Unfinished == 0
+		})
+		if r := d.row(t, "docs"); r.ID != id || r.State != RowDone || r.Files != 10 || r.FilesDone != 10 || r.Failed != 0 || r.Bytes != 10 || r.Retry || r.Reason != "" {
+			t.Errorf("%+v", r)
+		}
+		d.srv.hook(nil) // got is no longer written
+		if got != opens {
+			t.Errorf("%d files were opened, want %d", got, opens)
+		}
+		want := []string{"docs/", "docs/shut/", "docs/shut/later/"}
+		for _, line := range all {
+			want = append(want, "docs/"+line)
+		}
+		has(t, d.to, want...)
+		if info, err := os.Lstat(filepath.Join(d.to, "docs/shut")); err != nil || info.Mode().Perm() != 0o555 {
+			t.Errorf("the closed folder has %v, %v", info.Mode(), err)
+		}
+	}
+	letGo := func(t *testing.T, d *desk) {
+		t.Helper()
+		d.srv.hold(reqOpen, "nothing")
+		d.srv.release(t, "/later/")
+		d.over(t)
+	}
+	t.Run("after Cancel", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			begin(t, d)
+			d.tab.CancelTransfers(nil)
+			letGo(t, d)
+			if r := d.row(t, "docs"); r.State != RowCancelled || r.FilesDone != 5 || r.Failed != 3 || !r.Retry {
+				t.Errorf("%+v", r)
+			}
+			before := map[string]fs.FileInfo{}
+			for _, line := range good {
+				info, err := os.Lstat(filepath.Join(d.to, "docs", line[:len(line)-2]))
+				must(t, err)
+				before[line] = info
+			}
+			again(t, d, 5)
+			for line, was := range before {
+				if now, err := os.Lstat(filepath.Join(d.to, "docs", line[:len(line)-2])); err != nil || !os.SameFile(was, now) || !was.ModTime().Equal(now.ModTime()) {
+					t.Errorf("%s was copied again", line)
+				}
+			}
+		})
+	})
+	t.Run("partly", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			begin(t, d)
+			letGo(t, d)
+			if r := d.row(t, "docs"); r.State != RowPartly || r.FilesDone != 7 || r.Failed != 3 || !r.Retry {
+				t.Errorf("%+v", r)
+			}
+			again(t, d, 3)
+		})
+	})
+	t.Run("after a lost link", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			begin(t, d)
+			d.lose()
+			d.over(t)
+			if r := d.row(t, "docs"); r.State != RowFailed || r.Reason != "the connection was lost" || r.FilesDone != 5 || !r.Retry {
+				t.Errorf("%+v", r)
+			}
+			d.reconnect(t)
+			again(t, d, 5)
+		})
+	})
+	t.Run("after the target folder was removed", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			begin(t, d)
+			d.tab.CancelTransfers(nil)
+			letGo(t, d)
+			must(t, os.RemoveAll(filepath.Join(d.to, "docs")))
+			again(t, d, 10)
+		})
+	})
+	t.Run("a folder that couldn't be read", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			loosen(t, d.from)
+			plant(t, d.from, "docs/a=1", "docs/shut/b=2", "docs/shut/in/c=3")
+			must(t, os.Chmod(filepath.Join(d.from, "docs/shut"), 0))
+			d.start(t, "docs")
+			d.over(t)
+			must(t, os.Chmod(filepath.Join(d.from, "docs/shut"), 0o755))
+			d.tab.RetryTransfers(nil)
+			d.over(t)
+			if r := d.row(t, "docs"); r.State != RowDone || r.Files != 3 || r.FilesDone != 3 {
+				t.Errorf("%+v", r)
+			}
+			has(t, d.to, "docs/", "docs/a=1", "docs/shut/", "docs/shut/b=2", "docs/shut/in/", "docs/shut/in/c=3")
+		})
+	})
+}
+
+func TestTransfers_RetryFailed(t *testing.T) {
+	t.Parallel()
+	ways(t, func(t *testing.T, d *desk) {
+		plant(t, d.from, "bad=b", "docs/bad=x", "docs/fine=y", "slow=s", "fine=f")
+		for _, name := range []string{"bad", "docs/bad"} {
+			must(t, os.Chmod(filepath.Join(d.from, name), 0))
+		}
+		d.srv.hold(reqOpen, "slow")
+		d.start(t, "bad", "docs", "slow", "fine")
+		d.kept(t, d.srv, 1)
+		d.becomes(t, "bad", RowFailed)
+		d.becomes(t, "docs", RowPartly)
+		d.becomes(t, "fine", RowDone)
+		d.tab.CancelTransfers(nil)
+		d.srv.hold(reqOpen, "nothing")
+		d.srv.release(t, "slow")
+		d.over(t)
+		if got, want := d.states(), "bad failed, docs partly, slow cancelled, fine done"; got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+		if s := d.tab.State().Transfers; s.Done != 1 || s.Failed != 2 || s.Retry != 3 {
+			t.Errorf("%+v", s)
+		}
+		d.start(t) // takes only what is done off the list
+		if got, want := d.states(), "bad failed, docs partly, slow cancelled"; got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+		for _, name := range []string{"bad", "docs/bad"} {
+			must(t, os.Chmod(filepath.Join(d.from, name), 0o644))
+		}
+		d.tab.RetryTransfers(nil)
+		d.over(t)
+		if got, want := d.states(), "bad done, docs done, slow done"; got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+		has(t, d.to, "bad=b", "docs/", "docs/bad=x", "docs/fine=y", "slow=s", "fine=f")
+	})
+}
+
+func TestTransfers_Details(t *testing.T) {
+	t.Parallel()
+	ways(t, func(t *testing.T, d *desk) {
+		loosen(t, d.from)
+		plant(t, d.from, "docs/fine=1", "docs/two\nlines=2", "docs/link>fine", "docs/sub/pipe|", "docs/sub/there=3", "docs/skip/a=4", "docs/shut/b=5")
+		plant(t, d.to, "docs/sub/there=o", "docs/skip=o")
+		must(t, os.Chmod(filepath.Join(d.from, "docs/two\nlines"), 0))
+		must(t, os.Chmod(filepath.Join(d.from, "docs/shut"), 0))
+		d.start(t, "docs")
+		d.each(t, func(q Conflict) (string, bool) {
+			if q.New == "docs" {
+				return "merge", false
+			}
+			return "skip", false
+		})
+		got := d.tab.Details(d.row(t, "docs").ID)
+		for _, list := range [][]Detail{got.Failed, got.Skipped} {
+			slices.SortFunc(list, func(a, b Detail) int { return strings.Compare(a.Path, b.Path) })
+		}
+		escaped, _ := shown("two\nlines")
+		want := Details{
+			Failed: []Detail{{"shut", "you don't have permission"}, {escaped, "you don't have permission"}},
+			Skipped: []Detail{{"link", "links aren't copied"}, {"skip", "you chose Skip"},
+				{"sub/pipe", "it isn't a file or a folder"}, {"sub/there", "you chose Skip"}},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%+v, want %+v", got, want)
+		}
+		if got := d.tab.Details(99); got.Failed == nil || got.Skipped == nil || len(got.Failed)+len(got.Skipped) != 0 {
+			t.Errorf("no such row: %#v", got)
+		}
+	})
+	t.Run("many", func(t *testing.T) {
+		t.Parallel()
+		d := fakeDesk(t, false, forest(func(dir string) (all []fs.FileInfo) {
+			if dir == "/" {
+				return []fs.FileInfo{aFolder("T")}
+			}
+			for i := range 205 {
+				all = append(all, claimed{fmt.Sprint("link", i), fs.ModeSymlink | 0o777}, aFile(dir, fmt.Sprint("nul\x00", i)))
+			}
+			return append(all, claimed{"one more", fs.ModeSymlink | 0o777})
+		}).serve)
+		d.start(t, "T")
+		d.over(t)
+		got := d.tab.Details(d.row(t, "T").ID)
+		if len(got.Failed) != 200 || got.MoreFailed != 5 || len(got.Skipped) != 200 || got.MoreSkipped != 6 ||
+			got.Failed[0].Reason != "the name can't be used" || got.Skipped[199].Path != "link199" {
+			t.Errorf("%d and %d, %d and %d", len(got.Failed), got.MoreFailed, len(got.Skipped), got.MoreSkipped)
+		}
+	})
+	t.Run("copies that are left", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true, "-P", "posix-rename,remove")
+		plant(t, d.from, "docs/a=na", "docs/in/b=nb", "docs/fine=f")
+		plant(t, d.to, "docs/a=o", "docs/in/b=o")
+		d.start(t, "docs")
+		gaps := map[string]string{}
+		d.each(t, func(q Conflict) (string, bool) {
+			if q.New == "docs" {
+				return "merge", false
+			}
+			gaps[q.New] = q.Gap
+			return "replace", false
+		})
+		left := map[string]string{"docs/" + gaps["a"]: "na", "docs/in/" + gaps["b"]: "nb"}
+		d.parts = slices.Sorted(maps.Keys(left))
+		check := func(failed bool) {
+			t.Helper()
+			for at, want := range left {
+				if got := content(t, filepath.Join(d.to, at)); got != want {
+					t.Errorf("%s has %q", at, got)
+				}
+			}
+			if r := d.row(t, "docs"); r.Part != gaps["a"] || r.PartOf != "a" || !r.Whole {
+				t.Errorf("%+v", r)
+			}
+			got := d.tab.Details(d.row(t, "docs").ID)
+			list := got.Skipped
+			if failed {
+				list = got.Failed
+			}
+			if len(got.Failed)+len(got.Skipped) != 2 || len(list) != 2 {
+				t.Fatalf("%+v", got)
+			}
+			for i, c := range []struct{ path, name string }{{"a", "a"}, {"in/b", "b"}} {
+				if l := list[i]; l.Path != c.path || !strings.HasSuffix(l.Reason, ". The new file is still there as “"+gaps[c.name]+"”.") ||
+					!failed && !strings.HasPrefix(l.Reason, "you chose Skip. ") {
+					t.Errorf("%+v", l)
+				}
+			}
+		}
+		if r := d.row(t, "docs"); r.State != RowPartly || r.Failed != 2 || r.FilesDone != 1 {
+			t.Errorf("%+v", r)
+		}
+		check(true)
+		d.tab.RetryTransfers(nil)
+		d.each(t, func(Conflict) (string, bool) { return "skip", false })
+		check(false)
+		d.tab.CancelTransfers(nil)
+		d.start(t)
+		check(false)
 	})
 }
 
@@ -1269,7 +1765,7 @@ func TestTransfers_Unfinished(t *testing.T) {
 	is(5)
 	d.srv.hold(reqOpen, "nothing")
 	d.srv.release(t, "slow")
-	d.tab.AnswerConflict(d.asked(t, "taken").ID, "skip")
+	d.tab.AnswerConflict(d.asked(t, "taken").ID, "skip", false)
 	d.over(t)
 	is(0)
 }

@@ -293,7 +293,7 @@ func (t *Tab) fill(ctx context.Context, r *transfer, server remote, f int, src p
 		if err := from.same(); err != nil {
 			return nil, err
 		}
-		if err := to.place.same(); err != nil {
+		if err := to.same(); err != nil {
 			return nil, err
 		}
 		ask, err := t.one(ctx, r, server, i, from, to, false)
@@ -351,7 +351,7 @@ func (t *Tab) strip(ctx context.Context, r *transfer, to *view) error {
 		}
 		up, err := to.sub(r, int(p.in))
 		if err == nil {
-			err = up.place.setMode(p.as, p.last)
+			err = up.setMode(p.as, p.last)
 			if up != to {
 				up.close()
 			}
@@ -373,7 +373,7 @@ func (t *Tab) strip(ctx context.Context, r *transfer, to *view) error {
 // question. look: only that, for now.
 func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to *view, look bool) (*question, error) {
 	p := &r.all[i]
-	now, err := to.place.lstat(r.name)
+	now, err := to.lstat(r.name)
 	switch {
 	case err == nil && r.name != p.name:
 		return nil, errExists
@@ -398,10 +398,10 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 		}
 	}
 	undo := t.claim(r, to, r.name)
-	all, err := to.place.mkdir(r.name, p.mode)
+	all, err := to.mkdir(r.name, p.mode)
 	if err == nil && inside {
 		if _, err := source.lstat(itself); err == nil {
-			_ = to.place.rmdir(r.name)
+			_ = to.rmdir(r.name)
 			undo()
 			return nil, fmt.Errorf("“%s” can't be copied into itself", r.Name)
 		}
@@ -417,3 +417,21 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 	t.queue.receive(r, to.dir)
 	return nil, nil
 }
+
+// maxDetails is how many lines of each kind Details gives.
+const maxDetails = 200
+
+// Details are what of a row wasn't copied.
+type Details struct {
+	Failed      []Detail `json:"failed"`
+	Skipped     []Detail `json:"skipped"`
+	MoreFailed  int      `json:"moreFailed"` // that aren't in the lists
+	MoreSkipped int      `json:"moreSkipped"`
+}
+
+type Detail struct {
+	Path   string `json:"path"`   // inside the folder, as shown
+	Reason string `json:"reason"` // names a copy that is left, too
+}
+
+func (t *Tab) Details(row int) Details { return Details{} }

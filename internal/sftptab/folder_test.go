@@ -113,7 +113,7 @@ func loosen(t *testing.T, dirs ...string) {
 func (d *desk) answer(t *testing.T, name, action string) Conflict {
 	t.Helper()
 	q := d.asked(t, name)
-	d.tab.AnswerConflict(q.ID, action)
+	d.tab.AnswerConflict(q.ID, action, false)
 	return q
 }
 
@@ -332,7 +332,7 @@ func TestFolder_CaseSiblings(t *testing.T) {
 						}
 					}
 				}
-				d.tab.AnswerConflict(q.ID, s.action)
+				d.tab.AnswerConflict(q.ID, s.action, false)
 			}
 			d.over(t)
 			has(t, d.to, c.want...)
@@ -493,7 +493,7 @@ func TestFolder_HostileNames(t *testing.T) {
 			if c.All {
 				t.Errorf("%+v", c)
 			}
-			d.tab.AnswerConflict(c.ID, "skip")
+			d.tab.AnswerConflict(c.ID, "skip", false)
 		}
 		d.until(t, "on", func() bool { s := d.tab.State(); return s.Conflict != nil || s.Transfers.Unfinished == 0 })
 	}
@@ -521,7 +521,7 @@ func TestFolder_Merge(t *testing.T) {
 			if q.Case != "file" || action == "" || q.Folder != "docs" {
 				t.Fatalf("%+v", q)
 			}
-			d.tab.AnswerConflict(q.ID, action)
+			d.tab.AnswerConflict(q.ID, action, false)
 		}
 		if q := d.answer(t, "replace", "replace"); q.Case != "file" || q.Folder != "sub" || q.Now.Size != 1 || q.Then.Size != 1 {
 			t.Errorf("%+v", q)
@@ -552,14 +552,14 @@ func TestFolder_Conflicts(t *testing.T) {
 			if q.Case != c.kind || q.KeepBoth != c.name+" 2" || q.Link+q.Gap != "" || q.Owner {
 				t.Errorf("%+v", q)
 			}
-			d.tab.AnswerConflict(q.ID, "replace") // never offered for a folder
+			d.tab.AnswerConflict(q.ID, "replace", false) // never offered for a folder
 			if c.kind != "folder" {
-				d.tab.AnswerConflict(q.ID, "merge")
+				d.tab.AnswerConflict(q.ID, "merge", false)
 			}
 			if s := d.tab.State(); s.Conflict == nil || s.Conflict.ID != q.ID {
 				t.Errorf("%s: %+v", c.name, s.Conflict)
 			}
-			d.tab.AnswerConflict(q.ID, "keep_both")
+			d.tab.AnswerConflict(q.ID, "keep_both", false)
 			d.over(t)
 			there = append(there, c.name+" 2/", c.name+" 2/sub/", c.name+" 2/sub/x=n")
 			d.tab.ClearTransfers()

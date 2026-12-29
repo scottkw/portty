@@ -278,7 +278,7 @@ func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {
 // keep_both or cancel. all is for "Apply to all", which isn't offered yet.
 func (a *App) AnswerSFTPConflict(tab string, id int, action string, all bool) {
 	if t := a.sftpTabs().Get(tab); t != nil {
-		t.AnswerConflict(id, action)
+		t.AnswerConflict(id, action, all)
 	}
 }
 

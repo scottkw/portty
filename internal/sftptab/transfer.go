@@ -145,8 +145,18 @@ type transfer struct {
 
 // batch is what was started together.
 type batch struct {
-	made map[spot]bool // what its rows made, replaced or merged into
+	all   map[string]string // the answers with "Apply to all", by kind
+	gap   bool              // with that, the warning about a server without the one-step swap was read
+	owner bool              // and the line about another user's file
+	made  map[spot]bool     // what its rows made, replaced or merged into
 }
+
+func newBatch() *batch {
+	return &batch{all: map[string]string{}, made: map[spot]bool{}}
+}
+
+// answer is what "Apply to all" says about q, or nothing.
+func (b *batch) answer(q *question) string { return "" }
 
 // spot is a name in a folder of the target, both as they are there.
 type spot struct{ dir, name string }
@@ -190,6 +200,7 @@ type sample struct {
 // question is a Conflict with the names and facts an answer needs.
 type question struct {
 	Conflict
+	kind string // what an answer for all covers: file, folder, cant; "" when it can only be answered itself
 	was  *seen  // nil: it can't be replaced
 	is   string // Name as it is
 	at   spot   // where it is
@@ -268,7 +279,7 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 	q.rows = slices.DeleteFunc(q.rows, func(r *transfer) bool {
 		return !r.unfinished() && !r.Retry && r.Part == ""
 	})
-	q.batch = &batch{made: map[spot]bool{}}
+	q.batch = newBatch()
 	for _, r := range rows {
 		q.add(r)
 	}
@@ -478,7 +489,7 @@ func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from 
 	t.mu.Unlock()
 	as := r.name
 	if r.was == nil {
-		now, err := to.place.lstat(r.name)
+		now, err := to.lstat(r.name)
 		switch {
 		case err == nil && r.name != p.name: // the name for Keep Both
 			return nil, errExists
@@ -535,7 +546,7 @@ func (t *Tab) claim(r *transfer, to *view, name string) (undo func()) {
 func (v *view) spelling(ctx context.Context, name string) (string, bool) {
 	if !v.names[name] { // or it came since
 		v.names = map[string]bool{}
-		items, _ := v.place.items(ctx)
+		items, _ := v.items(ctx)
 		for _, i := range items {
 			v.names[i.Name()] = true
 		}
@@ -596,7 +607,7 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 	case now.leads:
 		q.Link = "mac"
 	}
-	if at, as := to.place.follow(r.name, now); !at.swaps() {
+	if at, as := to.follow(r.name, now); !at.swaps() {
 		q.Gap = partName(as)
 	}
 	return q, nil
@@ -778,7 +789,7 @@ func (t *Tab) sweep() {
 
 // AnswerConflict answers the question id, once: replace, skip, keep_both, or
 // merge, or cancel, which ends all that was started together. Anything else does nothing.
-func (t *Tab) AnswerConflict(id int, action string) {
+func (t *Tab) AnswerConflict(id int, action string, all bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.queue.asking
@@ -852,7 +863,7 @@ func (t *Tab) RetryTransfers(ids []int) {
 	if t.state.Link != LinkUp || q.closing {
 		return
 	}
-	next := &batch{made: map[spot]bool{}} // it still knows what it made before
+	next := newBatch() // it still knows what it made before
 	q.batch = next
 	for _, r := range slices.Clone(q.rows) {
 		switch {
