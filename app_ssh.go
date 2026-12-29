@@ -91,6 +91,7 @@ func (a *App) DeleteConnection(id string) string {
 	if err := catalog().Delete(id); err != nil {
 		return err.Error()
 	}
+	a.sftpTabs().Forget("id:" + id)
 	return ""
 }
 

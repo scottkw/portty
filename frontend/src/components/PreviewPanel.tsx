@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { DocumentIcon, DocumentTextIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/react/24/outline'
 import type { PreviewEntry } from '../lib/previewStore'
+import { formatSize } from '../lib/formatSize'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ImagePreview } from './ImagePreview'
 import { PdfPreview } from './PdfPreview'
@@ -11,11 +12,6 @@ interface PreviewPanelProps {
   webMode: boolean
   /** A focused arrival: move keyboard focus into the pane (UI-SPEC "Accessibility Contract"). */
   autoFocus?: boolean
-}
-
-/** UI-SPEC "Size display": decimal units as Finder counts them; one decimal from 1 MB, whole KB below. */
-function formatSize(n: number): string {
-  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.round(n / 1000)} KB`
 }
 
 /** UI-SPEC: the receiving stack shows only if bytes are still arriving 300 ms after the header. */

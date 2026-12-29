@@ -80,7 +80,10 @@ type App struct {
 	daemonErr        atomic.Pointer[error] // non-nil when EnsureDaemon failed; atomic: Retry writes it while init reads it (IN-08)
 	quitting         atomic.Bool           // set first by QuitAll and shutdown: beforeClose allows exit and the poller never respawns (WR-04)
 	cliInstalling    atomic.Bool           // one Install Command-Line Tool… run at a time (11-REVIEW IN-01)
-	sftp             sftptab.Tabs          // the open SFTP tabs (app_sftp.go); they live and end with the app
+	sftp             sftptab.Tabs          // the open SFTP tabs (app_sftp.go), through sftpTabs(); they live and end with the app
+	sftpOnce         sync.Once
+	// setClipboardFunc is the text clipboard seam; nil means runtime.ClipboardSetText.
+	setClipboardFunc func(ctx context.Context, text string) error
 	// updates is the update state machine (app_update.go); set in NewApp.
 	updates *updater.Service
 	// updateAfter and updateNow are the update loop's timer and clock seams; nil means time.After and time.Now.

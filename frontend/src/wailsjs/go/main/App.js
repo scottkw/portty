@@ -20,6 +20,8 @@ export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession'
 export const OpenSFTPTab             = (connectionID, alias) => Call('main.App.OpenSFTPTab', [connectionID, alias])
 export const CloseSFTPTab            = (tab) => Call('main.App.CloseSFTPTab', [tab])
 export const OpenSFTPFolder          = (tab, side, where) => Call('main.App.OpenSFTPFolder', [tab, side, where])
+export const SFTPLinkTargets         = (tab, side, folder, items) => Call('main.App.SFTPLinkTargets', [tab, side, folder, items])
+export const CopySFTPPaths           = (tab, side, folder, items) => Call('main.App.CopySFTPPaths', [tab, side, folder, items])
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
 export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])

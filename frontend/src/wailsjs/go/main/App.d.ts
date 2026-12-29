@@ -139,6 +139,10 @@ export interface SFTPTabResult {
 export function OpenSFTPTab(connectionID: string, alias: string): Promise<SFTPTabResult>
 export function CloseSFTPTab(tab: string): Promise<void>
 export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
+/** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
+export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
+/** Rejects when a path isn't what it looks like, or an item is gone. */
+export function CopySFTPPaths(tab: string, side: string, folder: number, items: number[]): Promise<void>
 
 // Portty 29: the question to save what was typed at a sign-in. Never a secret. remote: the session runs
 // on another Mac. Neither rejects. AnswerSSHSave resolves to saved, done, locked, failed, expired or unreachable.

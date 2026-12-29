@@ -14,6 +14,11 @@ type local struct{ dir string }
 
 func (l local) home() (string, error)      { return l.dir, nil }
 func (local) join(dir, name string) string { return filepath.Join(dir, name) }
+func (local) parent(dir string) string     { return filepath.Dir(dir) }
+
+func (local) stat(path string) (fs.FileInfo, error)  { return os.Stat(path) }
+func (local) lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
+func (local) readlink(path string) (string, error)   { return os.Readlink(path) }
 
 func (local) list(dir string) (items []fs.FileInfo, more bool, err error) {
 	f, err := os.Open(dir)

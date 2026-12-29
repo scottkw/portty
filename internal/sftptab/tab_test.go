@@ -152,8 +152,8 @@ func TestFolder_StuckReadDoesNotBlock(t *testing.T) {
 	f := goTo(t, tab, Where{})
 
 	stuck := make(chan Problem, 2)
-	goStuck := func() {
-		_, p := tab.Go(Mac, Where{Folder: f.ID, Item: find(t, f, "stuck").ID})
+	goStuck := func(w Where) {
+		_, p := tab.Go(Mac, w)
 		stuck <- p
 	}
 	answer := func() {
@@ -167,15 +167,14 @@ func TestFolder_StuckReadDoesNotBlock(t *testing.T) {
 			t.Fatal("the stuck read still holds its call")
 		}
 	}
-	go goStuck()
+	go goStuck(Where{Folder: f.ID, Item: find(t, f, "stuck").ID})
 	<-reading
 	if got := goTo(t, tab, Where{Folder: f.ID, Item: find(t, f, "fine").ID}); got.Path != "~/fine" {
 		t.Errorf("the other folder: %+v", got)
 	}
 	answer()
 
-	f = goTo(t, tab, Where{})
-	go goStuck()
+	go goStuck(Where{Typed: "~/stuck"})
 	<-reading
 	tabs.Close(tab.ID)
 	answer()

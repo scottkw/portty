@@ -2,7 +2,7 @@
 // (30-UI-SPEC sections 2, 3 and 11). The bindings are fakes; drops, speech and the look are M-267's.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import React, { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPWhere } from '../../wailsjs/go/main/App'
@@ -121,6 +121,12 @@ describe('FilePane: what it shows', () => {
     await click(row('file2'))
     expect(status()).toBe('1 of 5 selected')
     expect(box.querySelector('.sftp-pane')!.textContent).toContain('This Mac')
+  })
+
+  it('shows the folder when React mounts it twice, as it does in development', async () => {
+    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" active /></StrictMode>) })
+    await settle()
+    expect(names()).toContain('Sites')
   })
 
   it('counts one item as one', async () => {
@@ -527,6 +533,19 @@ describe('FilePane: a folder that takes its time', () => {
     expect(field().value).toBe('~')
     await answer(ok(EMPTY))
     expect(field().value).toBe('~')
+    await click(row('file2'))
+    expect(chosen()).toEqual(['file2'])
+  })
+
+  it('lets go of a Refresh that hangs, too', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await show()
+    hold()
+    await press('r', cmd)
+    await wait(300)
+    expect(status()).toBe('Loading…')
+    await press('Escape')
+    expect(status()).toBe('5 items, 1 hidden')
     await click(row('file2'))
     expect(chosen()).toEqual(['file2'])
   })

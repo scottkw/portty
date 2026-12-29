@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -68,22 +69,31 @@ type Problem struct {
 // side is what both panes need of a file system. Paths use "/" on both.
 type side interface {
 	home() (string, error)
-	join(dir, name string) string
+	join(dir, name string) string // cleaned, so name can be a relative path
+	parent(dir string) string     // dir itself at the top
+	stat(path string) (fs.FileInfo, error)
+	lstat(path string) (fs.FileInfo, error)
+	readlink(path string) (string, error)
 	// list reads at most maxItems items, links as links; more says there are others.
 	list(dir string) (items []fs.FileInfo, more bool, err error)
 }
 
-// Tabs are the open SFTP tabs. The zero value works.
+// Tabs are the open SFTP tabs. The zero value works, and remembers no folder.
 type Tabs struct {
-	mu   sync.Mutex
-	next int
-	open map[string]*Tab
+	File string // where the last folders are kept; set before the first use
+
+	mu     sync.Mutex
+	next   int
+	open   map[string]*Tab
+	forgot map[string]bool // deleted connections, whose open tabs must not bring them back
 }
 
 // Tab is one SFTP tab.
 type Tab struct {
 	ID     string
 	Target sshconn.Target
+	tabs   *Tabs
+	key    string // the connection: id:{ID} or alias:{alias}
 	ctx    context.Context
 	close  context.CancelFunc
 	mac    *pane
@@ -95,7 +105,7 @@ func (t *Tabs) Open(target sshconn.Target, key string, home string) *Tab {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.next++
-	tab := &Tab{ID: "sftp-" + strconv.Itoa(t.next), Target: target, mac: &pane{side: local{home}, tilde: home}}
+	tab := &Tab{ID: "sftp-" + strconv.Itoa(t.next), Target: target, tabs: t, key: key, mac: &pane{side: local{home}, tilde: home}}
 	tab.ctx, tab.close = context.WithCancel(context.Background())
 	if t.open == nil {
 		t.open = map[string]*Tab{}
@@ -154,9 +164,11 @@ type entry struct{ name, kind string }
 
 // reading is what a read found.
 type reading struct {
-	path  string
-	items []fs.FileInfo
-	more  bool
+	path    string
+	items   []fs.FileInfo
+	more    bool
+	sel     string // the name of the item to select
+	missing string // the path that is gone, when this is home instead
 }
 
 var errGone = errors.New("it's no longer there")
@@ -191,8 +203,12 @@ func (t *Tab) Go(side string, w Where) (Folder, Problem) {
 		problem Problem
 	}
 	done := make(chan answer, 1) // an abandoned read must be able to end
+	last := ""
+	if w == (Where{}) {
+		last = t.tabs.last(t.key, side)
+	}
 	go func() {
-		found, problem := p.read(w, base)
+		found, problem := p.read(w, base, last)
 		done <- answer{found, problem}
 	}()
 	var a answer
@@ -201,34 +217,109 @@ func (t *Tab) Go(side string, w Where) (Folder, Problem) {
 	case <-ctx.Done():
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if ctx.Err() != nil {
+		p.mu.Unlock()
 		return Folder{}, Problem{Code: "cancelled"}
 	}
 	if a.problem.Code != "" {
+		p.mu.Unlock()
 		return Folder{}, a.problem
 	}
-	return p.show(a.found, base), Problem{}
+	shown := p.show(a.found, base)
+	p.mu.Unlock()
+	t.remember(side, a.found.path)
+	return shown, Problem{}
 }
 
-// read finds the folder w means. It runs without the pane's lock and changes nothing.
-func (p *pane) read(w Where, base *folder) (reading, Problem) {
-	if base == nil && w.Folder != 0 {
+// read finds the folder w means; last is the one to start in, "" for home. It
+// runs without the pane's lock and changes nothing.
+func (p *pane) read(w Where, base *folder, last string) (reading, Problem) {
+	if base == nil && (w.Folder != 0 || w.Up || w.Item != 0) {
 		return reading{}, failed(errGone, "")
 	}
 	switch {
+	case w.Typed != "":
+		return p.typed(w.Typed, base)
+	case w.Up:
+		up := p.side.parent(base.path)
+		if up == base.path {
+			return p.list(up)
+		}
+		return p.listWith(up, base.path)
 	case w.Item != 0:
+		return p.item(base, w.Item)
+	case w.Folder != 0:
+		items, more, err := p.side.list(base.path)
+		if gone(err) {
+			found, problem := p.home()
+			found.missing = base.path
+			return found, problem
+		}
+		return found(base.path, items, more, err)
+	}
+	if last != "" {
+		if found, problem := p.list(last); problem.Code == "" {
+			return found, problem
+		}
+	}
+	return p.home()
+}
+
+// typed opens a path the user wrote. The path of a file is its folder, with the file selected.
+func (p *pane) typed(text string, base *folder) (reading, Problem) {
+	dir, rest := "/", text
+	switch {
+	case text == "~" || strings.HasPrefix(text, "~/"):
+		home, err := p.side.home()
+		if err != nil {
+			return reading{}, failed(err, "")
+		}
+		dir, rest = home, text[1:]
+	case !strings.HasPrefix(text, "/"):
 		if base == nil {
 			return reading{}, failed(errGone, "")
 		}
-		item, ok := base.items[w.Item]
-		if !ok {
-			return reading{}, failed(errGone, "")
-		}
-		return p.list(p.side.join(base.path, item.name))
-	case w.Folder != 0:
-		return p.list(base.path)
+		dir = base.path
 	}
+	full := p.side.join(dir, rest)
+	info, err := p.side.stat(full)
+	switch {
+	case gone(err):
+		if at, err := p.side.lstat(full); err == nil && at.Mode()&fs.ModeSymlink != 0 {
+			return reading{}, named("broken_link", path.Base(full))
+		}
+		return reading{}, named("no_folder", text)
+	case err != nil:
+		return reading{}, failed(err, path.Base(full))
+	case info.IsDir():
+		return p.list(full)
+	}
+	return p.listWith(p.side.parent(full), full)
+}
+
+// item opens a folder, or follows a link. A link to a folder opens under its own
+// path, so Up goes back to it; one to a file is only selected.
+func (p *pane) item(base *folder, id int) (reading, Problem) {
+	item, ok := base.items[id]
+	if !ok {
+		return reading{}, failed(errGone, "")
+	}
+	full := p.side.join(base.path, item.name)
+	if item.kind == "link" {
+		info, err := p.side.stat(full)
+		switch {
+		case gone(err), errors.Is(err, syscall.ELOOP):
+			return reading{}, named("broken_link", item.name)
+		case err != nil:
+			return reading{}, failed(err, item.name)
+		case !info.IsDir():
+			return p.listWith(base.path, full)
+		}
+	}
+	return p.list(full)
+}
+
+func (p *pane) home() (reading, Problem) {
 	home, err := p.side.home()
 	if err != nil {
 		return reading{}, failed(err, "")
@@ -238,10 +329,90 @@ func (p *pane) read(w Where, base *folder) (reading, Problem) {
 
 func (p *pane) list(dir string) (reading, Problem) {
 	items, more, err := p.side.list(dir)
+	return found(dir, items, more, err)
+}
+
+// listWith lists dir with the item at full selected.
+func (p *pane) listWith(dir, full string) (reading, Problem) {
+	r, problem := p.list(dir)
+	if problem.Code != "" {
+		return r, problem
+	}
+	name := path.Base(full)
+	for _, i := range r.items {
+		if i.Name() == name {
+			r.sel = name
+			return r, problem
+		}
+	}
+	// macOS opens a name in other capitals or another form of an accent too.
+	if at, err := p.side.lstat(full); err == nil {
+		for _, i := range r.items {
+			if os.SameFile(at, i) {
+				r.sel = i.Name()
+				break
+			}
+		}
+	}
+	return r, problem
+}
+
+func found(dir string, items []fs.FileInfo, more bool, err error) (reading, Problem) {
 	if err != nil {
 		return reading{}, failed(err, path.Base(dir))
 	}
 	return reading{path: dir, items: items, more: more}, Problem{}
+}
+
+// LinkTargets reads where links of a folder point to, as shown: for the rows that
+// are drawn, since each one is a question to the server.
+func (t *Tab) LinkTargets(side string, folder int, items []int) map[int]string {
+	targets := map[int]string{}
+	p, f := t.kept(side, folder)
+	if f == nil {
+		return targets
+	}
+	for _, id := range items {
+		if item, ok := f.items[id]; ok && item.kind == "link" {
+			if target, err := p.side.readlink(p.side.join(f.path, item.name)); err == nil {
+				targets[id], _ = shown(target)
+			}
+		}
+	}
+	return targets
+}
+
+// Paths are the full paths of items, one per line. A path that isn't what it
+// looks like is refused: pasted into a terminal, a line break runs a command.
+func (t *Tab) Paths(side string, folder int, items []int) (string, error) {
+	p, f := t.kept(side, folder)
+	if f == nil {
+		return "", errGone
+	}
+	paths := make([]string, len(items))
+	for i, id := range items {
+		item, ok := f.items[id]
+		if !ok {
+			return "", errGone
+		}
+		full := p.side.join(f.path, item.name)
+		if _, exact := shown(full); !exact {
+			return "", errors.New("a name in it has characters that can't be shown")
+		}
+		paths[i] = full
+	}
+	return strings.Join(paths, "\n"), nil
+}
+
+// kept is a folder the page still has the ID of; nil when it is gone.
+func (t *Tab) kept(side string, id int) (*pane, *folder) {
+	p := t.pane(side)
+	if p == nil {
+		return nil, nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p, p.folder(id)
 }
 
 // folder is the kept folder id, nil when there is none. p.mu is held.
@@ -292,6 +463,10 @@ func (p *pane) show(found reading, base *folder) Folder {
 		}
 		f.ids[name], f.items[id] = id, entry{name, item.Kind}
 		out.Items = append(out.Items, item)
+	}
+	out.Select = f.ids[found.sel]
+	if found.missing != "" {
+		out.Missing = p.short(found.missing)
 	}
 	p.kept = []*folder{f}
 	if base != nil && base.id != f.id {
@@ -347,9 +522,22 @@ func bits(m fs.FileMode) int {
 	return b
 }
 
-func failed(err error, name string) Problem {
+func named(code, name string) Problem {
 	name, _ = shown(name)
-	return Problem{Code: "failed", Reason: reason(err), Name: name}
+	return Problem{Code: code, Name: name}
+}
+
+func failed(err error, name string) Problem {
+	if errors.Is(err, syscall.EPERM) { // no permission bits do this: it is macOS's privacy setting
+		return named("private", name)
+	}
+	p := named("failed", name)
+	p.Reason = reason(err)
+	return p
+}
+
+func gone(err error) bool {
+	return errors.Is(err, errGone) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // reason is err as the end of a sentence, in the words of UI-SPEC section 11 and
@@ -357,7 +545,7 @@ func failed(err error, name string) Problem {
 func reason(err error) string {
 	var no syscall.Errno
 	switch {
-	case errors.Is(err, errGone), errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+	case gone(err):
 		return errGone.Error()
 	case errors.Is(err, fs.ErrPermission):
 		return "you don't have permission"
