@@ -214,7 +214,7 @@ One rule set, in Go, used at save and again at connect; the sheet shows what it 
 | Host | contains `@` | **Put the user name in User.** |
 | Host | anything but letters, digits, `.` `-` `_` `:` (and `%` in an IPv6 address); spaces, quotes, `;` `$` `/` and line breaks included; up to 253 | **Enter only a host name or IP address, without spaces, options or commands.** |
 | User | starts with `-`, or anything but letters, digits, `.` `_` `-` `@` `+` | **Use only letters, numbers and . _ - @ + (not starting with a hyphen).** |
-| Port | not empty and not 1 to 65535 | **Enter a number from 1 to 65535.** |
+| Port | not empty and not 1 to 65535 | **Use 1 to 65535.** |
 | Key file | required with Key File | **Choose a key file.** |
 | Key file | not starting with `/` or `~/` | **Enter the full path, starting with / or ~/.** |
 | Key file | control characters, line breaks, `%` or `$` | **A key file path can't contain %, $ or line breaks.** |

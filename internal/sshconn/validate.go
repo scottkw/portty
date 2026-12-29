@@ -29,7 +29,7 @@ func ValidAlias(s string) bool {
 var fieldMessage = map[string]string{
 	"name":    "Use up to 64 characters, on one line.",
 	"host":    "Enter only a host name or IP address, without spaces, options or commands.",
-	"port":    "Enter a number from 1 to 65535.",
+	"port":    "Use 1 to 65535.",
 	"user":    "Use only letters, numbers and . _ - @ + (not starting with a hyphen).",
 	"auth":    "Choose Automatic, Key File or Password.",
 	"keyFile": "A key file path can't contain %, $ or line breaks.",

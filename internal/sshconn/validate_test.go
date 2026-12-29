@@ -32,7 +32,7 @@ const (
 	msgHostAt    = "Put the user name in User."
 	msgHost      = "Enter only a host name or IP address, without spaces, options or commands."
 	msgUser      = "Use only letters, numbers and . _ - @ + (not starting with a hyphen)."
-	msgPort      = "Enter a number from 1 to 65535."
+	msgPort      = "Use 1 to 65535."
 	msgKeyEmpty  = "Choose a key file."
 	msgKeyRoot   = "Enter the full path, starting with / or ~/."
 	msgKey       = "A key file path can't contain %, $ or line breaks."
