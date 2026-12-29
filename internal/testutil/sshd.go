@@ -46,6 +46,7 @@ type SSHD struct {
 
 	mu     sync.Mutex
 	conns  []net.Conn
+	closed int
 	shells []ssh.Channel
 	sizes  [][2]int
 	typed  bytes.Buffer
@@ -220,6 +221,9 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 					return
 				}
 				s.serve(c, cfg, o.Greeting)
+				s.mu.Lock()
+				s.closed++
+				s.mu.Unlock()
 			}()
 		}
 	}()
@@ -347,6 +351,20 @@ func (s *SSHD) Print(b string) {
 	for _, ch := range s.shells {
 		_, _ = io.WriteString(ch, b)
 	}
+}
+
+// Closed counts the connections that have ended.
+func (s *SSHD) Closed() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
+// Shells counts the shells ever started.
+func (s *SSHD) Shells() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.shells)
 }
 
 // Typed returns everything that reached a shell.

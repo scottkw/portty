@@ -394,6 +394,7 @@ func (c *stampConn) Read(p []byte) (int, error) {
 }
 
 type tickViewer struct {
+	conn     *websocket.Conn
 	mu       sync.Mutex
 	out      []byte
 	off      uint64
@@ -426,6 +427,7 @@ func (s *handoffScene) dialViewer(port int, id, resume string) *tickViewer {
 		s.t.Fatalf("dial viewer: %v", err)
 	}
 	conn.SetReadLimit(1 << 20)
+	v.conn = conn
 	s.t.Cleanup(func() { conn.CloseNow(); cancel() })
 	go func() {
 		defer close(v.done)
@@ -453,6 +455,11 @@ func (s *handoffScene) dialViewer(port int, id, resume string) *tickViewer {
 		}
 	}()
 	return v
+}
+
+// input types keys as a client does.
+func (v *tickViewer) input(keys string) error {
+	return v.conn.Write(context.Background(), websocket.MessageBinary, relay.MakeInputFrame([]byte(keys)))
 }
 
 func (v *tickViewer) state() ([]byte, uint64) {
@@ -1398,4 +1405,156 @@ func TestHandoff_SSHTextOverCap(t *testing.T) {
 	if got := api.engine.ListSessions(); len(got) != 0 {
 		t.Errorf("sessions = %+v, want none", got)
 	}
+}
+
+// sshHistory is the session's whole history as c's daemon holds it.
+func sshHistory(t *testing.T, c *DaemonClient, id string) string {
+	t.Helper()
+	lines, err := c.GetSessionTailLines(id, 200)
+	if err != nil {
+		t.Fatalf("history: %v", err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// trackPid has the scene's cleanup stop the session's process.
+func (s *handoffScene) trackPid(id string) {
+	s.t.Helper()
+	sess, ok := s.old.engine.registry.Get(id)
+	if !ok {
+		s.t.Fatal("no session")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.extraPids = append(s.extraPids, sess.Pid())
+}
+
+// SSHT-02: a signed-in SSH session goes through a handoff. The server sees one
+// connection all along, and what is printed and typed before, during and after
+// arrives once and in order. A real bundle swap is M-253.
+func TestHandoff_LiveSSHSession(t *testing.T) {
+	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	s := newHandoffScene(t, tickScript(false))
+	id := createSSH(t, s.client)
+	s.trackPid(id)
+	waitOutput(t, s.client, id, "ready")
+	before := listByID(t, s.client)[id]
+
+	viewer := s.dialViewer(s.old.relayPort, id, "")
+	typeKeys := func(v *tickViewer, keys string) {
+		if err := v.input(keys); err != nil {
+			t.Errorf("type %q: %v", keys, err)
+		}
+	}
+	srv.Print("OUT-before\r\n")
+	waitOutput(t, s.client, id, "OUT-before")
+	typeKeys(viewer, "typed-before ")
+	waitOutput(t, s.client, id, "typed-before ")
+
+	// The old daemon is stopped here with every hub frozen.
+	var frozen atomic.Bool
+	s.setFault(func(side, step string) error {
+		if side+":"+step != "old:after-freeze" {
+			return nil
+		}
+		frozen.Store(true)
+		typeKeys(viewer, "typed-during ")
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && !strings.Contains(srv.Typed(), "typed-during "); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		srv.Print("OUT-during ")
+		return nil
+	})
+	n, code := s.takeover(BuildVersion)
+	if code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+	if !frozen.Load() {
+		t.Fatal("nothing happened during the handoff")
+	}
+	fresh := NewDaemonClient(s.socket)
+
+	after := s.dialViewer(n.relayPort, id, "")
+	typeKeys(after, "typed-after ")
+	waitOutput(t, fresh, id, "typed-after ")
+	srv.Print("\r\nOUT-after\r\n")
+	waitOutput(t, fresh, id, "OUT-after")
+
+	if got, want := srv.Typed(), "typed-before typed-during typed-after "; got != want {
+		t.Errorf("the server got %q, want %q", got, want)
+	}
+	history := sshHistory(t, fresh, id)
+	for _, mark := range []string{"ready", "OUT-before", "typed-before", "OUT-during", "typed-during", "typed-after", "OUT-after"} {
+		if n := strings.Count(history, mark); n != 1 {
+			t.Errorf("%q is %d times in the history: %q", mark, n, history)
+		}
+	}
+	var at []int
+	for _, mark := range []string{"ready", "OUT-before", "typed-before", "typed-during", "typed-after", "OUT-after"} {
+		at = append(at, strings.Index(history, mark))
+	}
+	if !slices.IsSorted(at) {
+		t.Errorf("out of order %v: %q", at, history)
+	}
+	if srv.Closed() != 0 || srv.Shells() != 1 {
+		t.Errorf("the server saw %d disconnects and %d shells, want 0 and 1", srv.Closed(), srv.Shells())
+	}
+
+	got := listByID(t, fresh)[id]
+	if got.State != "running" || got.Name != before.Name || got.SSH == nil || before.SSH == nil || *got.SSH != *before.SSH {
+		t.Errorf("after = %+v (%+v), before %+v (%+v)", got, got.SSH, before, before.SSH)
+	}
+	hub, ok := n.engine.manager.Get(id)
+	if !ok {
+		t.Fatal("no hub after the handoff")
+	}
+	if unlocked(hub) {
+		t.Error("the handoff unlocked the SSH session")
+	}
+
+	if err := hub.Resize(101, 33); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the new size at the server", 5*time.Second, func() bool {
+		sizes := srv.Sizes()
+		return len(sizes) > 0 && sizes[len(sizes)-1] == [2]int{101, 33}
+	})
+	if err := fresh.KillSession(id); err != nil {
+		t.Fatalf("End Session: %v", err)
+	}
+	waitFor(t, "the server connection to end", 5*time.Second, func() bool { return srv.Closed() == 1 })
+	if _, ok := listByID(t, fresh)[id]; ok {
+		t.Error("the ended session is still listed")
+	}
+}
+
+// SSHT-02: a session waiting on its closing line survives a handoff, and Return
+// still closes it.
+func TestHandoff_HeldSSHSession(t *testing.T) {
+	const closing = "Press Return to close this tab."
+	testutil.ScratchSSH(t, "Host box\n  HostName 127.0.0.1\n  Port 1\n")
+	s := newHandoffScene(t, tickScript(false))
+	id := createSSH(t, s.client)
+	s.trackPid(id)
+	waitOutput(t, s.client, id, closing)
+
+	n, code := s.takeover(BuildVersion)
+	if code != takeoverCommitted {
+		t.Fatalf("runTakeover = %d, want 0 (events %v)", code, s.events)
+	}
+	s.waitExit(s.oldExits, "old daemon", 0)
+	fresh := NewDaemonClient(s.socket)
+
+	if history := sshHistory(t, fresh, id); strings.Count(history, closing) != 1 || !strings.Contains(history, "Connection refused") {
+		t.Errorf("history after the handoff: %q", history)
+	}
+	if got := listByID(t, fresh)[id].State; got != "running" {
+		t.Fatalf("state = %q before Return, want running", got)
+	}
+	v := s.dialViewer(n.relayPort, id, "")
+	if err := v.input("\r"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the session to stop", 5*time.Second, func() bool { return listByID(t, fresh)[id].State == "stopped" })
 }
