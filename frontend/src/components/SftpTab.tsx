@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
-import { CancelSFTPConnect, ConnectSFTP, ReconnectSFTP, type SFTPFolder, type SFTPState } from '../wailsjs/go/main/App'
+import {
+  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPState,
+} from '../wailsjs/go/main/App'
 import { FilePane, type MoveRequest } from './FilePane'
+import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
 import { TransferList } from './TransferList'
@@ -17,10 +21,12 @@ interface SftpTabProps {
   state?: SFTPState
   /** It is the tab in front. */
   active: boolean
-  /** Shows what of a folder's row wasn't copied. */
-  onDetails: (row: number, name: string) => void
+  /** Shows what of a folder's row wasn't copied, or wasn't deleted: then deleted is how many items that was about. */
+  onDetails: (row: number, name: string, deleted: number) => void
   /** Asks where to move items of a pane; null takes the question back. */
-  onMove: (m: MoveRequest | null) => void
+  onAsk: (m: MoveRequest | null) => void
+  /** No other dialog comes before the question of a delete. */
+  asks: boolean
 }
 
 /** What a failed connection says: before and after ssh's own text. */
@@ -66,8 +72,52 @@ function LinkStrip({ tab, server, state }: { tab: string; server: string; state:
   )
 }
 
+interface DeleteQuestionProps {
+  server: string
+  count: SFTPCount
+  onDelete: () => void
+  onStop: () => void
+}
+
+/** The question before a delete on the server (30-UI-SPEC section 7). The number is what Go counted until now. */
+function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionProps): React.ReactElement {
+  const items = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`
+  const all = items(c.items + c.of)
+  const more = c.of - c.names.length
+  let found = ''
+  if (c.done && c.reason) found = `Portty couldn't look into every folder: ${c.reason}. It found ${all}; there may be more.`
+  else if (c.done && c.kind === 'folder' && c.items === 0) found = 'The folder is empty.'
+  else if (c.done && c.folders) found = `With everything inside, that's ${all}, hidden ones included.`
+  const what = c.of > 1 ? `${c.of.toLocaleString()} Items` : ({ file: 'File', folder: 'Folder', link: 'Link' }[c.kind] ?? 'Item')
+  return (
+    <RegenerateKeyModal
+      isOpen
+      titleId="sftp-delete-title"
+      title={c.of === 1 ? `Delete “${c.names[0]}”?` : `Delete ${items(c.of)}?`}
+      body={(
+        <>
+          {`${c.of === 1 ? '' : `${items(c.of)} in `}“${c.path}” on ${server} will be deleted. The server has no Trash, so this can't be undone.`}
+          {c.of > 1 && c.names.map((name, i) => <React.Fragment key={i}><br />{name}</React.Fragment>)}
+          {c.of > 1 && more > 0 && <><br />{`…and ${more.toLocaleString()} more`}</>}
+          {!c.done && c.folders && <><br />{`Counting what's inside… ${c.items.toLocaleString()} so far.`}</>}
+          {found && <br />}
+          <span role="status">{found}</span>
+          {c.links && <><br />Links are deleted, not what they point to.</>}
+        </>
+      )}
+      confirmLabel={c.reason ? 'Delete Anyway' : `Delete ${what}`}
+      actingLabel="Deleting…"
+      cancelLabel="Cancel"
+      destructive
+      confirmDisabled={!c.done}
+      onConfirm={async () => onDelete()}
+      onCancel={onStop}
+    />
+  )
+}
+
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onMove }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, asks }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -113,7 +163,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
   }
   const failed = link === 'failed' ? failure(state!.error, server) : null
   const linkText = `${tab}-link`
-  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, onMove, notNow: link === 'up' ? undefined : linkText }
+  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, onAsk, notNow: link === 'up' ? undefined : linkText }
   const touched = () => { busyRef.current = true }
 
   const panes = (
@@ -192,7 +242,16 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
   return (
     <div className="sftp-tab" {...clicks}>
       {panes}
-      {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails} />}
+      {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails}
+        onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} />}
+      {state?.count && active && asks && createPortal(
+        <DeleteQuestion
+          key={state.count.id}
+          server={server}
+          count={state.count}
+          onDelete={() => serverPane.current?.started(DeleteSFTPItems(tab, state.count!.id), 'delete')}
+          onStop={() => void StopSFTPDelete(tab, state.count!.id)}
+        />, document.body)}
       {drag?.what && (
         <div ref={labelRef} className="sftp-drag" aria-hidden="true">
           <div className="sftp-drag__line">{drag.what}</div>

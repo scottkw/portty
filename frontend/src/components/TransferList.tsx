@@ -1,6 +1,7 @@
-// Portty 30 (SFTP-03, SFTP-04): the transfers of an SFTP tab, under both panes (30-UI-SPEC section 5).
+// Portty 30 (SFTP-03, SFTP-04, SFTP-07): the transfers of an SFTP tab, under both panes (30-UI-SPEC section 5),
+// and the deletes on its server (section 7).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDownTrayIcon, ArrowUpTrayIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import {
   CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers,
   type SFTPTotals, type SFTPTransfer,
@@ -22,7 +23,7 @@ export function rowText(r: SFTPTransfer): string {
   return `${text}. An unfinished copy may be left as “${r.part}”.`
 }
 
-const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+const amount = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
 
 /** What a folder's row says where it differs from a file's. */
 function folderText(r: SFTPTransfer): string | null {
@@ -30,26 +31,38 @@ function folderText(r: SFTPTransfer): string | null {
   switch (r.state) {
     case 'running':
     case 'stalled':
-      if (!r.reading) return `${r.filesDone.toLocaleString()} of ${count(r.files, 'file')}, ${going}`
-      return `${count(r.files, 'file')}, ${formatSize(r.size)}${r.state === 'stalled' ? `, ${going}` : ''}` // nothing is copied yet: no speed
-    case 'cancelled': return `Cancelled after ${count(r.filesDone, 'file')}`
-    case 'partly': return `${r.filesDone.toLocaleString()} of ${count(r.files, 'file')} copied, ${r.failed.toLocaleString()} failed`
+      if (!r.reading) return `${r.filesDone.toLocaleString()} of ${amount(r.files, 'file')}, ${going}`
+      return `${amount(r.files, 'file')}, ${formatSize(r.size)}${r.state === 'stalled' ? `, ${going}` : ''}` // nothing is copied yet: no speed
+    case 'cancelled': return `Cancelled after ${amount(r.filesDone, 'file')}`
+    case 'partly': return `${r.filesDone.toLocaleString()} of ${amount(r.files, 'file')} copied, ${r.failed.toLocaleString()} failed`
     case 'done': {
       const left = r.links + r.skipped
-      return `Done, ${count(r.filesDone, 'file')}, ${formatSize(r.size)}${left > 0 ? `, ${count(left, r.skipped > 0 ? 'item' : 'link')} skipped` : ''}`
+      return `Done, ${amount(r.filesDone, 'file')}, ${formatSize(r.size)}${left > 0 ? `, ${amount(left, r.skipped > 0 ? 'item' : 'link')} skipped` : ''}`
     }
+  }
+  return null
+}
+
+function deleteText(r: SFTPTransfer): string | null {
+  switch (r.state) {
+    case 'running':
+    case 'stalled': return `Deleting, ${r.filesDone.toLocaleString()} of ${amount(r.files, 'item')}${r.state === 'stalled' ? ', Waiting for the server' : ''}`
+    case 'cancelled': return `Cancelled after ${amount(r.filesDone, 'item')}`
+    case 'partly': return `${r.filesDone.toLocaleString()} of ${amount(r.files, 'item')} deleted, ${r.failed.toLocaleString()} failed`
+    case 'done': return `Deleted, ${amount(r.files, 'item')}`
   }
   return null
 }
 
 /** Whether there is more to say about a folder than its row does. */
 function hasDetails(r: SFTPTransfer): boolean {
+  if (r.kind === 'delete') return r.state === 'partly'
   if (!r.folder || !(r.failed || r.links || r.skipped || r.part)) return false
   return r.state === 'done' || r.state === 'partly' || r.state === 'cancelled' || (r.state === 'failed' && r.files > 0)
 }
 
 function stateText(r: SFTPTransfer): string {
-  const text = r.folder ? folderText(r) : null
+  const text = r.kind === 'delete' ? deleteText(r) : r.folder ? folderText(r) : null
   if (text !== null) return text
   switch (r.state) {
     case 'waiting': return 'Waiting'
@@ -69,7 +82,13 @@ function headerText(t: SFTPTotals): string {
   const done = `${t.done.toLocaleString()} of ${t.rows.toLocaleString()} done`
   if (t.unfinished > 0) return t.size > 0 ? `${done}, ${progress(t.bytes, t.size)}, ${speed(t.speed)}` : done
   if (t.failed > 0) return `${done}, ${t.failed.toLocaleString()} failed`
-  return t.retry > 0 ? done : 'Done'
+  return t.retry + t.stopped > 0 ? done : 'Done'
+}
+
+const KINDS: Record<string, { label: string; Icon: typeof TrashIcon }> = {
+  upload: { label: 'Upload', Icon: ArrowUpTrayIcon },
+  download: { label: 'Download', Icon: ArrowDownTrayIcon },
+  delete: { label: 'Delete', Icon: TrashIcon },
 }
 
 interface TransferListProps {
@@ -81,11 +100,13 @@ interface TransferListProps {
   connected: boolean
   /** The list went while it had the focus. */
   onGone: () => void
-  /** Shows what of a folder's row wasn't copied. */
-  onDetails: (row: number, name: string) => void
+  /** Shows what of a folder's row wasn't copied, or wasn't deleted: then deleted is how many items that was about. */
+  onDetails: (row: number, name: string, deleted: number) => void
+  /** Asks whether to delete what a delete left; what is its name for a message. */
+  onDeleteAgain: (row: number, name: string) => void
 }
 
-export function TransferList({ tab, totals, connected, onGone, onDetails }: TransferListProps): React.ReactElement {
+export function TransferList({ tab, totals, connected, onGone, onDetails, onDeleteAgain }: TransferListProps): React.ReactElement {
   const [shown, setShown] = useState<{ first: number; rows: SFTPTransfer[] }>({ first: 0, rows: [] })
   const [top, setTop] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
@@ -167,26 +188,31 @@ export function TransferList({ tab, totals, connected, onGone, onDetails }: Tran
           <div ref={rowsRef} className="sftp-transfers__rows" role="list" aria-label="Transfers" tabIndex={0} style={{ height }} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
             <div className="sftp-list__rows" style={{ height: totals.rows * ROW_HEIGHT }}>
               {shown.rows.map((r, i) => {
-                const Icon = r.kind === 'upload' ? ArrowUpTrayIcon : ArrowDownTrayIcon
+                const { label, Icon } = KINDS[r.kind]
+                const name = r.name || amount(r.of, 'item')
+                const [size, bytes] = r.kind === 'delete' ? [r.files, r.filesDone] : [r.size, r.bytes]
                 const text = rowText(r)
                 const moving = r.state === 'running' || r.state === 'stalled' || r.state === 'asking'
                 return (
                   <div key={r.id} className="sftp-row" role="listitem" aria-posinset={shown.first + i + 1} aria-setsize={totals.rows} style={{ top: (shown.first + i) * ROW_HEIGHT }}>
-                    <Icon className="sftp-row__icon" role="img" aria-label={r.kind === 'upload' ? 'Upload' : 'Download'} />
-                    <span className="sftp-row__name" title={r.from}>{r.name}</span>
+                    <Icon className="sftp-row__icon" role="img" aria-label={label} />
+                    <span className="sftp-row__name" title={r.from}>{name}</span>
                     <span className={`sftp-row__detail sftp-transfers__state${r.part ? ' sftp-transfers__state--part' : ''}`} title={text}>{text}</span>
                     {/* The text says the same. */}
-                    {moving && <progress className="preview-receiving__bar" aria-hidden="true" {...(r.reading ? {} : { max: Math.max(1, r.size), value: r.bytes })} />}
+                    {moving && <progress className="preview-receiving__bar" aria-hidden="true" {...(r.reading ? {} : { max: Math.max(1, size), value: bytes })} />}
                     {(moving || r.state === 'waiting') && (
-                      <button type="button" className="tab-bar__icon-button" aria-label={`Cancel ${r.name}`} title="Cancel" onClick={() => void CancelSFTPTransfers(tab, [r.id])}>
+                      <button type="button" className="tab-bar__icon-button" aria-label={`Cancel ${name}`} title="Cancel" onClick={() => void CancelSFTPTransfers(tab, [r.id])}>
                         <XMarkIcon aria-hidden="true" />
                       </button>
                     )}
                     {r.retry && (
                       <button type="button" className="button button--secondary" aria-label={`Retry ${r.name}`} aria-disabled={!connected || undefined} onClick={() => retry([r.id])}>Retry</button>
                     )}
+                    {r.kind === 'delete' && (r.state === 'partly' || r.state === 'failed') && (
+                      <button type="button" className="button button--secondary" aria-label={`Delete Again ${name}`} aria-disabled={!connected || undefined} onClick={() => { if (connected) onDeleteAgain(r.id, r.name) }}>Delete Again…</button>
+                    )}
                     {hasDetails(r) && (
-                      <button type="button" className="button button--secondary" aria-label={`Details ${r.name}`} onClick={() => onDetails(r.id, r.name)}>Details…</button>
+                      <button type="button" className="button button--secondary" aria-label={`Details ${name}`} onClick={() => onDetails(r.id, r.name, r.of)}>Details…</button>
                     )}
                   </div>
                 )

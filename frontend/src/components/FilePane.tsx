@@ -14,8 +14,8 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers, UploadDroppedFiles,
-  type SFTPChanged, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
+  CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers,
+  TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
@@ -69,6 +69,15 @@ function moveProblem({ problem: p, failed }: SFTPChanged, n: number, name: strin
   }
   if (n === 1) return `${some} ${p.reason}.`
   return p.name ? `${some}. “${p.name}”: ${p.reason}.` : `${some}: ${p.reason}.`
+}
+
+/** What of n items isn't in the Trash; name is the item's when it is one. */
+function trashProblem({ problem: p, failed }: SFTPChanged, n: number, name: string): string {
+  if (p.code === 'private') return problemText(p, p.name)
+  const some = `${failed.toLocaleString()} of ${n.toLocaleString()} items ${failed === 1 ? "wasn't" : "weren't"}`
+  if (p.code === 'no_trash') return `This disk has no Trash, so ${n === 1 ? `“${name}” wasn't` : some} deleted.`
+  if (n === 1) return `Couldn't move “${name}” to the Trash: ${p.reason}. It wasn't deleted.`
+  return `${some} moved to the Trash: ${p.reason}. ${failed === 1 ? "It wasn't" : "They weren't"} deleted.`
 }
 
 const failure = (err: unknown): SFTPChanged => ({ problem: { code: 'failed', reason: err instanceof Error ? err.message : String(err), name: '' }, select: 0, failed: 0 })
@@ -183,7 +192,7 @@ interface FilePaneProps {
   /** Id of the text that says why nothing can be copied now. */
   notNow?: string
   /** Asks where to move items; null takes the question back. */
-  onMove: (m: MoveRequest | null) => void
+  onAsk: (m: MoveRequest | null) => void
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
   /** What a drag needs of this pane. */
@@ -198,7 +207,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got, handle, drop, offered, onPress }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -339,7 +348,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       finish()
       setMessage(null)
       setNaming(null)
-      onMove(null)
+      onAsk(null)
       if (document.activeElement?.closest('[role="menu"]')) listRef.current?.focus()
       setMenu(null)
     } else {
@@ -516,7 +525,33 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   }
   const askMove = (items: SFTPItem[]) => {
     if (!folder) return
-    onMove({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
+    onAsk({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
+  }
+
+  // One at a time: a second ⌘⌫ would only find that the items are gone.
+  const removing = useRef(false)
+  const toTrash = async (items: SFTPItem[]) => {
+    if (!folder) return
+    const c = await TrashSFTPItems(tab, folder.id, items.map((i) => i.id)).catch(failure)
+    const { code } = c.problem
+    if (code === 'cancelled') return
+    const failed = c.failed || (code ? items.length : 0)
+    setMessage(code ? trashProblem({ ...c, failed }, items.length, items[0].name) : null)
+    if (failed < items.length) await goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: 0 })
+  }
+  // The question itself comes with the tab's state. name is empty for several items.
+  const askDelete = async (asked: Promise<SFTPCountResult>, name: string) => {
+    const { problem: { code, reason } } = await asked.catch(failure)
+    if (code === 'cancelled' || downRef.current) return
+    if (code === 'home_folder') setMessage("Portty doesn't delete your home folder on the server, or a folder that contains it.")
+    else setMessage(code ? `Couldn't delete ${name ? `“${name}”` : 'the items'}: ${reason}.` : null)
+  }
+  const remove = async () => {
+    if (still || !folder || chosen.length === 0 || removing.current) return
+    removing.current = true
+    if (side === 'mac') await toTrash(chosen)
+    else await askDelete(CountSFTPDelete(tab, folder.id, chosen.map((i) => i.id)), chosen.length === 1 ? chosen[0].name : '')
+    removing.current = false
   }
 
   useImperativeHandle(handle, () => ({
@@ -529,6 +564,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       if (wrong) setMessage(wrong)
     },
     upload: (paths, to) => void started(UploadDroppedFiles(tab, paths, to), 'upload'),
+    deleteAgain: (row, name) => void askDelete(CountSFTPDeleteAgain(tab, row), name),
+    started: (asked, word) => void started(asked, word),
   }))
   const pressRow = (e: React.PointerEvent, item: SFTPItem) => {
     if (e.button !== 0 || e.metaKey || e.shiftKey || e.ctrlKey || e.altKey || still) return
@@ -566,7 +603,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       label: items.length === 1 ? 'Move…' : `Move ${items.length.toLocaleString()} Items…`,
       onSelect: () => { next.current = () => askMove(items) }, separatorBefore: items.length > 1,
     })
-    return [...menu, paths].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
+    const n = `${items.length.toLocaleString()} Items`
+    const gone: ContextMenuItem = {
+      label: side === 'mac' ? (items.length === 1 ? 'Move to Trash' : `Move ${n} to Trash`) : (items.length === 1 ? 'Delete…' : `Delete ${n}…`),
+      hint: '⌘⌫', onSelect: () => void remove(), separatorBefore: true,
+    }
+    return [...menu, paths, gone].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
   }
 
   const clickRow = (e: React.MouseEvent, i: number) => {
@@ -628,6 +670,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       } else if (key === 'ArrowUp') {
         e.preventDefault()
         if (!e.repeat) up()
+      } else if (key === 'Backspace') {
+        if (take() && !e.repeat) void remove()
       }
       return
     }

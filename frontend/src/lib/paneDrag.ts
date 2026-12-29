@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as Click, type PointerEvent as Press, type RefObject } from 'react'
-import type { SFTPFolder, SFTPItem, SFTPTarget } from '../wailsjs/go/main/App'
+import type { SFTPFolder, SFTPItem, SFTPProblem, SFTPTarget } from '../wailsjs/go/main/App'
 import { OnFileDrop, OnFileDropOff } from '../wailsjs/wailsjs/runtime/runtime'
 
 export type Side = 'mac' | 'server'
@@ -39,7 +39,7 @@ export function dropMeaning(from: Side | 'finder', items: SFTPItem[], over: Over
   }
 }
 
-/** What a drag needs of a pane, as it is on the screen now. */
+/** What a drag and the transfer list need of a pane, as it is on the screen now. */
 export interface PaneHandle {
   folder: SFTPFolder | null
   /** Nothing in the list can be used. */
@@ -49,6 +49,10 @@ export interface PaneHandle {
   move: (items: SFTPItem[], to: SFTPTarget) => void
   /** Uploads files that another app dropped. */
   upload: (paths: string[], to: SFTPTarget) => void
+  /** Asks about what the delete row left; name is empty for several items. */
+  deleteAgain: (row: number, name: string) => void
+  /** Says why something with this name didn't start. */
+  started: (asked: Promise<SFTPProblem>, word: string) => void
 }
 
 const START_PX = 4

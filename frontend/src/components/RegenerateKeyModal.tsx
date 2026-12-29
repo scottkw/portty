@@ -20,6 +20,8 @@ interface RegenerateKeyModalProps {
   titleId?: string
   /** Portty 02-08: the confirm button uses the destructive fill (End Session). */
   destructive?: boolean
+  /** Portty 30-07: nothing can be confirmed yet; Cancel works. */
+  confirmDisabled?: boolean
 }
 
 /**
@@ -44,6 +46,7 @@ function RegenerateKeyModal({
   cancelLabel = 'Keep Links',
   titleId = 'regen-key-title',
   destructive = false,
+  confirmDisabled = false,
 }: RegenerateKeyModalProps): React.ReactElement | null {
   const [acting, setActing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,7 +107,7 @@ function RegenerateKeyModal({
           <button
             className={`button ${destructive ? 'button--destructive' : 'button--primary'}`}
             data-dialog-primary=""
-            disabled={acting}
+            disabled={acting || confirmDisabled}
             onClick={() => void handleConfirm()}
           >
             {acting ? actingLabel : confirmLabel}

@@ -390,7 +390,7 @@ describe('FilePane: keys in the list', () => {
     for (const [key, mods] of [
       ['Enter', cmd], ['Tab', {}], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd], ['v', cmd], ['x', cmd], ['z', cmd], ['z', { ...cmd, ...shift }],
       ['t', cmd], ['w', cmd], [',', cmd], ['h', cmd], ['q', cmd], ['m', cmd], ['s', { ...cmd, ctrlKey: true }], ['f', { ...cmd, ctrlKey: true }],
-      ['v', { ...cmd, ...shift, altKey: true }], ['Backspace', cmd], ['Backspace', {}], ['n', cmd], ['i', cmd], ['a', { ctrlKey: true }],
+      ['v', { ...cmd, ...shift, altKey: true }], ['Backspace', { ...cmd, ...shift }], ['Backspace', {}], ['n', cmd], ['i', cmd], ['a', { ctrlKey: true }],
       ['c', { ...cmd, ...shift }], ['r', { ...cmd, ...shift }], ['a', { ...cmd, altKey: true }],
     ] as [string, KeyboardEventInit][]) {
       expect([key, mods, await press(key, mods)]).toEqual([key, mods, false])

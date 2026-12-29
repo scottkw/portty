@@ -281,8 +281,8 @@ function App(): React.ReactElement {
   const [sftpStates, setSftpStates] = useState<Record<string, SFTPState>>({})
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
-  const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string } | null>(null)
-  const [sftpMove, setSftpMove] = useState<MoveRequest & { tab: string } | null>(null)
+  const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
+  const [sftpAsk, setSftpAsk] = useState<MoveRequest & { tab: string } | null>(null)
   // The SFTP tab whose close waits for a yes, with its unfinished transfers.
   const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number } | null>(null)
   const sftpCloseRef = useRef(sftpClose)
@@ -771,7 +771,7 @@ function App(): React.ReactElement {
     removeTabState(id)
     setSftpStates((prev) => without(prev, sftp))
     setSftpDetails((prev) => (prev?.tab === sftp ? null : prev))
-    setSftpMove((prev) => (prev?.tab === sftp ? null : prev))
+    setSftpAsk((prev) => (prev?.tab === sftp ? null : prev))
   }, [removeTabState])
 
   // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
@@ -1572,11 +1572,13 @@ function App(): React.ReactElement {
     const s = sftpStates[sftp.id]
     return s?.server ? { ...sftp, server: s.server, port: s.port } : sftp
   }
-  const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question, conflict: sftpStates[saveTab.sftp.id]?.conflict }
+  const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question, conflict: sftpStates[saveTab.sftp.id]?.conflict, count: sftpStates[saveTab.sftp.id]?.count }
+  // Of a name that exists and a delete the one that was asked first: the other must not slip under a click meant for it.
+  const deleteFirst = !!asking?.count && !(asking.conflict && asking.conflict.id < asking.count.id)
   const otherDialog = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
     sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
   otherDialogRef.current = otherDialog
-  const dialogOpen = otherDialog || sftpDetails !== null || sftpMove !== null || sftpClose !== null
+  const dialogOpen = otherDialog || sftpDetails !== null || sftpAsk !== null || sftpClose !== null
   const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
     const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
     return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
@@ -1626,7 +1628,7 @@ function App(): React.ReactElement {
       <div className="app__content">
         <TabBar
           tabs={tabs.map((t) => ({
-            ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!(sftpStates[t.sftp.id]?.question || sftpStates[t.sftp.id]?.conflict),
+            ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!(sftpStates[t.sftp.id]?.question || sftpStates[t.sftp.id]?.conflict || sftpStates[t.sftp.id]?.count),
             sftp: t.sftp && sftpNow(t.sftp),
           }))}
           activeId={activeId}
@@ -1988,8 +1990,9 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="sftp">
-                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} onDetails={(row, name) => setSftpDetails({ tab: id, row, name })}
-                  onMove={(m) => setSftpMove((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
+                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} asks={deleteFirst && !dialogOpen}
+                  onDetails={(row, name, deleted) => setSftpDetails({ tab: id, row, name, deleted })}
+                  onAsk={(m) => setSftpAsk((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
               </ErrorBoundary>
             </div>
           )
@@ -2063,7 +2066,7 @@ function App(): React.ReactElement {
           onAnswer={(ok, answer) => void AnswerSFTPQuestion(asking.id, asking.question!.id, ok, answer)}
         />
       )}
-      {asking?.conflict && !asking.question && !dialogOpen && (
+      {asking?.conflict && !asking.question && !deleteFirst && !dialogOpen && (
         <ConflictDialog
           key={`${asking.id} ${asking.conflict.id}`}
           conflict={asking.conflict}
@@ -2071,7 +2074,7 @@ function App(): React.ReactElement {
         />
       )}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
-      {sftpMove && <MoveDialog {...sftpMove} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpMove(null)} />}
+      {sftpAsk && <MoveDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />}
       <RegenerateKeyModal
         isOpen={sftpClose !== null && !showQuitModal && restartPrompt === 0}
         titleId="close-sftp-title"
