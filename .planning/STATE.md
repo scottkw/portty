@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 30
 current_phase_name: SFTP Browser and Transfers
 status: executing
-stopped_at: "Completed 30-02-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-29T16:09:11.328Z"
+stopped_at: "Completed 30-03-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-29T16:59:48.676Z"
 last_activity: 2026-12-29
-last_activity_desc: 30-02 done; the server's files and sign-in dialogs
-state_head: 90dbc01b25247f195cdcfde0acf5bef1a97ce819
+last_activity_desc: 30-03 done; saved sign-ins and Reconnect in an SFTP tab
+state_head: d4a6ff16e67518a5b7fd088072bbeb8e2b83e270
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 27
-  completed_plans: 19
+  completed_plans: 20
   percent: 17
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 30 (SFTP Browser and Transfers) — EXECUTING
-Plan: 2 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
-Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-03 next
-Last activity: 2026-12-29 — 30-02 done: the server's files and sign-in dialogs
+Plan: 3 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-04 next
+Last activity: 2026-12-29 — 30-03 done: saved sign-ins and Reconnect in an SFTP tab
 
 Progress: [██░░░░░░░░] 17%
 
@@ -187,6 +187,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 29 P06 | 160min | 4 tasks | 18 files |
 | Phase 30 P01 | 66min | 3 tasks | 35 files |
 | Phase 30 P02 | 36min | 3 tasks | 35 files |
+| Phase 30 P03 | 27min | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -471,6 +472,8 @@ Recent decisions affecting current work:
 - [Phase 30]: The page names SFTP folders and items by ID only; the raw names stay in the app's Go part (30-01)
 - [Phase 30]: One ssh start (prepare) serves the terminal and SFTP; a question reaches a dialog only from Portty's own helper below that tab's ssh, and saved secrets keep Phase 29's stricter check (30-02)
 - [Phase 30]: Go sends an SFTP tab's whole state on every change (sftp:state); the page answers questions by number (30-02)
+- [Phase 30]: The question to save an SFTP tab's sign-in lives and is answered in the app; no socket, route or other viewer sees it (30-03)
+- [Phase 30]: An SFTP tab's state carries the server of its newest attempt; a changed host key at a reconnect takes the list away, every other failure keeps it (30-03)
 
 ### Pending Todos
 
@@ -650,8 +653,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T16:09:11.328Z
-Stopped at: Completed 30-02-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-29T16:59:48.165Z
+Stopped at: Completed 30-03-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
