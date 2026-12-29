@@ -807,6 +807,8 @@ func reason(err error) string {
 		return errGone.Error()
 	case errors.Is(err, fs.ErrPermission):
 		return "you don't have permission"
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return errFull.Error()
 	case errors.As(err, &no):
 		return no.Error()
 	}

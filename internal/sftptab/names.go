@@ -1,7 +1,10 @@
 package sftptab
 
 import (
+	"crypto/rand"
 	"fmt"
+	"path"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -42,6 +45,46 @@ func shown(name string) (s string, exact bool) {
 	return b.String(), exact
 }
 
-func partName(name string) string { return "" }
+// maxName is the most bytes a name may have, here and on nearly every server.
+const maxName = 255
 
-func keepBoth(dst place, name string) (string, error) { return "", nil }
+// cut is as much of name as fits into n bytes, without half a character.
+func cut(name string, n int) string {
+	end := 0
+	for end < len(name) {
+		_, size := utf8.DecodeRuneInString(name[end:])
+		if end+size > n {
+			break
+		}
+		end += size
+	}
+	return name[:end]
+}
+
+// partName is a new name for the unfinished copy of name.
+func partName(name string) string {
+	var random [8]byte
+	_, _ = rand.Read(random[:]) // never fails
+	end := fmt.Sprintf(".%x.portty-part", random)
+	return "." + cut(name, maxName-1-len(end)) + end
+}
+
+// keepBoth is name with a space and the lowest number from 2 that is free in dst.
+func keepBoth(dst place, name string) (string, error) {
+	ext := path.Ext(name)
+	if strings.Trim(strings.TrimSuffix(name, ext), ".") == "" {
+		ext = "" // the dot of .env
+	}
+	for n := 2; ; n++ {
+		number := " " + strconv.Itoa(n)
+		if len(number)+len(ext) >= maxName {
+			ext = ""
+		}
+		free := cut(strings.TrimSuffix(name, ext), maxName-len(number)-len(ext)) + number + ext
+		if _, err := dst.lstat(free); gone(err) {
+			return free, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+}

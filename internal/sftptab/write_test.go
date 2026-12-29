@@ -45,7 +45,7 @@ type verdict int
 
 const (
 	pass   verdict = iota
-	cut            // the request never arrives, and the link is gone
+	sever          // the request never arrives, and the link is gone
 	lose           // it is carried out; its answer and the link are gone
 	refuse         // it is carried out; the answer is a failure
 )
@@ -77,7 +77,7 @@ func (w *wire) Write(p []byte) (int, error) {
 		if w.on != nil && !w.dead {
 			v = w.on(packet[4])
 		}
-		if v == cut {
+		if v == sever {
 			w.cut()
 		}
 		if w.dead {
@@ -537,14 +537,14 @@ func TestWrite_CutInTheGap(t *testing.T) {
 			wire: func(s *server) { s.onRequest(reqRemove, lose, nil) }, reason: "the connection was lost",
 		},
 		"b, the remove never arrives": {
-			wire: func(s *server) { s.onRequest(reqRemove, cut, nil) }, old: true, reason: "the connection was lost",
+			wire: func(s *server) { s.onRequest(reqRemove, sever, nil) }, old: true, reason: "the connection was lost",
 		},
 		"c, cut after the answer": {
 			wire: func(s *server) {
 				gone := false
 				s.hook(func(kind byte) verdict {
 					if gone {
-						return cut
+						return sever
 					}
 					gone = kind == reqRemove
 					return pass
@@ -840,6 +840,11 @@ func (h hookedPlace) create(name string, mode fs.FileMode, exact bool) (partFile
 	return f, err
 }
 
+func (h hookedPlace) follow(name string, was seen) (place, string) {
+	h.place, name = h.place.follow(name, was)
+	return h, name
+}
+
 func (h hookedPlace) free() (int64, error) {
 	if h.left < 0 {
 		return h.place.free()
@@ -1098,6 +1103,15 @@ func (sized) ModTime() time.Time { return time.Unix(1e9, 0) }
 func (sized) IsDir() bool        { return false }
 func (sized) Sys() any           { return nil }
 
+// moded is a file as the library describes one with this mode; 0: none was sent.
+type moded struct {
+	sized
+	mode uint32
+}
+
+func (m moded) Mode() fs.FileMode { return (&sftp.FileStat{Mode: m.mode}).FileMode() }
+func (m moded) Sys() any          { return &sftp.FileStat{Mode: m.mode} }
+
 func TestWrite_LyingServer(t *testing.T) {
 	t.Parallel()
 	connect := func(t *testing.T, l liar) remote {
@@ -1317,6 +1331,11 @@ func TestWrite_BigFile(t *testing.T) {
 
 func TestWrite_BrokenAnswers(t *testing.T) {
 	t.Parallel()
+	for mode, want := range map[uint32]fs.FileMode{0: 0o600, 0o100000: 0, 0o104751: 0o751} {
+		if got := permissions(moded{mode: mode}); got != want {
+			t.Errorf("a server's mode %o gives %v, want %v", mode, got, want)
+		}
+	}
 	for text, err := range map[string]error{
 		"the connection was lost":    fmt.Errorf("failed to send packet: %w", io.ErrClosedPipe),
 		"it's no longer there":       fs.ErrNotExist,
