@@ -25,8 +25,8 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf; 
 - check=attach item=M-254 result=PASS evidence=evidence/vm-viewers.log note=works as a shell after a fix (44432a05): Apple Terminal lost all output after a status bar redraw, in shell tabs too
 - check=browser item=M-254 result=PASS evidence=evidence/vm-viewers.log note=normal and iPhone size; touch layout needs the real iPhone
 - check=nothing-opens item=M-254 result=PARTIAL evidence=evidence/vm-viewers.log note=nothing opens by itself and the app and browser refuse localhost links; behind portty attach, Apple Terminal itself opens a printed localhost address on Command-double-click; owner decides
-- check=look-light item=M-256 result=PENDING evidence=- note=-
-- check=look-dark item=M-256 result=PENDING evidence=- note=-
+- check=look-light item=M-256 result=PASS evidence=evidence/vm-look.log note=matches the spec; small observations in the evidence
+- check=look-dark item=M-256 result=PASS evidence=evidence/vm-look.log note=matches the spec; small observations in the evidence
 - check=owner-iphone item=M-254 result=PENDING evidence=- note=-
 - check=owner-other-mac item=M-254 result=PENDING evidence=- note=-
 

@@ -1,0 +1,29 @@
+Phase 28, plan 06, task 4 (M-256). Portty 2.9.2 from 44432a05 in portty-test, macOS 27.3, window 1024 x 768
+points, 2026-12-29 (guest UTC). A page of strong colors lay behind the window, so the sidebar's translucency
+had something to pick up. Appearance set to Light, then Dark, in Portty's Settings. Compared by eye with
+28-UI-SPEC.md on screenshots (not committed).
+
+Seen in both modes, with the spec's wording:
+- one list by name: saved "server" above config "server", "config" marks, sessions nested under their
+  connection (one renamed "migration", one with the Shared icon), "invalid", "deleted" and "not listed" rows,
+  a 60-character name cut with "...", 60 more hosts scrolling to the last
+- the lines for a config read in part, a config that can't be read, a newer saved file and an unreadable saved
+  file (with its path); with the newer file Edit, Duplicate and Delete are greyed and Connect works
+- the sheet with port, user, key file and host errors, the "No file at this path" caption; the delete confirm
+  with "1 session to this server is running."
+- banner "Couldn't connect to "missing-key": the key file ~/.ssh/not-here isn't on this Mac." with Edit...
+- banner "Portty's background service on this Mac is too old to open SSH sessions. Relaunch Portty to update
+  it." The service was the v2.9.0 release app's, started under a running window; no session ended and no shell
+  opened in its place
+- the localhost notice and the popover's "Viewers get a shell on server."
+Light only: the captions of all three sign-in choices, the two menus, the tab's row scrolling into view.
+Text stayed readable over the colors in both modes.
+
+Observed, not changed:
+- the port's error wraps to three lines, the width of the 80-point field
+- in Dark the segmented control's track is very faint; Settings' Appearance control looks the same (not new)
+- connecting from the sidebar puts the keyboard in the terminal; after the sheet is opened with the mouse and
+  closed with Esc, the keyboard is in neither the terminal nor on the + button (Return does nothing). Clicking
+  a row of a running session does not move the keyboard to the terminal either, in shell tabs too.
+- while the config can't be read, the headings of running config sessions have no "config" mark and no "not
+  listed" hint (the code says that only about a file it read)

@@ -3143,7 +3143,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. Share an SSH tab and read the popover's sentence about the server. Open it with `portty attach`, with the share link in a browser, on an iPhone and on another Mac.
   2. In each, have the server print an existing path of this Mac, a localhost address with a web server running there, a hidden localhost link and a clipboard query while the clipboard holds a known text.
   PASS when: every viewer works as a shell; there is no path link, the localhost notice shows instead of a page, and the server receives no clipboard content; a shell tab beside it still opens its path.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29 in portty-test: attach PASS (after 44432a05), browser PASS, nothing-opens PARTIAL (Apple Terminal opens a printed localhost address behind `portty attach`); iPhone and other Mac not run yet, waiting for the owner (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
   - _Why not automatable:_ real viewers, a real clipboard, an iPhone and a second Mac.
 
 - **M-255** A connection dropped inside a full-screen program leaves a usable screen (SSHT-01; Claude runs it in the portty-test VM).
@@ -3156,7 +3156,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. In light and in dark, with the sidebar over a colorful window, show: a config host and a saved one with the same name, nested sessions (renamed, shared), an invalid, a deleted and a not-listed row, both config error lines, the unreadable and the newer file line, the sheet with errors and with each authentication choice, the delete confirm with sessions, both banners, the localhost notice and the popover's server line, a 60-character name and 60 hosts.
   2. Choose a key file once with Choose….
   PASS when: everything matches 28-UI-SPEC.md, text is readable and nothing is cut off without a way to read it.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29 in portty-test: PASS in Light and Dark (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
   - _Why not automatable:_ vibrancy, appearance and the native file panel in the real window.
 
 ---
