@@ -4,15 +4,18 @@ package daemon
 // 127.0.0.1 with scratch files (testutil.ScratchSSH).
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
@@ -704,4 +708,497 @@ func TestSignIn_NoSecretsAnywhere(t *testing.T) {
 			t.Errorf("the log holds %q", secret)
 		}
 	}
+}
+
+// Phase 29 (SSHT-06, SSHT-07): the link state from the supervisor to every
+// viewer, and Reconnect back.
+
+// linkFront stands between a supervisor and its daemon and notes each request.
+// answer, when set, may take one over.
+type linkFront struct {
+	path string
+	mu   sync.Mutex
+	got  []string // "PUT lost", or method and path for another route
+}
+
+func newLinkFront(t *testing.T, to string, answer func(w http.ResponseWriter, r *http.Request, seen []string) bool) *linkFront {
+	t.Helper()
+	f := &linkFront{path: shortSocketPath(t, "front.sock")}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) { r.Out.URL.Scheme, r.Out.URL.Host = "http", "daemon" },
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", to)
+		}},
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		note := r.Method + " " + r.URL.Path
+		if strings.HasSuffix(r.URL.Path, "/link") {
+			var report sshconn.LinkReport
+			_ = json.Unmarshal(body, &report)
+			note = "PUT " + report.State
+		}
+		f.mu.Lock()
+		f.got = append(f.got, note)
+		seen := slices.Clone(f.got)
+		f.mu.Unlock()
+		if answer == nil || !answer(w, r, seen) {
+			proxy.ServeHTTP(w, r)
+		}
+	})}
+	l, err := net.Listen("unix", f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(l) //nolint:errcheck // ends with Close
+	t.Cleanup(func() { srv.Close() })
+	return f
+}
+
+func (f *linkFront) seen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.got)
+}
+
+// hangUp drops the request without an answer, as a daemon that exits does.
+func hangUp(t *testing.T, w http.ResponseWriter) {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	conn.Close()
+}
+
+// linkViewer is one viewer's socket: the link states it was told, in order.
+type linkViewer struct {
+	t     *testing.T
+	conn  *websocket.Conn
+	mu    sync.Mutex
+	links []string
+	pongs int
+}
+
+func dialLink(t *testing.T, url string, opts *websocket.DialOptions) *linkViewer {
+	t.Helper()
+	conn, _, err := websocket.Dial(context.Background(), url, opts)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	conn.SetReadLimit(1 << 20)
+	v := &linkViewer{t: t, conn: conn}
+	t.Cleanup(func() { conn.CloseNow() })
+	go func() {
+		for {
+			_, msg, err := conn.Read(context.Background())
+			if err != nil {
+				return
+			}
+			typ, payload, err := relay.ParseFrame(msg)
+			if err != nil {
+				continue
+			}
+			var m relay.MetaPayload
+			v.mu.Lock()
+			switch {
+			case typ == relay.MsgMeta && json.Unmarshal(payload, &m) == nil && m.Link != nil:
+				v.links = append(v.links, *m.Link)
+			case typ == relay.MsgPong:
+				v.pongs++
+			}
+			v.mu.Unlock()
+		}
+	}()
+	return v
+}
+
+// localViewer is the Mac app's way in: the loopback relay.
+func localViewer(t *testing.T, api *API, id string) *linkViewer {
+	t.Helper()
+	srv := httptest.NewServer(api.RelayHandler())
+	t.Cleanup(srv.Close)
+	return dialLink(t, "ws"+strings.TrimPrefix(srv.URL, "http")+"/sessions/"+id+"/ws", nil)
+}
+
+// shareViewer is a browser's, an iPhone's and another Mac's: the share link.
+func shareViewer(t *testing.T, link, id string) *linkViewer {
+	t.Helper()
+	u, token := linkParts(t, link)
+	return dialLink(t, "wss://"+u.Host+"/sessions/"+id+"/ws?cap="+token, &websocket.DialOptions{
+		HTTPClient: &http.Client{Transport: insecureNoRedirectClient().Transport},
+		HTTPHeader: http.Header{"Origin": {"https://" + u.Host}},
+	})
+}
+
+func (v *linkViewer) send(frame []byte) {
+	v.t.Helper()
+	if err := v.conn.Write(context.Background(), websocket.MessageBinary, frame); err != nil {
+		v.t.Fatalf("send: %v", err)
+	}
+}
+
+// press sends a Reconnect request and waits until the host has handled it.
+func (v *linkViewer) press() {
+	v.t.Helper()
+	v.mu.Lock()
+	n := v.pongs
+	v.mu.Unlock()
+	v.send([]byte{relay.MsgReconnect})
+	v.send([]byte{relay.MsgPing})
+	testutil.WaitFor(v.t, 5*time.Second, func() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.pongs > n }, "no pong")
+}
+
+func (v *linkViewer) states() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.links)
+}
+
+// expect waits until the viewer was told exactly want.
+func (v *linkViewer) expect(want ...string) {
+	v.t.Helper()
+	testutil.WaitFor(v.t, 15*time.Second, func() bool { return len(v.states()) >= len(want) }, "viewer told %q, want %q", v, want)
+	if got := v.states(); !slices.Equal(got, want) {
+		v.t.Fatalf("viewer told %q, want %q", got, want)
+	}
+}
+
+func (v *linkViewer) String() string { return fmt.Sprint(v.states()) }
+
+const (
+	up         = sshconn.LinkUp
+	lost       = sshconn.LinkLost
+	connecting = sshconn.LinkConnecting
+)
+
+// waitLink waits until the session list shows the link state.
+func waitLink(t *testing.T, c *DaemonClient, id, state string) *SSHInfo {
+	t.Helper()
+	var got *SSHInfo
+	testutil.WaitFor(t, 15*time.Second, func() bool {
+		got = listByID(t, c)[id].SSH
+		return got != nil && got.Link == state
+	}, "the list never showed %s", state)
+	return got
+}
+
+// linkDaemon is a test daemon that shares and that its supervisors report to.
+func linkDaemon(t *testing.T) (*API, *DaemonClient, string) {
+	t.Helper()
+	api, client, sock := testDaemon(t)
+	if err := api.BootstrapCapabilityState(); err != nil {
+		t.Fatalf("BootstrapCapabilityState: %v", err)
+	}
+	api.SetShareSeamsForTest(healthyTailnet, loopbackShareServer, noWarm)
+	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", sock)
+	return api, client, sock
+}
+
+// sshTab opens a tab to "box" and waits until it is up.
+func sshTab(t *testing.T) (*testutil.SSHD, *API, *DaemonClient, string) {
+	t.Helper()
+	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	api, client, _ := linkDaemon(t)
+	id := createSSH(t, client)
+	waitLink(t, client, id, up)
+	return srv, api, client, id
+}
+
+func TestSSHLink_EndToEnd(t *testing.T) {
+	srv, api, client, id := sshTab(t)
+	share := mustShare(t, client, id)
+	before := listByID(t, client)[id]
+	local, remote := localViewer(t, api, id), shareViewer(t, share.URL, id)
+	local.expect(up)
+	remote.expect(up)
+
+	typeInto(t, api, id, "drop\r")
+	local.expect(up, lost)
+	remote.expect(up, lost)
+	remote.press()
+	local.expect(up, lost, connecting, up)
+	remote.expect(up, lost, connecting, up)
+
+	waitCount(t, client, id, "ready", 2)
+	if n := srv.Shells(); n != 2 {
+		t.Errorf("%d shells, want 2", n)
+	}
+	after := listByID(t, client)
+	if got := after[id]; len(after) != 1 || got.Name != before.Name || got.State != "running" || !got.WebEnabled {
+		t.Errorf("sessions %+v, want the one shared %q still", after, before.Name)
+	}
+	if got, err := client.GetSessionShare(id); err != nil || got.URL != share.URL {
+		t.Errorf("share %+v, %v; want %q", got, err, share.URL)
+	}
+}
+
+func TestSSHLink_TwoPressesAndReturn(t *testing.T) {
+	srv, api, client, id := sshTab(t)
+	share := mustShare(t, client, id)
+	local, remote := localViewer(t, api, id), shareViewer(t, share.URL, id)
+	local.expect(up)
+	remote.expect(up)
+	signIns, typed := srv.AuthAttempts(), ""
+	typeInto(t, api, id, "drop\r")
+	typed = "drop\r"
+	local.expect(up, lost)
+	remote.expect(up, lost)
+
+	var wg sync.WaitGroup
+	for _, act := range []func(){
+		func() { local.send([]byte{relay.MsgReconnect}) },
+		func() { remote.send([]byte{relay.MsgReconnect}) },
+		func() { local.send(relay.MakeInputFrame([]byte("\r"))) },
+	} {
+		wg.Add(1)
+		go func() { defer wg.Done(); act() }()
+	}
+	wg.Wait()
+	local.expect(up, lost, connecting, up)
+	remote.expect(up, lost, connecting, up)
+	time.Sleep(time.Second) // a second attempt or a stray Return would show by now
+	if got := srv.AuthAttempts(); got != 2*signIns || srv.Accepted() != 2 || srv.Shells() != 2 {
+		t.Errorf("%d sign-in attempts (one is %d), %d connections, %d shells; want one more of each",
+			got, signIns, srv.Accepted(), srv.Shells())
+	}
+	if got := srv.Typed(); got != typed {
+		t.Errorf("the server got %q, want only %q from before the loss", got, typed)
+	}
+}
+
+func TestSSHLink_LatePress(t *testing.T) {
+	srv, api, client, id := sshTab(t)
+	share := mustShare(t, client, id)
+	local, remote := localViewer(t, api, id), shareViewer(t, share.URL, id)
+	local.expect(up)
+	remote.expect(up)
+
+	local.press()
+	remote.press()
+	time.Sleep(time.Second)
+	local.expect(up)
+	if srv.Typed() != "" || srv.Accepted() != 1 || listByID(t, client)[id].State != "running" {
+		t.Errorf("typed %q, %d connections", srv.Typed(), srv.Accepted())
+	}
+}
+
+func TestSSHLink_ListFollows(t *testing.T) {
+	srv, _, _ := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, nil)
+	record := sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(srv.Port)}
+	record.ID = saveConnection(t, record)
+	record.Auth = sshconn.AuthAuto
+	api, client, _ := linkDaemon(t)
+	id := createSaved(t, client, record.ID, "list")
+	if got := waitLink(t, client, id, up); got.Server != "tester@127.0.0.1" {
+		t.Errorf("server %q", got.Server)
+	}
+	viewer := localViewer(t, api, id)
+	viewer.expect(up)
+	typeInto(t, api, id, "drop\r")
+	viewer.expect(up, lost)
+	if got := waitLink(t, client, id, lost); got.Server != "tester@127.0.0.1" {
+		t.Errorf("server %q", got.Server)
+	}
+
+	record.User = "second"
+	saveConnection(t, record)
+	viewer.press()
+	viewer.expect(up, lost, connecting, up)
+	if got := waitLink(t, client, id, up); got.Server != "second@127.0.0.1" || srv.User() != "second" {
+		t.Errorf("after the edit: list %q, server saw %q", got.Server, srv.User())
+	}
+}
+
+// The route changes what every viewer sees: this socket only, and only the four
+// states.
+func TestSSHLink_Route(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	api, client, _ := linkDaemon(t)
+	id := newShareSession(t, client)
+	share := mustShare(t, client, id)
+
+	put := func(h http.Handler, sid, body string) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/sessions/"+sid+"/link", strings.NewReader(body)))
+		return rec.Code
+	}
+	for _, c := range []struct {
+		sid, body string
+		want      int
+	}{
+		{id, `{"state":"lost"}`, http.StatusNoContent},
+		{"nope", `{"state":"lost"}`, http.StatusNotFound},
+		{id, `{"state":"broken"}`, http.StatusBadRequest},
+		{id, `{"state":""}`, http.StatusBadRequest},
+		{id, `{`, http.StatusBadRequest},
+		{id, `{"state":"lost","server":"` + strings.Repeat("a", maxSSHQuestion) + `"}`, http.StatusBadRequest},
+	} {
+		if got := put(api.Handler(), c.sid, c.body); got != c.want {
+			t.Errorf("socket %.40s: %d, want %d", c.body, got, c.want)
+		}
+	}
+	if got := put(api.RelayHandler(), id, `{"state":"lost"}`); got != http.StatusNotFound {
+		t.Errorf("relay handler: %d, want 404", got)
+	}
+	u, token := linkParts(t, share.URL)
+	status := func(path string) int {
+		req, err := http.NewRequest(http.MethodPut, u.Scheme+"://"+u.Host+path+"?cap="+token, strings.NewReader(`{"state":"lost"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := insecureNoRedirectClient().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		return r.StatusCode
+	}
+	if got, none := status("/sessions/"+id+"/link"), status("/sessions/"+id+"/no-such-route"); got != none || (got != http.StatusNotFound && got != http.StatusMethodNotAllowed) {
+		t.Errorf("share server: %d, a path it doesn't serve: %d", got, none)
+	}
+}
+
+// A service from before this route: nothing in the tab says so, Return works,
+// and a report it refused is not sent again.
+func TestSSHLink_OldService(t *testing.T) {
+	testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+	api, client, sock := linkDaemon(t)
+	front := newLinkFront(t, sock, func(w http.ResponseWriter, r *http.Request, _ []string) bool {
+		if !strings.HasSuffix(r.URL.Path, "/link") {
+			return false
+		}
+		http.NotFound(w, r)
+		return true
+	})
+	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", front.path)
+	id := createSSH(t, client)
+	waitOutput(t, client, id, "ready")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(front.seen()) == 1 }, "no report")
+	typeInto(t, api, id, "drop\r")
+	waitOutput(t, client, id, "Press Return to reconnect.")
+	typeInto(t, api, id, "\r")
+	waitCount(t, client, id, "ready", 2)
+
+	want := []string{"PUT up", "PUT lost", "PUT connecting", "PUT connecting", "PUT up"}
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(front.seen()) >= len(want) }, "reports %q", front)
+	time.Sleep(time.Second)
+	if got := front.seen(); !slices.Equal(got, want) {
+		t.Errorf("reports %q, want %q", got, want)
+	}
+	if h := sshHistory(t, client, id); strings.Contains(h, "404") || strings.Contains(h, "daemon API") {
+		t.Errorf("the tab says something about the service: %q", h)
+	}
+}
+
+func (f *linkFront) String() string { return fmt.Sprint(f.seen()) }
+
+func TestSSHLink_ReportAfterCut(t *testing.T) {
+	t.Run("client", func(t *testing.T) {
+		t.Setenv("PORTTY_SESSION_ID", "s1")
+		// The first of each request is hung up on.
+		front := newLinkFront(t, "", func(w http.ResponseWriter, r *http.Request, seen []string) bool {
+			first := 0
+			for _, s := range seen {
+				if s == seen[len(seen)-1] {
+					first++
+				}
+			}
+			switch {
+			case first == 1:
+				hangUp(t, w)
+			case strings.HasSuffix(r.URL.Path, "/link"):
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				writeJSON(w, http.StatusOK, SSHQuestionAction{Action: sshconn.ActionNotNow})
+			}
+			return true
+		})
+		client := NewDaemonClient(front.path)
+		if err := client.ReportLink(context.Background(), sshconn.LinkReport{State: lost}); err != nil {
+			t.Fatalf("ReportLink: %v", err)
+		}
+		action, err := client.AskToSave(context.Background(), sshconn.SaveQuestion{ID: "q"})
+		if err != nil || action != sshconn.ActionNotNow {
+			t.Fatalf("AskToSave = %q, %v", action, err)
+		}
+		const ask = "POST /sessions/s1/ssh-question"
+		if got, want := front.seen(), []string{"PUT lost", "PUT lost", ask, "PUT lost", ask}; !slices.Equal(got, want) {
+			t.Errorf("requests %q, want %q", got, want)
+		}
+	})
+
+	// lost is hung up on only after the user has pressed Return, so lost and
+	// connecting are both waiting: lost goes out again first, and connecting
+	// stands.
+	t.Run("supervisor", func(t *testing.T) {
+		testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+		api, client, sock := linkDaemon(t)
+		pressed := make(chan struct{})
+		front := newLinkFront(t, sock, func(w http.ResponseWriter, r *http.Request, seen []string) bool {
+			if seen[len(seen)-1] != "PUT lost" || slices.Index(seen, "PUT lost") != len(seen)-1 {
+				return false
+			}
+			<-pressed
+			time.Sleep(300 * time.Millisecond) // the supervisor queues connecting
+			hangUp(t, w)
+			return true
+		})
+		t.Setenv("PORTTY_TEST_DAEMON_SOCKET", front.path)
+		id := createSSH(t, client)
+		waitLink(t, client, id, up)
+		viewer := localViewer(t, api, id)
+		viewer.expect(up)
+		typeInto(t, api, id, "drop\r")
+		waitOutput(t, client, id, "Press Return to reconnect.")
+		typeInto(t, api, id, "\r")
+		close(pressed)
+		viewer.expect(up, lost, connecting, up)
+		want := []string{"PUT up", "PUT lost", "PUT lost", "PUT connecting", "PUT connecting", "PUT up"}
+		if got := front.seen(); !slices.Equal(got, want) {
+			t.Errorf("reports %q, want %q", got, want)
+		}
+	})
+}
+
+func TestSSHLink_ProgramMissing(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed := filepath.Join(t.TempDir(), "portty-copy")
+	install := func() {
+		t.Helper()
+		if err := os.WriteFile(installed, program, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install()
+	prev := cliExecutable
+	cliExecutable = func() (string, error) { return installed, nil }
+	t.Cleanup(func() { cliExecutable = prev })
+	srv, api, client, id := sshTab(t)
+	viewer := localViewer(t, api, id)
+	viewer.expect(up)
+	typeInto(t, api, id, "drop\r")
+	viewer.expect(up, lost)
+
+	if err := os.Remove(installed); err != nil {
+		t.Fatal(err)
+	}
+	viewer.press()
+	viewer.expect(up, lost, connecting, lost)
+	waitOutput(t, client, id, "Portty: couldn't start the connection. Press Return to try again.")
+	if srv.Accepted() != 1 {
+		t.Errorf("%d connections with no program", srv.Accepted())
+	}
+	install()
+	viewer.press()
+	viewer.expect(up, lost, connecting, lost, connecting, up)
+	waitCount(t, client, id, "ready", 2)
 }

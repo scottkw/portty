@@ -518,3 +518,31 @@ func TestRun_CtrlCAfterReconnect(t *testing.T) {
 	testutil.WaitFor(t, 5*time.Second, func() bool { return strings.Contains(srv.Typed(), "\x03") }, "Ctrl-C never reached the server")
 	s.stillRunning()
 }
+
+// A press that lost against a typed Return sends its signal while the process
+// replaces itself; that must end nothing and type nothing (T-29-53).
+func TestRun_WakeWhileRestarting(t *testing.T) {
+	isolate(t)
+	srv, _, s := lostTab(t)
+	typed := srv.Typed()
+	s.send("\r")
+	for end := time.Now().Add(15 * time.Second); strings.Count(s.output(), "ready") < 2; time.Sleep(2 * time.Millisecond) {
+		select {
+		case <-s.done:
+			t.Fatalf("the signal ended the tab; output %q", s.output())
+		default:
+		}
+		if time.Now().After(end) {
+			t.Fatalf("no second shell: %q", s.output())
+		}
+		_ = syscall.Kill(s.sess.Pid(), syscall.SIGUSR1)
+	}
+	for range 100 {
+		_ = syscall.Kill(s.sess.Pid(), syscall.SIGUSR1)
+		time.Sleep(2 * time.Millisecond)
+	}
+	s.stillRunning()
+	if got := srv.Typed(); got != typed || srv.Shells() != 2 {
+		t.Errorf("the server got %q over %d shells, want %q over 2", got, srv.Shells(), typed)
+	}
+}

@@ -349,3 +349,56 @@ func TestKillSession_RunningSignalsGroup(t *testing.T) {
 		t.Fatalf("signals sent = %v, want SIGHUP first", got[before:])
 	}
 }
+
+// Phase 29 (SSHT-07, T-29-17): Wake reaches a running supervisor, created or
+// adopted, its process alone, and signals nothing once the process is gone.
+func TestSession_Wake(t *testing.T) {
+	sent := recordSignals(t)
+	const script = `trap 'echo woke' USR1; echo ready; while :; do sleep 0.05; done`
+	b := NewNativePTYBackend()
+	created := startSh(t, b, script)
+	b2, adopted := adoptVia(t, script)
+	for name, sess := range map[string]*Session{"created": created, "adopted": adopted} {
+		out := readAll(sess)
+		out.waitFor(t, "ready")
+		if err := sess.Wake(); err != nil {
+			t.Fatalf("%s: Wake: %v", name, err)
+		}
+		out.waitFor(t, "woke")
+	}
+	if got := sent(); len(got) != 2 || got[0] != syscall.SIGUSR1 || got[1] != syscall.SIGUSR1 {
+		t.Fatalf("signals sent = %v, want two SIGUSR1", got)
+	}
+
+	// Killed: nothing from the moment it is marked.
+	for _, kill := range []func(){
+		func() { _ = b.Kill(created.ID) },
+		func() { _ = b2.Kill(adopted.ID) },
+	} {
+		kill()
+	}
+	// Reaped, and exited under the watcher, without a kill.
+	reaped := startSh(t, b, `read x; exit 0`)
+	_, exited := adoptVia(t, `read x; exit 0`)
+	for _, sess := range []*Session{reaped, exited} {
+		out := readAll(sess)
+		if _, err := sess.Write([]byte("\n")); err != nil {
+			t.Fatal(err)
+		}
+		if sess == reaped {
+			<-out.eof
+			sess.ReapNaturalExit()
+		} else {
+			<-sess.exited
+		}
+	}
+	before := len(sent())
+	for _, sess := range []*Session{created, adopted, reaped, exited} {
+		if err := sess.Wake(); err != nil {
+			t.Errorf("Wake of a gone process: %v", err)
+		}
+	}
+	if got := sent(); len(got) != before {
+		t.Errorf("Wake of a gone process sent %v", got[before:])
+	}
+}
