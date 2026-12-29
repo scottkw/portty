@@ -201,7 +201,7 @@ The choice only controls what Portty asks. Saving is off until the user presses 
 
 Phase 28's two captions that say ssh asks in the tab end with **, unless it's saved** when something is saved.
 
-Footnote replaces Phase 28's: **You type passwords in the tab. Portty saves one only if you say so. Other options, such as ProxyJump, come from ~/.ssh/config.**
+Footnote replaces Phase 28's (29-04: the first sentence is gone and nothing replaces it): **Other options, such as ProxyJump, come from ~/.ssh/config.**
 
 The sheet body scrolls if the window is too short; title and buttons stay.
 

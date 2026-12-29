@@ -198,7 +198,7 @@ Caption under the segmented control:
 | Key File | **Tries this key first. If it has a passphrase, ssh asks for it in the tab.** | That identity before any `IdentityFile` in the SSH config; other keys in the agent aren't offered |
 | Password | **ssh asks for the password in the tab. Keys aren't tried.** | Public-key authentication off; password and keyboard-interactive (one-time codes) allowed |
 
-Footnote (caption): **Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config.**
+Footnote (caption): **Other options, such as ProxyJump, come from ~/.ssh/config.** (Portty 29-04 removed its first sentence, which said passwords aren't saved.)
 
 Buttons: **Cancel**, **Save Connection** (primary). No test-connection button, no Save and Connect. While the write runs, Save Connection is disabled, so a second Return can't save twice.
 

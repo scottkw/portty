@@ -57,7 +57,7 @@
 - [ ] **SFTP-10**: A server cannot use crafted file names to write outside the folder the user chose
 - [ ] **SFTP-11**: User can keep working in folders with 10,000 items and transfer files larger than memory
 - [ ] **SFTP-12**: User sees server errors inline and can reconnect to the same folder after a dropped link
-- [ ] **SFTP-13**: SFTP, the connection list and saved credentials cannot be reached from a browser, an iPhone or another Mac
+- [ ] **SFTP-13**: SFTP and the connection list cannot be reached from a browser, an iPhone or another Mac, and no other device can read or list a saved credential; the app on the owner's other Mac can only ask the Mac that runs a tab to save what was just typed there
 
 ### Files
 
