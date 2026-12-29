@@ -337,6 +337,18 @@ describe('App: saved connections', () => {
     expect(d.calls.list).toBe(reads + 1)
   })
 
+  it('gives the focus back to what the mouse opened the sheet from', async () => {
+    const d = fakeDaemon([], [conn('c1', 'bad', { fieldErrors: { host: 'the message' } })])
+    await mountApp(d.impl)
+    for (const opener of [document.querySelector<HTMLButtonElement>('button[aria-label="New Connection"]')!, savedRow('bad')]) {
+      await mouse(opener)
+      expect(document.activeElement?.id).toBe('connection-name')
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+      expect(sheet()).toBeNull()
+      expect(document.activeElement).toBe(opener)
+    }
+  })
+
   const WARNING = 'This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.'
   const running = (n: number) => Array.from({ length: n }, (_, i) =>
     ssh(`r${i}`, `Office ${i}`, { ssh: { connectionId: 'c1', name: 'Office', server: 'me@h' } }))

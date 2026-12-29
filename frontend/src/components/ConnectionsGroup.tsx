@@ -46,7 +46,12 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
   const lockedProps = locked ? { 'aria-disabled': true, 'aria-describedby': LOCKED_ID } : {}
   const empty = !!connections && connections.hosts.length === 0 && connections.saved.length === 0
   const rows = connectionRows(connections, sessions)
-  const add = () => { if (!locked) onNew() }
+  // WebKit doesn't focus a clicked button, so a sheet would have nothing to give the focus back to.
+  const add = (e: React.MouseEvent<HTMLElement>) => {
+    if (locked) return
+    e.currentTarget.focus()
+    onNew()
+  }
 
   function menuItems(row: ConnectionRow): ContextMenuItem[] {
     const connect = { label: row.sessions.length > 0 ? 'Connect in New Tab' : 'Connect', onSelect: () => onConnectNew(row) }
@@ -103,7 +108,10 @@ export function ConnectionsGroup({ connections, sessions, onOpen, onConnectNew, 
                   aria-label={row.kind === 'config' ? `${row.name}, from SSH config` : undefined}
                   title={row.saved ? address(row.saved) : 'From ~/.ssh/config'}
                   {...(stuck ? lockedProps : {})}
-                  onClick={(e) => onOpen(row, e.detail > 0)}
+                  onClick={(e) => {
+                    e.currentTarget.focus() // as in add: the click can open the sheet
+                    onOpen(row, e.detail > 0)
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault()
                     setMenu({ row, x: e.clientX, y: e.clientY, invoker: e.currentTarget })
