@@ -1247,6 +1247,41 @@ func TestTransfers_ApplyToAllNever(t *testing.T) {
 			has(t, d.to, "f1=n", "f2=n", "CAP1=o", "CAP2=o", "theirs=t", "l1>theirs", "l2>theirs", "broken>nowhere")
 		})
 	})
+	t.Run("a file that something else goes on writing", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, "calm=n", "busy=n")
+			plant(t, d.to, "calm=o", "busy=o")
+			d.start(t, "calm", "busy")
+			d.allAsk(t)
+			moves, size := byte(reqWrite), 1
+			if !d.up {
+				moves = reqRead
+			}
+			d.srv.hook(func(kind byte) verdict {
+				if kind == moves {
+					size++
+					put(t, filepath.Join(d.to, "busy"), strings.Repeat("o", size), 0o644)
+				}
+				return pass
+			})
+			d.tab.AnswerConflict(d.tab.State().Conflict.ID, "replace", true)
+			var asked []string
+			d.each(t, func(q Conflict) (string, bool) {
+				if asked = append(asked, q.New); q.All {
+					t.Errorf("%+v", q)
+				}
+				return "skip", false
+			})
+			if !slices.Equal(asked, []string{"busy"}) {
+				t.Errorf("asked about %q", asked)
+			}
+			d.srv.hook(nil)
+			if got := content(t, filepath.Join(d.to, "busy")); got != strings.Repeat("o", size) || content(t, filepath.Join(d.to, "calm")) != "n" {
+				t.Errorf("busy has %q", got)
+			}
+		})
+	})
 	t.Run("what the batch brought itself", func(t *testing.T) {
 		t.Parallel()
 		d := fakeDesk(t, false, grove("/T/", "/T/f", "/T/g", "/T/A", "/T/a", "/T/B/", "/T/b/", "/T/C/", "/T/C/x").serve)

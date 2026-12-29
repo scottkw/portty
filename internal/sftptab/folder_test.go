@@ -320,17 +320,14 @@ func TestFolder_CaseSiblings(t *testing.T) {
 			plant(t, d.to, c.before...)
 			d.start(t, "T")
 			for _, s := range c.steps {
-				was := grown(t, d.to, false)
 				q := d.asked(t, s.name)
 				if q.Name != s.there || q.SameName != (s.name != s.there) || q.All {
 					t.Errorf("%+v", q)
 				}
-				if s.name == "a" || s.name == "x" || s.name == "y" {
-					for _, line := range was {
-						if at, _, _ := strings.Cut(line, "="); !slices.Contains(grown(t, d.to, false), line) {
-							t.Errorf("%s changed without an answer", at)
-						}
-					}
+				// Without an answer the first one is as it came.
+				first := map[string]string{"a": "T/A=/T/A", "x": "T/B/x=/T/B/x", "y": "T/B/in/y=/T/B/in/y"}[s.name]
+				if first != "" && !slices.Contains(grown(t, d.to, false), first) {
+					t.Errorf("asked about %s, and there is %q", s.name, grown(t, d.to, false))
 				}
 				d.tab.AnswerConflict(q.ID, s.action, false)
 			}

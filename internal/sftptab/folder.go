@@ -359,6 +359,9 @@ func (t *Tab) strip(ctx context.Context, r *transfer, to *view) error {
 		if !p.strip || missing[f] {
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		up, err := to.sub(r, int(p.in))
 		if err == nil {
 			err = up.setMode(p.as, p.last)

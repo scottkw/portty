@@ -134,6 +134,7 @@ type transfer struct {
 	was  *seen  // what is replaced; nil: the name must be free
 	as   string // its name as it is
 	gap  string // see writeFile
+	busy bool   // what it would replace changed meanwhile: no answer for all covers it, or that could go on without end
 
 	ask    *question // while it asks
 	notes  []note
@@ -452,6 +453,7 @@ func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from p
 	if r.at != i {
 		t.mu.Lock()
 		r.ready(i)
+		r.busy = false
 		t.mu.Unlock()
 	}
 	for {
@@ -483,6 +485,7 @@ func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from p
 		}
 		t.mu.Lock()
 		r.ready(i) // looks again, and asks about what is there by now
+		r.busy = r.busy || errors.Is(err, errChanged)
 		t.mu.Unlock()
 	}
 }
@@ -619,7 +622,7 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 
 	t.mu.Lock()
 	// What this transfer brought itself, or another name for the same, was in no answer yet.
-	if !certain || q.Link != "" || r.batch.made[q.at] {
+	if !certain || q.Link != "" || r.batch.made[q.at] || r.busy {
 		q.kind = ""
 	}
 	action := r.batch.answer(q)
