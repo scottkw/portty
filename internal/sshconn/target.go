@@ -9,6 +9,43 @@ import (
 	"strconv"
 )
 
+// errAliasGone: the ssh config was read in full and no longer lists the host.
+var errAliasGone = errors.New("the ssh config no longer lists this host")
+
+// again reads t's connection as it is now, for the next attempt. dir holds the
+// saved connections, home the ssh config.
+func (t Target) again(dir, home string) (Target, error) {
+	if t.ConnectionID != "" {
+		next, _, err := SavedTarget(dir, t.ConnectionID)
+		return next, err
+	}
+	// Without a list read in full, a name that isn't in it proves nothing.
+	if aliases, status := ListAliases(home); status == ConfigOK && !slices.Contains(aliases, t.Host) {
+		return Target{}, errAliasGone
+	}
+	return t, nil
+}
+
+// refusal is what the tab says when the next attempt for host can't be made,
+// and the state it leaves. Browsers see the tab: apart from the ssh config's
+// standard name, no line names a path.
+func refusal(err error, host string) (line, state string) {
+	var noKey KeyMissingError
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return "Portty: this connection was deleted, so this tab can't reconnect.", LinkGone
+	case errors.Is(err, errAliasGone):
+		return "Portty: " + host + " is no longer in ~/.ssh/config, so this tab can't reconnect.", LinkGone
+	case errors.Is(err, ErrCatalogUnreadable):
+		return "Portty: couldn't read your saved connections. Press Return to try again.", LinkLost
+	case errors.Is(err, ErrInvalidRecord):
+		return "Portty: the saved connection isn't valid. Fix it on the Mac running this tab, then press Return to try again.", LinkLost
+	case errors.As(err, &noKey):
+		return "Portty: the key file for this connection isn't on this Mac. Press Return to try again.", LinkLost
+	}
+	return startLine, LinkLost
+}
+
 // Why SavedTarget refuses.
 var (
 	ErrCatalogUnreadable = errors.New("the saved connections file can't be read or isn't valid")

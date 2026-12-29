@@ -23,6 +23,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/scottkw/portty/internal/sshconn"
 )
 
 // maxHandoffGrid bounds the grid and emulator sizes an import accepts.
@@ -77,6 +78,9 @@ type HubState struct {
 	// character the last read cut off, is written after it.
 	Seed []byte
 	Tail []byte
+	// Link is the link state (Hub.link), so a lost tab stays one. Additive: a
+	// state from an older daemon has none.
+	Link string
 }
 
 // RingState is the scrollback ring (Scrollback).
@@ -172,6 +176,7 @@ func (h *Hub) exportLocked() HubState {
 	st.CS = CharsetState{G: h.cs.g, GL1: h.cs.gl1, Link: h.cs.link, ScanState: h.cs.vt.state, ScanNeed: h.cs.vt.need, Esc: h.cs.esc}
 	h.mu.Lock()
 	st.PtyCols, st.PtyRows = h.ptyCols, h.ptyRows
+	st.Link = h.link
 	h.mu.Unlock()
 	return st
 }
@@ -226,6 +231,10 @@ func NewHubFromState(st HubState, reader io.Reader, writer io.Writer, resizeFn f
 	h.lastMove = st.LastMove
 	h.cs = charState{g: st.CS.G, gl1: st.CS.GL1, link: st.CS.Link, vt: vtScan{state: st.CS.ScanState, need: st.CS.ScanNeed}, esc: st.CS.Esc}
 	h.ptyCols, h.ptyRows = st.PtyCols, st.PtyRows
+	switch st.Link { // anything else is unknown, like none
+	case sshconn.LinkUp, sshconn.LinkLost, sshconn.LinkConnecting, sshconn.LinkGone:
+		h.link = st.Link
+	}
 	return h, nil
 }
 

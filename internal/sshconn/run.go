@@ -200,7 +200,11 @@ func Run(args []string, service Service) int {
 	case stopped:
 		return 255
 	case err != nil: // ssh never ran
-		fmt.Printf("Portty: %v.\r\n", err)
+		// Not at a reconnect: the error can name a path, browsers see the tab,
+		// and the line below says what to do.
+		if !t.Reconnect {
+			fmt.Printf("Portty: %v.\r\n", err)
+		}
 	case code >= 0 && code < 255: // -1 is death by signal
 		if len(said.held) > 0 {
 			fmt.Print(modeReset + string(said.held))
@@ -213,7 +217,7 @@ func Run(args []string, service Service) int {
 	case t.Reconnect && !in:
 		reconnect(saved, stop, wake, links, t, said.held, retryLine)
 	default:
-		wait(saved, stop, nil, said.held, closingLine, nil)
+		wait(saved, stop, nil, said.held, closingLine, pressedReturn, nil)
 	}
 	return 255
 }
@@ -315,9 +319,9 @@ func connect(t Target, said *errOut, service Service, links *reporter, stop, int
 }
 
 // wait puts the terminal back, writes what ssh said and then line under the
-// last output, calls shown, and reports whether Return was pressed or wake
-// fired; false is the end of input, SIGHUP or SIGTERM.
-func wait(saved *unix.Termios, stop, wake <-chan os.Signal, said []byte, line string, shown func()) bool {
+// last output, calls shown, and reports whether take took a key or wake fired;
+// false is the end of input, SIGHUP or SIGTERM.
+func wait(saved *unix.Termios, stop, wake <-chan os.Signal, said []byte, line string, take func([]byte) bool, shown func()) bool {
 	// ssh may have died in raw mode: back to the modes it found, without echo
 	// or line editing.
 	quiet := *saved
@@ -347,8 +351,10 @@ func wait(saved *unix.Termios, stop, wake <-chan os.Signal, said []byte, line st
 		}
 		cancel()
 	}()
-	return readTerminal(ctx, 1, func(b []byte) bool { return b[0] == '\r' || b[0] == '\n' }) || woken.Load()
+	return readTerminal(ctx, 1, take) || woken.Load()
 }
+
+func pressedReturn(b []byte) bool { return b[0] == '\r' || b[0] == '\n' }
 
 // discardInput drops what was typed and not yet read.
 func discardInput() { _ = unix.IoctlSetPointerInt(0, unix.TIOCFLUSH, fread) }

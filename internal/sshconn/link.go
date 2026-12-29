@@ -188,31 +188,41 @@ func linkOptions(own hostConfig) []string {
 var errEnded = errors.New("the session is being ended")
 
 // reconnect waits under line and, at Return or a viewer's press (wake), starts
-// the next attempt for t. It returns only when the tab is ended.
+// the next attempt for t. It returns only when the tab is ended. A tab that
+// can't reconnect stays: its history is not another viewer's to discard.
 func reconnect(saved *unix.Termios, stop <-chan os.Signal, wake chan os.Signal, links *reporter, t Target, said []byte, line string) {
+	state := LinkLost
 	// After the line, so any press answers a state its viewer has seen.
-	lost := func() { links.send(LinkReport{State: LinkLost}) }
-	for wait(saved, stop, wake, said, line, lost) {
-		// The error isn't shown: it names a path, and browsers see the tab.
-		if errors.Is(restart(saved, stop, links, t), errEnded) {
+	report := func() { links.send(LinkReport{State: state}) }
+	take := pressedReturn
+	for wait(saved, stop, wake, said, line, take, report) {
+		err := restart(saved, stop, links, t)
+		if errors.Is(err, errEnded) {
 			return
 		}
 		signal.Notify(wake, syscall.SIGUSR1) // restart ignores it for the exec
-		said, line = nil, startLine
+		// The error itself isn't shown: it names a path, and browsers see the tab.
+		said = nil
+		line, state = refusal(err, t.Host)
+		if state == LinkGone {
+			wake, take = nil, func([]byte) bool { return false }
+		}
 	}
 }
 
 // restart replaces this process with the supervisor of the next attempt, for
 // the connection as it is saved now. It returns only if that can't be done.
 func restart(saved *unix.Termios, stop <-chan os.Signal, links *reporter, t Target) error {
-	if t.ConnectionID != "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return err
-		}
-		if t, _, err = SavedTarget(filepath.Join(base, "portty"), t.ConnectionID); err != nil {
-			return err
-		}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	if t, err = t.again(filepath.Join(base, "portty"), home); err != nil {
+		return err
 	}
 	t.Reconnect = true
 	exe, err := os.Executable() // the path the kernel gave at start
