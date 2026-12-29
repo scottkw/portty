@@ -1,0 +1,210 @@
+// Portty 30 (CONN-02, SFTP-01): from a connection's menu to a folder's rows, in the real App.
+//
+// The App mounts with the Wails bridge faked (appHarness); TerminalPanel is a stub.
+
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import React, { act } from 'react'
+
+import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
+import type { SavedConnection, SessionInfo, SFTPFolder, SFTPItem } from '../../wailsjs/go/main/App'
+
+vi.mock('../TerminalPanel', () => ({
+  TerminalPanel: (p: { sessionId: string }) =>
+    React.createElement('textarea', { className: 'xterm-helper-textarea', 'aria-label': `input ${p.sessionId}` }),
+}))
+vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
+
+afterEach(async () => {
+  await unmountApp()
+  window.history.pushState({}, '', '/')
+})
+
+const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
+  ({ id, name, exact: true, kind: 'file', size: 4000, time: 1_700_000_000, mode: 0o644, ...extra })
+
+const HOME: SFTPFolder = {
+  id: 1, path: '~', name: 'me', more: false, unusable: 0, select: 0, missing: '',
+  items: [item(2, 'notes.txt'), item(3, 'Sites', { kind: 'folder' })],
+}
+
+const saved: SavedConnection = {
+  id: 'c1', name: 'shop', displayName: 'shop', host: 'shop.example', port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '',
+}
+
+function fake(overrides: Record<string, (...args: unknown[]) => unknown> = {}) {
+  const calls = { open: [] as unknown[][], close: [] as unknown[], folder: [] as unknown[][] }
+  const impl = {
+    GetRelayPort: () => 0, // no relay: an SFTP tab doesn't need one
+    ListSessions: () => [] as SessionInfo[],
+    ListConnections: () => ({ hosts: ['box'], configStatus: 'ok', saved: [saved], savedStatus: 'ok', savedPath: '' }),
+    OpenSFTPTab: (...args: unknown[]) => {
+      calls.open.push(args)
+      return { id: `sftp-${calls.open.length}`, server: 'www@shop.example', error: '', detail: '' }
+    },
+    OpenSFTPFolder: (...args: unknown[]) => {
+      calls.folder.push(args)
+      return { folder: HOME, problem: { code: '', reason: '', name: '' } }
+    },
+    CloseSFTPTab: (id: unknown) => { calls.close.push(id) },
+    ...overrides,
+  }
+  return { impl, calls }
+}
+
+const row = (name = 'shop') => Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-row-key]'))
+  .find((b) => b.textContent?.startsWith(name))!
+const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]'))
+const options = () => Array.from(document.querySelectorAll('[role="option"] .sftp-row__name'), (n) => n.textContent)
+
+async function click(el: HTMLElement) {
+  await act(async () => { el.click() })
+  await flush()
+}
+async function openMenu(el: HTMLElement) {
+  await act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+}
+async function menu(el: HTMLElement, label: string) {
+  await click((await openMenu(el)).find((i) => i.textContent === label)!)
+}
+
+describe('App: SFTP tab', () => {
+  it('goes from the menu item to the rows of the home folder', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+
+    expect(f.calls.open).toEqual([['c1', '']])
+    expect(f.calls.folder).toEqual([['sftp-1', 'mac', { typed: '', up: false, item: 0, folder: 0 }]])
+    expect(options()).toEqual(['Sites', 'notes.txt'])
+    expect(document.body.textContent).toContain('Not connected.')
+  })
+
+  it('names the tab, its tooltip and its close button', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    const [tab] = tabs()
+    expect(tab.textContent).toBe('shop')
+    expect(tab.getAttribute('aria-selected')).toBe('true')
+    expect(tab.getAttribute('aria-label')).toBe('shop, SFTP')
+    expect(tab.querySelector('svg.tab__remote-icon')).not.toBeNull()
+    expect(tab.closest('.tab')!.getAttribute('title')).toBe('shop: SFTP on www@shop.example')
+    expect(document.querySelector('.tab__close')!.getAttribute('aria-label')).toBe('Close shop, SFTP')
+    expect((await openMenu(tab)).map((i) => i.textContent)).toEqual(['Close Tab'])
+    expect(document.querySelector('.toolbar-share')).toBeNull()
+  })
+
+  it('goes to the open tab, and opens a second one only from its own item', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    expect((await openMenu(row())).map((i) => i.textContent)).toEqual(['Connect', 'Open SFTP', 'Edit…', 'Duplicate…', 'Delete…'])
+    await menu(row(), 'Open SFTP')
+    await menu(row('box'), 'Open SFTP')
+    expect(f.calls.open[1]).toEqual(['', 'box'])
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
+
+    await menu(row(), 'Open SFTP')
+    expect(f.calls.open).toHaveLength(2)
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true')
+
+    await menu(row(), 'Open SFTP in New Tab')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'box', 'shop 2'])
+    await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    await menu(row(), 'Open SFTP in New Tab')
+    expect(tabs().map((t) => t.textContent)).toEqual(['box', 'shop 2', 'shop']) // the lowest free one
+    // The most recently used one of the row, not the first.
+    await click(tabs()[1])
+    await click(tabs()[0])
+    await menu(row(), 'Open SFTP')
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('opens one tab for a press that comes twice', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const f = fake()
+    const open = f.impl.OpenSFTPTab
+    f.impl.OpenSFTPTab = async (...args: unknown[]) => { await held; return open(...args) as never }
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row(), 'Open SFTP')
+    release()
+    await flush()
+    expect(tabs()).toHaveLength(1)
+  })
+
+  it('shows why it was refused, and opens no tab', async () => {
+    const f = fake({ OpenSFTPTab: () => ({ id: '', server: '', error: 'key_missing', detail: '~/.ssh/nope' }) })
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    expect(tabs()).toHaveLength(0)
+    expect(document.querySelector('.banner-stack')!.textContent).toContain("Couldn't connect to “shop”: the key file ~/.ssh/nope isn't on this Mac.")
+  })
+
+  it('closes once with ⌘W and once with the button', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row(), 'Open SFTP in New Tab')
+    await act(async () => { wailsEvents.get('menu:close-tab')!() })
+    await flush()
+    expect(f.calls.close).toEqual(['sftp-2'])
+    await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    expect(f.calls.close).toEqual(['sftp-2', 'sftp-1'])
+    expect(tabs()).toHaveLength(0)
+  })
+
+  it('stays open when the background service comes back', async () => {
+    let up = false
+    const session: SessionInfo = {
+      id: 's1', name: 'zsh', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '', webEnabled: false, viewerCount: 0, workDir: '',
+    }
+    const f = fake({
+      GetDaemonError: () => (up ? '' : 'down'),
+      ListSessions: () => (up ? [session] : []),
+      RetryDaemon: () => { up = true },
+    })
+    await mountApp(f.impl)
+    const retry = document.querySelector<HTMLElement>('[role="alert"] .banner__action')!
+    // Retry is pending while the user opens SFTP.
+    let release!: () => void
+    f.impl.RetryDaemon = () => new Promise<void>((r) => { release = () => { up = true; r() } })
+    await click(retry)
+    await menu(row(), 'Open SFTP')
+    release()
+    await flush()
+    expect(tabs().map((t) => t.textContent)).toEqual(['zsh', 'shop'])
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
+    expect(options()).toEqual(['Sites', 'notes.txt'])
+    expect(f.calls.close).toEqual([])
+  })
+
+  it('stays mounted but inert behind another tab', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row('box'), 'Open SFTP')
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('.sftp-panel'))
+    expect(panels.map((p) => p.getAttribute('aria-hidden'))).toEqual(['true', null])
+    expect(f.calls.folder.filter(([, , where]) => !(where as { folder: number }).folder)).toHaveLength(2)
+  })
+})
+
+describe('App: no SFTP in web mode', () => {
+  it('has no item, no tab, no panel and no call', async () => {
+    window.history.pushState({}, '', '/app/?session=s1&cap=good')
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const f = fake()
+      await mountApp(f.impl)
+      expect(document.querySelector('[data-row-key]')).toBeNull()
+      expect(document.body.innerHTML).not.toContain('SFTP')
+      expect(document.querySelector('.sftp-panel')).toBeNull()
+      expect(f.calls).toEqual({ open: [], close: [], folder: [] })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

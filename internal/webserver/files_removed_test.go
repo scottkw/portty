@@ -21,6 +21,10 @@ func TestFilesRemoved_WebServerMux(t *testing.T) {
 		{http.MethodGet, "/api/files/read?session=sess-files&path=x"},
 		{http.MethodHead, "/api/files/read?session=sess-files&path=x"},
 		{http.MethodPut, "/api/files/write?session=sess-files&path=x"},
+		// Phase 30: SFTP and the connections belong to the Mac app alone.
+		{http.MethodGet, "/sftp?session=sess-files"},
+		{http.MethodGet, "/api/sftp/list?session=sess-files&path=."},
+		{http.MethodGet, "/connections?session=sess-files"},
 	} {
 		req, _ := http.NewRequest(r.method, ws.BaseURL()+r.path+"&cap="+token, nil)
 		resp, err := client.Do(req)

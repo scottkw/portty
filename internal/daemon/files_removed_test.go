@@ -34,6 +34,10 @@ var removedFilesRoutes = []struct{ method, path string }{
 	{http.MethodPut, "/api/files/write?session=s&path=x"},
 	{http.MethodGet, "/api/files/remote/s/list?path=."},
 	{http.MethodPut, "/api/files/remote/s/write?path=x"},
+	// Phase 30: SFTP and the connections belong to the Mac app alone.
+	{http.MethodGet, "/sftp"},
+	{http.MethodGet, "/api/sftp/list?path=."},
+	{http.MethodGet, "/connections"},
 }
 
 func TestFilesRemoved_DaemonSocketMux(t *testing.T) {
