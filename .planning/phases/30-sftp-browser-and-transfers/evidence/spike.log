@@ -1,0 +1,389 @@
+Facts app for Phase 30, plan 01, Task 1. 2026-12-29, guest portty-test, macOS 27.3 (26C62), Wails 2.10.2, screen 1024 x 768 points at 2x.
+A throwaway app with the window options and the menu of runGUI: a terminal (xterm 6), a focusable list with invented rows, a text field, a drop area. Driven with mouse and keys over the guest's screen, not with scripts inside the page.
+Two builds: "option off" is Portty today, "option on" has DragAndDrop{EnableFileDrop: true}.
+Lines with a time are the app's own log, unchanged. Times are the guest's clock (UTC). Lines without a time are notes.
+In KEY lines: in= where the focus was, prevented= whether the page called preventDefault, page-selection= selected characters in the page after it, field= content and cursor of the text field. A key pressed through VNC is a real key event for macOS.
+
+== keys: list has the focus, normal window, the page prevents them. All arrive, the Edit menu does nothing (page-selection=0, no copy event)
+14:27:14.387 KEY in=list cmd+a prevented=true page-selection=0 field="some text here"[0,0]
+14:27:14.837 KEY in=list cmd+c prevented=true page-selection=0 field="some text here"[0,0]
+14:27:15.578 KEY in=list cmd+Backspace prevented=true page-selection=0 field="some text here"[0,0]
+14:27:16.305 KEY in=list cmd+ArrowUp prevented=true page-selection=0 field="some text here"[0,0]
+14:27:17.036 KEY in=list cmd+ArrowDown prevented=true page-selection=0 field="some text here"[0,0]
+14:27:17.768 KEY in=list cmd+o prevented=true page-selection=0 field="some text here"[0,0]
+14:27:18.498 KEY in=list cmd+r prevented=true page-selection=0 field="some text here"[0,0]
+14:27:19.241 KEY in=list cmd+i prevented=true page-selection=0 field="some text here"[0,0]
+14:27:20.044 KEY in=list cmd+shift+n prevented=true page-selection=0 field="some text here"[0,0]
+14:27:20.890 KEY in=list cmd+shift+g prevented=true page-selection=0 field="some text here"[0,0]
+14:27:21.741 KEY in=list cmd+shift+. prevented=true page-selection=0 field="some text here"[0,0]
+14:27:22.535 KEY in=list shift+F10 prevented=true page-selection=0 field="some text here"[0,0]
+14:27:23.216 KEY in=list Backspace prevented=true page-selection=0 field="some text here"[0,0]
+14:27:23.894 KEY in=list cmd+v prevented=true page-selection=0 field="some text here"[0,0]
+14:27:24.632 KEY in=list cmd+x prevented=true page-selection=0 field="some text here"[0,0]
+14:27:25.350 KEY in=list cmd+z prevented=true page-selection=0 field="some text here"[0,0]
+14:27:26.037 KEY in=list ArrowLeft prevented=false page-selection=0 field="some text here"[0,0]
+14:27:26.659 KEY in=list ArrowRight prevented=false page-selection=0 field="some text here"[0,0]
+14:27:27.285 KEY in=list ArrowDown prevented=true page-selection=0 field="some text here"[0,0]
+14:27:27.903 KEY in=list   prevented=false page-selection=0 field="some text here"[0,0]
+
+== keys: list has the focus, the page does NOT prevent them. Now the Edit menu acts: select all of the page, copy
+14:26:54.783 KEY in=list cmd+a prevented=false page-selection=102 field="some text here"[14,14]
+14:26:54.874 EVENT copy in=list target=bench
+14:26:55.034 KEY in=list cmd+c prevented=false page-selection=45 field="some text here"[14,14]
+14:26:55.383 KEY in=list cmd+Backspace prevented=false page-selection=45 field="some text here"[14,14]
+14:26:55.445 KEY in=list Backspace prevented=false page-selection=45 field="some text here"[14,14]
+
+== keys: keys the menu owns, list has the focus, prevented by the page: the menu item does NOT run
+14:28:18.892 KEY in=list cmd+t prevented=true page-selection=0 field=" "[1,1]
+14:28:19.625 KEY in=list cmd+w prevented=true page-selection=0 field=" "[1,1]
+14:28:20.353 KEY in=list cmd+, prevented=true page-selection=0 field=" "[1,1]
+14:28:21.144 KEY in=list cmd+ctrl+s prevented=true page-selection=0 field=" "[1,1]
+
+== keys: the same, not prevented: the menu item runs
+14:28:32.231 MENU new-session
+14:28:32.292 KEY in=list cmd+t prevented=false page-selection=0 field=" "[1,1]
+14:28:32.969 MENU close-tab
+14:28:33.029 KEY in=list cmd+w prevented=false page-selection=0 field=" "[1,1]
+14:28:33.699 MENU settings
+14:28:33.759 KEY in=list cmd+, prevented=false page-selection=0 field=" "[1,1]
+14:28:34.487 MENU toggle-sidebar
+14:28:34.548 KEY in=list cmd+ctrl+s prevented=false page-selection=0 field=" "[1,1]
+
+== keys: text field has the focus. Usual meaning, all of them
+14:27:34.906 KEY in=field cmd+a prevented=false page-selection=14 field="some text here"[0,14]
+14:27:35.559 EVENT copy in=field target=field
+14:27:35.618 KEY in=field cmd+c prevented=false page-selection=14 field="some text here"[0,14]
+14:27:36.359 KEY in=field cmd+Backspace prevented=false page-selection=0 field=""[0,0]
+14:27:37.091 KEY in=field cmd+ArrowUp prevented=false page-selection=0 field=""[0,0]
+14:27:37.807 KEY in=field cmd+ArrowDown prevented=false page-selection=0 field=""[0,0]
+14:27:38.545 KEY in=field cmd+o prevented=false page-selection=0 field=""[0,0]
+14:27:39.269 KEY in=field cmd+r prevented=false page-selection=0 field=""[0,0]
+14:27:40.013 KEY in=field cmd+i prevented=false page-selection=0 field=""[0,0]
+14:27:40.768 KEY in=field cmd+shift+n prevented=false page-selection=0 field=""[0,0]
+14:27:41.608 KEY in=field cmd+shift+g prevented=false page-selection=0 field=""[0,0]
+14:27:42.446 KEY in=field cmd+shift+. prevented=false page-selection=0 field=""[0,0]
+14:27:43.216 KEY in=field shift+F10 prevented=false page-selection=0 field=""[0,0]
+14:27:43.898 KEY in=field Backspace prevented=false page-selection=0 field=""[0,0]
+14:27:44.514 EVENT paste in=field target=field
+14:27:44.845 KEY in=field cmd+v prevented=false page-selection=0 field="some text here"[14,14]
+14:27:45.938 KEY in=field cmd+x prevented=false page-selection=0 field="some text here"[14,14]
+14:27:45.939 EVENT cut in=field target=field
+14:27:46.080 KEY in=field cmd+z prevented=false page-selection=0 field=""[0,0]
+14:27:46.732 KEY in=field ArrowLeft prevented=false page-selection=0 field=""[0,0]
+14:27:47.341 KEY in=field ArrowRight prevented=false page-selection=0 field=""[0,0]
+14:27:47.970 KEY in=field ArrowDown prevented=false page-selection=0 field=""[0,0]
+14:27:48.584 KEY in=field   prevented=false page-selection=0 field=" "[1,1]
+
+== keys: terminal has the focus. Same as in Portty today: select all, copy and paste work; the others change nothing in the page
+14:27:52.285 TERM selection=21 chars
+14:27:52.346 KEY in=terminal cmd+a prevented=false page-selection=0 field=" "[1,1]
+14:27:53.011 EVENT copy in=terminal target=xterm-helper-textarea
+14:27:53.071 KEY in=terminal cmd+c prevented=false page-selection=0 field=" "[1,1]
+14:27:53.737 TERM selection=0 chars
+14:27:53.737 TERM data="\x7f"
+14:27:54.252 KEY in=terminal cmd+Backspace prevented=true page-selection=0 field=" "[1,1]
+14:27:54.534 KEY in=terminal cmd+ArrowUp prevented=false page-selection=0 field=" "[1,1]
+14:27:55.268 KEY in=terminal cmd+ArrowDown prevented=false page-selection=0 field=" "[1,1]
+14:27:55.992 KEY in=terminal cmd+o prevented=false page-selection=0 field=" "[1,1]
+14:27:56.735 KEY in=terminal cmd+r prevented=false page-selection=0 field=" "[1,1]
+14:27:57.478 KEY in=terminal cmd+i prevented=false page-selection=0 field=" "[1,1]
+14:27:58.269 KEY in=terminal cmd+shift+n prevented=false page-selection=0 field=" "[1,1]
+14:27:59.108 KEY in=terminal cmd+shift+g prevented=false page-selection=0 field=" "[1,1]
+14:27:59.958 KEY in=terminal cmd+shift+. prevented=false page-selection=0 field=" "[1,1]
+14:28:00.666 TERM data="\u001b[21;2~"
+14:28:00.729 KEY in=terminal shift+F10 prevented=true page-selection=0 field=" "[1,1]
+14:28:01.346 TERM data="\x7f"
+14:28:01.407 KEY in=terminal Backspace prevented=true page-selection=0 field=" "[1,1]
+14:28:02.021 EVENT paste in=terminal target=xterm-helper-textarea
+14:28:02.102 TERM data="terminal: hello world\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r"
+14:28:02.111 KEY in=terminal cmd+v prevented=false page-selection=0 field=" "[1,1]
+14:28:02.756 EVENT cut in=terminal target=xterm-helper-textarea
+14:28:02.815 KEY in=terminal cmd+x prevented=false page-selection=0 field=" "[1,1]
+14:28:03.536 KEY in=terminal cmd+z prevented=false page-selection=0 field=" "[1,1]
+14:28:04.153 TERM data="\u001b[D"
+14:28:04.214 KEY in=terminal ArrowLeft prevented=true page-selection=0 field=" "[1,1]
+14:28:04.764 TERM data="\u001b[C"
+14:28:04.825 KEY in=terminal ArrowRight prevented=true page-selection=0 field=" "[1,1]
+14:28:05.383 TERM data="\u001b[B"
+14:28:05.443 KEY in=terminal ArrowDown prevented=true page-selection=0 field=" "[1,1]
+14:28:05.996 TERM data=" "
+14:28:06.056 KEY in=terminal   prevented=false page-selection=0 field=" "[1,1]
+
+== keys: full screen, list
+14:43:39.667 KEY in=list cmd+a prevented=true page-selection=0 field="some text here"[14,14]
+14:43:40.414 KEY in=list cmd+c prevented=true page-selection=0 field="some text here"[14,14]
+14:43:41.151 KEY in=list cmd+Backspace prevented=true page-selection=0 field="some text here"[14,14]
+14:43:41.897 KEY in=list cmd+ArrowUp prevented=true page-selection=0 field="some text here"[14,14]
+14:43:42.632 KEY in=list cmd+ArrowDown prevented=true page-selection=0 field="some text here"[14,14]
+14:43:43.360 KEY in=list cmd+o prevented=true page-selection=0 field="some text here"[14,14]
+14:43:44.090 KEY in=list cmd+r prevented=true page-selection=0 field="some text here"[14,14]
+14:43:44.812 KEY in=list cmd+i prevented=true page-selection=0 field="some text here"[14,14]
+14:43:45.624 KEY in=list cmd+shift+n prevented=true page-selection=0 field="some text here"[14,14]
+14:43:46.470 KEY in=list cmd+shift+g prevented=true page-selection=0 field="some text here"[14,14]
+14:43:47.320 KEY in=list cmd+shift+. prevented=true page-selection=0 field="some text here"[14,14]
+14:43:48.116 KEY in=list shift+F10 prevented=true page-selection=0 field="some text here"[14,14]
+14:43:48.779 KEY in=list Backspace prevented=true page-selection=0 field="some text here"[14,14]
+14:43:49.455 KEY in=list cmd+v prevented=true page-selection=0 field="some text here"[14,14]
+14:43:50.182 KEY in=list cmd+x prevented=true page-selection=0 field="some text here"[14,14]
+14:43:50.914 KEY in=list cmd+z prevented=true page-selection=0 field="some text here"[14,14]
+14:43:51.568 KEY in=list ArrowLeft prevented=false page-selection=0 field="some text here"[14,14]
+14:43:52.199 KEY in=list ArrowRight prevented=false page-selection=0 field="some text here"[14,14]
+14:43:52.826 KEY in=list ArrowDown prevented=true page-selection=0 field="some text here"[14,14]
+14:43:53.447 KEY in=list   prevented=false page-selection=0 field="some text here"[14,14]
+
+== keys: full screen, terminal
+14:43:59.507 TERM selection=21 chars
+14:43:59.720 KEY in=terminal cmd+a prevented=false page-selection=0 field="some text here"[14,14]
+14:44:00.253 EVENT copy in=terminal target=xterm-helper-textarea
+14:44:00.312 KEY in=terminal cmd+c prevented=false page-selection=0 field="some text here"[14,14]
+14:44:01.206 EVENT paste in=terminal target=xterm-helper-textarea
+14:44:01.208 TERM selection=0 chars
+14:44:01.209 TERM data="terminal: hello world\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r"
+14:44:01.214 KEY in=terminal cmd+v prevented=false page-selection=0 field="some text here"[14,14]
+14:44:01.803 KEY in=terminal cmd+ArrowUp prevented=false page-selection=0 field="some text here"[14,14]
+14:44:02.525 KEY in=terminal cmd+ArrowDown prevented=false page-selection=0 field="some text here"[14,14]
+14:44:03.200 TERM data="\u001b[21;2~"
+14:44:03.260 KEY in=terminal shift+F10 prevented=true page-selection=0 field="some text here"[14,14]
+14:44:03.870 TERM data="\x7f"
+14:44:03.931 KEY in=terminal Backspace prevented=true page-selection=0 field="some text here"[14,14]
+
+== keys: full screen, text field
+14:44:07.618 KEY in=field cmd+a prevented=false page-selection=14 field="some text here"[0,14]
+14:44:08.287 EVENT copy in=field target=field
+14:44:08.348 KEY in=field cmd+c prevented=false page-selection=14 field="some text here"[0,14]
+14:44:09.070 KEY in=field cmd+Backspace prevented=false page-selection=0 field=""[0,0]
+14:44:09.731 EVENT paste in=field target=field
+14:44:09.792 KEY in=field cmd+v prevented=false page-selection=0 field="some text here"[14,14]
+14:44:10.513 KEY in=field cmd+z prevented=false page-selection=0 field=""[0,0]
+14:44:11.319 KEY in=field cmd+shift+n prevented=false page-selection=0 field=""[0,0]
+
+== keys: found on the way
+A plain Space the page does not prevent scrolls the list by a page.
+An Escape the page does not prevent leaves full screen (14:47:05, the window went from 1024x768 to its normal size). Prevented, it stays in full screen (14:51:38).
+The helper's End, Home, Page Up and Page Down keys never reached the guest, so these four were not measured.
+
+== terminal-drop, option off (Portty today). In plain words: dropping one or two Finder files on a terminal does nothing. The page gets dragenter, dragover and dragleave but no drop; nothing is typed, nothing opens, the app stays where it is. The same on every other part of the page that is not a text field
+# one file on the terminal
+14:37:28.048 DOM dragenter target=terminal at=150,453 types=Files files=0
+14:37:28.052 DOM dragover target=terminal at=150,453 types=Files files=0
+14:37:28.565 DOM dragleave target=terminal at=149,519 types=Files files=0
+# two files on the terminal
+14:43:03.637 DOM dragenter target=terminal at=150,453 types=Files files=0
+14:43:03.641 DOM dragover target=terminal at=150,453 types=Files files=0
+14:43:04.150 DOM dragleave target=terminal at=149,519 types=Files files=0
+# one file on a list row
+14:37:40.313 DOM dragenter target=row 8 at=670,274 types=Files files=0
+14:37:40.316 DOM dragover target=row 8 at=670,274 types=Files files=0
+14:37:40.747 DOM dragleave target=row 8 at=799,279 types=Files files=0
+# two files on a list row
+14:42:56.732 DOM dragenter target=row 2 at=862,115 types=Files files=0
+14:42:56.737 DOM dragover target=row 2 at=862,115 types=Files files=0
+14:42:56.820 DOM dragenter target=row 2 at=899,108 types=Files files=0
+14:42:56.821 DOM dragleave target=row 2 at=899,108 types=Files files=0
+14:42:56.823 DOM dragover target=row 2 at=899,108 types=Files files=0
+14:42:56.906 DOM dragleave target=row 2 at=899,108 types=Files files=0
+# one file on the drop area
+14:37:52.550 DOM dragenter target=dropzone at=659,543 types=Files files=0
+14:37:52.553 DOM dragover target=dropzone at=659,543 types=Files files=0
+14:37:52.918 DOM dragleave target=dropzone at=749,594 types=Files files=0
+# one file on a text field: WebKit puts the path into the field as text
+14:38:04.953 DOM dragenter target=field at=387,29 types=Files files=0
+14:38:04.958 DOM dragover target=field at=387,29 types=Files files=0
+14:38:05.213 DOM drop target=field at=399,18 types=Files files=1
+14:38:05.721 AFTER-DROP url=wails://wails/ terminal-focus=field prevented=false
+# two files on a text field
+14:43:11.259 DOM dragenter target=field at=387,29 types=Files files=0
+14:43:11.264 DOM dragover target=field at=387,29 types=Files files=0
+14:43:11.448 DOM drop target=field at=399,18 types=Files files=2
+14:43:11.953 AFTER-DROP url=wails://wails/ terminal-focus=field prevented=false
+# exactly on the cursor cell of a focused terminal: xterm keeps a hidden text field there, which takes the drop; the terminal still sends nothing (no TERM line)
+14:38:24.582 DOM dragenter target=terminal at=78,157 types=Files files=0
+14:38:24.585 DOM dragover target=terminal at=78,157 types=Files files=0
+14:38:25.453 DOM dragenter target=terminal at=3,60 types=Files files=0
+14:38:25.454 DOM dragleave target=terminal at=3,60 types=Files files=0
+14:38:25.457 DOM dragover target=terminal at=3,60 types=Files files=0
+14:38:25.545 DOM drop target=terminal at=3,60 types=Files files=1
+14:38:26.047 AFTER-DROP url=wails://wails/ terminal-focus=terminal prevented=false
+
+== terminal-drop, option on, no listener in the page: the same in every place
+# one file on the terminal
+14:38:38.643 DOM dragenter target=terminal at=150,453 types=Files files=0
+14:38:38.647 DOM dragover target=terminal at=150,453 types=Files files=0
+14:38:39.169 DOM dragleave target=terminal at=149,519 types=Files files=0
+# two files on the terminal
+14:42:34.202 DOM dragenter target=terminal at=150,453 types=Files files=0
+14:42:34.206 DOM dragover target=terminal at=150,453 types=Files files=0
+14:42:34.722 DOM dragleave target=terminal at=149,519 types=Files files=0
+# one file on a list row
+14:38:50.894 DOM dragenter target=row 8 at=670,274 types=Files files=0
+14:38:50.896 DOM dragover target=row 8 at=670,274 types=Files files=0
+14:38:51.319 DOM dragleave target=row 8 at=799,279 types=Files files=0
+# two files on a list row
+14:42:27.299 DOM dragenter target=row 2 at=862,115 types=Files files=0
+14:42:27.303 DOM dragover target=row 2 at=862,115 types=Files files=0
+14:42:27.382 DOM dragenter target=row 2 at=899,108 types=Files files=0
+14:42:27.382 DOM dragleave target=row 2 at=899,108 types=Files files=0
+14:42:27.384 DOM dragover target=row 2 at=899,108 types=Files files=0
+14:42:27.465 DOM dragleave target=row 2 at=899,108 types=Files files=0
+# one file on the drop area
+14:39:03.128 DOM dragenter target=dropzone at=659,543 types=Files files=0
+14:39:03.130 DOM dragover target=dropzone at=659,543 types=Files files=0
+14:39:03.508 DOM dragleave target=dropzone at=749,594 types=Files files=0
+# one file on a text field
+14:39:15.437 DOM dragenter target=field at=387,29 types=Files files=0
+14:39:15.445 DOM dragover target=field at=387,29 types=Files files=0
+14:39:15.634 DOM drop target=field at=399,18 types=Files files=1
+14:39:16.135 AFTER-DROP url=wails://wails/ terminal-focus=field prevented=false
+# two files on a text field
+14:42:41.817 DOM dragenter target=field at=387,29 types=Files files=0
+14:42:41.820 DOM dragover target=field at=387,29 types=Files files=0
+14:42:41.994 DOM drop target=field at=399,18 types=Files files=2
+14:42:42.498 AFTER-DROP url=wails://wails/ terminal-focus=field prevented=false
+# on the cursor cell of a focused terminal
+14:39:44.228 DOM dragenter target=terminal at=78,157 types=Files files=0
+14:39:44.232 DOM dragover target=terminal at=78,157 types=Files files=0
+14:39:45.086 DOM dragenter target=terminal at=3,60 types=Files files=0
+14:39:45.087 DOM dragleave target=terminal at=3,60 types=Files files=0
+14:39:45.091 DOM dragover target=terminal at=3,60 types=Files files=0
+14:39:45.184 DOM drop target=terminal at=3,60 types=Files files=1
+14:39:45.685 AFTER-DROP url=wails://wails/ terminal-focus=terminal prevented=false
+
+== terminal-drop, option on, OnFileDrop listening: the page gets the paths wherever they fall, also over the terminal and a text field, and WebKit no longer writes into the field
+14:41:30.657 WAILS drop at=149,519 last-dragover=149,519 paths=1 absolute=1 element=terminal
+14:41:30.673 DOM drop target=terminal at=149,519 types=Files files=1
+14:41:31.178 AFTER-DROP url=wails://wails/ terminal-focus=BODY prevented=true
+14:41:35.121 DOM dragleave target=terminal at=387,29 types=Files files=0
+14:41:35.286 WAILS drop at=399,18 last-dragover=399,18 paths=1 absolute=1 element=field
+14:41:35.294 DOM drop target=field at=399,18 types=Files files=1
+14:41:35.798 AFTER-DROP url=wails://wails/ terminal-focus=BODY prevented=true
+14:42:08.731 WAILS drop at=149,519 last-dragover=149,519 paths=2 absolute=2 element=terminal
+14:42:09.244 AFTER-DROP url=wails://wails/ terminal-focus=BODY prevented=true
+14:42:15.974 WAILS drop at=399,18 last-dragover=399,18 paths=2 absolute=2 element=field
+14:42:16.487 AFTER-DROP url=wails://wails/ terminal-focus=BODY prevented=true
+
+== drop-place, normal window (1024x681, top edge 30 points below the top of the screen). WAILS at= is what OnFileDrop gives, last-dragover= what the DOM said for the same pointer
+# four corners, pointer 8 or 9 points from the edges
+14:40:58.124 WAILS drop at=7,7 last-dragover=7,7 paths=1 absolute=1 element=bar
+14:40:58.133 DOM drop target=bar at=7,7 types=Files files=1
+14:41:02.774 WAILS drop at=1014,7 last-dragover=1014,7 paths=1 absolute=1 element=bar
+14:41:02.784 DOM drop target=bar at=1014,7 types=Files files=1
+14:41:07.384 WAILS drop at=7,669 last-dragover=7,669 paths=1 absolute=1 element=terminal
+14:41:07.394 DOM drop target=terminal at=7,669 types=Files files=1
+14:41:12.049 WAILS drop at=1014,669 last-dragover=1014,669 paths=1 absolute=1 element=msg
+14:41:12.058 DOM drop target=msg at=1014,669 types=Files files=1
+# a row 28 points high, 94 to 121: its middle, its first and its last point
+14:41:16.676 WAILS drop at=899,108 last-dragover=899,108 paths=1 absolute=1 element=row 2
+14:41:16.684 DOM drop target=row 2 at=899,108 types=Files files=1
+14:41:21.367 WAILS drop at=899,94 last-dragover=899,94 paths=1 absolute=1 element=row 2
+14:41:21.371 DOM drop target=row 2 at=899,94 types=Files files=1
+14:41:25.987 WAILS drop at=899,120 last-dragover=899,120 paths=1 absolute=1 element=row 2
+14:41:25.995 DOM drop target=row 2 at=899,120 types=Files files=1
+# two files
+14:42:01.473 WAILS drop at=899,108 last-dragover=899,108 paths=2 absolute=2 element=row 2
+14:42:01.484 DOM drop target=row 2 at=899,108 types=Files files=2
+
+== drop-place, full screen (1024x768)
+# row 28, middle
+14:45:06.412 WAILS drop at=899,285 last-dragover=899,285 paths=2 absolute=2 element=row 28
+14:45:06.428 DOM drop target=row 28 at=899,285 types=Files files=2
+# four corners
+14:45:20.099 WAILS drop at=7,7 last-dragover=7,7 paths=2 absolute=2 element=bar
+14:45:20.110 DOM drop target=bar at=7,7 types=Files files=2
+14:45:33.804 WAILS drop at=1014,7 last-dragover=1014,7 paths=2 absolute=2 element=bar
+14:45:33.814 DOM drop target=bar at=1014,7 types=Files files=2
+14:45:47.477 WAILS drop at=7,757 last-dragover=7,757 paths=2 absolute=2 element=terminal
+14:45:47.485 DOM drop target=terminal at=7,757 types=Files files=2
+14:46:01.201 WAILS drop at=1014,757 last-dragover=1014,757 paths=2 absolute=2 element=msg
+14:46:01.208 DOM drop target=msg at=1014,757 types=Files files=2
+# row 28, first and last point (272 to 299)
+14:46:14.926 WAILS drop at=899,272 last-dragover=899,272 paths=2 absolute=2 element=row 28
+14:46:14.936 DOM drop target=row 28 at=899,272 types=Files files=2
+14:46:28.635 WAILS drop at=899,298 last-dragover=899,298 paths=2 absolute=2 element=row 28
+14:46:28.644 DOM drop target=row 28 at=899,298 types=Files files=2
+
+== pointer-drag, first build: nothing prevents selecting. No native drag, but text outside the list gets selected once the pointer is there (page-selection=2)
+14:48:02.851 DRAG down at=750,220 captured=true
+14:48:04.145 EVENT selectstart in=list target=bar
+14:48:04.428 DRAG first event outside the window at=750,-1
+14:48:06.388 DRAG up at=600,720 moves=41 outside=6 still-on=true page-selection=2
+
+== pointer-drag, normal window, selectstart prevented while a drag runs. moves= counts the events, outside= those with the pointer outside the window
+14:48:43.518 DRAG down at=750,220 captured=true
+14:48:43.606 EVENT selectstart in=list target=[object HTMLSpanElement]
+14:48:45.355 DRAG up at=150,520 moves=20 outside=0 still-on=true page-selection=0
+14:48:47.498 DRAG down at=750,220 captured=true
+14:48:47.589 EVENT selectstart in=list target=[object HTMLSpanElement]
+14:48:49.074 DRAG first event outside the window at=750,-1
+14:48:51.062 DRAG up at=600,620 moves=41 outside=4 still-on=true page-selection=0
+14:48:53.218 DRAG down at=750,220 captured=true
+14:48:53.306 EVENT selectstart in=list target=[object HTMLSpanElement]
+14:48:55.069 DRAG cancelled by Escape
+14:48:55.130 KEY in=list Escape prevented=true page-selection=0 field="some text here"[14,14]
+14:48:56.919 DRAG up at=150,420 moves=20 outside=0 still-on=false page-selection=0
+
+== pointer-drag, full screen, the same
+14:51:26.777 DRAG down at=750,250 captured=true
+14:51:26.858 EVENT selectstart in=list target=[object HTMLSpanElement]
+14:51:28.602 DRAG up at=150,550 moves=20 outside=0 still-on=true page-selection=0
+14:51:30.736 DRAG down at=750,250 captured=true
+14:51:30.814 EVENT selectstart in=list target=[object HTMLSpanElement]
+14:51:34.236 DRAG up at=600,650 moves=40 outside=0 still-on=true page-selection=0
+14:51:36.392 DRAG down at=750,250 captured=true
+14:51:36.477 EVENT selectstart in=list target=[object Text]
+14:51:38.231 DRAG cancelled by Escape
+14:51:38.292 KEY in=list Escape prevented=true page-selection=0 field="some text here"[14,14]
+14:51:40.044 DRAG up at=150,450 moves=20 outside=0 still-on=false page-selection=0
+
+== pointer-drag: no line of the whole log has an EVENT dragstart, and no drag inside the page raised OnFileDrop while it listened: 0 dragstart events
+
+== rows: first run of the app, two minutes after the guest started. One frame of 244 ms while a screenshot of the guest was being taken
+14:28:43.814 ROWS n=10000 bridge=27ms call-to-first-paint=306ms drawn=60
+14:28:43.916 ROWS n=10000 new-sort=103ms
+14:28:43.980 ROWS n=10000 new-sort=64ms
+14:29:17.944 ROWS n=10000 scroll-step=140px frames=1997 longest-frame=244ms drawn=36
+14:29:21.728 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=98ms drawn=61
+14:29:22.111 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=18ms drawn=61
+
+== rows: two later runs in the same app
+14:29:34.474 ROWS n=10000 bridge=24ms call-to-first-paint=61ms drawn=60
+14:29:34.514 ROWS n=10000 new-sort=40ms
+14:29:34.552 ROWS n=10000 new-sort=38ms
+14:30:07.896 ROWS n=10000 scroll-step=140px frames=1997 longest-frame=37ms drawn=36
+14:30:11.337 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=36ms drawn=61
+14:30:11.726 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=21ms drawn=61
+14:30:18.687 ROWS n=10000 bridge=22ms call-to-first-paint=61ms drawn=60
+14:30:18.726 ROWS n=10000 new-sort=39ms
+14:30:18.765 ROWS n=10000 new-sort=38ms
+14:30:52.078 ROWS n=10000 scroll-step=140px frames=1997 longest-frame=34ms drawn=36
+14:30:55.443 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=27ms drawn=61
+14:30:55.825 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=18ms drawn=61
+
+== rows: two runs, each in a freshly started app, no screenshot meanwhile
+14:35:01.964 ROWS n=10000 bridge=20ms call-to-first-paint=60ms drawn=60
+14:35:02.007 ROWS n=10000 new-sort=42ms
+14:35:02.047 ROWS n=10000 new-sort=40ms
+14:35:35.376 ROWS n=10000 scroll-step=140px frames=1997 longest-frame=26ms drawn=36
+14:35:38.759 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=28ms drawn=61
+14:35:39.170 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=34ms drawn=61
+14:35:56.192 ROWS n=10000 bridge=18ms call-to-first-paint=55ms drawn=60
+14:35:56.235 ROWS n=10000 new-sort=44ms
+14:35:56.275 ROWS n=10000 new-sort=40ms
+14:36:29.626 ROWS n=10000 scroll-step=140px frames=1997 longest-frame=22ms drawn=36
+14:36:33.026 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=30ms drawn=61
+14:36:33.409 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=17ms drawn=61
+
+== rows: full screen
+14:51:42.332 ROWS n=10000 bridge=22ms call-to-first-paint=55ms drawn=60
+14:51:42.373 ROWS n=10000 new-sort=40ms
+14:51:42.411 ROWS n=10000 new-sort=38ms
+14:52:15.708 ROWS n=10000 scroll-step=140px frames=1996 longest-frame=21ms drawn=41
+14:52:19.094 ROWS n=10000 scroll-step=1400px frames=200 longest-frame=36ms drawn=61
+14:52:19.475 ROWS n=10000 scroll-step=14000px frames=20 longest-frame=18ms drawn=61
+
+== voiceover: caption panel of VoiceOver, read from screenshots, arrow keys in the list
+arrow down to row 14: "Facts on, SFTP Facts, window, Entry 130 of an invented folder 33.txt, folder, selected, (14 of 10,000), has keyboard focus"
+then: "You are currently on a selectable list item, inside of a list box."
+arrow up: "Entry 130 of an invented folder 33.txt, folder, selected, (14 of 10,000)"
+one key from row 13 to the last one, which was not drawn before: "Entry 9999 of an invented folder 8.txt, file, selected, (10,000 of 10,000)"
+arrow up from there: "Entry 9998 of an invented folder 7.txt, file, selected, (9,999 of 10,000)"
+VoiceOver's frame is around the right row each time.
