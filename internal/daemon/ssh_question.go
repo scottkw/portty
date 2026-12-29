@@ -44,12 +44,12 @@ func (a *API) handleAskSSHQuestion(w http.ResponseWriter, r *http.Request) {
 	outcome := q.Outcome
 	q.Outcome = ""
 	ask := &saveAsk{q: q, action: make(chan string, 1)}
-	over := outcome == sshconn.OutcomeSaved || outcome == sshconn.OutcomeDone
+	over := slices.Contains([]string{sshconn.OutcomeSaved, sshconn.OutcomeDone, sshconn.OutcomeUnusable, sshconn.OutcomeExpired}, outcome)
 
 	a.askMu.Lock()
 	if prev := a.asks[sid]; prev != nil && prev.outcome != nil {
 		// The PUT on the question before gets what its supervisor reports.
-		if prev.q.ID == q.ID && slices.Contains([]string{sshconn.OutcomeSaved, sshconn.OutcomeDone, sshconn.OutcomeLocked, sshconn.OutcomeFailed}, outcome) {
+		if prev.q.ID == q.ID && (over || outcome == sshconn.OutcomeLocked || outcome == sshconn.OutcomeFailed) {
 			prev.outcome <- outcome
 		} else {
 			prev.outcome <- sshconn.OutcomeFailed

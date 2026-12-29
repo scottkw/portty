@@ -194,7 +194,7 @@ func Run(args []string, service Service) int {
 	saved.Lflag |= unix.ISIG
 	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, saved)
 
-	said := &errOut{out: os.Stderr}
+	said := &errOut{out: os.Stderr, marked: make(chan struct{})}
 	links := newReporter(service)
 	var code int
 	var in, stopped bool
@@ -274,13 +274,28 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 		}
 	}
 
-	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own)...) // after -F <file>
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
 	var ask *signIn // saved connections only (contract 5)
 	if askpassWanted(t) {
 		if ask = newSignIn(t, own, filepath.Dir(cmd.Args[2]), notNow); ask != nil {
 			defer ask.end()
 			cmd.Env = append(cmd.Env, ask.env()...)
+			if !t.PasswordOnly {
+				// Options go after -F <file>, so before -i with the key file.
+				cmd.Args = slices.Insert(cmd.Args, 3, ask.useSavedKey(filepath.Dir(cmd.Args[2]))...)
+				if offer, _ := savedOffer(t.ConnectionID); offer == OfferKey && !t.NoOffer {
+					said.names = true
+					cmd.Args = slices.Insert(cmd.Args, 3, nameKeyOptions...)
+				}
+			}
+		}
+	}
+	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own, said.names)...)
+	// Without its file a connection got this far because a key is saved for it:
+	// ssh must neither warn about the path nor try its default keys instead.
+	if i := slices.Index(cmd.Args, t.KeyFile); t.KeyFile != "" && i > 0 {
+		if _, ok := FindKey(t.KeyFile); !ok {
+			cmd.Args[i-1], cmd.Args[i] = "-o", "IdentityFile=none"
 		}
 	}
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
@@ -319,7 +334,7 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 			in = true
 			links.send(LinkReport{State: LinkUp})
 			if ask != nil {
-				ask.signedIn(service)
+				ask.signedIn(service, said.acceptedBy(cmd.Process.Pid))
 			}
 		case <-done:
 			return cmd.ProcessState.ExitCode(), in || len(signedIn) > 0, false, nil

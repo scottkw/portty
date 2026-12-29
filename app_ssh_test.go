@@ -537,7 +537,7 @@ func TestDeleteConnection_SavedPassword(t *testing.T) {
 	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
 	for _, c := range []string{id, keep} {
 		for _, kind := range []string{":password", ":passphrase"} {
-			if err := keychain.Write(c+kind, []byte("item of "+c)); err != nil {
+			if err := keychain.Write(c+kind, "", []byte("item of "+c)); err != nil {
 				t.Fatal(err)
 			}
 		}

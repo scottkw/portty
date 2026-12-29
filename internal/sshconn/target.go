@@ -94,7 +94,8 @@ func SavedTarget(dir, id string) (t Target, name string, err error) {
 		t.PasswordOnly = true
 	case AuthKey:
 		path, ok := FindKey(c.KeyFile)
-		if !ok {
+		// A saved key signs in without the file (CRED-03).
+		if !ok && (path == "" || !keySaved(id)) {
 			return Target{}, "", KeyMissingError{c.KeyFile}
 		}
 		t.KeyFile = path

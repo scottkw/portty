@@ -45,30 +45,51 @@ static OSStatus pk_read(const char *service, const char *account, void **out, in
 }
 
 // Attributes only: the secret is not touched, so its access list is not asked.
-static OSStatus pk_find(const char *service, const char *account) {
+// *out stays NULL for an item without a comment.
+static OSStatus pk_note(const char *service, const char *account, void **out, int *n) {
 	CFMutableDictionaryRef q = pk_query(service, account);
 	CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
 	CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
 	CFTypeRef found = NULL;
 	OSStatus status = SecItemCopyMatching(q, &found);
 	CFRelease(q);
-	if (status == errSecSuccess) {
-		CFRelease(found);
+	if (status != errSecSuccess) {
+		return status;
 	}
+	CFStringRef note = CFDictionaryGetValue((CFDictionaryRef)found, kSecAttrComment);
+	CFDataRef d = note ? CFStringCreateExternalRepresentation(NULL, note, kCFStringEncodingUTF8, '?') : NULL;
+	if (d) {
+		*n = (int)CFDataGetLength(d);
+		*out = malloc(*n + 1);
+		memcpy(*out, CFDataGetBytePtr(d), *n);
+		CFRelease(d);
+	}
+	CFRelease(found);
 	return status;
 }
 
-static OSStatus pk_write(const char *service, const char *account, const void *data, int n) {
+static OSStatus pk_write(const char *service, const char *account, const char *note, const void *data, int n) {
 	CFMutableDictionaryRef q = pk_query(service, account);
 	CFDataRef d = CFDataCreate(NULL, data, n);
+	CFStringRef c = CFStringCreateWithCString(NULL, note, kCFStringEncodingUTF8);
 	CFDictionarySetValue(q, kSecValueData, d);
+	if (c) {
+		CFDictionarySetValue(q, kSecAttrComment, c);
+	}
 	OSStatus status = SecItemAdd(q, NULL);
 	if (status == errSecDuplicateItem) {
 		CFDictionaryRemoveValue(q, kSecValueData);
+		CFDictionaryRemoveValue(q, kSecAttrComment); // part of the change, not of the search
 		CFMutableDictionaryRef change = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 		CFDictionarySetValue(change, kSecValueData, d);
+		if (c) {
+			CFDictionarySetValue(change, kSecAttrComment, c);
+		}
 		status = SecItemUpdate(q, change);
 		CFRelease(change);
+	}
+	if (c) {
+		CFRelease(c);
 	}
 	CFRelease(d);
 	CFRelease(q);
@@ -113,25 +134,32 @@ func read(account string) ([]byte, error) {
 	return data, nil
 }
 
-func find(account string) error {
+func note(account string) ([]byte, error) {
 	quiet()
 	service, name := C.CString(service), C.CString(account)
 	defer C.free(unsafe.Pointer(service))
 	defer C.free(unsafe.Pointer(name))
-	if status := C.pk_find(service, name); status != C.errSecSuccess {
-		return failure(status)
+	var out unsafe.Pointer
+	var n C.int
+	if status := C.pk_note(service, name, &out, &n); status != C.errSecSuccess {
+		return nil, failure(status)
 	}
-	return nil
+	if out == nil {
+		return nil, nil
+	}
+	defer C.free(out)
+	return C.GoBytes(out, n), nil
 }
 
-func write(account string, data []byte) error {
+func write(account, note string, data []byte) error {
 	quiet()
-	service, name, secret := C.CString(service), C.CString(account), C.CBytes(data)
+	service, name, comment, secret := C.CString(service), C.CString(account), C.CString(note), C.CBytes(data)
 	defer C.free(unsafe.Pointer(service))
 	defer C.free(unsafe.Pointer(name))
+	defer C.free(unsafe.Pointer(comment))
 	defer C.free(secret)
 	defer C.memset(secret, 0, C.size_t(len(data))) // runs before the free
-	if status := C.pk_write(service, name, secret, C.int(len(data))); status != C.errSecSuccess {
+	if status := C.pk_write(service, name, comment, secret, C.int(len(data))); status != C.errSecSuccess {
 		return failure(status)
 	}
 	return nil

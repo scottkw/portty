@@ -17,13 +17,24 @@ const runDelayEnv = "PORTTY_TEST_RUN_DELAY"
 // reportFileEnv names a file the supervisor's link reports go to.
 const reportFileEnv = "PORTTY_TEST_REPORTS"
 
+// answerFileEnv names a file whose content answers the question to save, once it
+// is there.
+const answerFileEnv = "PORTTY_TEST_ANSWER"
+
 // reportFile is the daemon of a test that reads what is reported.
 type reportFile string
 
-func (f reportFile) AskToSave(_ context.Context, q SaveQuestion) (string, error) {
+func (f reportFile) AskToSave(ctx context.Context, q SaveQuestion) (string, error) {
 	b, err := json.Marshal(q)
 	if err == nil {
 		err = f.add("ask " + string(b))
+	}
+	if file := os.Getenv(answerFileEnv); err == nil && file != "" && q.Outcome == "" {
+		for ; ctx.Err() == nil; time.Sleep(10 * time.Millisecond) {
+			if action, err := os.ReadFile(file); err == nil {
+				return string(action), nil
+			}
+		}
 	}
 	return "", err // no answer: the question ends here
 }

@@ -57,6 +57,7 @@ type SSHD struct {
 	user   string
 	env    []string
 	keys   []ssh.PublicKey
+	agents int
 }
 
 // NewSSHSigner returns a fresh ed25519 key.
@@ -338,6 +339,11 @@ func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request,
 			if ssh.Unmarshal(req.Payload, &p) == nil {
 				s.size(p.Cols, p.Rows)
 			}
+		case "auth-agent-req@openssh.com": // refused, but counted
+			s.mu.Lock()
+			s.agents++
+			s.mu.Unlock()
+			ok = false
 		case "env":
 			var p struct{ Name, Value string }
 			if ssh.Unmarshal(req.Payload, &p) == nil {
@@ -464,6 +470,13 @@ func (s *SSHD) OfferedKeys() []ssh.PublicKey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.keys)
+}
+
+// AgentRequests counts the client's requests to forward its agent.
+func (s *SSHD) AgentRequests() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.agents
 }
 
 // Alias is a config block that names this server.

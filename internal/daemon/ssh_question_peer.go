@@ -71,7 +71,7 @@ func (a *API) askHost(ctx context.Context, req SSHPeerQuestion) (reply SSHPeerRe
 		}
 		return reply
 	}
-	if slices.Contains([]string{sshconn.OutcomeSaved, sshconn.OutcomeDone, sshconn.OutcomeLocked, sshconn.OutcomeFailed, sshconn.OutcomeExpired}, got.Outcome) {
+	if slices.Contains([]string{sshconn.OutcomeSaved, sshconn.OutcomeDone, sshconn.OutcomeLocked, sshconn.OutcomeFailed, sshconn.OutcomeExpired, sshconn.OutcomeUnusable}, got.Outcome) {
 		reply.Outcome = got.Outcome
 	}
 	return reply

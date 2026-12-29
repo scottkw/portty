@@ -53,7 +53,7 @@ func itemJSON(version int, user, host string, port int, extra, secret string) []
 
 func plant(t *testing.T, item []byte) {
 	t.Helper()
-	if err := keychain.Write(connAccount, item); err != nil {
+	if err := keychain.Write(connAccount, "", item); err != nil {
 		t.Fatal(err)
 	}
 }

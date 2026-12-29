@@ -35,32 +35,29 @@ func Read(account string) ([]byte, error) {
 	return bounded(func() ([]byte, error) { return read(account) })
 }
 
-// Write adds the item of account, or replaces its data.
-func Write(account string, data []byte) error {
+// Write adds the item of account, or replaces its data and note. The note is
+// readable without the secret, so it never holds any of it.
+func Write(account, note string, data []byte) error {
 	if testing.Testing() {
-		return fakeWrite(account, data)
+		return fakeWrite(account, note, data)
 	}
 	// A copy: a call that outlives limit must not see the caller clear data.
 	data = bytes.Clone(data)
 	_, err := bounded(func() ([]byte, error) {
 		defer clear(data)
-		return nil, write(account, data)
+		return nil, write(account, note, data)
 	})
 	return err
 }
 
-// Exists reports whether account has an item, without reading its data.
-func Exists(account string) (bool, error) {
-	var err error
+// Note returns the note of account's item without reading its data, so its
+// access list is not asked; ErrNotFound without an item.
+func Note(account string) (string, error) {
 	if testing.Testing() {
-		_, err = fakeRead(account)
-	} else {
-		_, err = bounded(func() ([]byte, error) { return nil, find(account) })
+		return fakeNote(account)
 	}
-	if errors.Is(err, ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
+	got, err := bounded(func() ([]byte, error) { return note(account) })
+	return string(got), err
 }
 
 // Delete removes the item of account; no item is not an error.
@@ -92,8 +89,8 @@ func bounded(call func() ([]byte, error)) ([]byte, error) {
 }
 
 // A test binary never reaches the framework, so no test touches the developer's
-// Keychain: the items are files in the scratch folder ssh gets (sshconn), and a
-// file "keychain-locked" or "keychain-unusable" there stands for that state.
+// Keychain: the items, and their notes, are files in the scratch folder ssh
+// gets (sshconn), and a file "keychain-locked" or "keychain-unusable" there stands for that state.
 func fakeItem(account string) (string, error) {
 	dir, err := filepath.EvalSymlinks(os.Getenv("PORTTY_TEST_SSH_DIR"))
 	if err != nil || !underTemp(dir) {
@@ -128,9 +125,32 @@ func fakeRead(account string) ([]byte, error) {
 	return data, err
 }
 
-func fakeWrite(account string, data []byte) error {
+// noteFile is where the note of the item in file is.
+func noteFile(file string) string {
+	return filepath.Join(filepath.Dir(file), strings.Replace(filepath.Base(file), "keychain-item-", "keychain-note-", 1))
+}
+
+func fakeNote(account string) (string, error) {
 	file, err := fakeItem(account)
 	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		return "", ErrNotFound
+	}
+	note, err := os.ReadFile(noteFile(file))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	return string(note), err
+}
+
+func fakeWrite(account, note string, data []byte) error {
+	file, err := fakeItem(account)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(noteFile(file), []byte(note), 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(file, data, 0o600)
@@ -141,8 +161,10 @@ func fakeDelete(account string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(file); !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, f := range []string{file, noteFile(file)} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

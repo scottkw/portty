@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -130,6 +131,56 @@ type errOut struct {
 	line []byte // the unfinished line, which is already on screen
 	held []byte
 	lost bool // ssh reported a lost link
+
+	// Set when ssh is asked to name the accepted key (key.go): those lines and
+	// the mark after the sign-in stay out of the tab. marked is closed at the
+	// mark, by when every line before it has been read.
+	names    bool
+	marked   chan struct{}
+	mu       sync.Mutex
+	accepted acceptedKey // the last one named
+}
+
+// signedInMark is what linkOptions make ssh write to its error output once the
+// sign-in has worked.
+const signedInMark = "portty-signed-in"
+
+// keyLine takes a line that names the accepted key, or the mark.
+func (e *errOut) keyLine(line []byte) bool {
+	if string(line) == signedInMark {
+		select {
+		case <-e.marked:
+		default:
+			close(e.marked)
+		}
+		return true
+	}
+	if !keyLines.Match(line) {
+		return false
+	}
+	if key, ok := parseAccepted(line); ok {
+		e.mu.Lock()
+		e.accepted = key
+		e.mu.Unlock()
+	}
+	return true
+}
+
+// acceptedBy is the last key the ssh with pid named before its sign-in mark.
+func (e *errOut) acceptedBy(pid int) acceptedKey {
+	if !e.names {
+		return acceptedKey{}
+	}
+	select {
+	case <-e.marked:
+	case <-time.After(time.Second):
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.accepted.pid != pid { // a jump host's ssh writes here too
+		return acceptedKey{}
+	}
+	return e.accepted
 }
 
 // Write never fails: an error would stop the copy and break ssh's pipe.
@@ -147,6 +198,9 @@ func (e *errOut) Write(p []byte) (int, error) {
 		shown := len(e.line) > 0
 		text := bytes.TrimRight(append(e.line, chunk[:min(len(chunk), maxLine)]...), "\r\n")
 		e.line = e.line[:0]
+		if e.names && !shown && e.keyLine(text) {
+			continue
+		}
 		loss := isLoss(text)
 		e.lost = e.lost || loss
 		if !shown && (loss || endLines.Match(text)) {
@@ -171,8 +225,11 @@ func isLoss(line []byte) bool {
 // and keep it saying why a link ended. On the command line, so a jump host's ssh
 // gets none of it; the user's own LocalCommand, which this replaces, runs after
 // Portty's.
-func linkOptions(own hostConfig) []string {
+func linkOptions(own hostConfig, mark bool) []string {
 	command := "/bin/kill -USR2 " + strconv.Itoa(os.Getpid())
+	if mark { // through sh: $SHELL may not know >&2
+		command = "/bin/sh -c 'echo " + signedInMark + " >&2'; " + command
+	}
 	if own.localCommand != "" {
 		command += "; " + own.localCommand
 	}

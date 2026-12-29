@@ -241,7 +241,7 @@ const (
 func plantPassphrase(t *testing.T, srv *testutil.SSHD, keyFile, secret string) {
 	t.Helper()
 	item := itemJSON(1, "tester", "127.0.0.1", srv.Port, fmt.Sprintf(`,"keyFile":%q`, keyFile[:min(len(keyFile), 100)]), secret)
-	if err := keychain.Write(connID+":passphrase", item); err != nil {
+	if err := keychain.Write(connID+":passphrase", "", item); err != nil {
 		t.Fatal(err)
 	}
 }

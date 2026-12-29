@@ -6,9 +6,11 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -347,7 +349,7 @@ func TestSaveQuestion_EndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := bytes.Replace(data, []byte(base64.StdEncoding.EncodeToString([]byte(askSecret))), []byte("b2xk"), 1)
-	if err := keychain.Write(s.conn+":password", old); err != nil {
+	if err := keychain.Write(s.conn+":password", "", old); err != nil {
 		t.Fatal(err)
 	}
 	third := s.open()
@@ -418,7 +420,7 @@ func TestSaveQuestion_OnlyAfterSuccess(t *testing.T) {
 		s := newAskScene(t, testutil.SSHDOptions{})
 		item := `{"version":1,"binding":{"user":"tester","host":"127.0.0.1","port":"` + strconv.Itoa(s.srv.Port) +
 			`"},"secret":"` + base64.StdEncoding.EncodeToString([]byte(askSecret)) + `"}`
-		if err := keychain.Write(s.conn+":password", []byte(item)); err != nil {
+		if err := keychain.Write(s.conn+":password", "", []byte(item)); err != nil {
 			t.Fatal(err)
 		}
 		id := s.open()
@@ -728,7 +730,7 @@ func (s *askScene) plant(kind, keyFile, secret string) {
 	}
 	item := `{"version":1,"binding":{"user":"tester","host":"127.0.0.1","port":"` + strconv.Itoa(s.srv.Port) + `"` + extra +
 		`},"secret":"` + base64.StdEncoding.EncodeToString([]byte(secret)) + `"}`
-	if err := keychain.Write(s.conn+":"+kind, []byte(item)); err != nil {
+	if err := keychain.Write(s.conn+":"+kind, "", []byte(item)); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -978,7 +980,7 @@ func TestSaveQuestion_AfterReadError(t *testing.T) {
 	// An item of a later Portty is never offered to be replaced.
 	t.Run("a newer item", func(t *testing.T) {
 		s := newAskScene(t, testutil.SSHDOptions{})
-		if err := keychain.Write(s.conn+":password", []byte(`{"version":2}`)); err != nil {
+		if err := keychain.Write(s.conn+":password", "", []byte(`{"version":2}`)); err != nil {
 			t.Fatal(err)
 		}
 		id := s.open()
@@ -1191,4 +1193,33 @@ func TestSaveQuestion_ViewersHear(t *testing.T) {
 		t.Fatalf("outcome %q", got)
 	}
 	hears(1, "a question that went")
+}
+
+// What a supervisor says became of a save reaches whoever pressed; a key that
+// can't be used ends the question, with the rest saved.
+func TestSaveQuestion_Unusable(t *testing.T) {
+	s := newAskScene(t, testutil.SSHDOptions{})
+	id := s.open() // its own supervisor waits at the password question
+	t.Setenv("PORTTY_SESSION_ID", id)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	last := make(chan string, 1)
+	go func() { // another supervisor's two posts
+		q := sshconn.SaveQuestion{ID: "q1", Kinds: []string{sshconn.SecretKey}}
+		if _, err := s.direct.AskToSave(ctx, q); err != nil {
+			last <- err.Error()
+			return
+		}
+		q.Outcome = sshconn.OutcomeUnusable
+		action, err := s.direct.AskToSave(ctx, q)
+		last <- fmt.Sprintf("%q %v", action, err)
+	}()
+	waitQuestion(t, s.direct, id)
+	if got := answer(t, s.direct, id, "q1", sshconn.ActionSave); got != sshconn.OutcomeUnusable {
+		t.Errorf("outcome %q", got)
+	}
+	if got := <-last; got != `"" <nil>` {
+		t.Errorf("the second post: %s", got)
+	}
+	waitNoQuestion(t, s.direct, id)
 }

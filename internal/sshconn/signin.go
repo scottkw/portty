@@ -14,6 +14,8 @@ import (
 	"net"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,7 +33,8 @@ const (
 	unusableLine        = "Portty: couldn't use the saved sign-in from the Keychain. Type it here."
 )
 
-// The kinds of secret, as the question to save names them.
+// The kinds of secret, as the question to save names them. Each has one item
+// for a connection, and all the accounts are named in this file.
 const SecretPassword, SecretPassphrase, SecretKey = "password", "passphrase", "key"
 
 // Service is what a supervisor asks of the daemon that runs its session.
@@ -60,7 +63,9 @@ const (
 	OutcomeDone    = "done" // never, not now
 	OutcomeLocked  = "locked"
 	OutcomeFailed  = "failed"
-	OutcomeExpired = "expired" // there was no such question any more
+	OutcomeExpired = "expired" // there was no such question any more, or no connection
+	// OutcomeUnusable: the key can't be used from the Keychain; the rest is saved.
+	OutcomeUnusable = "unusable"
 )
 
 // SaveQuestionLife is how long a typed secret waits for an answer. A var for
@@ -68,7 +73,7 @@ const (
 var SaveQuestionLife = 10 * time.Minute
 
 // savedKinds are the kinds that have a Keychain item.
-var savedKinds = []string{SecretPassword, SecretPassphrase}
+var savedKinds = []string{SecretPassword, SecretPassphrase, SecretKey}
 
 func account(connectionID, kind string) string { return connectionID + ":" + kind }
 
@@ -86,9 +91,25 @@ func RemoveSaved(connectionID string) error {
 // connection.
 func anySaved(connectionID string) bool {
 	return slices.ContainsFunc(savedKinds, func(kind string) bool {
-		found, err := keychain.Exists(account(connectionID, kind))
-		return found || err != nil
+		_, err := keychain.Note(account(connectionID, kind))
+		return !errors.Is(err, keychain.ErrNotFound)
 	})
+}
+
+// keySaved: a key that can sign in without its file is saved for a connection.
+// Only its note is asked for.
+func keySaved(connectionID string) bool {
+	_, err := keychain.Note(account(connectionID, SecretKey))
+	return err == nil
+}
+
+// targetName is where a sign-in goes, as the sheet shows it: user@host:port,
+// unset parts left out.
+func targetName(server, port string) string {
+	if port == "" {
+		return server
+	}
+	return server + ":" + port
 }
 
 // savedOffer is what the connection offers to save, as it is now; false when it
@@ -134,7 +155,8 @@ type binding struct {
 	Port         string   `json:"port"`
 	Jumps        []string `json:"jumps,omitempty"`
 	ProxyCommand string   `json:"proxyCommand,omitempty"`
-	KeyFile      string   `json:"keyFile,omitempty"` // a passphrase's key, as ssh names it
+	KeyFile      string   `json:"keyFile,omitempty"`     // a passphrase's key, as ssh names it, or a key's path
+	Fingerprint  string   `json:"fingerprint,omitempty"` // of a saved key
 }
 
 // sameTarget: the sign-in goes to the same place the same way.
@@ -143,7 +165,9 @@ func (b binding) sameTarget(o binding) bool {
 		slices.Equal(b.Jumps, o.Jumps) && b.ProxyCommand == o.ProxyCommand
 }
 
-func (b binding) equal(o binding) bool { return b.sameTarget(o) && b.KeyFile == o.KeyFile }
+func (b binding) equal(o binding) bool {
+	return b.sameTarget(o) && b.KeyFile == o.KeyFile && b.Fingerprint == o.Fingerprint
+}
 
 // keyName is a key file's path as ssh's passphrase question has it: "%.100s".
 func keyName(path string) string { return path[:min(len(path), 100)] }
@@ -185,6 +209,8 @@ type signIn struct {
 	keyFile string // its key file, "" = none chosen
 	bound   binding
 	prompts int          // how often ssh asks for one passphrase
+	note    string       // where a sign-in goes, as the items' notes say it
+	stopKey func()       // closes the saved key's agent; nil without one
 	notNow  *atomic.Bool // Not Now was answered, in this tab
 
 	ctx     context.Context // ends with the attempt
@@ -212,7 +238,16 @@ func newSignIn(t Target, own hostConfig, dir string, notNow *atomic.Bool) *signI
 	if err != nil {
 		return nil
 	}
+	port := ""
+	if t.Port != 0 {
+		port = strconv.Itoa(t.Port)
+	}
+	note := targetName(t.Server(), port)
+	if len(own.chain) > 0 {
+		note += " via " + strings.Join(own.chain, ",")
+	}
 	s := &signIn{
+		note:    note,
 		id:      t.ConnectionID,
 		keyFile: t.KeyFile,
 		bound:   binding{User: own.user, Host: own.hostName, Port: own.port, Jumps: own.chain, ProxyCommand: own.proxyCommand},
@@ -329,30 +364,40 @@ func (s *signIn) keep(kind, key string, typed []byte) {
 	*last = slices.Clone(typed)
 }
 
-// fromSaved answers from the Keychain, once in an attempt, and says in the tab
-// why when it doesn't. An item is read at the first question for its kind. The
-// caller holds one.
-func (s *signIn) fromSaved(kind, key string) ([]byte, bool) {
+// load reads the item of kind, once in an attempt, and says in the tab when the
+// Keychain fails; the caller holds one.
+func (s *signIn) load(kind string) *savedRead {
 	s.mu.Lock()
-	if kind == SecretPassphrase {
-		s.key(key).times++
-	}
 	got := s.saved[kind]
 	s.mu.Unlock()
-	if got == nil {
-		got = &savedRead{}
-		got.item, got.err = readSaved(account(s.id, kind))
-		s.mu.Lock()
-		s.saved[kind] = got
-		s.mu.Unlock()
-		switch {
-		case got.err == nil, errors.Is(got.err, keychain.ErrNotFound):
-		case errors.Is(got.err, keychain.ErrLocked):
-			s.say(lockedLine)
-		default:
-			s.say(unusableLine)
-		}
+	if got != nil {
+		return got
 	}
+	got = &savedRead{}
+	got.item, got.err = readSaved(account(s.id, kind))
+	s.mu.Lock()
+	s.saved[kind] = got
+	s.mu.Unlock()
+	switch {
+	case got.err == nil, errors.Is(got.err, keychain.ErrNotFound):
+	case errors.Is(got.err, keychain.ErrLocked):
+		s.say(lockedLine)
+	default:
+		s.say(unusableLine)
+	}
+	return got
+}
+
+// fromSaved answers from the Keychain, once in an attempt, and says in the tab
+// why when it doesn't. An item is read at the first use of its kind. The caller
+// holds one.
+func (s *signIn) fromSaved(kind, key string) ([]byte, bool) {
+	if kind == SecretPassphrase {
+		s.mu.Lock()
+		s.key(key).times++
+		s.mu.Unlock()
+	}
+	got := s.load(kind)
 	using, refused := usingPasswordLine, rejectedLine
 	if kind == SecretPassphrase {
 		using, refused = usingPassphraseLine, wrongPassphraseLine
@@ -387,24 +432,36 @@ type typedSecret struct {
 	kind   string
 	bound  binding
 	secret []byte
+	// passphrase opens a key, whose bytes are read at the press.
+	passphrase []byte
 }
 
 // toSave is what this sign-in may offer to save: what was typed, was accepted
-// and isn't saved already. Everything else typed is forgotten.
-func (s *signIn) toSave() (q SaveQuestion, secrets []typedSecret) {
+// and isn't saved already, and the key that signed in. Everything else typed is
+// forgotten.
+func (s *signIn) toSave(key acceptedKey) (q SaveQuestion, secrets []typedSecret) {
 	offer, listed := savedOffer(s.id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	typed := []typedSecret{{SecretPassword, s.bound, s.password}}
+	typed := []typedSecret{{kind: SecretPassword, bound: s.bound, secret: s.password}}
 	s.password = nil
 	// ssh stops asking for a passphrase once one opens the key. After as many
 	// questions as it may ask, nobody knows what became of the last answer.
 	var opened *askedKey
+	signed := keyName(key.path) // of the accepted key, preferred
 	for _, k := range s.keys {
-		if k.times < s.prompts && len(k.typed) > 0 {
+		if k.times < s.prompts && len(k.typed) > 0 && (opened == nil || opened.name != signed) {
 			opened = k
 		}
 	}
+	// What opened the accepted key: typed, or the saved one at its first try.
+	var passphrase []byte
+	if opened != nil && opened.name == signed {
+		passphrase = slices.Clone(opened.typed)
+	} else if got := s.saved[SecretPassphrase]; got != nil && got.used && got.usedFor == signed && s.key(signed).times == 1 {
+		passphrase = slices.Clone(got.item.Secret)
+	}
+	defer clear(passphrase)
 	for _, k := range s.keys {
 		if k != opened {
 			clear(k.typed)
@@ -413,7 +470,7 @@ func (s *signIn) toSave() (q SaveQuestion, secrets []typedSecret) {
 	if opened != nil {
 		bound := s.bound
 		bound.KeyFile = opened.name
-		typed = append(typed, typedSecret{SecretPassphrase, bound, opened.typed})
+		typed = append(typed, typedSecret{kind: SecretPassphrase, bound: bound, secret: opened.typed})
 	}
 	s.keys = nil
 	// Never after a failed read: something may be saved already, and must not be
@@ -422,13 +479,18 @@ func (s *signIn) toSave() (q SaveQuestion, secrets []typedSecret) {
 	for _, got := range s.saved {
 		never = never || got.err != nil && !errors.Is(got.err, keychain.ErrNotFound)
 	}
+	if offer == OfferKey {
+		if t, ok := s.keyCandidate(key, passphrase); ok {
+			typed = append(typed, t)
+		}
+	}
 	q.ID = rand.Text()
 	for _, t := range typed {
 		got := s.saved[t.kind]
 		replaces := got != nil && got.err == nil
-		if never || len(t.secret) == 0 ||
+		if never || t.kind != SecretKey && len(t.secret) == 0 ||
 			replaces && got.item.Binding.equal(t.bound) && bytes.Equal(got.item.Secret, t.secret) {
-			clear(t.secret)
+			forget([]typedSecret{t})
 			continue
 		}
 		secrets = append(secrets, t)
@@ -440,9 +502,13 @@ func (s *signIn) toSave() (q SaveQuestion, secrets []typedSecret) {
 	return q, secrets
 }
 
-// signedIn asks whether to save what was typed for the sign-in that just worked.
-func (s *signIn) signedIn(service Service) {
-	q, secrets := s.toSave()
+// signedIn closes the saved key's agent and asks whether to save what was typed
+// for the sign-in that just worked, and the key that did it.
+func (s *signIn) signedIn(service Service, key acceptedKey) {
+	if s.stopKey != nil {
+		s.stopKey()
+	}
+	q, secrets := s.toSave(key)
 	if service == nil || len(secrets) == 0 {
 		forget(secrets)
 		return
@@ -454,6 +520,7 @@ func (s *signIn) signedIn(service Service) {
 func forget(secrets []typedSecret) {
 	for _, t := range secrets {
 		clear(t.secret)
+		clear(t.passphrase)
 	}
 }
 
@@ -481,29 +548,49 @@ func (s *signIn) offer(service Service, q SaveQuestion, secrets []typedSecret) {
 		default: // nothing more to do, as after a report that ends it
 			return
 		}
-		if q.Outcome == OutcomeSaved || q.Outcome == OutcomeDone {
+		if q.Outcome == OutcomeSaved || q.Outcome == OutcomeDone || q.Outcome == OutcomeUnusable {
 			forget(secrets)
 		}
 	}
 }
 
 // save writes the items and says what became of it: all of them are written, or
-// the Keychain is left as it was.
+// the Keychain is left as it was. A key this build can't use is left out.
 func (s *signIn) save(secrets []typedSecret) string {
 	// A connection deleted meanwhile would leave a secret that nothing names.
 	if _, listed := savedOffer(s.id); !listed {
-		return OutcomeFailed
+		return OutcomeExpired
 	}
-	var before [][]byte // what each written item held, nil for none
+	outcome := OutcomeSaved
+	// The key is last. It is read now: the file as it is at the press.
+	if n := len(secrets); n > 0 && secrets[n-1].kind == SecretKey {
+		key := secrets[n-1]
+		data, err := readKey(key.bound.KeyFile, key.bound.Fingerprint, key.passphrase)
+		defer clear(data)
+		switch {
+		case errors.Is(err, errKeyUnusable):
+			outcome, secrets = OutcomeUnusable, secrets[:n-1]
+		case err != nil:
+			return OutcomeFailed
+		default:
+			key.secret = data
+			secrets = append(secrets[:n-1:n-1], key)
+		}
+	}
+	type item struct {
+		note string
+		data []byte // nil when there was none
+	}
+	var before []item // what each written item held
 	undo := func(err error) string {
-		for i, data := range before {
+		for i, old := range before {
 			// shortcut: a Keychain that stops answering between the writes keeps
 			// the first one; the next save replaces it.
-			if data == nil {
+			if old.data == nil {
 				_ = keychain.Delete(account(s.id, secrets[i].kind))
 			} else {
-				_ = keychain.Write(account(s.id, secrets[i].kind), data)
-				clear(data)
+				_ = keychain.Write(account(s.id, secrets[i].kind), old.note, old.data)
+				clear(old.data)
 			}
 		}
 		if errors.Is(err, keychain.ErrLocked) {
@@ -512,23 +599,31 @@ func (s *signIn) save(secrets []typedSecret) string {
 		return OutcomeFailed
 	}
 	for _, t := range secrets {
-		old, err := keychain.Read(account(s.id, t.kind))
+		var old item
+		var err error
+		if old.data, err = keychain.Read(account(s.id, t.kind)); err == nil {
+			old.note, err = keychain.Note(account(s.id, t.kind))
+		}
 		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
 			return undo(err)
 		}
+		note := s.note
+		if t.kind != SecretPassword {
+			note += "\n" + s.keyFile // the sheet tells a changed key file by it
+		}
 		data, err := json.Marshal(savedItem{Version: itemVersion, Binding: t.bound, Secret: t.secret})
 		if err == nil {
-			err = keychain.Write(account(s.id, t.kind), data)
+			err = keychain.Write(account(s.id, t.kind), note, data)
 			clear(data)
 		}
 		if err != nil {
-			clear(old)
+			clear(old.data)
 			return undo(err)
 		}
 		before = append(before, old)
 	}
-	for _, data := range before {
-		clear(data)
+	for _, old := range before {
+		clear(old.data)
 	}
-	return OutcomeSaved
+	return outcome
 }
