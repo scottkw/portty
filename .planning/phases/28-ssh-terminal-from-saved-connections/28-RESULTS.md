@@ -58,10 +58,10 @@ All checks that need no owner have a result. Open: owner-iphone and owner-other-
 
 ## Small defects to fix later (28-06 findings)
 
-- After Don't Allow in the Local Network question, the tab says only "No route to host", with no hint about the setting.
-- Clicking a row of a running session does not move the keyboard to the terminal (shell tabs too).
-- After the connection sheet, opened with the mouse, is closed with Esc, the focus is not back on the + button.
-- The port's error text wraps to three lines.
+- ~~After Don't Allow in the Local Network question, the tab says only "No route to host", with no hint about the setting.~~ Fixed in b45d70dd; not seen in the VM yet.
+- ~~Clicking a row of a running session does not move the keyboard to the terminal (shell tabs too).~~ Fixed in 36a0d382; not seen in the VM yet. Return and Space leave the keyboard on the row. Rows under Other Macs are unchanged.
+- ~~After the connection sheet, opened with the mouse, is closed with Esc, the focus is not back on the + button.~~ Fixed in 48c0ded5; not seen in the VM yet.
+- ~~The port's error text wraps to three lines.~~ Fixed in cfdbf5d6: "Use 1 to 65535." takes two; not seen in the VM yet.
 - An installed v2.x waits only 3 s for the update installer (fixed in b289e8cf for updates from v3.0 on). The update from v2.1.0 to v3.0.0 may stop at the download: test it in the VM and say it in the release notes (Phase 32).
 
 ## For later phases
