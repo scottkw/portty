@@ -70,6 +70,30 @@ const key = (el: HTMLElement, init: KeyboardEventInit) =>
   act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })) })
 const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
 
+describe('Sidebar: a disconnected SSH tab (SSHT-08)', () => {
+  const session = (link?: string) => ({
+    id: 'a', name: 'box', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '',
+    webEnabled: true, viewerCount: 0, workDir: '', ssh: { alias: 'box', name: 'box', server: 'box', link },
+  })
+
+  it.each(['lost', 'gone'])('%s: the word disconnected, part of the name, before the Shared icon', (link) => {
+    const { c } = render({ sessions: [session(link)] })
+    const row = c.querySelector<HTMLButtonElement>('button[title="SSH connection lost"]')!
+    expect(row.textContent).toBe('boxdisconnected')
+    expect(row.hasAttribute('aria-label')).toBe(false)
+    const word = row.querySelector('.sidebar__row-hint')!
+    expect(word.textContent).toBe('disconnected')
+    expect(word.hasAttribute('aria-hidden')).toBe(false)
+    expect(word.compareDocumentPosition(row.querySelector('[aria-label="Shared"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([undefined, 'up', 'connecting'])('%s: neither word nor title', (link) => {
+    const { c } = render({ sessions: [session(link)] })
+    expect(c.textContent).not.toContain('disconnected')
+    expect(c.querySelector('[title="SSH connection lost"]')).toBeNull()
+  })
+})
+
 describe('Sidebar: Connections', () => {
   it('comes last, and only when App passes the list', () => {
     const { c } = render()

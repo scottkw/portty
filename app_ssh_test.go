@@ -363,6 +363,15 @@ func TestListSessionsChecked_CopiesSSH(t *testing.T) {
 	if got := list[0].SSH; got == nil || *got != want {
 		t.Errorf("ssh = %+v, want %+v", got, want)
 	}
+	// Phase 29: the link state reaches the app with it.
+	t.Setenv("PORTTY_SESSION_ID", res.SessionID) // a report as the supervisor makes it
+	if err := app.client.ReportLink(context.Background(), sshconn.LinkReport{State: sshconn.LinkLost}); err != nil {
+		t.Fatal(err)
+	}
+	want.Link = sshconn.LinkLost
+	if list, err = app.ListSessionsChecked(); err != nil || len(list) != 1 || *list[0].SSH != want {
+		t.Errorf("after lost: %+v, %v", list, err)
+	}
 }
 
 // ssh-run is internal: the daemon starts it, nobody types it.

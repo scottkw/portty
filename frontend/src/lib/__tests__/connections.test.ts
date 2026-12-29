@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { connectionRows, mostRecentSession, newSessionName } from '../connections'
+import { connectionRows, isDisconnected, mostRecentSession, newSessionName } from '../connections'
 import type { SavedConnection, SessionInfo } from '../../wailsjs/go/main/App'
 
 function session(id: string, name: string, alias?: string, createdAt = '2026-01-01T00:00:00Z'): SessionInfo {
@@ -11,6 +11,15 @@ function session(id: string, name: string, alias?: string, createdAt = '2026-01-
 
 const list = (hosts: string[], configStatus = 'ok') => ({ hosts, configStatus, saved: [], savedStatus: 'ok', savedPath: '' })
 const summary = (rows: ReturnType<typeof connectionRows>) => rows.map((r) => [r.key, r.kind, r.hint, r.sessions.map((s) => s.id)])
+
+describe('isDisconnected', () => {
+  it('is true for a lost or gone SSH link only', () => {
+    const s = session('1', 'a', 'a')
+    const at = (link?: string) => isDisconnected({ ...s, ssh: { ...s.ssh!, link } })
+    expect(['lost', 'gone', 'up', 'connecting', undefined].map(at)).toEqual([true, true, false, false, false])
+    expect(isDisconnected(session('2', 'shell'))).toBe(false)
+  })
+})
 
 describe('connectionRows', () => {
   it('orders by name, ignoring case and reading numbers as numbers', () => {

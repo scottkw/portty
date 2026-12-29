@@ -200,6 +200,24 @@ describe('App: connect from the sidebar', () => {
     expect(dialog().textContent).not.toContain('The shell and everything')
   })
 
+  it.each(['lost', 'gone'])('words End Session for a %s tab as removing it', async (link) => {
+    const d = fakeDaemon([ssh('a', 'box', { webEnabled: true, ssh: { alias: 'box', name: 'box', server: 'box', link } })])
+    await mountApp(d.impl)
+    await menu(nested()[0], 'End Session…')
+    expect(dialog().textContent).toContain('End “box”?')
+    expect(dialog().textContent).toContain("The tab and its history will be removed. This can't be undone.")
+    expect(dialog().textContent).toContain('Anyone attached from another Mac or a browser will be disconnected.')
+    expect(dialog().textContent).not.toContain('The connection to')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+  })
+
+  it('keeps the server wording while a tab is connecting', async () => {
+    const d = fakeDaemon([ssh('a', 'box', { ssh: { alias: 'box', name: 'box', server: 'box', link: 'connecting' } })])
+    await mountApp(d.impl)
+    await menu(nested()[0], 'End Session…')
+    expect(dialog().textContent).toContain('The connection to box will close')
+  })
+
   it('keeps the shell wording for a shell', async () => {
     const d = fakeDaemon([ssh('a', 'shell 1', { ssh: undefined })])
     await mountApp(d.impl)
