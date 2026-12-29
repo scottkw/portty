@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -43,6 +44,7 @@ type SSHD struct {
 
 	release chan struct{}
 	once    sync.Once
+	frozen  atomic.Bool
 
 	mu     sync.Mutex
 	conns  []net.Conn
@@ -220,7 +222,7 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 					<-s.release
 					return
 				}
-				s.serve(c, cfg, o.Greeting)
+				s.serve(freezable{c, s}, cfg, o.Greeting)
 				s.mu.Lock()
 				s.closed++
 				s.mu.Unlock()
@@ -240,8 +242,54 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 	return s
 }
 
-// Release closes the connections a Silent server holds.
+// Release closes the connections a Silent server holds, and lets the goroutines
+// of a frozen one end.
 func (s *SSHD) Release() { s.once.Do(func() { close(s.release) }) }
+
+// Freeze makes the server stop reading and writing, as when a cable is pulled:
+// nothing is closed, and nothing more arrives, until the server ends.
+func (s *SSHD) Freeze() { s.frozen.Store(true) }
+
+// Reset cuts every connection with a TCP reset.
+func (s *SSHD) Reset() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		_ = c.(*net.TCPConn).SetLinger(0)
+		_ = c.Close()
+	}
+}
+
+// Accepted counts the TCP connections ever accepted.
+func (s *SSHD) Accepted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.conns)
+}
+
+// freezable blocks the server's reads and writes once it is frozen.
+type freezable struct {
+	net.Conn
+	s *SSHD
+}
+
+func (c freezable) wait() {
+	if c.s.frozen.Load() {
+		<-c.s.release
+	}
+}
+
+// Read waits after reading: a read that was already blocked must not deliver.
+func (c freezable) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.wait()
+	return n, err
+}
+
+func (c freezable) Write(p []byte) (int, error) {
+	c.wait()
+	return c.Conn.Write(p)
+}
 
 func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, greeting string) {
 	conn, chans, reqs, err := ssh.NewServerConn(c, cfg)

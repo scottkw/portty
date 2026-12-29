@@ -62,6 +62,11 @@ func startArgs(t *testing.T, args []string) *tab {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return startProgram(t, exe, args)
+}
+
+func startProgram(t *testing.T, exe string, args []string) *tab {
+	t.Helper()
 	b := pty.NewNativePTYBackend()
 	sess, err := b.Create(context.Background(), pty.CreateRequest{CLI: exe, Args: args, Cols: 80, Rows: 24, WorkDir: t.TempDir()})
 	if err != nil {

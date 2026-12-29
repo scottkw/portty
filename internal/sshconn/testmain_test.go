@@ -3,7 +3,12 @@ package sshconn
 import (
 	"os"
 	"testing"
+	"time"
 )
+
+// runDelayEnv makes the supervisor wait before Run, so a test can type while a
+// new process image has no signal handlers of its own yet.
+const runDelayEnv = "PORTTY_TEST_RUN_DELAY"
 
 // TestMain also serves as the supervisor: a test (or a session a test starts)
 // runs this binary with "ssh-run" and gets the real Run.
@@ -13,6 +18,9 @@ import (
 // (wrapper.go).
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == RunCommand {
+		if d, err := time.ParseDuration(os.Getenv(runDelayEnv)); err == nil {
+			time.Sleep(d)
+		}
 		os.Exit(Run(os.Args[2:]))
 	}
 	home, err := os.MkdirTemp("", "portty-sshconn-home-")
@@ -22,6 +30,8 @@ func TestMain(m *testing.M) {
 	os.Setenv("HOME", home)
 	os.Setenv("XDG_CONFIG_HOME", home)
 	os.Unsetenv("SSH_AUTH_SOCK")
+	// ssh runs LocalCommand through $SHELL: none of the developer's shell files.
+	os.Setenv("SHELL", "/bin/sh")
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)
