@@ -42,6 +42,8 @@ export interface Connection {
   user: string
   auth: string
   keyFile: string
+  /** What Portty offers to save: '' (passwords and passphrases), key or never. */
+  offerToSave: string
 }
 export interface SavedConnection extends Connection {
   /** Go's: the name, else user@host or host. */
@@ -77,6 +79,16 @@ export interface SSHSessionResult {
   detail: string
 }
 export function CreateSSHSession(req: SSHSessionRequest): Promise<SSHSessionResult>
+
+// Portty 29: the question to save what was typed at a sign-in. Never a secret. remote: the session runs
+// on another Mac. Neither rejects. AnswerSSHSave resolves to saved, done, locked, failed, expired or unreachable.
+export interface SSHQuestion {
+  id: string
+  kinds: string[]
+  replace: string[] | null
+}
+export function SSHSaveQuestion(sessionID: string, remote: boolean): Promise<SSHQuestion | null>
+export function AnswerSSHSave(sessionID: string, remote: boolean, id: string, action: 'save' | 'never' | 'not_now'): Promise<string>
 
 export function CreateSession(name: string, workDir: string, cols: number, rows: number): Promise<string>
 export function ListSessions(): Promise<SessionInfo[]>

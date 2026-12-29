@@ -24,11 +24,11 @@ export function connectError(name: string, detail: string): string {
   return `Couldn't connect to “${name}”: ${clean(detail)}.`
 }
 
-export const NEW_CONNECTION: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '' }
+export const NEW_CONNECTION: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '' }
 
 /** The record without what only the list adds to it. */
-export const toConnection = ({ id, name, host, port, user, auth, keyFile }: Connection): Connection =>
-  ({ id, name, host, port, user, auth, keyFile })
+export const toConnection = ({ id, name, host, port, user, auth, keyFile, offerToSave }: Connection): Connection =>
+  ({ id, name, host, port, user, auth, keyFile, offerToSave })
 
 /** A saved connection is matched by its ID, a config host by its alias. */
 export const sessionKey = (ssh: NonNullable<SessionInfo['ssh']>) =>

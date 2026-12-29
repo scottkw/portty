@@ -463,7 +463,7 @@ func TestListConnections_Saved(t *testing.T) {
 		t.Fatalf("list %+v", got)
 	}
 	b, err := json.Marshal(got.Saved[0])
-	want := `{"id":"` + id + `","name":"","host":"h","port":"","user":"u","auth":"auto","keyFile":"","displayName":"u@h"}`
+	want := `{"id":"` + id + `","name":"","host":"h","port":"","user":"u","auth":"auto","keyFile":"","offerToSave":"","displayName":"u@h"}`
 	if err != nil || string(b) != want {
 		t.Errorf("JSON %s, %v; want %s", b, err, want)
 	}
@@ -648,5 +648,50 @@ func TestChooseKeyFile(t *testing.T) {
 	pick, pickErr = "/x", errors.New("no panel")
 	if got := app.ChooseKeyFile(); got != "" {
 		t.Errorf("error: %q", got)
+	}
+}
+
+// Phase 29 (CRED-02): the app reads and answers the question to save. It never
+// throws.
+func TestSSHSaveQuestion_Binding(t *testing.T) {
+	const health = "GET /health"
+	current := shareRoute{body: fmt.Sprintf(`{"status":"ok","api":%d}`, daemon.SignInAPI)}
+	read, answer := "GET /sessions/s1/ssh-question", "PUT /sessions/s1/ssh-question"
+
+	app, _ := fakeShareDaemon(t, map[string]shareRoute{
+		health: current,
+		read:   {body: `{"id":"q1","kinds":["password","passphrase"],"replace":["password"]}`},
+		answer: {body: `{"outcome":"locked"}`},
+	})
+	got := app.SSHSaveQuestion("s1", false)
+	want := &SSHQuestion{ID: "q1", Kinds: []string{"password", "passphrase"}, Replace: []string{"password"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("question %+v, want %+v", got, want)
+	}
+	if out := app.AnswerSSHSave("s1", false, "q1", "save"); out != "locked" {
+		t.Errorf("outcome %q", out)
+	}
+
+	app, _ = fakeShareDaemon(t, map[string]shareRoute{health: current, read: {status: http.StatusNoContent}, answer: {status: http.StatusBadRequest}})
+	if got := app.SSHSaveQuestion("s1", false); got != nil {
+		t.Errorf("no question reads as %+v", got)
+	}
+	if out := app.AnswerSSHSave("s1", false, "q1", "save"); out != "failed" {
+		t.Errorf("a refused answer: %q", out)
+	}
+
+	// A service from before the upgrade is not asked.
+	app, hits := fakeShareDaemon(t, map[string]shareRoute{health: {body: fmt.Sprintf(`{"status":"ok","api":%d}`, daemon.SignInAPI-1)}})
+	if app.SSHSaveQuestion("s1", false) != nil || app.AnswerSSHSave("s1", false, "q1", "save") != "failed" {
+		t.Error("an old service answered")
+	}
+	if slices.ContainsFunc(*hits, func(h string) bool { return h != health }) {
+		t.Errorf("asked an old service: %v", *hits)
+	}
+
+	for name, app := range map[string]*App{"no client": {}, "service gone": {client: daemon.NewDaemonClient(respawnHome(t))}} {
+		if app.SSHSaveQuestion("s1", false) != nil || app.AnswerSSHSave("s1", false, "q1", "save") != "failed" {
+			t.Errorf("%s: want nothing and failed", name)
+		}
 	}
 }

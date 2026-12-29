@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { connectionRows, isDisconnected, mostRecentSession, newSessionName } from '../connections'
+import { connectionRows, isDisconnected, mostRecentSession, newSessionName, NEW_CONNECTION, toConnection } from '../connections'
 import type { SavedConnection, SessionInfo } from '../../wailsjs/go/main/App'
 
 function session(id: string, name: string, alias?: string, createdAt = '2026-01-01T00:00:00Z'): SessionInfo {
@@ -58,8 +58,17 @@ describe('connectionRows', () => {
   })
 })
 
+// Phase 29: a Duplicate keeps what Portty offers to save.
+describe('toConnection', () => {
+  it('keeps offerToSave and drops what only the list adds', () => {
+    const record = toConnection(saved('c1', 'Box', { offerToSave: 'never', fieldErrors: { host: 'x' } }))
+    expect(record).toEqual({ id: 'c1', name: 'Box', host: 'h', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: 'never' })
+    expect(NEW_CONNECTION.offerToSave).toBe('')
+  })
+})
+
 function saved(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
-  return { id, name: displayName, host: 'h', port: '', user: '', auth: 'auto', keyFile: '', displayName, ...extra }
+  return { id, name: displayName, host: 'h', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '', displayName, ...extra }
 }
 const savedSession = (id: string, connectionId: string, name: string, createdAt?: string): SessionInfo => ({
   ...session(id, name, 'x', createdAt), ssh: { connectionId, name, server: 'u@h' },

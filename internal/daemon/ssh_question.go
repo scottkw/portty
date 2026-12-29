@@ -64,19 +64,37 @@ func (a *API) handleAskSSHQuestion(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, SSHQuestionAction{})
 		return
 	}
+	a.askChanged(sid)
 
 	select {
 	case action := <-ask.action:
 		writeJSON(w, http.StatusOK, SSHQuestionAction{Action: action})
 	case <-r.Context().Done(): // the supervisor stopped waiting
-		a.askMu.Lock()
-		defer a.askMu.Unlock()
-		if a.asks[sid] == ask {
-			delete(a.asks, sid)
-			if ask.outcome != nil {
-				ask.outcome <- sshconn.OutcomeExpired
-			}
+		a.dropAsk(sid, ask, sshconn.OutcomeExpired)
+	}
+}
+
+// dropAsk removes ask if it is still the session's; outcome goes to whoever
+// answered it.
+func (a *API) dropAsk(sid string, ask *saveAsk, outcome string) {
+	a.askMu.Lock()
+	current := a.asks[sid] == ask
+	if current {
+		delete(a.asks, sid)
+		if ask.outcome != nil {
+			ask.outcome <- outcome
 		}
+	}
+	a.askMu.Unlock()
+	if current {
+		a.askChanged(sid)
+	}
+}
+
+// askChanged tells the session's viewers to ask about its question again.
+func (a *API) askChanged(sid string) {
+	if hub, ok := a.engine.Manager().Get(sid); ok {
+		hub.RepeatLink()
 	}
 }
 
@@ -132,16 +150,13 @@ func (a *API) handleAnswerSSHQuestion(w http.ResponseWriter, r *http.Request) {
 	ask.outcome = outcome
 	ask.action <- answer.Action
 	a.askMu.Unlock()
+	a.askChanged(sid) // the first answer wins: it leaves every other app
 
 	select {
 	case o := <-outcome:
 		reply(o)
 	case <-time.After(saveAnswerTimeout):
-		a.askMu.Lock()
-		if a.asks[sid] == ask {
-			delete(a.asks, sid)
-		}
-		a.askMu.Unlock()
+		a.dropAsk(sid, ask, sshconn.OutcomeFailed)
 		reply(sshconn.OutcomeFailed)
 	case <-r.Context().Done():
 	}

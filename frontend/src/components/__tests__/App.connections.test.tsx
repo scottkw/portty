@@ -236,7 +236,7 @@ describe('App: connect from the sidebar', () => {
 })
 
 function conn(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
-  return { id, name: displayName, host: 'h', port: '', user: 'me', auth: 'auto', keyFile: '', displayName, ...extra }
+  return { id, name: displayName, host: 'h', port: '', user: 'me', auth: 'auto', keyFile: '', offerToSave: '', displayName, ...extra }
 }
 const savedRow = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-row-key^="saved:"]'))
   .find((b) => b.querySelector('.sidebar__row-name')!.textContent === name)!
@@ -293,7 +293,7 @@ describe('App: saved connections', () => {
     expect(sheetTitle()).toBe('Edit Connection')
     const reads = d.calls.list
     await press('Save Connection')
-    expect(d.changes.saved).toEqual([{ id: 'c1', name: 'Office', host: 'h', port: '2222', user: 'me', auth: 'auto', keyFile: '' }])
+    expect(d.changes.saved).toEqual([{ id: 'c1', name: 'Office', host: 'h', port: '2222', user: 'me', auth: 'auto', keyFile: '', offerToSave: '' }])
     expect(sheet()).toBeNull()
     expect(d.calls.list).toBe(reads + 1)
   })

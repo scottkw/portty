@@ -162,6 +162,8 @@ interface TerminalPanelProps {
   snapshotHost?: string
   /** Phase 11: this panel's preview events (one assembler per RelayClient); unmount fails an in-flight one. */
   onPreview?: (event: PreviewEvent) => void
+  /** Phase 29: the session's link state arrived; a question to save may have come or gone. Not passed in a browser. */
+  onSSHLink?: () => void
   /** Portty 14-10 (MOB-01): filled with the key bar's seam while mounted: send(seq) is term.input(seq, true) (a no-op under disableStdin, as typing is). */
   keyInputRef?: React.MutableRefObject<{ send(seq: string): void; applicationCursor(): boolean } | null>
   /** Portty 14-10: applied to typed and key-bar data before it goes to the relay (an armed Ctrl). */
@@ -200,6 +202,7 @@ export function TerminalPanel({
   onReconnectingChange,
   snapshotHost,
   onPreview,
+  onSSHLink,
   canWrite,
   keyInputRef,
   inputTransform,
@@ -218,6 +221,8 @@ export function TerminalPanel({
   onReconnectingChangeRef.current = onReconnectingChange
   const onPreviewRef = useRef(onPreview)
   onPreviewRef.current = onPreview
+  const onSSHLinkRef = useRef(onSSHLink)
+  onSSHLinkRef.current = onSSHLink
   const inputTransformRef = useRef(inputTransform)
   inputTransformRef.current = inputTransform
   // 14-11: the pinch effect outlives renders, so it reads the latest size and handler through refs.
@@ -697,7 +702,12 @@ export function TerminalPanel({
         },
         onPathNotice: showPathNotice,
         onSSH: lockForSSH,
-        onLink: (link) => { reconnectPressedRef.current = false; setReconnectPressed(false); setSSHLink(link) },
+        onLink: (link) => {
+          reconnectPressedRef.current = false
+          setReconnectPressed(false)
+          setSSHLink(link)
+          if (link !== undefined) onSSHLinkRef.current?.()
+        },
         onOutput: (data) => { peerWatch?.feed(data); term.write(data) },
         onOpen: () => { lastReportRef.current = null; reportFit() },
         // Phase 175-06 (BUG-02 / #125): show the end banner on the guest path

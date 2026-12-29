@@ -23,9 +23,24 @@ func (h *Hub) setLinkLocked(state string) {
 		return
 	}
 	h.link = state
+	h.sendLinkLocked()
+}
+
+func (h *Hub) sendLinkLocked() {
+	state := h.link
 	frame := MakeMeta(MetaPayload{Link: &state})
 	for sub := range h.subscribers {
 		h.sendLocked(sub, frame)
+	}
+}
+
+// RepeatLink sends the state again: a question to save came or went, and the
+// Mac app asks for it when it hears the link.
+func (h *Hub) RepeatLink() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.link != "" {
+		h.sendLinkLocked()
 	}
 }
 

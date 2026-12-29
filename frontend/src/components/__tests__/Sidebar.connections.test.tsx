@@ -215,7 +215,7 @@ describe('Sidebar: Connections', () => {
 })
 
 function saved(id: string, displayName: string, extra: Partial<SavedConnection> = {}): SavedConnection {
-  return { id, name: '', host: 'h.lan', port: '', user: '', auth: 'auto', keyFile: '', displayName, ...extra }
+  return { id, name: '', host: 'h.lan', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '', displayName, ...extra }
 }
 const lists = (conns: SavedConnection[], hosts: string[] = [], extra: { savedStatus?: string; configStatus?: string } = {}) =>
   ({ hosts, configStatus: 'ok', saved: conns, savedStatus: 'ok', savedPath: '~/Library/Application Support/portty/connections.json', ...extra })

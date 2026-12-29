@@ -140,3 +140,34 @@ func TestRelay_ReconnectFrame(t *testing.T) {
 		})
 	}
 }
+
+// Phase 29: a question to save comes or goes, and the Mac app, which hears the
+// link, asks for it. The frame holds nothing but the state.
+func TestHubLink_Repeat(t *testing.T) {
+	hub := NewHub("again", strings.NewReader(""), nil, DefaultScrollbackBytes, nil)
+	sub, _ := previewSub()
+	hub.Join(sub, 0, false)
+	links(t, hub, sub)
+	hub.RepeatLink()
+	if got := links(t, hub, sub); len(got) != 0 {
+		t.Errorf("repeated a state never reported: %q", got)
+	}
+	hub.SetLink(sshconn.LinkUp)
+	links(t, hub, sub)
+	hub.RepeatLink()
+	hub.RepeatLink()
+	frames := hub.TakePending(sub)
+	for _, f := range frames {
+		sub.Msgs <- f
+	}
+	for range 2 {
+		select {
+		case f := <-sub.Msgs:
+			if string(f[1:]) != `{"link":"up"}` {
+				t.Errorf("repeated frame %s", f[1:])
+			}
+		default:
+			t.Fatal("not repeated")
+		}
+	}
+}

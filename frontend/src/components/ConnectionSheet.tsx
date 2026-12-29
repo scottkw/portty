@@ -9,6 +9,11 @@ const AUTH = [
   { id: 'key', label: 'Key File', caption: 'Tries this key first. If it has a passphrase, ssh asks for it in the tab.' },
   { id: 'password', label: 'Password', caption: "ssh asks for the password in the tab. Keys aren't tried." },
 ]
+const OFFER = [
+  { id: '', label: 'Passwords', caption: 'After a sign-in that works, Portty asks whether to save the password or key passphrase.' },
+  { id: 'key', label: 'Passwords and Key', caption: 'Also offers to save the private key you signed in with.' },
+  { id: 'never', label: 'Never', caption: "Portty won't ask. Anything already saved is still used until you remove it." },
+]
 /** As laid out, so focus lands on the first invalid one. */
 const FIELDS = ['name', 'host', 'port', 'user', 'auth', 'keyFile'] as const
 type Field = (typeof FIELDS)[number]
@@ -56,7 +61,7 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void check(initial, false) }, [])
 
-  function set(field: Field, value: string) {
+  function set(field: Field | 'offerToSave', value: string) {
     fieldsRef.current = { ...fieldsRef.current, [field]: value }
     setFields(fieldsRef.current)
     void check(fieldsRef.current, true)
@@ -119,6 +124,8 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   const host = fields.host.trim()
   const user = fields.user.trim()
   const auth = AUTH.find((a) => a.id === fields.auth)
+  const offer = OFFER.find((o) => o.id === fields.offerToSave)
+  const offerCaption = offer?.id === 'key' && fields.auth === 'password' ? "Keys aren't used while Authentication is Password." : offer?.caption
   const missing = fields.auth === 'key' && keyMissing
 
   return (
@@ -209,8 +216,44 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
               {errorLine('keyFile')}
             </div>
           )}
+          <div className="connection-sheet__field">
+            <span className="new-session-modal__section-label" id="connection-offer-label">Offer to save</span>
+            <div
+              className="share-segbar settings-appearance"
+              role="radiogroup"
+              aria-labelledby="connection-offer-label"
+              aria-describedby={offer && 'connection-offer-caption'}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                const i = OFFER.findIndex((o) => o.id === fields.offerToSave)
+                const next = OFFER[(i + (e.key === 'ArrowRight' ? 1 : -1) + OFFER.length) % OFFER.length].id
+                e.currentTarget.querySelector<HTMLElement>(`[data-offer="${next}"]`)?.focus()
+                set('offerToSave', next)
+              }}
+            >
+              {OFFER.map((o, i) => {
+                const on = o.id === fields.offerToSave
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    data-offer={o.id}
+                    aria-checked={on}
+                    tabIndex={on || (!offer && i === 0) ? 0 : -1}
+                    className={on ? 'share-seg is-active' : 'share-seg'}
+                    onClick={() => set('offerToSave', o.id)}
+                  >
+                    {o.label}
+                  </button>
+                )
+              })}
+            </div>
+            {offer && <p className="connection-sheet__caption" id="connection-offer-caption">{offerCaption}</p>}
+          </div>
           <p className="connection-sheet__caption connection-sheet__field">
-            {"Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config."}
+            Other options, such as ProxyJump, come from ~/.ssh/config.
           </p>
           {failure && (
             <p className="dialog__error" role="alert">{`Couldn't save the connection: ${failure}. Fix that, then save again.`}</p>

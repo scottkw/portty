@@ -938,3 +938,20 @@ func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path strin
 		}
 	}
 }
+
+// SSHSaveQuestion is the open question to save of a session on this Mac, nil
+// for none.
+func (c *DaemonClient) SSHSaveQuestion(sessionID string) (*sshconn.SaveQuestion, error) {
+	var q sshconn.SaveQuestion
+	if err := c.doJSON(http.MethodGet, "/sessions/"+url.PathEscape(sessionID)+"/ssh-question", nil, &q); err != nil || q.ID == "" {
+		return nil, err
+	}
+	return &q, nil
+}
+
+// AnswerSSHSave answers it and returns what became of the answer.
+func (c *DaemonClient) AnswerSSHSave(sessionID, id, action string) (string, error) {
+	var reply SSHQuestionOutcome
+	err := c.doJSON(http.MethodPut, "/sessions/"+url.PathEscape(sessionID)+"/ssh-question", SSHQuestionAnswer{ID: id, Action: action}, &reply)
+	return reply.Outcome, err
+}

@@ -167,3 +167,56 @@ func (a *App) CreateSSHSession(req daemon.SSHSessionRequest) SSHSessionResult {
 	}
 	return SSHSessionResult{SessionID: id}
 }
+
+// SSHQuestion is the question to save, as the banner needs it: never a secret.
+type SSHQuestion struct {
+	ID      string   `json:"id"`
+	Kinds   []string `json:"kinds"`
+	Replace []string `json:"replace"`
+}
+
+// signInClient is the service's client, nil when it can't hold a question.
+func (a *App) signInClient() *daemon.DaemonClient {
+	if a.client == nil {
+		return nil
+	}
+	if h, err := a.client.HealthInfo(); err != nil || daemon.DaemonAPI(h) < daemon.SignInAPI {
+		return nil
+	}
+	return a.client
+}
+
+// SSHSaveQuestion is the open question to save of a session, on this Mac or
+// (remote) on the Mac this one views it from; nil for none. It never throws.
+func (a *App) SSHSaveQuestion(sessionID string, remote bool) *SSHQuestion {
+	client := a.signInClient()
+	if client == nil || remote {
+		return nil
+	}
+	q, err := client.SSHSaveQuestion(sessionID)
+	if err != nil {
+		log.Printf("save question: %v", err)
+	}
+	if q == nil {
+		return nil
+	}
+	return &SSHQuestion{ID: q.ID, Kinds: q.Kinds, Replace: q.Replace}
+}
+
+// AnswerSSHSave answers it: action is a sshconn.Action* value, the result an
+// sshconn.Outcome* value, or "unreachable" for another Mac. It never throws.
+func (a *App) AnswerSSHSave(sessionID string, remote bool, id, action string) string {
+	client := a.signInClient()
+	if remote {
+		return "unreachable"
+	}
+	if client == nil {
+		return sshconn.OutcomeFailed
+	}
+	outcome, err := client.AnswerSSHSave(sessionID, id, action)
+	if err != nil {
+		log.Printf("save question: %v", err)
+		return sshconn.OutcomeFailed
+	}
+	return outcome
+}

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef, useMemo, useSyncExtern
 import type { IProgressState } from '@xterm/addon-progress'
 import { TabBar, type Tab } from './components/TabBar'
 import { EmptyState } from './components/EmptyState'
-import { desktopTabId, hostlessWebSessionId, nextActiveTabId, peerTabsRemoved, renameInList, tabLabel, webSessionTabId } from './lib/tabs'
+import { desktopTabId, hostlessWebSessionId, nextActiveTabId, peerTabParts, peerTabsRemoved, renameInList, tabLabel, webSessionTabId } from './lib/tabs'
 import { RegenerateKeyModal } from './components/RegenerateKeyModal'
 import { Sidebar } from './components/Sidebar'
 import { connectError, connectionRows, isDisconnected, mostRecentSession, newSessionName, NEW_CONNECTION, sessionKey, SSH_DAEMON_OUTDATED, toConnection, type ConnectionRow } from './lib/connections'
@@ -46,9 +46,11 @@ import {
   AnswerDaemonRestart,
   GetDaemonRestartMoveFailed,
   GetDaemonUpdateNeeded,
+  SSHSaveQuestion,
+  AnswerSSHSave,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions } from './wailsjs/go/main/App'
+import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SSHQuestion } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -56,7 +58,8 @@ type PluginSettings = daemon.PluginSettings
 import { EventsOn } from './wailsjs/wailsjs/runtime/runtime'
 import { NewSessionModal } from './components/NewSessionModal'
 import { SharePopover } from './components/SharePopover'
-import { menuShareError, menuStopError } from './lib/shareCopy'
+import { clean, menuShareError, menuStopError } from './lib/shareCopy'
+import { SaveSignInBanner } from './components/SaveSignInBanner'
 import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
@@ -103,6 +106,25 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
  * App is the root component — it owns all tab state and wires
  * the Wails-generated TypeScript bindings to the child components.
  */
+/** Phase 29: one tab's question to save, and what became of the answer. */
+interface TabSaveAsk {
+  sessionId: string
+  /** The session runs on another Mac; mac is that Mac's name. */
+  remote: boolean
+  mac: string | null
+  q: SSHQuestion
+  outcome?: string
+  busy?: boolean
+}
+/** Results that stay after their question is gone. */
+const RESULTS = ['saved', 'expired', 'unreachable', 'unusable']
+const without = <T,>(all: Record<string, T>, key: string): Record<string, T> => {
+  if (!(key in all)) return all
+  const next = { ...all }
+  delete next[key]
+  return next
+}
+
 function App(): React.ReactElement {
   // Phase 120-06 — single source of truth for "is this React shell running in
   // a regular browser under /app/ vs inside the Wails desktop runtime?" Used
@@ -205,6 +227,12 @@ function App(): React.ReactElement {
   const [connections, setConnections] = useState<ConnectionList | null>(null)
   // edit: the saved connection the banner's Edit… opens.
   const [connectFailure, setConnectFailure] = useState<{ text: string; edit?: string } | null>(null)
+  // Phase 29: the question to save of each tab that has one, keyed by tab id.
+  const [saveAsks, setSaveAsks] = useState<Record<string, TabSaveAsk>>({})
+  const saveAsksRef = useRef(saveAsks)
+  saveAsksRef.current = saveAsks
+  // Only the newest read of a tab counts.
+  const saveReadRef = useRef<Record<string, number>>({})
   // The open New/Edit Connection sheet, and the connection Delete asks about.
   const [sheet, setSheet] = useState<{ initial: Connection; errors?: Record<string, string> } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SavedConnection | null>(null)
@@ -668,6 +696,7 @@ function App(): React.ReactElement {
   // UI-only removal of a session's tab state. session:exit calls it directly
   // (the daemon already removed the session); closeTab is nothing more.
   const removeTabState = useCallback((id: string) => {
+    setSaveAsks((prev) => without(prev, id))
     // DEBT-04: every tab removal (close button, Cmd+W, End Session, session:exit)
     // comes through here, so a peer tab's snapshot dies with its tab. Read from
     // the ref: the setTabs updater may run twice and must stay side-effect free.
@@ -1010,6 +1039,59 @@ function App(): React.ReactElement {
       return null // keep the last list
     }
   }, [])
+
+  // Phase 29: the terminal hears its link again when a question comes or goes.
+  // Nothing polls, and a browser never asks.
+  const readSaveAsk = useCallback(async (tabId: string, sessionId: string, remote: boolean, mac: string | null) => {
+    const mine = (saveReadRef.current[tabId] ?? 0) + 1
+    saveReadRef.current[tabId] = mine
+    let q: SSHQuestion | null = null
+    try {
+      q = await SSHSaveQuestion(sessionId, remote)
+    } catch (err) {
+      console.warn('[App] SSHSaveQuestion failed:', err)
+    }
+    if (saveReadRef.current[tabId] !== mine) return
+    setSaveAsks((prev) => {
+      const cur = prev[tabId]
+      if (q) return { ...prev, [tabId]: cur?.q.id === q.id ? { ...cur, q } : { sessionId, remote, mac, q } }
+      // A result stays on screen; a question that is gone doesn't.
+      if (!cur || cur.busy || (cur.outcome !== undefined && RESULTS.includes(cur.outcome))) return prev
+      return without(prev, tabId)
+    })
+  }, [])
+
+  const answerSaveAsk = useCallback(async (tabId: string, action: 'save' | 'never') => {
+    const cur = saveAsksRef.current[tabId]
+    if (!cur || cur.busy) return
+    setSaveAsks((prev) => ({ ...prev, [tabId]: { ...cur, busy: true } }))
+    let outcome = 'failed'
+    try {
+      outcome = await AnswerSSHSave(cur.sessionId, cur.remote, cur.q.id, action)
+    } catch (err) {
+      console.warn('[App] AnswerSSHSave failed:', err)
+    }
+    saveReadRef.current[tabId] = (saveReadRef.current[tabId] ?? 0) + 1
+    // The sheet must show the new choice, not save the old one back.
+    if (action === 'never' && outcome === 'done') void readConnections()
+    const same = (prev: Record<string, TabSaveAsk>) => prev[tabId]?.q.id === cur.q.id
+    setSaveAsks((prev) => {
+      if (!same(prev)) return prev
+      return outcome === 'done' ? without(prev, tabId) : { ...prev, [tabId]: { ...prev[tabId], busy: false, outcome } }
+    })
+    if (outcome === 'saved') setTimeout(() => setSaveAsks((prev) => (same(prev) ? without(prev, tabId) : prev)), 6000)
+  }, [readConnections])
+
+  // The dismiss button: Not Now while there is a question to say it to.
+  const dismissSaveAsk = useCallback((tabId: string) => {
+    const cur = saveAsksRef.current[tabId]
+    if (!cur) return
+    saveReadRef.current[tabId] = (saveReadRef.current[tabId] ?? 0) + 1
+    setSaveAsks((prev) => without(prev, tabId))
+    if (cur.outcome === undefined || cur.outcome === 'locked' || cur.outcome === 'failed') {
+      void AnswerSSHSave(cur.sessionId, cur.remote, cur.q.id, 'not_now').catch((err) => console.warn('[App] AnswerSSHSave failed:', err))
+    }
+  }, [])
   useEffect(() => {
     if (mode === 'web') return // connections never leave the Mac app
     const read = () => void readConnections()
@@ -1336,6 +1418,10 @@ function App(): React.ReactElement {
   // and the sidebar keeps its row selected.
   const activePreview = tabs.find((t) => t.id === activeId && t.type === 'preview')
   const sessionTabId = activePreview?.ownerTabId ?? activeId
+  const saveAsk = activeId !== null ? saveAsks[activeId] : undefined
+  const saveTab = tabs.find((t) => t.id === activeId)
+  // A tab of another Mac is named "host › session"; the question names the session and the Mac.
+  const saveSession = clean(saveTab ? peerTabParts(saveTab)?.session ?? tabLabel(saveTab, sessions) : '')
   const previewProgress = useMemo(() => Object.fromEntries(previews
     .filter((e) => e.state === 'receiving' || e.refreshing)
     .map((e) => [e.tabId, e.size > 0 ? (100 * e.received) / e.size : 0])), [previews])
@@ -1400,6 +1486,7 @@ function App(): React.ReactElement {
           playingTabIds={playingTabs}
         />
 
+
         {/* INVARIANT: this gating expression must include the trigger of EVERY banner
             rendered inside .banner-stack below. A banner whose own render condition is
             true but whose trigger is missing here will never mount (the whole stack is
@@ -1411,6 +1498,7 @@ function App(): React.ReactElement {
           saveBanner !== null ||
           shareFailure !== null ||
           connectFailure !== null ||
+          saveAsk !== undefined ||
           secureInputBanner ||
           share.stoppedNotice ||
           pluginToggleBanners.length > 0) && (
@@ -1460,6 +1548,18 @@ function App(): React.ReactElement {
                   <XMarkIcon aria-hidden="true" />
                 </button>
               </div>
+            )}
+            {saveAsk && activeId !== null && (
+              <SaveSignInBanner
+                key={`${activeId}:${saveAsk.q.id}`}
+                ask={{ session: saveSession, mac: saveAsk.mac, kinds: saveAsk.q.kinds, replace: saveAsk.q.replace ?? [] }}
+                outcome={saveAsk.outcome}
+                busy={saveAsk.busy}
+                onSave={() => void answerSaveAsk(activeId, 'save')}
+                onNever={() => void answerSaveAsk(activeId, 'never')}
+                onDismiss={() => dismissSaveAsk(activeId)}
+                focusTerminal={() => document.getElementById(`tabpanel-${activeId}`)?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
+              />
             )}
             {(webglContextLost || webglSoftwareDetected) && !webglBannerDismissed && (
               <WebGLRecoveryBanner
@@ -1676,6 +1776,7 @@ function App(): React.ReactElement {
                   onRegisterSaver={handleRegisterSaver}
                   onProgressChange={handleProgressChange}
                   onPreview={(ev) => handlePreview(tab.id, ev)}
+                  onSSHLink={mode !== 'web' ? () => void readSaveAsk(tab.id, tab.sessionId, false, null) : undefined}
                 />
                 </ErrorBoundary>
               </div>

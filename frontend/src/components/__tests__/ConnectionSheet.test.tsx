@@ -13,7 +13,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ValidateConnection: vi.fn(),
 }))
 
-const EMPTY: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '' }
+const EMPTY: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '' }
 const valid = { fieldErrors: {}, keyMissing: false }
 
 let container: HTMLDivElement
@@ -44,7 +44,7 @@ const field = (label: string) =>
 const button = (text: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text)!
 const errors = () => Array.from(container.querySelectorAll('.dialog__error'), (e) => e.textContent)
 const captions = () => Array.from(container.querySelectorAll('.connection-sheet__caption'), (e) => e.textContent)
-const radios = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="radio"]'))
+const radios = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-labelledby="connection-auth-label"] [role="radio"]'))
 const checked = () => radios().find((r) => r.getAttribute('aria-checked') === 'true')?.textContent
 const click = (el: HTMLElement) => act(async () => { el.click() })
 const submit = () => act(async () => { container.querySelector('form')!.requestSubmit() })
@@ -70,7 +70,7 @@ describe('ConnectionSheet: new', () => {
         .toEqual(['false', 'off', 'off', 'off'])
     }
     expect(field('Port').getAttribute('inputmode')).toBe('numeric')
-    expect(captions()).toContain("Passwords are typed in the tab and aren't saved. Other options, such as ProxyJump, come from ~/.ssh/config.")
+    expect(captions()).toContain("Other options, such as ProxyJump, come from ~/.ssh/config.")
   })
 
   it('shows what the name will be as the fields below change', async () => {
@@ -151,7 +151,7 @@ describe('ConnectionSheet: new', () => {
 })
 
 describe('ConnectionSheet: edit', () => {
-  const record: Connection = { id: 'a1', name: 'Office', host: 'h', port: '2222', user: 'u', auth: 'key', keyFile: '~/k' }
+  const record: Connection = { id: 'a1', name: 'Office', host: 'h', port: '2222', user: 'u', auth: 'key', keyFile: '~/k', offerToSave: '' }
 
   it('is prefilled and keeps the ID', async () => {
     await render({ initial: record })
@@ -216,5 +216,39 @@ describe('ConnectionSheet: authentication', () => {
     vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
     await render({ initial: { ...EMPTY, id: 'a', host: 'box', auth: 'key', keyFile: '/gone' } })
     expect(captions()).toContain('No file at this path on this Mac.')
+  })
+})
+
+// Phase 29 (CRED-03): what Portty asks to save.
+describe('ConnectionSheet: Offer to save', () => {
+  const group = () => container.querySelector<HTMLElement>('[role="radiogroup"][aria-labelledby="connection-offer-label"]')!
+  const choice = (text: string) => Array.from(group().querySelectorAll<HTMLButtonElement>('[role="radio"]')).find((r) => r.textContent === text)!
+  const caption = () => document.getElementById(group().getAttribute('aria-describedby')!)!.textContent
+
+  it('has three choices, each with its caption, and no word about iCloud', async () => {
+    await render()
+    expect(document.getElementById('connection-offer-label')!.textContent).toBe('Offer to save')
+    expect(Array.from(group().querySelectorAll('[role="radio"]'), (r) => r.textContent)).toEqual(['Passwords', 'Passwords and Key', 'Never'])
+    expect(choice('Passwords').getAttribute('aria-checked')).toBe('true')
+    expect(caption()).toBe('After a sign-in that works, Portty asks whether to save the password or key passphrase.')
+    await click(choice('Passwords and Key'))
+    expect(caption()).toBe('Also offers to save the private key you signed in with.')
+    await click(choice('Never'))
+    expect(caption()).toBe("Portty won't ask. Anything already saved is still used until you remove it.")
+    await click(choice('Passwords and Key'))
+    await click(radios().find((r) => r.textContent === 'Password')!)
+    expect(caption()).toBe("Keys aren't used while Authentication is Password.")
+    expect(container.textContent).not.toMatch(/icloud/i)
+  })
+
+  it('is one tab stop that the arrow keys move in, and is saved with the form', async () => {
+    await render({ initial: { ...EMPTY, id: 'c1', host: 'box' } })
+    const stops = () => Array.from(group().querySelectorAll<HTMLButtonElement>('[role="radio"]'), (r) => r.tabIndex)
+    expect(stops()).toEqual([0, -1, -1])
+    await key(choice('Passwords'), 'ArrowLeft')
+    expect(document.activeElement).toBe(choice('Never'))
+    expect(stops()).toEqual([-1, -1, 0])
+    await submit()
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, id: 'c1', host: 'box', offerToSave: 'never' }]])
   })
 })

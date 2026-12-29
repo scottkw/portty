@@ -19,6 +19,8 @@ export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession'
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
 export const ValidateConnection      = (c)   => Call('main.App.ValidateConnection', [c])
+export const SSHSaveQuestion         = (sessionID, remote) => Call('main.App.SSHSaveQuestion', [sessionID, remote])
+export const AnswerSSHSave           = (sessionID, remote, id, action) => Call('main.App.AnswerSSHSave', [sessionID, remote, id, action])
 export const ChooseKeyFile           = ()    => Call('main.App.ChooseKeyFile', [])
 
 // CT disclosure bound methods

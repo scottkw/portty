@@ -26,6 +26,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/scottkw/portty/internal/keychain"
+	"github.com/scottkw/portty/internal/relay"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
@@ -1136,4 +1137,58 @@ func TestSaveQuestion_Never(t *testing.T) {
 	if q, ok := question(t, s.client, fourth); ok || s.tap.posts() != posts {
 		t.Errorf("asked: %+v", q)
 	}
+}
+
+// The Mac app asks for the question when it hears the link again.
+func TestSaveQuestion_ViewersHear(t *testing.T) {
+	s := newAskScene(t, testutil.SSHDOptions{})
+	id := s.open()
+	s.signIn(id)
+	q := waitQuestion(t, s.client, id)
+	hub, ok := s.api.engine.Manager().Get(id)
+	if !ok {
+		t.Fatal("no hub")
+	}
+	testutil.WaitFor(t, 5*time.Second, func() bool { return hub.Link() == sshconn.LinkUp }, "link never up")
+	sub := &relay.Subscriber{Msgs: make(chan []byte, 256), CloseSlow: func() {}}
+	hub.Join(sub, 0, false)
+	// heard counts the link frames since the last call.
+	heard := func() (n int) {
+		for frames := hub.TakePending(sub); len(frames) > 0; frames = hub.TakePending(sub) {
+			for _, f := range frames {
+				sub.Msgs <- f
+			}
+		}
+		for {
+			select {
+			case f := <-sub.Msgs:
+				if f[0] == relay.MsgMeta && bytes.Contains(f[1:], []byte(`"link"`)) {
+					n++
+				}
+			default:
+				return n
+			}
+		}
+	}
+	// A frame may follow the answer by a moment.
+	hears := func(want int, what string) {
+		t.Helper()
+		n := 0
+		testutil.WaitFor(t, 5*time.Second, func() bool { n += heard(); return n >= want }, "%s: not heard", what)
+		time.Sleep(200 * time.Millisecond)
+		if n += heard(); n != want {
+			t.Errorf("%s: %d frames, want %d", what, n, want)
+		}
+	}
+	heard()
+	restore := marker(t, s.dir, "keychain-locked")
+	if got := answer(t, s.client, id, q.ID, "save"); got != "locked" {
+		t.Fatalf("outcome %q", got)
+	}
+	restore()
+	hears(2, "a question that went and came back")
+	if got := answer(t, s.client, id, q.ID, "not_now"); got != "done" {
+		t.Fatalf("outcome %q", got)
+	}
+	hears(1, "a question that went")
 }
