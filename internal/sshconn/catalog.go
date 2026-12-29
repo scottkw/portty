@@ -32,6 +32,13 @@ const (
 	AuthPassword = "password"
 )
 
+// What Portty offers to save for a saved connection (Connection.Offer).
+const (
+	OfferPasswords = "" // passwords and key passphrases
+	OfferKey       = "key"
+	OfferNever     = "never"
+)
+
 // Connection is what the sheet shows and sends. It is not the record on disk:
 // the catalog reads and writes raw fields and keeps the port a number.
 type Connection struct {
@@ -41,7 +48,8 @@ type Connection struct {
 	Port    string `json:"port"` // "" = the config decides
 	User    string `json:"user"`
 	Auth    string `json:"auth"`
-	KeyFile string `json:"keyFile"` // "/..." or "~/..."
+	KeyFile string `json:"keyFile"`     // "/..." or "~/..."
+	Offer   string `json:"offerToSave"` // an Offer* value
 }
 
 // DisplayName is the name, else user@host or host.
@@ -155,6 +163,9 @@ func (c *Catalog) Save(conn Connection) (id string, err error) {
 	}
 	return id, nil
 }
+
+// SetOffer changes only what Portty offers to save for a saved connection.
+func (c *Catalog) SetOffer(id, offer string) error { return errors.New("not yet") }
 
 // Delete turns the record into a tombstone: the ID, the times and unknown
 // fields stay, and the server's address does not. A record that is already

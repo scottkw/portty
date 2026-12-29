@@ -5,6 +5,8 @@ package sshconn
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 )
@@ -44,6 +46,16 @@ func refusal(err error, host string) (line, state string) {
 		return "Portty: the key file for this connection isn't on this Mac. Press Return to try again.", LinkLost
 	}
 	return startLine, LinkLost
+}
+
+// catalogDir is the folder of the saved connections, as the app and the daemon
+// name it.
+func catalogDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "portty"), nil
 }
 
 // Why SavedTarget refuses.

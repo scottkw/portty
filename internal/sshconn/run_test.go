@@ -189,11 +189,13 @@ func TestRunArgs_Contract(t *testing.T) {
 		{Target{Host: "h", PasswordOnly: true}, "ssh-run --password-only -- h", pw + " -- h"},
 		{Target{Host: "h", User: "u", Port: 1, KeyFile: "/k/id", PasswordOnly: true},
 			"ssh-run --user u --port 1 --key /k/id --password-only -- h", "-l u -p 1 " + id + " -- h"},
-		// Phase 29: ssh sees nothing of the two new flags.
+		// Phase 29: ssh sees nothing of the three new flags.
 		{Target{Host: "h", ConnectionID: "c1"}, "ssh-run --connection c1 -- h", "-- h"},
 		{Target{Host: "box", Reconnect: true}, "ssh-run --reconnect -- box", "-- box"},
 		{Target{Host: "h", User: "u", Port: 1, KeyFile: "/k/id", PasswordOnly: true, ConnectionID: "c1", Reconnect: true},
 			"ssh-run --user u --port 1 --key /k/id --password-only --connection c1 --reconnect -- h", "-l u -p 1 " + id + " -- h"},
+		{Target{Host: "h", ConnectionID: "c1", NoOffer: true}, "ssh-run --connection c1 --no-offer -- h", "-- h"},
+		{Target{Host: "h", ConnectionID: "c1", Reconnect: true, NoOffer: true}, "ssh-run --connection c1 --reconnect --no-offer -- h", "-- h"},
 	} {
 		args := c.target.RunArgs()
 		if got := strings.Join(args, " "); got != c.args {

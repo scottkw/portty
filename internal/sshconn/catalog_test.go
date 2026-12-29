@@ -8,8 +8,10 @@ package sshconn
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -451,5 +453,70 @@ func TestConnection_DisplayName(t *testing.T) {
 		if got := c.DisplayName(); got != want {
 			t.Errorf("%+v: %q, want %q", c, got, want)
 		}
+	}
+}
+
+// Phase 29 (CRED-03): what Portty offers to save is one field of the record.
+func TestCatalog_Offer(t *testing.T) {
+	c, path := catalogIn(t, unknownFields)
+	offers := func() (a string) {
+		t.Helper()
+		entries, _ := c.List()
+		for _, e := range entries {
+			if e.ID == "a" {
+				if e.FieldErrors["offerToSave"] != "" {
+					t.Errorf("the offer makes the record invalid: %v", e.FieldErrors)
+				}
+				return e.Offer
+			}
+		}
+		t.Fatal("record a is gone")
+		return ""
+	}
+	if got := offers(); got != OfferPasswords {
+		t.Errorf("a record without the field offers %q", got)
+	}
+	_, before := stored(t, path)
+	for _, offer := range []string{OfferNever, OfferKey, OfferPasswords} {
+		if err := c.SetOffer("a", offer); err != nil {
+			t.Fatal(err)
+		}
+		if got := offers(); got != offer {
+			t.Errorf("offer %q, want %q", got, offer)
+		}
+	}
+	_, after := stored(t, path)
+	if after["a"]["updatedAt"] == before["a"]["updatedAt"] {
+		t.Error("the time of the change is not kept")
+	}
+	for _, field := range []string{"updatedAt", "offerToSave"} {
+		delete(before["a"], field)
+		delete(after["a"], field)
+	}
+	if !reflect.DeepEqual(after, before) {
+		t.Errorf("SetOffer changed more: %v, was %v", after, before)
+	}
+
+	for _, unknown := range []string{`"everything"`, `7`, `null`} {
+		if err := os.WriteFile(path, []byte(`{"schemaVersion":1,"connections":{"a":{"name":"A","host":"a.example","auth":"auto","offerToSave":`+unknown+`}}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := offers(); got != OfferNever {
+			t.Errorf("%s reads as %q, want never", unknown, got)
+		}
+	}
+
+	save(t, c, Connection{ID: "a", Name: "A", Host: "a.example", Offer: OfferKey})
+	if got := offers(); got != OfferKey {
+		t.Errorf("Save kept %q", got)
+	}
+	if err := c.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, records := stored(t, path); records["a"]["offerToSave"] != nil {
+		t.Errorf("the tombstone keeps the offer: %v", records["a"])
+	}
+	if err := c.SetOffer("a", OfferNever); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetOffer on a deleted record: %v", err)
 	}
 }

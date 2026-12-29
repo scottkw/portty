@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -686,5 +687,453 @@ func TestSaveQuestion_SocketOnly(t *testing.T) {
 				t.Errorf("%s %s: %d, an unknown route: %d", name, method, got, want)
 			}
 		}
+	}
+}
+
+// The passphrase of a key with one, its server and the connection that uses it.
+const phrase = "open sesame"
+
+// keyScene is newAskScene with a connection that signs in with a key that has a
+// passphrase. thenPassword: the server asks for the password after the key.
+func keyScene(t *testing.T, thenPassword bool) (s *askScene, key string) {
+	t.Helper()
+	key = filepath.Join(t.TempDir(), "id")
+	pub := testutil.NewSSHKeyFileWithPassphrase(t, key, phrase)
+	o := testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}}
+	if thenPassword {
+		o.Password, o.KeyThenPassword = askSecret, true
+	}
+	s = newAskScene(t, o)
+	s.conn = saveConnection(t, sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(s.srv.Port), Auth: sshconn.AuthKey, KeyFile: key})
+	return s, key
+}
+
+// unlock types each answer at ssh's passphrase question.
+func (s *askScene) unlock(id string, answers ...string) {
+	s.t.Helper()
+	for i, a := range answers {
+		waitCount(s.t, s.direct, id, "Enter passphrase for key", i+1)
+		typeInto(s.t, s.api, id, a+"\r")
+	}
+}
+
+// plant saves secret as the connection's item of kind, as a sign-in to this
+// server would have. keyFile is for a passphrase.
+func (s *askScene) plant(kind, keyFile, secret string) {
+	s.t.Helper()
+	extra := ""
+	if keyFile != "" { // ssh names a key by the first 100 bytes of its path
+		extra = `,"keyFile":` + strconv.Quote(keyFile[:min(len(keyFile), 100)])
+	}
+	item := `{"version":1,"binding":{"user":"tester","host":"127.0.0.1","port":"` + strconv.Itoa(s.srv.Port) + `"` + extra +
+		`},"secret":"` + base64.StdEncoding.EncodeToString([]byte(secret)) + `"}`
+	if err := keychain.Write(s.conn+":"+kind, []byte(item)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// storedKind is the secret of the connection's item of kind, "" for none.
+func storedKind(t *testing.T, conn, kind string) string {
+	t.Helper()
+	data, err := keychain.Read(conn + ":" + kind)
+	if errors.Is(err, keychain.ErrNotFound) {
+		return ""
+	}
+	var item struct {
+		Secret []byte `json:"secret"`
+	}
+	if err != nil || json.Unmarshal(data, &item) != nil {
+		t.Fatalf("read the %s item: %q, %v", kind, data, err)
+	}
+	return string(item.Secret)
+}
+
+func offerOf(t *testing.T, conn string) string {
+	t.Helper()
+	entries, _ := sshconn.OpenCatalog(daemonConfigDir()).List()
+	for _, e := range entries {
+		if e.ID == conn {
+			return e.Offer
+		}
+	}
+	t.Fatalf("no connection %s", conn)
+	return ""
+}
+
+func TestSaveQuestion_Kinds(t *testing.T) {
+	const pw, pp = "password", "passphrase"
+	for _, c := range []struct {
+		name           string
+		key, password  bool     // what this sign-in types
+		saved          []string // saved before, and wrong
+		kinds, replace []string
+	}{
+		{name: "password", password: true, kinds: []string{pw}},
+		{name: "password replaced", password: true, saved: []string{pw}, kinds: []string{pw}, replace: []string{pw}},
+		{name: "passphrase", key: true, kinds: []string{pp}},
+		{name: "passphrase replaced", key: true, saved: []string{pp}, kinds: []string{pp}, replace: []string{pp}},
+		{name: "both", key: true, password: true, kinds: []string{pw, pp}},
+		{name: "both replaced", key: true, password: true, saved: []string{pw, pp}, kinds: []string{pw, pp}, replace: []string{pw, pp}},
+		{name: "one of both replaced", key: true, password: true, saved: []string{pw}, kinds: []string{pw, pp}, replace: []string{pw}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var s *askScene
+			key := ""
+			if c.key {
+				s, key = keyScene(t, c.password)
+			} else {
+				s = newAskScene(t, testutil.SSHDOptions{})
+			}
+			for _, kind := range c.saved {
+				path := key
+				if kind == pw {
+					path = ""
+				}
+				s.plant(kind, path, "out of date")
+			}
+			id := s.open()
+			if c.key {
+				s.unlock(id, phrase)
+			}
+			if c.password {
+				waitOutput(t, s.direct, id, "password:")
+				typeInto(t, s.api, id, askSecret+"\r")
+			}
+			waitOutput(t, s.direct, id, "ready")
+			q := waitQuestion(t, s.client, id)
+			if !slices.Equal(q.Kinds, c.kinds) || !slices.Equal(q.Replace, c.replace) {
+				t.Errorf("question %+v, want %v replacing %v", q, c.kinds, c.replace)
+			}
+			if got := answer(t, s.client, id, q.ID, "save"); got != "saved" {
+				t.Fatalf("outcome %q", got)
+			}
+			if c.password && storedKind(t, s.conn, pw) != askSecret {
+				t.Errorf("password stored %q", storedKind(t, s.conn, pw))
+			}
+			if c.key && storedKind(t, s.conn, pp) != phrase {
+				t.Errorf("passphrase stored %q", storedKind(t, s.conn, pp))
+			}
+		})
+	}
+}
+
+// ssh stops asking once a passphrase opens the key, so with as many questions as
+// it may ask nobody knows what became of the last answer.
+func TestSaveQuestion_PassphraseCertain(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		answers []string
+		config  string
+		offered bool
+	}{
+		{name: "first", answers: []string{phrase}, offered: true},
+		{name: "second", answers: []string{"wrong", phrase}, offered: true},
+		{name: "third of three", answers: []string{"wrong", "wrong again", phrase}},
+		{name: "one allowed", answers: []string{phrase}, config: "Host *\nNumberOfPasswordPrompts 1\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := keyScene(t, false)
+			writeScratch(t, s.dir, "config", c.config)
+			id := s.open()
+			s.unlock(id, c.answers...)
+			waitOutput(t, s.direct, id, "ready")
+			if !c.offered {
+				s.noQuestion(id)
+				return
+			}
+			q := waitQuestion(t, s.client, id)
+			if got := answer(t, s.client, id, q.ID, "save"); got != "saved" || storedKind(t, s.conn, "passphrase") != phrase {
+				t.Errorf("outcome %q, stored %q", got, storedKind(t, s.conn, "passphrase"))
+			}
+		})
+	}
+}
+
+func TestSaveQuestion_LastAnswerWins(t *testing.T) {
+	t.Run("wrong, wrong, right", func(t *testing.T) {
+		s := newAskScene(t, testutil.SSHDOptions{})
+		id := s.open()
+		for i, wrong := range []string{"one", "two"} {
+			waitCount(t, s.direct, id, "password:", i+1)
+			typeInto(t, s.api, id, wrong+"\r")
+		}
+		waitCount(t, s.direct, id, "password:", 3)
+		s.signIn(id)
+		q := waitQuestion(t, s.client, id)
+		if got := answer(t, s.client, id, q.ID, "save"); got != "saved" || storedSecret(t, s.conn) != askSecret {
+			t.Errorf("outcome %q, stored %q", got, storedSecret(t, s.conn))
+		}
+	})
+	t.Run("password then a code", func(t *testing.T) {
+		s := newAskScene(t, testutil.SSHDOptions{Password: askSecret, Question: "Code: ", Answer: "654321", PasswordThenCode: true})
+		id := s.open()
+		waitOutput(t, s.direct, id, "password:")
+		typeInto(t, s.api, id, askSecret+"\r")
+		waitOutput(t, s.direct, id, "Code: ")
+		typeInto(t, s.api, id, "654321\r")
+		waitOutput(t, s.direct, id, "ready")
+		q := waitQuestion(t, s.client, id)
+		if !slices.Equal(q.Kinds, []string{"password"}) {
+			t.Errorf("question %+v", q)
+		}
+		if got := answer(t, s.client, id, q.ID, "save"); got != "saved" || storedSecret(t, s.conn) != askSecret {
+			t.Errorf("outcome %q, stored %q", got, storedSecret(t, s.conn))
+		}
+	})
+}
+
+// gate is a TCP door before srv that opens at the returned call, so a test can
+// act while ssh is connected and has asked nothing yet.
+func gate(t *testing.T, srv *testutil.SSHD) (port int, open func()) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := make(chan struct{})
+	var once sync.Once
+	open = func() { once.Do(func() { close(opened) }) }
+	t.Cleanup(func() { open(); l.Close() })
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				<-opened
+				d, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(srv.Port))
+				if err != nil {
+					return
+				}
+				defer d.Close()
+				go func() { _, _ = io.Copy(d, c) }()
+				_, _ = io.Copy(c, d)
+			}()
+		}
+	}()
+	return l.Addr().(*net.TCPAddr).Port, open
+}
+
+// A jump host's ssh is another process. No test connects through one here, so
+// the test itself stands in as a caller that isn't the tab's ssh.
+func TestSaveQuestion_JumpCaller(t *testing.T) {
+	// Short, for the helper's socket, and set before the scratch folder is made
+	// under it.
+	tmp, err := os.MkdirTemp("/tmp", "psq-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	t.Setenv("TMPDIR", tmp)
+	key := filepath.Join(t.TempDir(), "id")
+	pub := testutil.NewSSHKeyFile(t, key)
+	s := newAskScene(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}})
+	port, open := gate(t, s.srv)
+	writeScratch(t, s.dir, "known_hosts", strings.Replace(s.srv.KnownHostsLine(s.srv.HostKey), strconv.Itoa(s.srv.Port), strconv.Itoa(port), 1))
+	s.conn = saveConnection(t, sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(port), Auth: sshconn.AuthKey, KeyFile: key})
+	id := s.open()
+	var link string
+	testutil.WaitFor(t, 15*time.Second, func() bool {
+		found, _ := filepath.Glob(filepath.Join(tmp, "portty-ssh-*", sshconn.AskpassName))
+		if len(found) == 1 {
+			link = found[0]
+		}
+		_, err := os.Stat(filepath.Join(filepath.Dir(link), "ask.sock"))
+		return link != "" && err == nil
+	}, "no helper link")
+	for _, question := range []string{"tester@127.0.0.1's password: ", "Enter passphrase for key '" + key + "': "} {
+		helper := exec.Command(link, question)
+		var out bytes.Buffer
+		helper.Stdout = &out
+		if err := helper.Start(); err != nil {
+			t.Fatal(err)
+		}
+		waitOutput(t, s.direct, id, question[len(question)-10:])
+		typeInto(t, s.api, id, "jump-secret\r")
+		if err := helper.Wait(); err != nil || out.String() != "jump-secret\n" {
+			t.Fatalf("the helper got %q, %v", out.String(), err)
+		}
+	}
+	open()
+	waitOutput(t, s.direct, id, "ready")
+	s.noQuestion(id)
+}
+
+// Something may be saved already when the Keychain couldn't be read.
+func TestSaveQuestion_AfterReadError(t *testing.T) {
+	for _, file := range []string{"keychain-locked", "keychain-unusable"} {
+		t.Run(file, func(t *testing.T) {
+			s := newAskScene(t, testutil.SSHDOptions{})
+			restore := marker(t, s.dir, file)
+			id := s.open()
+			waitOutput(t, s.direct, id, "password:")
+			restore()
+			s.signIn(id)
+			s.noQuestion(id)
+		})
+	}
+	// An item of a later Portty is never offered to be replaced.
+	t.Run("a newer item", func(t *testing.T) {
+		s := newAskScene(t, testutil.SSHDOptions{})
+		if err := keychain.Write(s.conn+":password", []byte(`{"version":2}`)); err != nil {
+			t.Fatal(err)
+		}
+		id := s.open()
+		s.signIn(id)
+		s.noQuestion(id)
+	})
+}
+
+// Two secrets are saved both or neither.
+func TestSaveQuestion_Partial(t *testing.T) {
+	for _, before := range []string{"", "out of date"} {
+		t.Run("before "+before, func(t *testing.T) {
+			s, _ := keyScene(t, true)
+			if before != "" {
+				s.plant("password", "", before)
+			}
+			id := s.open()
+			s.unlock(id, phrase)
+			waitOutput(t, s.direct, id, "password:")
+			typeInto(t, s.api, id, askSecret+"\r")
+			waitOutput(t, s.direct, id, "ready")
+			q := waitQuestion(t, s.client, id)
+			// The stand-in's item is a file: one that links nowhere reads as not
+			// there and can't be written.
+			dir, err := filepath.EvalSymlinks(s.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			second := filepath.Join(dir, "keychain-item-"+s.conn+":passphrase")
+			if err := os.Symlink(filepath.Join(dir, "no-such-folder", "item"), second); err != nil {
+				t.Fatal(err)
+			}
+			if got := answer(t, s.client, id, q.ID, "save"); got != "failed" {
+				t.Fatalf("outcome %q, want failed", got)
+			}
+			if got := storedKind(t, s.conn, "password"); got != before {
+				t.Errorf("the first item after: %q, want %q", got, before)
+			}
+			if err := os.Remove(second); err != nil {
+				t.Fatal(err)
+			}
+			waitQuestion(t, s.client, id)
+			if got := answer(t, s.client, id, q.ID, "save"); got != "saved" || storedKind(t, s.conn, "password") != askSecret || storedKind(t, s.conn, "passphrase") != phrase {
+				t.Errorf("second save: %q", got)
+			}
+		})
+	}
+}
+
+// Not Now silences this tab, also after Reconnect.
+func TestSaveQuestion_NotNowStays(t *testing.T) {
+	s := newAskScene(t, testutil.SSHDOptions{})
+	id := s.open()
+	s.signIn(id)
+	q := waitQuestion(t, s.client, id)
+	if got := answer(t, s.client, id, q.ID, "not_now"); got != "done" {
+		t.Fatalf("outcome %q", got)
+	}
+	typeInto(t, s.api, id, "drop\r")
+	waitOutput(t, s.direct, id, "Press Return to reconnect.")
+	typeInto(t, s.api, id, "\r")
+	waitCount(t, s.direct, id, "password:", 2)
+	typeInto(t, s.api, id, askSecret+"\r")
+	waitCount(t, s.direct, id, "ready", 2)
+	time.Sleep(time.Second)
+	if q, ok := question(t, s.client, id); ok {
+		t.Errorf("asked again after Reconnect: %+v", q)
+	}
+	if n := s.tap.posts(); n != 2 {
+		t.Errorf("%d posts, want the first question and its report", n)
+	}
+	other := s.open()
+	s.signIn(other)
+	waitQuestion(t, s.client, other)
+}
+
+func TestSaveQuestion_Never(t *testing.T) {
+	tmp, err := os.MkdirTemp("/tmp", "psq-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	t.Setenv("TMPDIR", tmp)
+	s := newAskScene(t, testutil.SSHDOptions{})
+	links := func() []string {
+		found, _ := filepath.Glob(filepath.Join(tmp, "portty-ssh-*", sshconn.AskpassName))
+		return found
+	}
+	end := func(id string) {
+		t.Helper()
+		if err := s.direct.KillSession(id); err != nil {
+			t.Fatal(err)
+		}
+		testutil.WaitFor(t, 10*time.Second, func() bool { return len(links()) == 0 }, "the helper link stayed")
+	}
+
+	first := s.open()
+	s.signIn(first)
+	q := waitQuestion(t, s.client, first)
+	// The file can't be written: nothing changes and the question stays.
+	path := sshconn.OpenCatalog(daemonConfigDir()).Path()
+	file, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Replace(file, []byte(`"schemaVersion": 1`), []byte(`"schemaVersion": 2`), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := answer(t, s.client, first, q.ID, "never"); got != "failed" {
+		t.Errorf("outcome %q, want failed", got)
+	}
+	if again, ok := question(t, s.client, first); !ok || again.ID != q.ID {
+		t.Errorf("the question after: %+v, %v", again, ok)
+	}
+	if err := os.WriteFile(path, file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := answer(t, s.client, first, q.ID, "never"); got != "done" {
+		t.Fatalf("outcome %q, want done", got)
+	}
+	waitNoQuestion(t, s.client, first)
+	if got := offerOf(t, s.conn); got != sshconn.OfferNever {
+		t.Errorf("offer %q", got)
+	}
+	if got := storedSecret(t, s.conn); got != "" {
+		t.Errorf("stored %q", got)
+	}
+	end(first)
+
+	// Nothing to offer and nothing saved: ssh asks by itself.
+	posts := s.tap.posts()
+	second := s.open()
+	waitOutput(t, s.direct, second, "password:")
+	if found := links(); len(found) != 0 {
+		t.Errorf("askpass is on: %v", found)
+	}
+	s.signIn(second)
+	time.Sleep(time.Second)
+	if q, ok := question(t, s.client, second); ok || s.tap.posts() != posts {
+		t.Errorf("asked: %+v", q)
+	}
+	end(second)
+
+	// What is saved is still used, and a typed replacement isn't offered.
+	s.plant("password", "", askSecret)
+	third := s.open()
+	waitOutput(t, s.direct, third, "ready")
+	if out := sshHistory(t, s.direct, third); !strings.Contains(out, usingLine) {
+		t.Errorf("the saved password: %q", out)
+	}
+	end(third)
+	s.plant("password", "", "out of date")
+	fourth := s.open()
+	s.signIn(fourth)
+	time.Sleep(time.Second)
+	if q, ok := question(t, s.client, fourth); ok || s.tap.posts() != posts {
+		t.Errorf("asked: %+v", q)
 	}
 }

@@ -37,6 +37,7 @@ type Target struct {
 	PasswordOnly bool
 	ConnectionID string // "" = a config host: nothing is ever saved or looked up
 	Reconnect    bool   // an earlier attempt in this tab had signed in
+	NoOffer      bool   // Not Now was pressed in this tab: it is never asked again
 }
 
 // Server is the name shown for t: user@host, or host.

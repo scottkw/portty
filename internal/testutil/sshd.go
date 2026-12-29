@@ -32,6 +32,7 @@ type SSHDOptions struct {
 	AuthorizedKeys   []ssh.PublicKey // public keys that are accepted
 	Question, Answer string          // one keyboard-interactive question; "" = none
 	PasswordThenCode bool            // the password alone is not enough: the question follows
+	KeyThenPassword  bool            // an authorized key alone is not enough: the password follows
 	Greeting         string          // printed when the shell starts
 	Silent           bool            // accept the TCP connection and say nothing until Release
 }
@@ -176,8 +177,9 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 			cfg.KeyboardInteractiveCallback = code
 		}
 	}
+	var password func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error)
 	if o.Password != "" {
-		cfg.PasswordCallback = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+		password = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
 			if string(p) != o.Password {
 				return nil, denied
 			}
@@ -187,6 +189,9 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 			return nil, nil
 		}
 	}
+	if !o.KeyThenPassword {
+		cfg.PasswordCallback = password
+	}
 	if len(o.AuthorizedKeys) > 0 {
 		cfg.PublicKeyCallback = func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			s.mu.Lock()
@@ -195,6 +200,9 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 			}
 			s.mu.Unlock()
 			if slices.ContainsFunc(o.AuthorizedKeys, func(k ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), key.Marshal()) }) {
+				if o.KeyThenPassword {
+					return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{PasswordCallback: password}}
+				}
 				return nil, nil
 			}
 			return nil, denied

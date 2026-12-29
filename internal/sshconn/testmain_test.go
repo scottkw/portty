@@ -2,7 +2,7 @@ package sshconn
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,17 +20,25 @@ const reportFileEnv = "PORTTY_TEST_REPORTS"
 // reportFile is the daemon of a test that reads what is reported.
 type reportFile string
 
-func (f reportFile) AskToSave(context.Context, SaveQuestion) (string, error) {
-	return "", errors.New("no daemon")
+func (f reportFile) AskToSave(_ context.Context, q SaveQuestion) (string, error) {
+	b, err := json.Marshal(q)
+	if err == nil {
+		err = f.add("ask " + string(b))
+	}
+	return "", err // no answer: the question ends here
 }
 
 func (f reportFile) ReportLink(_ context.Context, r LinkReport) error {
+	return f.add(strings.TrimSpace(r.State + " " + r.Server))
+}
+
+func (f reportFile) add(line string) error {
 	h, err := os.OpenFile(string(f), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer h.Close()
-	_, err = h.WriteString(strings.TrimSpace(r.State+" "+r.Server) + "\n")
+	_, err = h.WriteString(line + "\n")
 	return err
 }
 

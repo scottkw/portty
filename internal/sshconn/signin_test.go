@@ -7,6 +7,8 @@ package sshconn
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -223,4 +226,136 @@ func TestSignIn_ServerGetsLanguage(t *testing.T) {
 	if !slices.Contains(srv.Env(), "LANG=en_US.UTF-8") {
 		t.Errorf("the server got %q", srv.Env())
 	}
+}
+
+// Phase 29 (CRED-02, CRED-06): a key's saved passphrase. The words are the UI
+// contract.
+const (
+	wantUsingPassphrase = "Portty: signing in with the saved key passphrase."
+	wantWrongPassphrase = "Portty: the saved passphrase doesn't open this key. Type it here."
+	passphraseQuestion  = "Enter passphrase for key '"
+)
+
+// plantPassphrase saves secret as the passphrase of keyFile on srv. ssh names a
+// key by the first 100 bytes of its path, and so does the item.
+func plantPassphrase(t *testing.T, srv *testutil.SSHD, keyFile, secret string) {
+	t.Helper()
+	item := itemJSON(1, "tester", "127.0.0.1", srv.Port, fmt.Sprintf(`,"keyFile":%q`, keyFile[:min(len(keyFile), 100)]), secret)
+	if err := keychain.Write(connID+":passphrase", item); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// offeredRecord puts connID into the catalog the supervisor reads, so that it may
+// offer to save, and returns the lines the supervisor's service gets.
+func offeredRecord(t *testing.T) (reports func() string) {
+	t.Helper()
+	dir, err := catalogDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := OpenCatalog(dir)
+	if _, err := c.Save(Connection{ID: connID, Host: "box", Auth: AuthAuto}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(c.Path()) })
+	path := filepath.Join(t.TempDir(), "reports")
+	t.Setenv(reportFileEnv, path)
+	return func() string {
+		b, _ := os.ReadFile(path)
+		return string(b)
+	}
+}
+
+// wantAsked checks the one question to save of a finished tab.
+func wantAsked(t *testing.T, reports func() string, kinds, replace []string) {
+	t.Helper()
+	var asked []SaveQuestion
+	for line := range strings.Lines(reports()) {
+		if text, ok := strings.CutPrefix(line, "ask "); ok {
+			var q SaveQuestion
+			if err := json.Unmarshal([]byte(text), &q); err != nil {
+				t.Fatal(err)
+			}
+			asked = append(asked, q)
+		}
+	}
+	if len(asked) != 1 || !slices.Equal(asked[0].Kinds, kinds) || !slices.Equal(asked[0].Replace, replace) {
+		t.Errorf("asked %+v, want one with %v, replacing %v", asked, kinds, replace)
+	}
+}
+
+// lockedKey is a key with a passphrase, and a server it signs in to.
+func lockedKey(t *testing.T, passphrase string, extra ...string) (*testutil.SSHD, string) {
+	t.Helper()
+	isolate(t)
+	key := filepath.Join(t.TempDir(), "id")
+	pub := testutil.NewSSHKeyFileWithPassphrase(t, key, passphrase)
+	srv, _ := signInServer(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}}, extra...)
+	return srv, key
+}
+
+func TestSignIn_SavedPassphrase(t *testing.T) {
+	srv, key := lockedKey(t, "open sesame")
+	plantPassphrase(t, srv, key, "open sesame")
+	reports := offeredRecord(t)
+	s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
+	s.signedIn()
+	s.shows(wantUsingPassphrase+"\r\n", 1)
+	s.shows(passphraseQuestion, 0)
+	s.hides("open sesame")
+	if strings.Contains(reports(), "ask ") {
+		t.Errorf("asked about what is saved: %q", reports())
+	}
+}
+
+func TestSignIn_WrongSavedPassphrase(t *testing.T) {
+	srv, key := lockedKey(t, "open sesame")
+	plantPassphrase(t, srv, key, "an older one")
+	reports := offeredRecord(t)
+	s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
+	s.expect(wantWrongPassphrase + "\r\n")
+	s.expect(passphraseQuestion)
+	s.send("open sesame\r")
+	s.signedIn()
+	s.shows(wantUsingPassphrase+"\r\n", 1)
+	s.shows(wantWrongPassphrase+"\r\n", 1)
+	s.hides("open sesame", "an older one")
+	wantAsked(t, reports, []string{"passphrase"}, []string{"passphrase"})
+}
+
+func TestSignIn_PassphraseOtherKey(t *testing.T) {
+	// The connection now names another key file: its details changed.
+	t.Run("changed key path", func(t *testing.T) {
+		srv, key := lockedKey(t, "open sesame")
+		plantPassphrase(t, srv, "/old/id", "open sesame")
+		reports := offeredRecord(t)
+		s := start(t, Target{Host: "box", ConnectionID: connID, KeyFile: key})
+		s.expect(passphraseQuestion)
+		s.send("open sesame\r")
+		s.signedIn()
+		s.shows(wantChanged+"\r\n", 1)
+		s.shows(wantUsingPassphrase, 0)
+		wantAsked(t, reports, []string{"passphrase"}, []string{"passphrase"})
+	})
+	// No key is chosen, and the config's key isn't the saved one's: typed.
+	t.Run("another key", func(t *testing.T) {
+		isolate(t)
+		key := filepath.Join(t.TempDir(), "id")
+		pub := testutil.NewSSHKeyFileWithPassphrase(t, key, "open sesame")
+		srv, _ := signInServer(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}}, "  IdentityFile "+key+"\n")
+		plantPassphrase(t, srv, "/another/id", "not this one")
+		reports := offeredRecord(t)
+		s := start(t, saved)
+		s.expect(passphraseQuestion)
+		s.send("open sesame\r")
+		s.signedIn()
+		s.shows(wantChanged, 0)
+		s.shows(wantUsingPassphrase, 0)
+		s.shows(wantWrongPassphrase, 0)
+		wantAsked(t, reports, []string{"passphrase"}, []string{"passphrase"})
+		if data, err := keychain.Read(connID + ":passphrase"); err != nil || !strings.Contains(string(data), "/another/id") {
+			t.Errorf("the saved item: %q, %v", data, err)
+		}
+	})
 }
