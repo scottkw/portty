@@ -77,6 +77,16 @@ var savedKinds = []string{SecretPassword, SecretPassphrase, SecretKey}
 
 func account(connectionID, kind string) string { return connectionID + ":" + kind }
 
+// Saved is what is saved for a connection, without any of it.
+type Saved struct {
+	Kinds   []string // SecretPassword, SecretPassphrase, SecretKey
+	Target  string   // user@host:port, unset parts left out, " via {jump}"
+	Differs bool     // the connection has other details now
+}
+
+// SavedFor says what is saved for c.
+func SavedFor(c Connection) (Saved, error) { return Saved{}, nil }
+
 // RemoveSaved removes everything saved for a connection; nothing saved is fine.
 func RemoveSaved(connectionID string) error {
 	for _, kind := range savedKinds {

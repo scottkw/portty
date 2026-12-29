@@ -1223,3 +1223,22 @@ func TestSaveQuestion_Unusable(t *testing.T) {
 	}
 	waitNoQuestion(t, s.direct, id)
 }
+
+// A connection deleted while its question is open: a save writes nothing, or a
+// secret would stay that nothing names.
+func TestSaveQuestion_ConnectionDeleted(t *testing.T) {
+	s := newAskScene(t, testutil.SSHDOptions{})
+	id := s.open()
+	s.signIn(id)
+	q := waitQuestion(t, s.client, id)
+	if err := sshconn.OpenCatalog(daemonConfigDir()).Delete(s.conn); err != nil {
+		t.Fatal(err)
+	}
+	if got := answer(t, s.client, id, q.ID, "save"); got != "expired" {
+		t.Errorf("outcome %q", got)
+	}
+	if got := storedSecret(t, s.conn); got != "" {
+		t.Errorf("stored %q", got)
+	}
+	waitNoQuestion(t, s.client, id)
+}

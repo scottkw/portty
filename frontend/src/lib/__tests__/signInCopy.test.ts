@@ -1,6 +1,6 @@
 // Phase 29: the words of the question to save, row by row from UI-SPEC section 2.
 import { describe, expect, it } from 'vitest'
-import { outcomeLine, saveButton, saveMessage } from '../signInCopy'
+import { deleteSentence, outcomeLine, removeBody, saveButton, savedLine, saveMessage } from '../signInCopy'
 
 const P = 'password'
 const F = 'passphrase'
@@ -53,5 +53,32 @@ describe('after Save', () => {
   it.each(outcomes)('%s', (_name, code, mine, theirs, warning) => {
     expect(outcomeLine(code, null)).toEqual({ text: mine, warning })
     expect(outcomeLine(code, 'studio')).toEqual({ text: theirs, warning })
+  })
+})
+
+describe('what is saved (UI-SPEC section 3)', () => {
+  // kinds, the list, its verb
+  it.each([
+    [[P], 'password', 'is'],
+    [[F], 'key passphrase', 'is'],
+    [[K], 'private key', 'is'],
+    [[P, F], 'password and key passphrase', 'are'],
+    [[P, F, K], 'password, key passphrase and private key', 'are'],
+  ])('%j', (kinds, list, verb) => {
+    const key = kinds.includes(K)
+    expect(savedLine(kinds, 'me@h:22')).toBe(`Saved on this Mac: ${list}, for me@h:22.`)
+    expect(removeBody(kinds)).toBe(
+      `The saved ${list} ${verb} removed from the Keychain on this Mac. Portty asks again at the next sign-in.` +
+      (key ? " Your key files aren't touched. If a key file is gone, this removes Portty's only copy." : ''))
+    expect(deleteSentence('ok', kinds)).toBe(
+      `The saved ${list} in this Mac's Keychain ${verb} also removed.` +
+      (key ? " If a key file is gone, this removes Portty's only copy." : ''))
+  })
+
+  it('says nothing about a delete with nothing saved, and what it can when it can’t look', () => {
+    expect(deleteSentence('ok', [])).toBe('')
+    for (const status of ['locked', 'daemon_outdated']) {
+      expect(deleteSentence(status, [])).toBe("Anything saved for it in this Mac's Keychain is also removed.")
+    }
   })
 })

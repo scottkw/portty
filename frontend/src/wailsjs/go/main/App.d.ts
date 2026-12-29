@@ -57,7 +57,18 @@ export interface SaveConnectionResult {
   error: string
 }
 export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
-// '' or the reason it couldn't be deleted.
+
+// Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
+// kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.
+export interface SavedSignInResult {
+  status: string
+  kinds: string[]
+  target: string
+  differs: boolean
+}
+export function SavedSignIn(connectionID: string): Promise<SavedSignInResult>
+export function RemoveSavedSignIn(connectionID: string): Promise<string>
+// '' or the reason it couldn't be deleted: keychain when what is saved couldn't be removed.
 export function DeleteConnection(id: string): Promise<string>
 export function ValidateConnection(c: Connection): Promise<{ fieldErrors: Record<string, string>; keyMissing: boolean }>
 // '~/…' or an absolute path, '' on cancel.

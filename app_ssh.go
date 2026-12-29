@@ -92,6 +92,20 @@ func (a *App) DeleteConnection(id string) string {
 	return ""
 }
 
+// SavedSignInResult is what is saved for a connection: never a secret.
+type SavedSignInResult struct {
+	Status  string   `json:"status"` // ok, locked, daemon_outdated
+	Kinds   []string `json:"kinds"`
+	Target  string   `json:"target"`
+	Differs bool     `json:"differs"`
+}
+
+// SavedSignIn says what is saved for a connection.
+func (a *App) SavedSignIn(connectionID string) SavedSignInResult { return SavedSignInResult{} }
+
+// RemoveSavedSignIn removes it.
+func (a *App) RemoveSavedSignIn(connectionID string) string { return "" }
+
 // ConnectionCheck is what the sheet shows while its fields change.
 type ConnectionCheck struct {
 	FieldErrors map[string]string `json:"fieldErrors"`

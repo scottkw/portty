@@ -51,3 +51,7 @@ export function outcomeLine(code: string, mac: string | null): { text: string; w
   if (code === 'unreachable' && mac !== null) return { text: `Couldn't reach ${mac}, so nothing was saved.`, warning: true }
   return { text: `Couldn't save to the Keychain on ${at}. Nothing was saved.`, warning: true }
 }
+
+export function savedLine(_kinds: string[], _target: string): string { return '' }
+export function removeBody(_kinds: string[]): string { return '' }
+export function deleteSentence(_status: string, _kinds: string[]): string { return '' }

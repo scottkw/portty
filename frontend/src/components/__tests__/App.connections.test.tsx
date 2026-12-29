@@ -32,6 +32,7 @@ function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
   const sessions = [...start]
   let savedList = [...saved]
   let deleteReason = ''
+  let signIn = { status: 'ok', kinds: [] as string[], target: '', differs: false }
   const changes = { saved: [] as Connection[], deleted: [] as string[] }
   const calls = { list: 0, order: [] as string[], create: [] as unknown[], kill: [] as unknown[] }
   let refuse: { errorCode: string; detail: string } | null = null
@@ -50,6 +51,7 @@ function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
       changes.saved.push(c as Connection)
       return { id: 'saved', error: '' }
     },
+    SavedSignIn: () => signIn,
     DeleteConnection: (id: unknown) => {
       if (deleteReason) return deleteReason
       changes.deleted.push(id as string)
@@ -77,6 +79,7 @@ function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
     calls,
     changes,
     failDelete: (reason: string) => { deleteReason = reason },
+    saved: (kinds: string[], status = 'ok') => { signIn = { ...signIn, status, kinds } },
     refuse: (r: typeof refuse) => { refuse = r },
     /** Keeps the next create pending until the returned function is called. */
     hold: () => {
@@ -304,8 +307,8 @@ describe('App: saved connections', () => {
 
   it.each([
     [0, ''],
-    [1, '1 session to this server is running. It stays open until it ends.'],
-    [2, '2 sessions to this server are running. They stay open until they end.'],
+    [1, '1 session to this server is running. It stays open until it ends. If one loses its connection, it can\'t reconnect.'],
+    [2, '2 sessions to this server are running. They stay open until they end. If one loses its connection, it can\'t reconnect.'],
   ])('asks before deleting, with %i sessions running, and ends none', async (n, note) => {
     const d = fakeDaemon(running(n), [conn('c1', 'Office')])
     await mountApp(d.impl)
@@ -318,6 +321,32 @@ describe('App: saved connections', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(d.calls.kill).toEqual([])
     expect(nested()).toHaveLength(n)
+  })
+
+  const ONLY_COPY = " If a key file is gone, this removes Portty's only copy."
+  it.each([
+    ['a password', ['password'], 'ok', "The saved password in this Mac's Keychain is also removed."],
+    ['all three', ['password', 'passphrase', 'key'], 'ok',
+      "The saved password, key passphrase and private key in this Mac's Keychain are also removed." + ONLY_COPY],
+    ['a Keychain that can’t be read', [], 'locked', "Anything saved for it in this Mac's Keychain is also removed."],
+  ])('says before deleting what else goes: %s', async (_name, kinds, status, sentence) => {
+    const d = fakeDaemon(running(1), [conn('c1', 'Office')])
+    d.saved(kinds, status)
+    await mountApp(d.impl)
+    await menu(savedRow('Office'), 'Delete…')
+    expect(dialog().querySelector('p')!.textContent).toBe(
+      `${WARNING} ${sentence}1 session to this server is running. It stays open until it ends. If one loses its connection, it can't reconnect.`)
+  })
+
+  it('says that a saved sign-in that can’t be removed stops the delete', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office')])
+    d.failDelete('keychain')
+    await mountApp(d.impl)
+    await menu(savedRow('Office'), 'Delete…')
+    await press('Delete Connection')
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe(
+      "Couldn't delete the connection: its saved sign-in couldn't be removed from the Keychain. Unlock the Keychain, then try again.")
+    expect(savedRow('Office')).toBeDefined()
   })
 
   it('keeps the dialog and the row when the delete can’t be written', async () => {

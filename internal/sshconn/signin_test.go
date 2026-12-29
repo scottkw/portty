@@ -8,10 +8,12 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -358,4 +360,75 @@ func TestSignIn_PassphraseOtherKey(t *testing.T) {
 			t.Errorf("the saved item: %q, %v", data, err)
 		}
 	})
+}
+
+// Phase 29 (CRED-05): what the sheet is told is saved, from the items' notes.
+func TestSavedFor(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	path, _ := keyFile(t, "")
+	now := Connection{ID: connID, Host: "h", User: "u", Port: "22", Auth: AuthKey, KeyFile: path}
+	note := func(kind, note string) {
+		t.Helper()
+		if err := keychain.Write(connID+":"+kind, note, []byte("never read")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(c Connection, want Saved) {
+		t.Helper()
+		got, err := SavedFor(c)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("SavedFor = %+v, %v; want %+v", got, err, want)
+		}
+	}
+	want(now, Saved{Target: "u@h:22"})
+
+	for _, kind := range savedKinds {
+		note(kind, "u@h:22\n"+path)
+		want(now, Saved{Kinds: []string{kind}, Target: "u@h:22"})
+		if err := keychain.Delete(connID + ":" + kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	note(SecretPassword, "u@h:22 via j1,j2")
+	note(SecretPassphrase, "u@h:22 via j1,j2\n"+path)
+	note(SecretKey, "u@h:22 via j1,j2\n"+path)
+	all := []string{SecretPassword, SecretPassphrase, SecretKey}
+	want(now, Saved{Kinds: all, Target: "u@h:22 via j1,j2"}) // a jump host is no field of the connection
+	for name, change := range map[string]func(*Connection){
+		"host": func(c *Connection) { c.Host = "other" },
+		"user": func(c *Connection) { c.User = "" },
+		"port": func(c *Connection) { c.Port = "" },
+		"key":  func(c *Connection) { c.KeyFile = "/another/id" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := now
+			change(&c)
+			want(c, Saved{Kinds: all, Target: "u@h:22 via j1,j2", Differs: true})
+		})
+	}
+
+	// A password is not tied to a key file, and one changed item is enough.
+	for _, kind := range all[1:] {
+		if err := keychain.Delete(connID + ":" + kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := now
+	other.KeyFile = "/another/id"
+	want(other, Saved{Kinds: all[:1], Target: "u@h:22 via j1,j2"})
+	note(SecretKey, "u@old\n"+path)
+	want(now, Saved{Kinds: []string{SecretPassword, SecretKey}, Target: "u@old", Differs: true})
+	// An item from an earlier build has no note: the connection's own details.
+	note(SecretPassword, "")
+	note(SecretKey, "")
+	want(now, Saved{Kinds: []string{SecretPassword, SecretKey}, Target: "u@h:22"})
+
+	marker := filepath.Join(os.Getenv("PORTTY_TEST_SSH_DIR"), "keychain-locked")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := SavedFor(now); !errors.Is(err, keychain.ErrLocked) {
+		t.Errorf("locked: %+v, %v; want the error, never an empty answer", got, err)
+	}
 }

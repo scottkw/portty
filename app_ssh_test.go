@@ -529,69 +529,159 @@ func TestDeleteConnection(t *testing.T) {
 }
 
 // CRED-05: a connection's saved password goes with it, the item first.
-func TestDeleteConnection_SavedPassword(t *testing.T) {
+// savedItems puts an item of every kind, with a note, under each connection.
+func savedItems(t *testing.T, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		for _, kind := range []string{"password", "passphrase", "key"} {
+			if err := keychain.Write(id+":"+kind, "u@h", []byte("item of "+id)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// itemsOf counts the connection's items.
+func itemsOf(t *testing.T, id string) (n int) {
+	t.Helper()
+	for _, kind := range []string{"password", "passphrase", "key"} {
+		_, err := keychain.Note(id + ":" + kind)
+		if err == nil {
+			n++
+		} else if !errors.Is(err, keychain.ErrNotFound) {
+			t.Fatal(err)
+		}
+	}
+	return n
+}
+
+// lockKeychain makes the stand-in answer as a locked one, until unlock.
+func lockKeychain(t *testing.T, dir string) (unlock func()) {
+	t.Helper()
+	marker := filepath.Join(dir, "keychain-locked")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.Remove(marker); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A service below API 7 would not use what is saved, so the sheet says so.
+func TestSavedSignIn_OutdatedService(t *testing.T) {
+	dir := testutil.ScratchSSH(t, "")
+	t.Setenv("HOME", t.TempDir())
+	id := saveOK(t, &App{}, sshconn.Connection{Host: "h", User: "u", Auth: sshconn.AuthAuto})
+	savedItems(t, id)
+	health := func(api int) *App {
+		app, _ := fakeShareDaemon(t, map[string]shareRoute{"GET /health": {body: fmt.Sprintf(`{"status":"ok","api":%d}`, api)}})
+		return app
+	}
+	want := func(app *App, id string, want SavedSignInResult) {
+		t.Helper()
+		if got := app.SavedSignIn(id); !reflect.DeepEqual(got, want) {
+			t.Errorf("SavedSignIn = %+v, want %+v", got, want)
+		}
+	}
+	none := func(status string) SavedSignInResult { return SavedSignInResult{Status: status, Kinds: []string{}} }
+	all := SavedSignInResult{Status: "ok", Kinds: []string{"password", "passphrase", "key"}, Target: "u@h"}
+	want(health(daemon.SignInAPI-1), id, none("daemon_outdated"))
+	want(health(daemon.SignInAPI), id, all)
+	want(&App{}, id, all) // no service to ask
+	want(&App{}, "not a connection", none("ok"))
+	lockKeychain(t, dir)
+	want(health(daemon.SignInAPI), id, none("locked"))
+}
+
+func TestRemoveSavedSignIn(t *testing.T) {
 	dir := testutil.ScratchSSH(t, "")
 	t.Setenv("HOME", t.TempDir())
 	app := &App{}
 	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
 	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
-	for _, c := range []string{id, keep} {
-		for _, kind := range []string{":password", ":passphrase"} {
-			if err := keychain.Write(c+kind, "", []byte("item of "+c)); err != nil {
-				t.Fatal(err)
-			}
+	savedItems(t, id, keep)
+
+	unlock := lockKeychain(t, dir)
+	if got := app.RemoveSavedSignIn(id); got != "locked" {
+		t.Errorf("locked: %q", got)
+	}
+	unlock()
+	if n := itemsOf(t, id); n != 3 {
+		t.Errorf("%d items after a refused remove", n)
+	}
+	for range 2 { // nothing saved is fine
+		if got := app.RemoveSavedSignIn(id); got != "" {
+			t.Fatalf("RemoveSavedSignIn = %q", got)
 		}
 	}
-	// item: every item is there; one left behind reads as half.
-	has := func(c string) (item, record bool) {
+	if n, other := itemsOf(t, id), itemsOf(t, keep); n != 0 || other != 3 {
+		t.Errorf("items: %d of this connection, %d of the other; want 0 and 3", n, other)
+	}
+	if len(app.ListConnections().Saved) != 2 {
+		t.Error("a connection went with its saved sign-in")
+	}
+}
+
+func TestDeleteConnection_AllKinds(t *testing.T) {
+	dir := testutil.ScratchSSH(t, "")
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
+	savedItems(t, id, keep)
+	record := func(c string) bool {
+		return slices.ContainsFunc(app.ListConnections().Saved, func(s SavedConnection) bool { return s.ID == c })
+	}
+	refused := func(what string) {
 		t.Helper()
-		items := 0
-		for _, kind := range []string{":password", ":passphrase"} {
-			_, err := keychain.Read(c + kind)
-			if err != nil && !errors.Is(err, keychain.ErrNotFound) {
-				t.Fatal(err)
-			}
-			if err == nil {
-				items++
-			}
+		if reason := app.DeleteConnection(id); reason != "keychain" {
+			t.Errorf("%s: reason %q, want keychain", what, reason)
 		}
-		if items == 1 {
-			t.Errorf("%s: one item of two is left", c)
+		if !record(id) {
+			t.Errorf("%s: the record is gone", what)
 		}
-		return items > 0, slices.ContainsFunc(app.ListConnections().Saved, func(s SavedConnection) bool { return s.ID == c })
 	}
 
-	locked := filepath.Join(dir, "keychain-locked")
-	if err := os.WriteFile(locked, nil, 0o600); err != nil {
+	unlock := lockKeychain(t, dir)
+	refused("locked")
+	unlock()
+	if n := itemsOf(t, id); n != 3 {
+		t.Errorf("%d items after a locked delete", n)
+	}
+
+	// One item the Keychain won't delete: here a folder that isn't empty.
+	items, _ := filepath.Glob(filepath.Join(dir, "keychain-item-"+id+"*key"))
+	if len(items) != 1 {
+		t.Fatalf("key item files %v", items)
+	}
+	if err := errors.Join(os.Remove(items[0]), os.MkdirAll(filepath.Join(items[0], "x"), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	if reason, want := app.DeleteConnection(id), "its saved sign-in couldn't be removed from the Keychain"; reason != want {
-		t.Errorf("locked: reason %q, want %q", reason, want)
-	}
-	if err := os.Remove(locked); err != nil {
+	refused("one refused")
+	if err := os.RemoveAll(items[0]); err != nil {
 		t.Fatal(err)
 	}
-	if item, record := has(id); !item || !record {
-		t.Errorf("after a refused delete: item %v, record %v; want both", item, record)
-	}
+	savedItems(t, id)
 
 	if reason := app.DeleteConnection(id); reason != "" {
 		t.Fatalf("DeleteConnection = %q", reason)
 	}
-	if item, record := has(id); item || record {
-		t.Errorf("after the delete: item %v, record %v", item, record)
+	if n, there := itemsOf(t, id), record(id); n != 0 || there {
+		t.Errorf("after the delete: %d items, record %v", n, there)
 	}
-	if item, record := has(keep); !item || !record {
-		t.Errorf("the other connection: item %v, record %v", item, record)
+	if n, there := itemsOf(t, keep), record(keep); n != 3 || !there {
+		t.Errorf("the other connection: %d items, record %v", n, there)
 	}
 
-	// The item goes first: a record that can't be deleted keeps no secret.
+	// The items go first: a record that can't be deleted keeps no secret.
 	readOnly(t)
 	if reason := app.DeleteConnection(keep); reason == "" {
 		t.Fatal("deleted from a read-only folder")
 	}
-	if item, record := has(keep); item || !record {
-		t.Errorf("after a failed record delete: item %v, record %v; want the record alone", item, record)
+	if n, there := itemsOf(t, keep), record(keep); n != 0 || !there {
+		t.Errorf("after a failed record delete: %d items, record %v; want the record alone", n, there)
 	}
 }
 

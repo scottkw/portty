@@ -18,6 +18,8 @@ export const ListConnections         = ()    => Call('main.App.ListConnections',
 export const CreateSSHSession        = (req) => Call('main.App.CreateSSHSession', [req])
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
+export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])
+export const RemoveSavedSignIn       = (id)  => Call('main.App.RemoveSavedSignIn', [id])
 export const ValidateConnection      = (c)   => Call('main.App.ValidateConnection', [c])
 export const SSHSaveQuestion         = (sessionID, remote) => Call('main.App.SSHSaveQuestion', [sessionID, remote])
 export const AnswerSSHSave           = (sessionID, remote, id, action) => Call('main.App.AnswerSSHSave', [sessionID, remote, id, action])

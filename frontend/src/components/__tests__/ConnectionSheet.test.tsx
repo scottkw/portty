@@ -2,19 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ConnectionSheet } from '../ConnectionSheet'
-import { ChooseKeyFile, SaveConnection, ValidateConnection, type Connection } from '../../wailsjs/go/main/App'
+import { ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, ValidateConnection, type Connection } from '../../wailsjs/go/main/App'
 
 // Portty 28 (CONN-01, CONN-05): the New and Edit Connection sheet. Go judges the
 // fields; here its answers are faked.
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   ChooseKeyFile: vi.fn(),
+  RemoveSavedSignIn: vi.fn(),
+  SavedSignIn: vi.fn(),
   SaveConnection: vi.fn(),
   ValidateConnection: vi.fn(),
 }))
 
 const EMPTY: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '' }
 const valid = { fieldErrors: {}, keyMissing: false }
+const saved = (kinds: string[] = [], more: { status?: string; differs?: boolean } = {}) =>
+  ({ status: 'ok', kinds, target: 'me@h:2222', differs: false, ...more })
 
 let container: HTMLDivElement
 let root: Root
@@ -23,6 +27,8 @@ beforeEach(() => {
   vi.mocked(ValidateConnection).mockReset().mockResolvedValue(valid)
   vi.mocked(SaveConnection).mockReset().mockResolvedValue({ id: 'new', error: '' })
   vi.mocked(ChooseKeyFile).mockReset()
+  vi.mocked(SavedSignIn).mockReset().mockResolvedValue(saved())
+  vi.mocked(RemoveSavedSignIn).mockReset().mockResolvedValue('')
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -250,5 +256,128 @@ describe('ConnectionSheet: Offer to save', () => {
     expect(stops()).toEqual([-1, -1, 0])
     await submit()
     expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, id: 'c1', host: 'box', offerToSave: 'never' }]])
+  })
+})
+
+// Phase 29 (CRED-05): what is saved, and Remove (UI-SPEC section 3).
+describe('ConnectionSheet: what is saved', () => {
+  const record: Connection = { ...EMPTY, id: 'c1', host: 'h', port: '2222', user: 'me' }
+  const line = () => document.getElementById('connection-saved')?.textContent
+  const remove = () => button('Remove…')
+  const confirm = () => document.querySelectorAll<HTMLElement>('[role="dialog"]')[1]
+  const inConfirm = (text: string) => Array.from(confirm().querySelectorAll('button')).find((b) => b.textContent === text)!
+  const ALL = ['password', 'passphrase', 'key']
+
+  it.each([
+    ['nothing saved', saved(), 'Nothing is saved for this connection.', false],
+    ['something saved', saved(['password']), 'Saved on this Mac: password, for me@h:2222.', true],
+    ['other details', saved(ALL, { differs: true }),
+      'Saved on this Mac: password, key passphrase and private key, for me@h:2222. Those details have changed, so Portty asks again.', true],
+    ['a locked Keychain', saved([], { status: 'locked' }),
+      "Couldn't check what's saved: the Keychain on this Mac is locked or didn't answer.", false],
+    ['an old service', saved([], { status: 'daemon_outdated' }),
+      "Portty's background service on this Mac is too old to manage saved sign-ins. Relaunch Portty to update it.", false],
+  ])('says %s', async (_name, answer, text, button_) => {
+    vi.mocked(SavedSignIn).mockResolvedValue(answer)
+    await render({ initial: record })
+    expect(vi.mocked(SavedSignIn).mock.calls).toEqual([['c1']])
+    expect(line()).toBe(text)
+    expect(!!remove()).toBe(button_)
+    if (button_) expect(remove().getAttribute('aria-describedby')).toBe('connection-saved')
+  })
+
+  it('says nothing while it reads, and nothing for a new connection', async () => {
+    vi.mocked(SavedSignIn).mockReturnValue(new Promise(() => {}))
+    await render({ initial: record })
+    expect(line()).toBeUndefined()
+    expect(remove()).toBeUndefined()
+    act(() => root.unmount())
+    container.remove()
+    vi.mocked(SavedSignIn).mockClear()
+    await render()
+    expect(SavedSignIn).not.toHaveBeenCalled()
+    expect(line()).toBeUndefined()
+  })
+
+  it('adds “unless it’s saved” to the two captions, only when something is', async () => {
+    const key = () => radios().find((r) => r.textContent === 'Key File')!
+    const password = () => radios().find((r) => r.textContent === 'Password')!
+    await render({ initial: record })
+    await click(key())
+    expect(captions()).toContain('Tries this key first. If it has a passphrase, ssh asks for it in the tab.')
+    act(() => root.unmount())
+    container.remove()
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
+    await render({ initial: record })
+    await click(key())
+    expect(captions()).toContain("Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless it's saved.")
+    await click(password())
+    expect(captions()).toContain("ssh asks for the password in the tab, unless it's saved. Keys aren't tried.")
+  })
+
+  it('says that a saved key stands in for a missing file', async () => {
+    vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
+    const withKey: Connection = { ...record, auth: 'key', keyFile: '/gone' }
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['key']))
+    await render({ initial: withKey })
+    expect(captions()).toContain('No file at this path on this Mac. The saved key is used.')
+    await type('Key file', '/elsewhere') // the saved key is for the other path
+    expect(captions()).toContain('No file at this path on this Mac.')
+    act(() => root.unmount())
+    container.remove()
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['key'], { differs: true }))
+    await render({ initial: withKey })
+    expect(captions()).toContain('No file at this path on this Mac.')
+  })
+
+  it('confirms Remove above the sheet: Cancel first, and Esc closes only the confirm', async () => {
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password', 'key']))
+    const p = await render({ initial: record })
+    remove().focus()
+    await click(remove())
+    expect(confirm().querySelector('h2')!.textContent).toBe('Remove what\'s saved for “me@h”?')
+    expect(confirm().querySelector('p')!.textContent).toBe(
+      'The saved password and private key are removed from the Keychain on this Mac. Portty asks again at the next sign-in.' +
+      " Your key files aren't touched. If a key file is gone, this removes Portty's only copy.")
+    expect(document.activeElement).toBe(inConfirm('Cancel'))
+    expect(inConfirm('Remove Saved Sign-In').className).toContain('button--destructive')
+    await key(window, 'Escape')
+    expect(confirm()).toBeUndefined()
+    expect(p.onClose).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(remove())
+    expect(RemoveSavedSignIn).not.toHaveBeenCalled()
+  })
+
+  it('removes at once, both buttons off meanwhile, then focuses Offer to save', async () => {
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
+    let done!: (reason: string) => void
+    vi.mocked(RemoveSavedSignIn).mockReturnValue(new Promise((r) => { done = r }))
+    const p = await render({ initial: { ...record, name: 'Office', offerToSave: 'key' } })
+    await click(remove())
+    expect(confirm().querySelector('h2')!.textContent).toBe('Remove what\'s saved for “Office”?')
+    await click(inConfirm('Remove Saved Sign-In'))
+    expect(Array.from(confirm().querySelectorAll('button'), (b) => b.disabled)).toEqual([true, true])
+    vi.mocked(SavedSignIn).mockResolvedValue(saved())
+    await act(async () => done(''))
+    expect(vi.mocked(RemoveSavedSignIn).mock.calls).toEqual([['c1']])
+    expect(confirm()).toBeUndefined()
+    expect(line()).toBe('Nothing is saved for this connection.')
+    expect(document.activeElement?.textContent).toBe('Passwords and Key')
+    expect(SaveConnection).not.toHaveBeenCalled()
+    await click(button('Cancel')) // undoes nothing: the sheet has no more to do
+    expect(p.onClose).toHaveBeenCalledTimes(1)
+    expect(RemoveSavedSignIn).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the confirm and says why when it can’t remove', async () => {
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('locked')
+    await render({ initial: record })
+    await click(remove())
+    await click(inConfirm('Remove Saved Sign-In'))
+    expect(confirm().querySelector('[role="alert"]')!.textContent).toBe(
+      "Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again.")
+    await click(inConfirm('Cancel'))
+    expect(line()).toBe('Saved on this Mac: password, for me@h:2222.')
   })
 })
