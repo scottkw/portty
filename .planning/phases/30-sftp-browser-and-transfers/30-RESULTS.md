@@ -19,7 +19,75 @@ What was measured for the SFTP browser, one line per fact. Task 1 of 30-01 measu
 - **A Finder drop on a text field** writes the path into the field, today and with the option on. While the page listens, the field gets nothing and the page gets the paths. So the path field of an SFTP tab stops taking drops unless 30-06 handles them.
 - **While the page listens, a drop anywhere in the window arrives**, also one over a terminal or the sidebar. 30-06 has to check the place itself and must stop listening when no SFTP tab is visible.
 
+## The finished phase (30-08 and 30-09)
+
+Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3, SIP and Gatekeeper on. How it was set up: `evidence/vm-setup.log`. M-267 to M-272 belong to 30-08, M-273 to M-277 to 30-09.
+
+- check=look-light item=M-267 result=PENDING evidence=- note=
+- check=look-dark item=M-267 result=PENDING evidence=- note=
+- check=keys item=M-267 result=PENDING evidence=- note=
+- check=voiceover item=M-267 result=PENDING evidence=- note=
+- check=list-10000 item=M-268 result=PENDING evidence=- note=
+- check=list-12000 item=M-268 result=PENDING evidence=- note=
+- check=privacy-question item=M-268 result=PENDING evidence=- note=
+- check=signin-password item=M-269 result=PENDING evidence=- note=
+- check=signin-passphrase item=M-269 result=PENDING evidence=- note=
+- check=signin-code item=M-269 result=PENDING evidence=- note=
+- check=signin-jump item=M-269 result=PENDING evidence=- note=
+- check=first-connect item=M-269 result=PENDING evidence=- note=
+- check=changed-key item=M-269 result=PENDING evidence=- note=
+- check=changed-key-jump item=M-269 result=PENDING evidence=- note=
+- check=no-sftp item=M-269 result=PENDING evidence=- note=
+- check=cancel-dialogs item=M-269 result=PENDING evidence=- note=
+- check=saved-use item=M-270 result=PENDING evidence=- note=
+- check=saved-update item=M-270 result=PENDING evidence=- note=
+- check=save-from-sftp item=M-270 result=PENDING evidence=- note=
+- check=cut-reconnect item=M-270 result=PENDING evidence=- note=
+- check=edited-deleted item=M-270 result=PENDING evidence=- note=
+- check=big-up item=M-271 result=PENDING evidence=- note=
+- check=big-down item=M-271 result=PENDING evidence=- note=
+- check=big-cancel item=M-271 result=PENDING evidence=- note=
+- check=big-cut item=M-271 result=PENDING evidence=- note=
+- check=quarantine item=M-271 result=PENDING evidence=- note=
+- check=conflicts item=M-272 result=PENDING evidence=- note=
+- check=other-owner item=M-272 result=PENDING evidence=- note=
+- check=no-swap item=M-272 result=PENDING evidence=- note=
+- check=exfat item=M-272 result=PENDING evidence=- note=
+- check=disk-full item=M-272 result=PENDING evidence=- note=
+- check=changing-source item=M-272 result=PENDING evidence=- note=
+- check=folder-up item=M-273 result=PENDING evidence=- note=
+- check=folder-down item=M-273 result=PENDING evidence=- note=
+- check=folder-retry item=M-273 result=PENDING evidence=- note=
+- check=close-tab item=M-273 result=PENDING evidence=- note=
+- check=quit item=M-273 result=PENDING evidence=- note=
+- check=update-ask item=M-273 result=PENDING evidence=- note=
+- check=logout item=M-273 result=PENDING evidence=- note=
+- check=drag item=M-274 result=PENDING evidence=- note=
+- check=drag-fullscreen item=M-274 result=PENDING evidence=- note=
+- check=finder-drop item=M-274 result=PENDING evidence=- note=
+- check=terminal-drop item=M-274 result=PENDING evidence=- note=
+- check=names-and-moves item=M-274 result=PENDING evidence=- note=
+- check=trash item=M-275 result=PENDING evidence=- note=
+- check=trash-none item=M-275 result=PENDING evidence=- note=
+- check=delete item=M-275 result=PENDING evidence=- note=
+- check=delete-refused item=M-275 result=PENDING evidence=- note=
+- check=permissions item=M-275 result=PENDING evidence=- note=
+- check=no-way-in item=M-276 result=PENDING evidence=- note=
+- check=no-secret item=M-276 result=PENDING evidence=- note=
+- check=hostile-server item=M-276 result=PENDING evidence=- note=
+- check=owner-server item=M-277 result=PENDING evidence=- note=
+- check=owner-iphone item=M-277 result=PENDING evidence=- note=
+- check=owner-finder item=M-277 result=PENDING evidence=- note=
+
+## Resume
+
+Go on at the first PENDING line that isn't the owner's.
+
 ## Unproven
 
 - Home, End, Page Up and Page Down in the real web view: the screen helper couldn't send them. M-267 has them by hand.
 - Speed on the real MacBook Airs; the guest is slower to start but runs on the same kind of chip.
+
+## Accepted limits, for the owner
+
+## For later phases

@@ -3575,6 +3575,22 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   - _Last run:_ not run yet (30-09).
   - _Why not automatable:_ no test may put anything into the user's Trash or mount a disk, Put Back is Finder's, and other users' files and a home folder that may be risked exist only in the VM; the tests use a function in place of the Trash, macOS's own sftp-server below their own folder, and an invented server.
 
+- **M-276** Nothing of SFTP is seen from outside, no secret is left behind, and a lying server gets nothing (SFTP-10, SFTP-13, CRED-07; Claude runs it in the portty-test VM on a signed build).
+  1. Open an SFTP tab with a running transfer, and share an SSH tab to the same server. From a browser at normal and at phone size and from another Mac's Portty, with the share's key and without, ask every address of 30-UI-SPEC section 12. Search the text of the pages for the connection's name, a path and a file name.
+  2. Search as in M-264 for the secrets typed and saved in M-269 and M-270, also in the app's own process and in the folders of its tabs.
+  3. Open SFTP on the lying server of the tests, look through its folders and download one.
+  PASS when: every address of step 1 is refused or knows nothing, the pages show the shared terminal alone, no secret is outside the Keychain, and step 3 writes nothing outside the chosen folder, shows its names as plain text and leaves the app running.
+  - _Last run:_ not run yet (30-09).
+  - _Why not automatable:_ a second device and an installed app under launchd with its own processes and folders; the tests ask the server's handlers alone and search their own folders.
+
+- **M-277** SFTP on the owner's own Macs (SFTP-03, SFTP-05, SFTP-13; the owner runs it).
+  1. **owner-server:** open SFTP to one of your own servers, over the internet and through a jump host if there is one. Upload a folder, download it to another place, compare the two, and delete the uploaded one.
+  2. **owner-iphone:** with an SFTP tab open and an SSH tab shared, open the share on the iPhone.
+  3. **owner-finder:** drag with the trackpad between the panes and from Finder, in a full-screen window, and drop a file from Finder on a terminal tab.
+  PASS when: the files arrive whole, the iPhone shows only the shared terminal, a drag lands where the ring is, and a drop on a terminal does what it always did.
+  - _Last run:_ not run yet (30-09).
+  - _Why not automatable:_ the owner's servers, iPhone and trackpad; Claude has none of them and doesn't touch the installed Portty.
+
 ---
 
 ## 6. Standing Convention
