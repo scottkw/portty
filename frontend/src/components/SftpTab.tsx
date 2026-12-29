@@ -5,6 +5,7 @@ import { FilePane, type MoveRequest } from './FilePane'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
 import { TransferList } from './TransferList'
+import { usePaneDrag, type PaneHandle } from '../lib/paneDrag'
 
 interface SftpTabProps {
   /** The tab's ID in the app's Go part. */
@@ -77,6 +78,10 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
   const link = state?.link ?? 'connecting'
   const down = link === 'lost' || link === 'reconnecting' || link === 'gone'
   const listed = link === 'up' || down // the list outlives the link
+  const macPane = useRef<PaneHandle>(null)
+  const serverPane = useRef<PaneHandle>(null)
+  const { drag, labelRef, press, clicks } = usePaneDrag({ mac: macPane, server: serverPane }, active, link === 'up')
+  const dropIn = (side: 'mac' | 'server') => (drag?.drop?.pane === side ? drag.drop : null)
 
   const focusList = (side: 'mac' | 'server') =>
     panesRef.current?.children[side === 'mac' ? 0 : 1].querySelector<HTMLElement>('[role="listbox"]')?.focus()
@@ -124,6 +129,9 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
         onShown={setMacFolder}
         into={link === 'up' ? serverFolder : null}
         got={state?.macGot ?? 0}
+        handle={macPane}
+        drop={dropIn('mac')}
+        onPress={(e, begin) => press('mac', e, begin)}
       />
       {listed ? (
         <FilePane
@@ -138,6 +146,9 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
           onShown={setServerFolder}
           into={macFolder}
           got={state?.serverGot ?? 0}
+          handle={serverPane}
+          drop={dropIn('server')}
+          onPress={(e, begin) => press('server', e, begin)}
         />
       ) : (
         <section className="sftp-pane" role="group" aria-label={server}>
@@ -177,9 +188,15 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onMove }:
     </div>
   )
   return (
-    <div className="sftp-tab">
+    <div className="sftp-tab" {...clicks}>
       {panes}
       {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails} />}
+      {drag && (
+        <div ref={labelRef} className="sftp-drag" aria-hidden="true">
+          <div className="sftp-drag__line">{drag.what}</div>
+          {drag.drop && <div className="sftp-drag__line sftp-drag__words">{drag.drop.words}</div>}
+        </div>
+      )}
     </div>
   )
 }

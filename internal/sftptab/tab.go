@@ -765,6 +765,9 @@ func (p *pane) show(found reading, base *folder) Folder {
 	out := Folder{ID: f.id, More: found.more, Items: make([]Item, 0, len(found.items))}
 	out.Path = p.short(f.path)
 	out.Name, _ = shown(path.Base(f.path))
+	if up := p.side.parent(f.path); up != f.path {
+		out.Up, _ = shown(path.Base(up))
+	}
 	for _, info := range found.items {
 		name := info.Name()
 		if _, twice := f.ids[name]; twice || !usable(name) {

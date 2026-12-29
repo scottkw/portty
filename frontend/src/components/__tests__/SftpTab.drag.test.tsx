@@ -14,6 +14,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 }))
 import { SftpTab } from '../SftpTab'
 
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const item = (id: number, name: string, kind = 'file'): SFTPItem => ({ id, name, kind, exact: true, size: 4000, time: 1_700_000_000, mode: 0o644 })
 const folder = (id: number, path: string, up: string, items: SFTPItem[]): SFTPFolder =>
   ({ id, path, name: path.split('/').pop()!, up, items, more: false, unusable: 0, select: 0, missing: '' })
@@ -29,14 +31,15 @@ let shows: Record<string, SFTPFolder>
 let under: Element | null
 let waiting: Map<number, FrameRequestCallback>
 const captured = vi.fn()
+let lastX = 300
 
 beforeEach(() => {
   shows = { mac: MAC, server: WWW }
   under = null
   waiting = new Map()
   let last = 0
-  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { waiting.set(++last, f); return last })
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => { waiting.delete(id) })
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => { waiting.set(++last, f); return last })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { waiting.delete(id) })
   document.elementFromPoint = () => under
   captured.mockReset()
   Element.prototype.setPointerCapture = function (this: Element, id: number) { captured(this, id) }
@@ -50,7 +53,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount() })
   box.remove()
-  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
@@ -86,8 +89,10 @@ async function pick(el: Element) {
   await point('pointerdown', el, 50, 50)
   await point('pointermove', el, 60, 50)
 }
-const over = (el: Element | null, x = 300, y = 300) => point('pointermove', el, x, y)
-const letGo = (el: Element | null, x = 300, y = 300) => point('pointerup', el, x, y)
+/** Moves the pointer onto el: to a new place each time, unless a test names one. */
+const over = (el: Element | null, x = ++lastX, y = 300) => point('pointermove', el, x, y)
+/** Lets go there, or where the last move without a place ended. */
+const letGo = (el: Element | null, x = lastX, y = 300) => point('pointerup', el, x, y)
 async function frames(n = 1) {
   for (let i = 0; i < n; i++) {
     const now = [...waiting.values()]
@@ -244,10 +249,10 @@ describe('SftpTab: a drag says what it will do, and does that', () => {
       captured.mockReset()
       await pick(row('mac', 'a.txt'))
       await over(list('server'))
-      await over(el, 310)
+      await over(el)
       expect(label()).toEqual(['a.txt'])
       expect(ring()).toEqual([])
-      await letGo(el, 310)
+      await letGo(el)
       none()
     }
     expect(calls()).toEqual([])
@@ -259,7 +264,7 @@ describe('SftpTab: a drag says what it will do, and does that', () => {
     await pick(row('mac', 'current'))
     await over(list('server'))
     expect(ring()).toEqual([])
-    await over(row('mac', 'old'), 320)
+    await over(row('mac', 'old'))
     expect(ring()).toEqual(['mac old'])
   })
 
@@ -318,13 +323,13 @@ describe('SftpTab: what ends a drag', () => {
   })
   it('a button that is up without a word', async () => {
     await dragOver()
-    await point('pointermove', row('server', 'shop'), 301, 300, { buttons: 0 })
+    await point('pointermove', row('server', 'shop'), ++lastX, 300, { buttons: 0 })
     await nothing()
   })
   it('another folder in the pane it came from', async () => {
     await dragOver()
     shows.mac = folder(101, '~/Other', 'me', [item(9, 'x')])
-    await click(pane('mac').querySelector('button[aria-label="Refresh"]')!)
+    await show({ macGot: 1 })
     await frames()
     await nothing()
   })
@@ -356,9 +361,10 @@ describe('SftpTab: what ends a drag', () => {
 
 describe('SftpTab: a target that changes under a pointer that stays', () => {
   /** The server's folder is read again and shows this. */
+  let reads = 0
   const reread = async (f: SFTPFolder) => {
     shows.server = f
-    await click(pane('server').querySelector('button[aria-label="Refresh"]')!)
+    await show({ serverGot: ++reads })
   }
 
   it('is no target until the pointer moves', async () => {
@@ -371,7 +377,7 @@ describe('SftpTab: a target that changes under a pointer that stays', () => {
     expect(label()).toEqual(['a.txt'])
     await frames(5)
     expect(ring()).toEqual([])
-    await over(row('server', 'logs'), 301)
+    await over(row('server', 'logs'))
     expect(ring()).toEqual(['server logs'])
   })
 
@@ -384,7 +390,7 @@ describe('SftpTab: a target that changes under a pointer that stays', () => {
     captured.mockReset()
     await pick(row('mac', 'a.txt'))
     await over(row('server', 'shop'))
-    await letGo(row('server', 'logs'), 305, 340) // further than the last move
+    await letGo(row('server', 'logs'), lastX + 5, 340) // further than the last move
     expect(calls()).toEqual([])
     none()
   })

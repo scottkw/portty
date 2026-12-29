@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowPathIcon,
   ArrowUpIcon,
@@ -19,6 +19,7 @@ import {
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
+import { copyable as canCopy, type DropMeaning, type PaneHandle } from '../lib/paneDrag'
 import { ContextMenu, isMenuKey, type ContextMenuItem } from './ContextMenu'
 
 const NOWHERE: SFTPWhere = { typed: '', up: false, item: 0, folder: 0 }
@@ -185,11 +186,17 @@ interface FilePaneProps {
   onMove: (m: MoveRequest | null) => void
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
+  /** What a drag needs of this pane. */
+  handle: React.RefObject<PaneHandle | null>
+  /** What a drag that is over this pane would do here. */
+  drop: DropMeaning | null
+  /** The button went down on a row. begin is called if that becomes a drag, and returns what is dragged. */
+  onPress: (e: React.PointerEvent, begin: () => SFTPItem[]) => void
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got, handle, drop, onPress }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -413,20 +420,19 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   }, [got, folder, message])
 
   const copyWord = side === 'mac' ? 'Upload' : 'Download'
-  const copyable = !down && into !== null && chosen.some((i) => i.kind === 'file' || i.kind === 'folder')
+  const copyable = !down && into !== null && canCopy(chosen)
+  const copyTo = async (items: SFTPItem[], to: SFTPTarget) => {
+    if (!folder) return
+    const problem = await StartSFTPTransfers(tab, side, folder.id, items.map((i) => i.id), to).catch((err) => failure(err).problem)
+    if (problem.code === 'installing') setMessage(`${problem.reason}.`)
+    else if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
+  }
   const starting = useRef(false)
   const copy = async () => {
-    if (!copyable || !folder || still || starting.current) return
+    if (!copyable || still || starting.current) return
     starting.current = true
-    try {
-      const problem = await StartSFTPTransfers(tab, side, folder.id, chosen.map((i) => i.id), { folder: into.id, item: 0 })
-      if (problem.code === 'installing') setMessage(`${problem.reason}.`)
-      else if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
-    } catch (err) {
-      setMessage(`Couldn't start the ${copyWord.toLowerCase()}: ${err instanceof Error ? err.message : String(err)}.`)
-    } finally {
-      starting.current = false
-    }
+    await copyTo(chosen, { folder: into.id, item: 0 })
+    starting.current = false
   }
 
   const openItem = (item: SFTPItem | undefined) => {
@@ -506,6 +512,25 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const askMove = (items: SFTPItem[]) => {
     if (!folder) return
     onMove({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
+  }
+
+  useImperativeHandle(handle, () => ({
+    folder,
+    still,
+    list: listRef.current!,
+    copy: (items, to) => void copyTo(items, to),
+    move: async (items, to) => {
+      const wrong = await moveTo(items, to)
+      if (wrong) setMessage(wrong)
+    },
+  }))
+  const pressRow = (e: React.PointerEvent, item: SFTPItem) => {
+    if (e.button !== 0 || e.metaKey || e.shiftKey || e.ctrlKey || e.altKey || still) return
+    onPress(e, () => {
+      if (selected.has(item.id)) return chosen
+      select([item.id], item.id)
+      return [item]
+    })
   }
 
   const folderMenu = (): ContextMenuItem[] => [
@@ -684,7 +709,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         </button>
       </div>
       <div className="sftp-path" onContextMenu={barMenu}>
-        <button type="button" className="tab-bar__icon-button" aria-label="Enclosing Folder" title="Enclosing Folder" aria-disabled={down || (atTop && !busy) || undefined} onClick={(e) => { up(); back(e) }}>
+        <button type="button" data-drop="up" className={`tab-bar__icon-button${drop?.ring === 'up' ? ' sftp-drop' : ''}`} aria-label="Enclosing Folder" title="Enclosing Folder" aria-disabled={down || (atTop && !busy) || undefined} onClick={(e) => { up(); back(e) }}>
           <ArrowUpIcon aria-hidden="true" />
         </button>
         <input
@@ -746,7 +771,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         })}
         {side === 'server' && <span className="sftp-columns__label sftp-col--permissions">Permissions</span>}
       </div>
-      <div className="sftp-body">
+      <div className={`sftp-body${drop?.ring === 'list' ? ' sftp-drop' : ''}`}>
         <div
           ref={listRef}
           className={`sftp-list${still ? ' sftp-list--busy' : ''}`}
@@ -785,7 +810,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                 <div
                   key={item.id}
                   id={rowId(item.id)}
-                  className="sftp-row"
+                  data-drop={item.id}
+                  className={`sftp-row${drop?.ring === 'row' && drop.to.item === item.id ? ' sftp-drop' : ''}`}
                   role={named ? undefined : 'option'} // an option hides what is in it from VoiceOver
                   aria-selected={selected.has(item.id)}
                   aria-posinset={i + 1}
@@ -793,6 +819,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                   aria-label={`${item.name}, ${item.exact ? '' : "this name has characters that can't be shown, "}${what}${side === 'server' ? `, permissions ${permissions(item.mode)}` : ''}`}
                   title={!item.exact ? ODD_NAME : item.kind === 'link' ? `${item.name}, ${link}` : item.name}
                   style={{ top: (i + shift) * ROW_HEIGHT }}
+                  onPointerDown={named ? undefined : (e) => pressRow(e, item)}
                   onClick={(e) => clickRow(e, i)}
                   onDoubleClick={() => { if (!still) openItem(item) }}
                   onContextMenu={(e) => {
