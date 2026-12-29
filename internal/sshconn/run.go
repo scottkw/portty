@@ -176,6 +176,9 @@ func Run(args []string) int {
 	signal.Notify(stop, syscall.SIGHUP, syscall.SIGTERM)
 	signedIn := make(chan os.Signal, 1) // sent by ssh's LocalCommand
 	signal.Notify(signedIn, syscall.SIGUSR2)
+	// The handlers are in place: the signal keys restart switched off come back.
+	saved.Lflag |= unix.ISIG
+	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, saved)
 
 	said := &errOut{out: os.Stderr}
 	var code int
@@ -249,7 +252,7 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 		}
 	}
 
-	cmd.Args = slices.Insert(cmd.Args, 3, signedInOptions(own)...) // after -F <file>
+	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(own)...) // after -F <file>
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
 	if t.Reconnect {

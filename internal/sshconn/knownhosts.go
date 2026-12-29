@@ -23,6 +23,7 @@ type hostConfig struct {
 	discards     bool     // every known-hosts file is thrown away
 	jumps        []string // ProxyJump's hops
 	localCommand string   // the user's own, when their config permits it
+	logLevel     string
 }
 
 // rejected is ssh's own refusal to evaluate the config; said is its message.
@@ -120,6 +121,8 @@ func evaluate(ctx context.Context, h Target, wrapper string, env []string) (c ho
 			permitted = value == "yes"
 		case "localcommand": // printed as written, tokens and all
 			localCommand = value
+		case "loglevel":
+			c.logLevel = strings.ToUpper(value)
 		}
 	}
 	if permitted {

@@ -29,6 +29,12 @@ NoHostAuthenticationForLocalhost no
 VerifyHostKeyDNS no
 `
 
+// keepalive notices a dead link in about a minute. Below the includes, so a
+// value of the user's own wins, also a longer one.
+const keepalive = `ServerAliveInterval 15
+ServerAliveCountMax 3
+`
+
 // sshFiles is what one ssh run may read and write besides the forced options.
 type sshFiles struct {
 	above    string   // lines above the includes
@@ -48,6 +54,7 @@ func files() (sshFiles, error) {
 		// because it comes in through -F; macOS's own file uses absolute ones.
 		return sshFiles{
 			includes:   []string{"~/.ssh/config", "/etc/ssh/ssh_config"},
+			below:      "Host *\n" + keepalive,
 			knownHosts: "~/.ssh/known_hosts",
 		}, nil
 	}
@@ -59,7 +66,7 @@ func files() (sshFiles, error) {
 	return sshFiles{
 		above:      "IdentityFile none\nGlobalKnownHostsFile /dev/null\nUseKeychain no\nAddKeysToAgent no\n",
 		includes:   []string{filepath.Join(dir, "config"), filepath.Join(dir, "system_config")},
-		below:      "Host *\nUserKnownHostsFile " + known + "\n",
+		below:      "Host *\nUserKnownHostsFile " + known + "\n" + keepalive,
 		agentDir:   dir,
 		knownHosts: known,
 	}, nil

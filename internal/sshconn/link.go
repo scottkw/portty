@@ -23,13 +23,25 @@ const (
 	startLine = "Portty: couldn't start the connection. Press Return to try again."
 )
 
-// ssh's lines about a lost link. Only its fixed words count, never the host.
+// ssh's lines about a lost link. Only its fixed words count, never the host:
+// behind a jump host or proxy it prints "UNKNOWN port 65535". Some can also
+// come before sign-in, where they mean nothing lost. "Unmeasured" ones were
+// read in macOS's ssh but no run here has produced them.
 var lossLines = []*regexp.Regexp{
-	regexp.MustCompile(`^Connection to .+ closed by remote host\.$`), // measured
+	regexp.MustCompile(`^Timeout, server .+ not responding\.$`),       // measured
+	regexp.MustCompile(`^Connection to .+ closed by remote host\.$`),  // measured
+	regexp.MustCompile(`^Read from remote host .+: `),                 // measured
+	regexp.MustCompile(`^client_loop: send disconnect: `),             // measured
+	regexp.MustCompile(`^Connection reset by .+ port \d+$`),           // unmeasured
+	regexp.MustCompile(`^Connection closed by .+ port \d+$`),          // unmeasured
+	regexp.MustCompile(`^Connection to .+ port \d+ timed out$`),       // unmeasured
+	regexp.MustCompile(`^Disconnected from .+ port \d+$`),             // unmeasured
+	regexp.MustCompile(`^[A-Za-z0-9_]+: Connection to .+ port \d+: `), // unmeasured
 }
 
-// closedLine also ends a normal session, so it is never a sign of a loss.
-var closedLine = regexp.MustCompile(`^Connection to .+ closed\.$`)
+// endLines also end a session that lost nothing, so they are no sign of a loss:
+// ssh's goodbye, and the server's own reason for one.
+var endLines = regexp.MustCompile(`^(Connection to .+ closed\.$|Received disconnect from )`)
 
 // maxLine bounds what is kept of one line to judge it; none of ssh's is longer.
 const maxLine = 1024
@@ -61,7 +73,7 @@ func (e *errOut) Write(p []byte) (int, error) {
 		e.line = e.line[:0]
 		loss := isLoss(text)
 		e.lost = e.lost || loss
-		if !shown && (loss || closedLine.Match(text)) {
+		if !shown && (loss || endLines.Match(text)) {
 			e.held = append(e.held, chunk...)
 		} else {
 			_, _ = e.out.Write(chunk)
@@ -79,15 +91,21 @@ func isLoss(line []byte) bool {
 	return false
 }
 
-// signedInOptions make ssh send this process SIGUSR2 once the sign-in has
-// worked. On the command line, so a jump host's ssh gets none of it; the
-// user's own LocalCommand, which this replaces, runs after it.
-func signedInOptions(own hostConfig) []string {
+// linkOptions make ssh send this process SIGUSR2 once the sign-in has worked,
+// and keep it saying why a link ended. On the command line, so a jump host's ssh
+// gets none of it; the user's own LocalCommand, which this replaces, runs after
+// Portty's.
+func linkOptions(own hostConfig) []string {
 	command := "/bin/kill -USR2 " + strconv.Itoa(os.Getpid())
 	if own.localCommand != "" {
 		command += "; " + own.localCommand
 	}
-	return []string{"-o", "PermitLocalCommand=yes", "-o", "LocalCommand=" + command}
+	options := []string{"-o", "PermitLocalCommand=yes", "-o", "LocalCommand=" + command}
+	switch own.logLevel {
+	case "QUIET", "FATAL", "ERROR": // these hide the line about a timeout
+		options = append(options, "-o", "LogLevel=INFO")
+	}
+	return options
 }
 
 // reconnect waits under line and at Return starts the next attempt for t. It
@@ -117,7 +135,11 @@ func restart(saved *unix.Termios, t Target) error {
 	if err != nil {
 		return err
 	}
-	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, saved)
+	// The new image has no signal handlers for a moment, and Ctrl-C or Ctrl-\
+	// would end it with the tab's history: no signal keys until Run has them.
+	modes := *saved
+	modes.Lflag &^= unix.ISIG
+	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, &modes)
 	discardInput()
 	return syscall.Exec(exe, append([]string{exe}, t.RunArgs()...), os.Environ())
 }
