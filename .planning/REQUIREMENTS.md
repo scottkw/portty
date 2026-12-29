@@ -41,7 +41,8 @@
 - [x] **SSHT-06**: User sees "Connection lost" within about a minute of a dropped link, with the tab and its history kept
 - [ ] **SSHT-07**: User can press Reconnect in the same tab, from any Mac, browser or iPhone viewing it, and gets a new shell below the old history; a normal `exit` ends the session as it does today
 - [x] **SSHT-08**: A disconnected SSH tab, with its history and share, survives a Portty update
-- [ ] **SSHT-09**: Output from a remote server cannot open files or `localhost` ports on the Mac hosting the tab, or read a viewer's clipboard
+- [x] **SSHT-09**: Output from a remote server cannot open files or `localhost` ports on the Mac hosting the tab, or read a viewer's clipboard
+  - Note 2026-12-29: accepted by the owner: behind `portty attach`, Apple's Terminal itself can still open a printed `localhost` address when the user Command-double-clicks it, as with plain ssh.
 
 ### SFTP Browser
 
@@ -135,7 +136,7 @@ Each requirement maps to the phase that can verify all of it.
 | SSHT-06 | Phase 29 | Complete |
 | SSHT-07 | Phase 29 | Pending |
 | SSHT-08 | Phase 29 | Complete |
-| SSHT-09 | Phase 28 | Pending |
+| SSHT-09 | Phase 28 | Complete |
 | SFTP-01 | Phase 30 | Pending |
 | SFTP-02 | Phase 30 | Pending |
 | SFTP-03 | Phase 30 | Pending |

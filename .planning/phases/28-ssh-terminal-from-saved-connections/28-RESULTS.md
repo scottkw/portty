@@ -24,7 +24,7 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf; 
 - check=update-between item=M-253 result=PASS evidence=evidence/vm-update.log note=the old service started the new supervisor and the session worked
 - check=attach item=M-254 result=PASS evidence=evidence/vm-viewers.log note=works as a shell after a fix (44432a05): Apple Terminal lost all output after a status bar redraw, in shell tabs too
 - check=browser item=M-254 result=PASS evidence=evidence/vm-viewers.log note=normal and iPhone size; touch layout needs the real iPhone
-- check=nothing-opens item=M-254 result=PARTIAL evidence=evidence/vm-viewers.log note=nothing opens by itself and the app and browser refuse localhost links; behind portty attach, Apple Terminal itself opens a printed localhost address on Command-double-click; owner decides
+- check=nothing-opens item=M-254 result=PASS evidence=evidence/vm-viewers.log note=nothing opens by itself and the app and browser refuse localhost links; behind portty attach, Apple Terminal itself opens a printed localhost address on Command-double-click; the owner accepted that on 2026-12-29 ("Leave them clickable")
 - check=look-light item=M-256 result=PASS evidence=evidence/vm-look.log note=matches the spec; small observations in the evidence
 - check=look-dark item=M-256 result=PASS evidence=evidence/vm-look.log note=matches the spec; small observations in the evidence
 - check=owner-iphone item=M-254 result=PENDING evidence=- note=-
@@ -32,7 +32,7 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf; 
 
 ## Resume
 
-All checks that need no owner have a result. Open: owner-iphone, owner-other-mac, and the owner's decision on nothing-opens. No 28-06-SUMMARY.md until then.
+All checks that need no owner have a result. Open: owner-iphone and owner-other-mac, on the first v3.0 test build. No 28-06-SUMMARY.md until then.
 
 ## Unproven
 
@@ -48,6 +48,7 @@ All checks that need no owner have a result. Open: owner-iphone, owner-other-mac
 
 - **A web address that secretly points at your own Mac.** A public name (DNS) can be set to 127.0.0.1. Portty can't tell without looking it up, so such a link opens. Any web page can hold the same link. (T-28-29)
 - **A `ProxyCommand ssh ...` you wrote yourself** is a separate ssh without Portty's forced options. (T-28-32)
+- **Apple's Terminal keeps its own links.** Behind `portty attach`, a `localhost` address a server prints can be opened there with Command-double-click, as with plain ssh. Portty itself opens none. (owner, 2026-12-29)
 - **kitty's own clipboard protocol.** Behind `portty attach` in the kitty terminal, a server can ask for your clipboard through OSC 5522, which Portty does not filter. kitty asks you before every read. (T-28-41)
 - **A Mac still on an older Portty** that views an SSH tab does not get the new link rules (from 28-04).
 

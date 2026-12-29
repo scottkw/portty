@@ -3239,7 +3239,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. Share an SSH tab and read the popover's sentence about the server. Open it with `portty attach`, with the share link in a browser, on an iPhone and on another Mac.
   2. In each, have the server print an existing path of this Mac, a localhost address with a web server running there, a hidden localhost link and a clipboard query while the clipboard holds a known text.
   PASS when: every viewer works as a shell; there is no path link, the localhost notice shows instead of a page, and the server receives no clipboard content; a shell tab beside it still opens its path.
-  - _Last run:_ 2026-12-29 in portty-test: attach PASS (after 44432a05), browser PASS, nothing-opens PARTIAL (Apple Terminal opens a printed localhost address behind `portty attach`); iPhone and other Mac not run yet, waiting for the owner (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
+  - _Last run:_ 2026-12-29 in portty-test: attach PASS (after 44432a05), browser PASS, nothing-opens PASS (Apple Terminal itself opens a printed localhost address behind `portty attach`; accepted by the owner); iPhone and other Mac not run yet, waiting for the owner (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
   - _Why not automatable:_ real viewers, a real clipboard, an iPhone and a second Mac.
 
 - **M-255** A connection dropped inside a full-screen program leaves a usable screen (SSHT-01; Claude runs it in the portty-test VM).
