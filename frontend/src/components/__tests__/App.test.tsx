@@ -613,7 +613,7 @@ describe('renameSession and End Session (TERM-03)', () => {
   })
 
   it('TabBar labels come from the session list (tabLabel)', () => {
-    expect(raw).toContain('tabs={tabs.map((t) => ({ ...t, name: tabLabel(t, sessions) }))}')
+    expect(raw).toMatch(/tabs=\{tabs\.map\(\(t\) => \(\{\s+\.\.\.t, name: tabLabel\(t, sessions\)/)
   })
 
   // Portty 04-05: the daemon's kill path drops the share (04-02), so no separate stop call.

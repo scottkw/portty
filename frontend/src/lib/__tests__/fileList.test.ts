@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { arrange, drawnRows, range, typeAhead, type Sort } from '../fileList'
+import { arrange, drawnRows, permissions, range, typeAhead, type Sort } from '../fileList'
 import type { SFTPItem } from '../../wailsjs/go/main/App'
 
 const item = (name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
@@ -75,5 +75,13 @@ describe('drawnRows', () => {
     expect(drawnRows(10_000, 28 * 9000, 560, 3)[0]).toBe(3)
     expect(drawnRows(10_000, 0, 560, 4).filter((i) => i === 4)).toHaveLength(1)
     expect(drawnRows(3, 0, 560, 7)).toEqual([0, 1, 2]) // the row went away
+  })
+})
+
+describe('permissions', () => {
+  it('writes the bits as ls does', () => {
+    expect([0o755, 0o644, 0, 0o4755, 0o4644, 0o2710, 0o2700, 0o1777, 0o1776].map(permissions)).toEqual([
+      'rwxr-xr-x', 'rw-r--r--', '---------', 'rwsr-xr-x', 'rwSr--r--', 'rwx--s---', 'rwx--S---', 'rwxrwxrwt', 'rwxrwxrwT',
+    ])
   })
 })

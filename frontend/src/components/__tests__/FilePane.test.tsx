@@ -5,12 +5,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPWhere } from '../../wailsjs/go/main/App'
+import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn() }))
-vi.mock('../../wailsjs/go/main/App', () => ({ OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn() }))
+vi.mock('../../wailsjs/go/main/App', () => ({
+  OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel,
+}))
 import { SftpTab } from '../SftpTab'
-import { FilePane } from '../FilePane'
 
 const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
   ({ id, name, exact: true, kind: 'file', size: 4000, time: 1_700_000_000, mode: 0o644, ...extra })
@@ -29,6 +30,10 @@ const HIDDEN = item(6, '.zshrc')
 const HOME = folder(100, '~', [FILE10, SITES, HIDDEN, FILE2, LINK, APPS], { name: 'me' })
 // In order: apps, Sites, current, file2, file10
 const EMPTY = folder(200, '~/apps', [])
+const LOGS = item(1, 'logs', { kind: 'folder', mode: 0o1777 })
+const INDEX = item(2, 'index.html')
+const SITE = folder(100, '/var/www', [LOGS, INDEX])
+const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', notice: '', question: null }
 
 let root: Root
 let box: HTMLDivElement
@@ -37,6 +42,8 @@ beforeEach(() => {
   api.open.mockReset().mockImplementation(async () => ok(HOME))
   api.targets.mockReset().mockResolvedValue({})
   api.copy.mockReset().mockResolvedValue(undefined)
+  api.connect.mockReset().mockResolvedValue(undefined)
+  api.cancel.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -48,8 +55,8 @@ afterEach(async () => {
 })
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
-async function show() {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" active />) })
+async function show(state: Partial<SFTPState> = {}, more: { port?: number; active?: boolean } = {}) {
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active {...more} />) })
   await settle()
 }
 const list = () => box.querySelector<HTMLElement>('[role="listbox"]')!
@@ -124,7 +131,7 @@ describe('FilePane: what it shows', () => {
   })
 
   it('shows the folder when React mounts it twice, as it does in development', async () => {
-    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" active /></StrictMode>) })
+    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active /></StrictMode>) })
     await settle()
     expect(names()).toContain('Sites')
   })
@@ -679,15 +686,144 @@ describe('FilePane: for VoiceOver', () => {
     expect(row('current').title).toBe('current, link to releases/42')
     expect(row('file2').title).toBe('file2')
   })
+})
 
-  it('uses the server’s name in a pane of the server', async () => {
-    await act(async () => {
-      root.render(<FilePane tab="sftp-1" side="server" title="www@shop" active={false} front={false} onFront={() => {}} showHidden={false} onShowHidden={() => {}} />)
-    })
+/** The right pane while it has no list. */
+const right = () => box.querySelectorAll<HTMLElement>('.sftp-pane')[1]
+const texts = () => Array.from(right().querySelectorAll('h2, p, .sftp-said'), (e) => e.textContent)
+const lists = () => Array.from(box.querySelectorAll<HTMLElement>('[role="listbox"]'))
+
+describe('SftpTab: the server’s pane without a connection', () => {
+  const failed = { link: 'failed', said: 'ssh: line 1\n<b>line 2</b>' }
+  it.each([
+    ['connecting', {}, undefined, ['Connecting to www@shop…'], 'Cancel'],
+    ['connecting to a port', {}, 2222, ['Connecting to www@shop port 2222…'], 'Cancel'],
+    ['connecting to the usual port', {}, 22, ['Connecting to www@shop…'], 'Cancel'],
+    ['a saved sign-in', { notice: 'Signing in with the saved password.' }, undefined, ['Connecting to www@shop…', 'Signing in with the saved password.'], 'Cancel'],
+    ['cancelled', { link: 'cancelled' }, undefined, ['Not connected.'], 'Connect'],
+    ['refused', { ...failed, error: 'failed' }, undefined, ["Couldn't Connect", failed.said], 'Try Again'],
+    ['refused without a word', { link: 'failed', error: 'failed' }, undefined, ["Couldn't Connect"], 'Try Again'],
+    ['a saved key', { ...failed, error: 'saved_key' }, undefined, ["Couldn't Connect", "The server didn't accept the saved private key. Remove it in Edit Connection to use other keys.", failed.said], 'Try Again'],
+    ['a changed host key', { ...failed, error: 'hostkey' }, undefined, ["The Server's Key Has Changed",
+      'www@shop answers with another key than the one this Mac knows. Someone may be listening in, or the server was set up again. Portty stopped before signing in.',
+      failed.said, 'If you know why it changed, remove the old key from ~/.ssh/known_hosts and try again.'], 'Try Again'],
+    ['no SFTP', { ...failed, error: 'no_sftp' }, undefined, ['No SFTP on This Server',
+      "The sign-in worked, but the server didn't start SFTP. Whoever runs the server has to turn it on.", failed.said], 'Try Again'],
+  ])('%s', async (_state, state, port, shown, name) => {
+    await show(state, { port })
+    expect(texts()).toEqual(shown)
+    const buttons = right().querySelectorAll('button')
+    expect(Array.from(buttons, (b) => b.textContent)).toEqual([name])
+    expect(right().querySelector('.sftp-title__name')!.textContent).toBe('www@shop')
+    expect(right().querySelectorAll('[role="alert"]')).toHaveLength(state && 'error' in state && state.error === 'hostkey' ? 1 : 0)
+    expect(right().querySelector('.sftp-said')?.children.length ?? 0).toBe(0) // text, never HTML
+    await click(buttons[0])
+    expect(name === 'Cancel' ? api.cancel : api.connect).toHaveBeenCalledExactlyOnceWith('sftp-1')
+    expect(name === 'Cancel' ? api.connect : api.cancel).not.toHaveBeenCalled()
+  })
+
+  it('leaves the keys of this Mac’s pane alone', async () => {
+    await show()
+    expect(document.activeElement).toBe(list())
+    await press('ArrowDown')
+    expect(chosen()).toEqual(['apps'])
+    await press('ArrowRight')
+    expect(document.activeElement).toBe(list())
+    expect(api.open.mock.calls.every((c) => c[1] === 'mac')).toBe(true)
+  })
+
+  it('keeps its button in focus when the state changes', async () => {
+    await show()
+    right().querySelector('button')!.focus()
+    await show({ link: 'failed', error: 'failed', said: 'no' })
+    expect(document.activeElement!.textContent).toBe('Try Again')
+  })
+})
+
+describe('SftpTab: the server’s files', () => {
+  beforeEach(() => { api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : SITE)) })
+  const up = { link: 'up' }
+
+  it('shows them with their permissions', async () => {
+    await show(up)
+    expect(api.open.mock.calls).toEqual([['sftp-1', 'mac', where({})], ['sftp-1', 'server', where({})]])
+    expect(right().getAttribute('aria-label')).toBe('www@shop')
+    expect(lists()[1].getAttribute('aria-label')).toBe('Files in /var/www on www@shop')
+    expect(right().querySelector('input')!.getAttribute('aria-label')).toBe('Folder on www@shop')
+    const rows = Array.from(right().querySelectorAll('[role="option"]'))
+    expect(rows.map((r) => r.querySelector('.sftp-col--permissions')!.textContent)).toEqual(['rwxrwxrwt', 'rw-r--r--'])
+    expect(rows[0].getAttribute('aria-label')).toBe('logs, folder, permissions rwxrwxrwt')
+    expect(rows[1].getAttribute('aria-label')).toMatch(/^index\.html, 4 KB, modified .*, permissions rw-r--r--$/)
+    expect(rows[0].id).not.toBe(row('apps').id) // the two sides count their IDs apart
+    const header = right().querySelector('.sftp-columns .sftp-col--permissions')!
+    expect([header.tagName, header.textContent]).toEqual(['SPAN', 'Permissions'])
+    expect(box.querySelectorAll('.sftp-pane')[0].querySelector('.sftp-col--permissions')).toBeNull()
+    expect(row('file2').getAttribute('aria-label')).not.toContain('permissions')
+  })
+
+  it('gives the server’s list the focus once it is there', async () => {
+    await show()
+    await show(up)
+    expect(document.activeElement).toBe(lists()[1])
+    expect(right().className).toContain('sftp-pane--front')
+  })
+
+  it('leaves the focus where the user is working', async () => {
+    await show()
+    await press('ArrowDown')
+    await show(up)
+    expect(document.activeElement).toBe(lists()[0])
+    expect(right().className).not.toContain('sftp-pane--front')
+  })
+
+  it('counts a click in this Mac’s pane as work too, until the user connects again', async () => {
+    await show()
+    await act(async () => { row('file2').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    await show({ link: 'cancelled' })
+    await click(right().querySelector('button')!)
+    await show(up)
+    expect(document.activeElement).toBe(lists()[1])
+  })
+
+  it('takes no focus from outside the tab', async () => {
+    const other = document.createElement('button')
+    document.body.appendChild(other)
+    await show()
+    other.focus()
+    await show(up)
+    expect(document.activeElement).toBe(other)
+    other.remove()
+  })
+
+  it('has the focus there when a tab that connected in the background comes to the front', async () => {
+    const other = document.createElement('button')
+    document.body.appendChild(other)
+    await show({}, { active: false })
+    other.focus()
+    await show(up, { active: false })
+    expect(document.activeElement).toBe(other)
+    await show(up)
+    expect(document.activeElement).toBe(lists()[1])
+    other.remove()
+  })
+
+  it('goes from list to list with ← and →', async () => {
+    await show(up)
+    expect(await press('ArrowRight')).toBe(true)
+    expect(document.activeElement).toBe(lists()[1])
+    expect(await press('ArrowLeft')).toBe(true)
+    expect(document.activeElement).toBe(lists()[0])
+    expect(await press('ArrowLeft')).toBe(true)
+    expect(document.activeElement).toBe(lists()[0])
+    await press('ArrowRight')
+    expect(document.activeElement).toBe(lists()[1])
+  })
+
+  it('isn’t read again each time the window gets the focus', async () => {
+    await show(up)
+    api.open.mockClear()
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
     await settle()
-    expect(list().getAttribute('aria-label')).toBe('Files in ~ on www@shop')
-    expect(box.querySelector('input')!.getAttribute('aria-label')).toBe('Folder on www@shop')
-    expect(box.querySelector('.sftp-pane--front')).toBeNull()
-    expect(document.activeElement).not.toBe(list())
+    expect(api.open.mock.calls.map((c) => c[1])).toEqual(['mac'])
   })
 })
