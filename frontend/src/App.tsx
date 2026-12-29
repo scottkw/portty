@@ -102,10 +102,6 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
   return at === -1 ? [...prev, tab] : [...prev.slice(0, at + 1), tab, ...prev.slice(at + 1)]
 }
 
-/**
- * App is the root component — it owns all tab state and wires
- * the Wails-generated TypeScript bindings to the child components.
- */
 /** Phase 29: one tab's question to save, and what became of the answer. */
 interface TabSaveAsk {
   sessionId: string
@@ -125,6 +121,10 @@ const without = <T,>(all: Record<string, T>, key: string): Record<string, T> => 
   return next
 }
 
+/**
+ * App is the root component — it owns all tab state and wires
+ * the Wails-generated TypeScript bindings to the child components.
+ */
 function App(): React.ReactElement {
   // Phase 120-06 — single source of truth for "is this React shell running in
   // a regular browser under /app/ vs inside the Wails desktop runtime?" Used
@@ -1485,7 +1485,6 @@ function App(): React.ReactElement {
           desktopLabel={activeId !== null ? desktopLabels[activeId] ?? null : null}
           playingTabIds={playingTabs}
         />
-
 
         {/* INVARIANT: this gating expression must include the trigger of EVERY banner
             rendered inside .banner-stack below. A banner whose own render condition is
