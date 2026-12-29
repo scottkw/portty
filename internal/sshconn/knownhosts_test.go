@@ -29,7 +29,8 @@ func overridesFor(t *testing.T, target Target) ([]string, error) {
 		t.Fatal(err)
 	}
 	t.Cleanup(remove)
-	return knownHostsOverrides(context.Background(), target, cmd.Args[2])
+	lines, _, err := knownHostsOverrides(context.Background(), target, cmd.Args[2])
+	return lines, err
 }
 
 // named returns the hosts an override names; "*" is the whole session.

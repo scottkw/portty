@@ -18,22 +18,29 @@ import (
 // maxHops bounds the jump hosts followed before the override covers them all.
 const maxHops = 16
 
+// hostConfig is what `ssh -G` says ssh would use for one host.
+type hostConfig struct {
+	discards     bool     // every known-hosts file is thrown away
+	jumps        []string // ProxyJump's hops
+	localCommand string   // the user's own, when their config permits it
+}
+
 // rejected is ssh's own refusal to evaluate the config; said is its message.
 type rejected struct{ said []byte }
 
 func (rejected) Error() string { return "ssh can't evaluate its config" }
 
 // knownHostsOverrides returns the lines the wrapper needs above its includes so
-// that t, and each jump host its config names, keep their host keys. It runs
-// `ssh -G`, which connects to nothing but runs the user's `Match exec` commands.
+// that t, and each jump host its config names, keep their host keys, and what
+// the config says for t itself. It runs `ssh -G`, which connects to nothing but runs the user's `Match exec` commands.
 //
 // shortcut: a ProxyCommand the user wrote (`ssh -W …`) is a separate ssh that
 // reads neither the wrapper nor these lines; covering it means rewriting the
 // user's command.
-func knownHostsOverrides(ctx context.Context, t Target, wrapper string) (lines []string, err error) {
+func knownHostsOverrides(ctx context.Context, t Target, wrapper string) (lines []string, own hostConfig, err error) {
 	f, err := files()
 	if err != nil {
-		return nil, err
+		return nil, own, err
 	}
 	env := sshEnv(os.Environ(), f.agentDir)
 	everywhere := []string{"Host *", "UserKnownHostsFile " + f.knownHosts}
@@ -43,40 +50,42 @@ func knownHostsOverrides(ctx context.Context, t Target, wrapper string) (lines [
 	named := map[string]bool{}
 	for i := 0; i < len(hosts); i++ {
 		h := hosts[i]
-		discards, jumps, err := evaluate(ctx, h, wrapper, env)
+		c, err := evaluate(ctx, h, wrapper, env)
 		if err != nil {
-			return nil, err
+			return nil, own, err
 		}
-		if discards && !named[h.Host] {
+		if i == 0 {
+			own = c
+		}
+		if c.discards && !named[h.Host] {
 			if !ValidAlias(h.Host) { // only the destination gets this far
-				return everywhere, nil
+				return everywhere, own, nil
 			}
 			named[h.Host] = true
 			lines = append(lines, "Host "+h.Host, "UserKnownHostsFile "+f.knownHosts)
 		}
-		for _, jump := range jumps {
+		for _, jump := range c.jumps {
 			hop := parseHop(jump)
 			// A name a Host line can't hold, or that ssh would read otherwise: it
 			// prints tokens such as %r unexpanded.
 			if !ValidAlias(hop.Host) || strings.Contains(jump, "%") {
-				return everywhere, nil
+				return everywhere, own, nil
 			}
 			if seen[hop] {
 				continue
 			}
 			if len(seen) > maxHops { // seen holds the destination too
-				return everywhere, nil
+				return everywhere, own, nil
 			}
 			seen[hop] = true
 			hosts = append(hosts, hop)
 		}
 	}
-	return lines, nil
+	return lines, own, nil
 }
 
-// evaluate asks ssh what it would use for h: whether it throws known hosts
-// away, and the jump hosts it names.
-func evaluate(ctx context.Context, h Target, wrapper string, env []string) (discards bool, jumps []string, err error) {
+// evaluate asks ssh what it would use for h.
+func evaluate(ctx context.Context, h Target, wrapper string, env []string) (c hostConfig, err error) {
 	args := []string{"-G", "-F", wrapper}
 	if h.User != "" {
 		args = append(args, "-l", h.User)
@@ -90,25 +99,33 @@ func evaluate(ctx context.Context, h Target, wrapper string, env []string) (disc
 	cmd.Stdout, cmd.Stderr = &out, &said
 	cmd.WaitDelay = time.Second // a `Match exec` can leave a program on the pipes
 	if err := cmd.Run(); cmd.ProcessState == nil {
-		return false, nil, fmt.Errorf("can't start ssh: %w", err)
+		return c, fmt.Errorf("can't start ssh: %w", err)
 	} else if !cmd.ProcessState.Success() {
-		return false, nil, rejected{said.Bytes()}
+		return c, rejected{said.Bytes()}
 	}
+	permitted, localCommand := false, ""
 	for line := range strings.Lines(out.String()) {
 		name, value, _ := strings.Cut(strings.TrimRight(line, "\r\n"), " ")
 		switch name {
 		case "userknownhostsfile":
-			discards = true
+			c.discards = true
 			for _, file := range strings.Fields(value) {
-				discards = discards && (file == "/dev/null" || strings.EqualFold(file, "none"))
+				c.discards = c.discards && (file == "/dev/null" || strings.EqualFold(file, "none"))
 			}
 		case "proxyjump":
 			if !strings.EqualFold(value, "none") {
-				jumps = strings.Split(value, ",")
+				c.jumps = strings.Split(value, ",")
 			}
+		case "permitlocalcommand":
+			permitted = value == "yes"
+		case "localcommand": // printed as written, tokens and all
+			localCommand = value
 		}
 	}
-	return discards, jumps, nil
+	if permitted {
+		c.localCommand = localCommand
+	}
+	return c, nil
 }
 
 // parseHop reads one ProxyJump hop as ssh prints it: [user@]host[:port],

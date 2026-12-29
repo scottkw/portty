@@ -184,6 +184,11 @@ func TestRunArgs_Contract(t *testing.T) {
 		{Target{Host: "h", PasswordOnly: true}, "ssh-run --password-only -- h", pw + " -- h"},
 		{Target{Host: "h", User: "u", Port: 1, KeyFile: "/k/id", PasswordOnly: true},
 			"ssh-run --user u --port 1 --key /k/id --password-only -- h", "-l u -p 1 " + id + " -- h"},
+		// Phase 29: ssh sees nothing of the two new flags.
+		{Target{Host: "h", ConnectionID: "c1"}, "ssh-run --connection c1 -- h", "-- h"},
+		{Target{Host: "box", Reconnect: true}, "ssh-run --reconnect -- box", "-- box"},
+		{Target{Host: "h", User: "u", Port: 1, KeyFile: "/k/id", PasswordOnly: true, ConnectionID: "c1", Reconnect: true},
+			"ssh-run --user u --port 1 --key /k/id --password-only --connection c1 --reconnect -- h", "-l u -p 1 " + id + " -- h"},
 	} {
 		args := c.target.RunArgs()
 		if got := strings.Join(args, " "); got != c.args {
@@ -204,7 +209,7 @@ func TestRunArgs_Contract(t *testing.T) {
 	}
 	for _, bad := range [][]string{
 		{}, {"box"}, {"--"}, {"--", ""}, {"--", "a", "b"}, {"--bogus", "--", "box"}, {"-user", "u", "--", "box"},
-		{"--user"}, {"--port", "0", "--", "h"}, {"--port", "70000", "--", "h"}, {"--port", "x", "--", "h"},
+		{"--user"}, {"--connection"}, {"--port", "0", "--", "h"}, {"--port", "70000", "--", "h"}, {"--port", "x", "--", "h"},
 	} {
 		if got, err := parseRunArgs(bad); err == nil {
 			t.Errorf("parse %q = %+v, want an error", bad, got)
@@ -260,19 +265,17 @@ func TestRun_ExitStatuses(t *testing.T) {
 			}
 		})
 	}
-	for name, line := range map[string]string{"255": "exit 255\r", "dropped": "drop\r"} {
-		t.Run(name, func(t *testing.T) {
-			tmp := isolate(t)
-			testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
-			s := start(t, Target{Host: "box"})
-			s.expect("ready")
-			s.send(line)
-			s.held()
-			if w := wrappers(tmp); len(w) != 0 {
-				t.Errorf("left %v", w)
-			}
-		})
-	}
+	t.Run("255", func(t *testing.T) { // a dropped link is link_test.go's
+		tmp := isolate(t)
+		testutil.ScratchLogin(t, testutil.SSHDOptions{Greeting: "ready\r\n"})
+		s := start(t, Target{Host: "box"})
+		s.expect("ready")
+		s.send("exit 255\r")
+		s.held()
+		if w := wrappers(tmp); len(w) != 0 {
+			t.Errorf("left %v", w)
+		}
+	})
 }
 
 func TestRun_HoldOnFailure(t *testing.T) {

@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -31,6 +33,8 @@ type Target struct {
 	Port         int    // 0 = the config decides
 	KeyFile      string // absolute path, "" = none chosen
 	PasswordOnly bool
+	ConnectionID string // "" = a config host: nothing is ever saved or looked up
+	Reconnect    bool   // an earlier attempt in this tab had signed in
 }
 
 // Server is the name shown for t: user@host, or host.
@@ -45,7 +49,7 @@ func (t Target) Server() string {
 // old daemon can start the new supervisor. Only add flags; never rename or
 // remove one.
 //
-//	ssh-run [--user U] [--port N] [--key PATH] [--password-only] -- HOST
+//	ssh-run [--user U] [--port N] [--key PATH] [--password-only] [--connection ID] [--reconnect] -- HOST
 func (t Target) RunArgs() []string {
 	args := []string{RunCommand}
 	if t.User != "" {
@@ -59,6 +63,12 @@ func (t Target) RunArgs() []string {
 	}
 	if t.PasswordOnly {
 		args = append(args, "--password-only")
+	}
+	if t.ConnectionID != "" {
+		args = append(args, "--connection", t.ConnectionID)
+	}
+	if t.Reconnect {
+		args = append(args, "--reconnect")
 	}
 	return append(args, "--", t.Host)
 }
@@ -77,7 +87,9 @@ func parseRunArgs(args []string) (Target, error) {
 			return Target{}, errors.New("want one host after --")
 		case "--password-only":
 			t.PasswordOnly = true
-		case "--user", "--port", "--key":
+		case "--reconnect":
+			t.Reconnect = true
+		case "--user", "--port", "--key", "--connection":
 			if i++; i == len(args) {
 				return Target{}, fmt.Errorf("%s needs a value", flag)
 			}
@@ -86,6 +98,8 @@ func parseRunArgs(args []string) (Target, error) {
 				t.User = args[i]
 			case "--key":
 				t.KeyFile = args[i]
+			case "--connection":
+				t.ConnectionID = args[i]
 			default:
 				n, err := strconv.Atoi(args[i])
 				if err != nil || n < 1 || n > 65535 {
@@ -143,10 +157,12 @@ const modeReset = "\x1b7\x1b[?1049l" +
 
 // Run supervises one ssh for the arguments after "ssh-run" and returns the
 // exit status. ssh shares the terminal and the process group, so its prompts,
-// resizes and signals need no help; Portty reads none of its output.
+// resizes and signals need no help; of its output Portty reads only the error
+// lines.
 //
 // A failure is held on screen until Return: the app removes a stopped session,
-// and its message would go with it.
+// and its message would go with it. After a lost link Return starts the next
+// attempt instead (link.go).
 func Run(args []string) int {
 	saved, err := unix.IoctlGetTermios(0, unix.TIOCGETA)
 	if err != nil {
@@ -158,27 +174,41 @@ func Run(args []string) int {
 	signal.Notify(interrupt, syscall.SIGINT, syscall.SIGQUIT)
 	stop := make(chan os.Signal, 1) // the session is being ended
 	signal.Notify(stop, syscall.SIGHUP, syscall.SIGTERM)
+	signedIn := make(chan os.Signal, 1) // sent by ssh's LocalCommand
+	signal.Notify(signedIn, syscall.SIGUSR2)
 
-	code, stopped, err := connect(args, stop, interrupt)
+	said := &errOut{out: os.Stderr}
+	var code int
+	var stopped bool
+	t, err := parseRunArgs(args)
+	if err == nil {
+		code, stopped, err = connect(t, said, stop, interrupt)
+	}
 	switch {
 	case stopped:
 		return 255
 	case err != nil: // ssh never ran
 		fmt.Printf("Portty: %v.\r\n", err)
 	case code >= 0 && code < 255: // -1 is death by signal
+		if len(said.held) > 0 {
+			fmt.Print(modeReset + string(said.held))
+		}
 		return code
 	}
-	hold(saved, stop)
+	switch in := len(signedIn) > 0; {
+	case in && code == 255 && said.lost:
+		reconnect(saved, stop, t, said.held, lostLine)
+	case t.Reconnect && !in:
+		reconnect(saved, stop, t, said.held, retryLine)
+	default:
+		wait(saved, stop, said.held, closingLine)
+	}
 	return 255
 }
 
-// connect runs ssh for args until it ends and returns its exit status, or
-// stopped when a signal ended the session.
-func connect(args []string, stop, interrupt <-chan os.Signal) (code int, stopped bool, err error) {
-	t, err := parseRunArgs(args)
-	if err != nil {
-		return 0, false, err
-	}
+// connect runs ssh for t until it ends and returns its exit status, or stopped
+// when a signal ended the session.
+func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int, stopped bool, err error) {
 	line := "Connecting to " + t.Server()
 	if t.Port != 0 && t.Port != 22 {
 		line += " port " + strconv.Itoa(t.Port)
@@ -194,7 +224,7 @@ func connect(args []string, stop, interrupt <-chan os.Signal) (code int, stopped
 	// Before the connect: what the config would do to host keys. A config ssh
 	// can't evaluate is one Portty can't check, so nothing connects.
 	ctx, unwatch := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM)
-	overrides, err := knownHostsOverrides(ctx, t, cmd.Args[2]) // [1] is -F
+	overrides, own, err := knownHostsOverrides(ctx, t, cmd.Args[2]) // [1] is -F
 	ended := ctx.Err() != nil
 	unwatch()
 	var no rejected
@@ -219,7 +249,12 @@ func connect(args []string, stop, interrupt <-chan os.Signal) (code int, stopped
 		}
 	}
 
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Args = slices.Insert(cmd.Args, 3, signedInOptions(own)...) // after -F <file>
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, said
+	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
+	if t.Reconnect {
+		discardInput() // nothing typed for the lost shell reaches this one
+	}
 	if err := cmd.Start(); err != nil {
 		return 0, false, fmt.Errorf("can't start ssh: %w", err)
 	}
@@ -240,9 +275,10 @@ func connect(args []string, stop, interrupt <-chan os.Signal) (code int, stopped
 	}
 }
 
-// hold keeps the failure on screen until Return, end of input, SIGHUP or
-// SIGTERM.
-func hold(saved *unix.Termios, stop <-chan os.Signal) {
+// wait puts the terminal back, writes what ssh said and then line under the
+// last output, and reports whether Return was pressed; false is the end of
+// input, SIGHUP or SIGTERM.
+func wait(saved *unix.Termios, stop <-chan os.Signal, said []byte, line string) bool {
 	// ssh may have died in raw mode: back to the modes it found, without echo
 	// or line editing.
 	quiet := *saved
@@ -250,21 +286,29 @@ func hold(saved *unix.Termios, stop <-chan os.Signal) {
 	quiet.Cc[unix.VMIN], quiet.Cc[unix.VTIME] = 1, 0
 	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, &quiet)
 	// A key typed before the line was shown must not answer it.
-	_ = unix.IoctlSetPointerInt(0, unix.TIOCFLUSH, fread)
-	fmt.Print(modeReset + "\r\n" + closingLine + "\r\n")
+	discardInput()
+	fmt.Print(modeReset + string(said) + "\r\n" + line + "\r\n")
 
-	done := make(chan struct{})
+	pressed := make(chan bool, 1)
 	go func() {
-		defer close(done)
 		b := make([]byte, 1)
 		for {
-			if _, err := os.Stdin.Read(b); err != nil || b[0] == '\r' || b[0] == '\n' {
+			if _, err := os.Stdin.Read(b); err != nil {
+				pressed <- false
+				return
+			} else if b[0] == '\r' || b[0] == '\n' {
+				pressed <- true
 				return
 			}
 		}
 	}()
 	select {
-	case <-done:
+	case p := <-pressed:
+		return p
 	case <-stop:
+		return false
 	}
 }
+
+// discardInput drops what was typed and not yet read.
+func discardInput() { _ = unix.IoctlSetPointerInt(0, unix.TIOCFLUSH, fread) }

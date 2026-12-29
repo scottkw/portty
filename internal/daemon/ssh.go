@@ -7,10 +7,9 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
-	"slices"
-	"strconv"
 
 	"github.com/scottkw/portty/internal/sshconn"
 )
@@ -35,16 +34,19 @@ func (a *API) handleCreateSSHSession(w http.ResponseWriter, r *http.Request) {
 	var target sshconn.Target
 	var connection string // the connection's own name
 	if req.ConnectionID != "" {
-		var e *SSHSessionError
-		if target, connection, e = savedTarget(req.ConnectionID); e != nil {
-			status := http.StatusBadRequest
-			switch e.Code {
-			case SSHErrNotFound:
-				status = http.StatusNotFound
-			case SSHErrFailed:
-				status = http.StatusInternalServerError
+		var err error
+		if target, connection, err = sshconn.SavedTarget(daemonConfigDir(), req.ConnectionID); err != nil {
+			status, code, detail := http.StatusBadRequest, SSHErrInvalid, err.Error()
+			var noKey sshconn.KeyMissingError
+			switch {
+			case errors.As(err, &noKey):
+				code, detail = SSHErrKeyMissing, noKey.KeyFile
+			case errors.Is(err, sshconn.ErrNotFound):
+				status, code = http.StatusNotFound, SSHErrNotFound
+			case errors.Is(err, sshconn.ErrCatalogUnreadable):
+				status, code = http.StatusInternalServerError, SSHErrFailed
 			}
-			refuse(status, e.Code, e.Detail)
+			refuse(status, code, detail)
 			return
 		}
 	} else {
@@ -74,40 +76,6 @@ func (a *API) handleCreateSSHSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, CreateResponse{ID: id})
-}
-
-// savedTarget reads the saved connection now and judges it by the same rules as
-// at save, so a hand edit gets no further (CONN-05). The request names a
-// record, never a file.
-func savedTarget(id string) (sshconn.Target, string, *SSHSessionError) {
-	refused := func(code, detail string) (sshconn.Target, string, *SSHSessionError) {
-		return sshconn.Target{}, "", &SSHSessionError{Code: code, Detail: detail}
-	}
-	entries, status := sshconn.OpenCatalog(daemonConfigDir()).List()
-	if status == sshconn.CatalogUnreadable {
-		return refused(SSHErrFailed, "the saved connections file can't be read or isn't valid")
-	}
-	i := slices.IndexFunc(entries, func(e sshconn.Entry) bool { return e.ID == id })
-	if i < 0 {
-		return refused(SSHErrNotFound, "it isn't among your saved connections any more")
-	}
-	c := entries[i]
-	if len(c.FieldErrors) > 0 {
-		return refused(SSHErrInvalid, "the saved connection has a field that isn't valid")
-	}
-	t := sshconn.Target{Host: c.Host, User: c.User}
-	t.Port, _ = strconv.Atoi(c.Port) // checked: digits, or empty for 0
-	switch c.Auth {
-	case sshconn.AuthPassword:
-		t.PasswordOnly = true
-	case sshconn.AuthKey:
-		path, ok := sshconn.FindKey(c.KeyFile)
-		if !ok {
-			return refused(SSHErrKeyMissing, c.KeyFile)
-		}
-		t.KeyFile = path
-	}
-	return t, c.DisplayName(), nil
 }
 
 // createSSHSession starts the supervisor for t in the home directory. The
