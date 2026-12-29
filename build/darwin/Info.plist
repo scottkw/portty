@@ -69,6 +69,6 @@
             <true/>
         </dict>
         <key>NSLocalNetworkUsageDescription</key>
-        <string>Portty needs this to show your other Mac's desktop in a tab.</string>
+        <string>Portty needs this to connect to servers on your network and to show your other Mac's desktop in a tab.</string>
     </dict>
 </plist>
