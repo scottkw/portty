@@ -8,13 +8,14 @@ import {
   DocumentIcon,
   ExclamationTriangleIcon,
   FolderIcon,
+  FolderPlusIcon,
   LinkIcon,
   ServerIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, OpenSFTPFolder, SFTPLinkTargets, StartSFTPTransfers,
-  type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPWhere,
+  CopySFTPPaths, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers,
+  type SFTPChanged, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
@@ -43,6 +44,97 @@ function problemText(p: SFTPProblem, name: string): string {
   return `Couldn't open “${name}”: ${p.reason}.`
 }
 
+/** Why an item, or a new folder for old null, didn't get a name (30-UI-SPEC section 7). */
+function nameProblem(p: SFTPProblem, old: string | null): string {
+  const couldnt = old === null ? "Couldn't create the folder" : `Couldn't rename “${old}”`
+  switch (p.code) {
+    case 'exists': return `“${p.name}” already exists here. Choose another name.`
+    case 'bad_name': return p.name.includes('/') ? "A name can't contain “/”." : `“${p.name}” can't be used as a name.`
+    case 'moved_part': return `${couldnt}: ${p.reason}. It's now called “${p.name}”.`
+    case 'may_be_moved': return `${couldnt}: ${p.reason}. It may now be called “${p.name}”.`
+    case 'private': return problemText(p, p.name)
+  }
+  return `${couldnt}: ${p.reason}.`
+}
+
+/** What a move of n items didn't move; name is the item's when it is one. */
+function moveProblem({ problem: p, failed }: SFTPChanged, n: number, name: string): string {
+  if (p.code === 'private') return problemText(p, p.name)
+  const some = n === 1 ? `Couldn't move “${name}”:` : `${failed.toLocaleString()} of ${n.toLocaleString()} items ${failed === 1 ? "wasn't" : "weren't"} moved`
+  if (p.code === 'other_disk') return `${some}${n === 1 ? '' : '.'} “${p.name}” is on another disk. Use Finder for that.`
+  if (p.code === 'exists') {
+    if (n === 1) return `${some} “${p.name}” already has an item with that name.`
+    return `${some}. “${p.name}” already has ${failed === 1 ? 'an item with its name' : 'items with their names'}.`
+  }
+  if (n === 1) return `${some} ${p.reason}.`
+  return p.name ? `${some}. “${p.name}”: ${p.reason}.` : `${some}: ${p.reason}.`
+}
+
+const failure = (err: unknown): SFTPChanged => ({ problem: { code: 'failed', reason: err instanceof Error ? err.message : String(err), name: '' }, select: 0, failed: 0 })
+
+/** What a file is called without its last extension; a folder or a link has none. */
+function stem(item: SFTPItem): number {
+  const dot = item.name.lastIndexOf('.')
+  return item.kind === 'file' && dot > 0 ? dot : item.name.length
+}
+
+interface Naming { item: number; saving: boolean }
+
+interface NameFieldProps {
+  label: string
+  name: string
+  /** So many characters are selected at first. */
+  select: number
+  saving: boolean
+  onSave: (name: string) => void
+  onCancel: () => void
+}
+
+/** The name of a new folder, or an item's new one: Return saves, Esc and a click elsewhere cancel. */
+function NameField({ label, name, select, saving, onSave, onCancel }: NameFieldProps): React.ReactElement {
+  const ref = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    ref.current!.focus()
+    ref.current!.setSelectionRange(0, select)
+  }, [])
+  // The list below the field takes neither its clicks nor its menu.
+  const own = (e: React.SyntheticEvent) => e.stopPropagation()
+  return (
+    <input
+      ref={ref}
+      type="text"
+      className="settings-input sftp-row__field"
+      aria-label={label}
+      defaultValue={name}
+      readOnly={saving} // disabled would drop the focus
+      aria-disabled={saving || undefined}
+      spellCheck={false}
+      autoCapitalize="off"
+      autoCorrect="off"
+      autoComplete="off"
+      onClick={own}
+      onDoubleClick={own}
+      onContextMenu={own}
+      onKeyDown={(e) => {
+        // 229: the Return that ends a composition comes after it in WebKit.
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          if (!saving) onCancel()
+        } else if (e.key === 'Enter') {
+          e.preventDefault()
+          if (!saving) onSave(e.currentTarget.value)
+        }
+      }}
+      onBlur={(e) => {
+        // Still the active element: another app is in front. A dialog gives the focus back.
+        if (document.activeElement === e.currentTarget || e.relatedTarget?.closest('[aria-modal="true"]')) return
+        onCancel()
+      }}
+    />
+  )
+}
+
 /** What a folder that did open has to say for itself. */
 function folderNote(f: SFTPFolder): string | null {
   if (f.missing) return `“${f.missing}” is no longer there, so this shows your home folder.`
@@ -50,6 +142,18 @@ function folderNote(f: SFTPFolder): string | null {
   if (f.unusable === 1) return "1 item has a name Portty can't use, so it isn't shown."
   if (f.unusable > 1) return `${f.unusable.toLocaleString()} items have names Portty can't use, so they aren't shown.`
   return null
+}
+
+/** Move… was chosen: what the dialog needs. */
+export interface MoveRequest {
+  side: 'mac' | 'server'
+  /** The item's, when it is one. */
+  name: string
+  count: number
+  /** The folder they are in. */
+  path: string
+  /** Moves them to the folder with this path. Resolves to what is wrong with the path; the pane says all else. */
+  move: (path: string) => Promise<string | null>
 }
 
 interface FilePaneProps {
@@ -77,13 +181,15 @@ interface FilePaneProps {
   into: SFTPFolder | null
   /** Id of the text that says why nothing can be copied now. */
   notNow?: string
-  /** Changes when a transfer put files into the folder on show. */
+  /** Asks where to move items; null takes the question back. */
+  onMove: (m: MoveRequest | null) => void
+  /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, got }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onMove, got }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -91,6 +197,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const [current, setCurrent] = useState(0)
   const [anchor, setAnchor] = useState(0)
   const [message, setMessage] = useState<string | null>(null)
+  const [halfway, setHalfway] = useState<{ name: string; text: string } | null>(null) // an item has this name, which nobody chose: that outlives a lost link
+  const [naming, setNaming] = useState<Naming | null>(null) // 0: a new folder
   const [shut, setShut] = useState<string | null>(null) // not even home opens: why
   const [busy, setBusy] = useState(false)
   const [heading, setHeading] = useState<string | null>(null) // the path being opened
@@ -107,16 +215,20 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const revealRef = useRef(false)
   const stripRef = useRef<HTMLDivElement>(null)
   // Read before React changes anything: a button that goes drops its focus.
-  const held = stripRef.current?.contains(document.activeElement) ?? false
+  const focused = document.activeElement
+  const held = focused !== listRef.current && (stripRef.current?.contains(focused) || listRef.current?.contains(focused)) // the field of a name, too
   const down = !!strip
+  const downRef = useRef(down)
+  downRef.current = down
   const still = busy || down // nothing in the list can be used
-  const fieldNext = useRef(false) // Go to Folder… was chosen: the closing menu gives the focus to the list first
+  const next = useRef<(() => void) | null>(null) // what a menu item does with the focus: the closing menu gives it to the list first
 
   const rows = useMemo(() => arrange(folder?.items ?? [], sort, showHidden), [folder, sort, showHidden])
   const at = useMemo(() => new Map(rows.map((r, i) => [r.id, i])), [rows])
   // What isn't shown isn't selected: no action may touch an item the user can't see.
   const chosen = useMemo(() => rows.filter((r) => selected.has(r.id)), [rows, selected])
   const now = at.get(current) ?? -1
+  const shift = naming?.item === 0 ? 1 : 0 // the row of a new folder is above the others
   const rowId = (id: number) => `${tab}-${side}-${id}`
 
   const select = (ids: number[], cur: number, from = cur) => {
@@ -135,14 +247,17 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
 
   // Opens a folder, or reads the one on show again. The app answers only the newest call of a pane.
   // quiet: nobody asked for it, so nothing dims and a failure says nothing.
-  const go = async (to: Partial<SFTPWhere>, opts: { heading?: string; name?: string; quiet?: boolean } = {}) => {
-    if (down) return
+  // changed: the user changed something in the folder. A re-read that began before that doesn't count, and a failure is said;
+  // the item with this ID is selected, 0 keeps the selection.
+  const go = async (to: Partial<SFTPWhere>, opts: { heading?: string; name?: string; quiet?: boolean; changed?: number } = {}) => {
+    const change = opts.changed !== undefined
+    if (down || (change && folder?.id !== to.folder)) return
     const r = reads.current
     const where = { ...NOWHERE, ...to }
     const key = JSON.stringify(where)
     const reread = where.folder !== 0 && !where.typed && !where.up && where.item === 0
     // A re-read would cut short what is being opened, and a second one of the same folder gains nothing.
-    if (r.running && (reread || r.running === key)) return
+    if (r.running && (change ? !r.reread : reread || r.running === key)) return
     clearTimeout(r.timer)
     const mine = ++r.last
     r.running = key
@@ -161,7 +276,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     finish()
     const { folder: next, problem } = result
     if (problem.code) {
-      if (problem.code === 'cancelled' || opts.quiet) return
+      if (problem.code === 'cancelled' || (opts.quiet && !change)) return
       // Without a folder there is nothing to stay in, unless a typed path was only a try.
       if (!folder && (!where.typed || where.typed === '~')) {
         setShut(problem.code === 'failed' ? `${problem.reason.charAt(0).toUpperCase()}${problem.reason.slice(1)}.` : problemText(problem, problem.name))
@@ -176,10 +291,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     setShut(null)
     setFolder(next)
     askedTargets.current = new Set()
-    if (other || next.select) {
-      select(next.select ? [next.select] : [], next.select)
+    const pick = next.select || opts.changed
+    if (other || pick) {
+      select(pick ? [pick] : [], pick ?? 0)
       revealRef.current = true
     }
+    if (other || change) setNaming(null)
     if (other) {
       if (listRef.current) listRef.current.scrollTop = 0
       setSaid(`${next.name}, ${count(arrange(next.items, sort, showHidden).length)}`)
@@ -212,6 +329,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       reads.current.last++
       finish()
       setMessage(null)
+      setNaming(null)
+      onMove(null)
       if (document.activeElement?.closest('[role="menu"]')) listRef.current?.focus()
       setMenu(null)
     } else {
@@ -220,7 +339,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     }
   }, [down])
   useLayoutEffect(() => {
-    if (held && !stripRef.current?.contains(document.activeElement)) listRef.current?.focus()
+    if (held && document.activeElement === document.body) listRef.current?.focus()
   })
 
   // Only this Mac's side: a server isn't asked each time the user comes back to Portty.
@@ -252,10 +371,10 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     revealRef.current = false
     const el = listRef.current
     if (!el || now < 0) return
-    const top = now * ROW_HEIGHT
+    const top = (now + shift) * ROW_HEIGHT
     if (top < el.scrollTop) el.scrollTop = top
     else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight
-  }, [now, folder])
+  }, [now, folder, naming])
 
   const path = heading ?? folder?.path ?? ''
   // A long path shows its end. In the next frame, because leaving the field scrolls it back to its start.
@@ -265,7 +384,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     return () => cancelAnimationFrame(frame)
   }, [typed, path])
 
-  const drawn = drawnRows(rows.length, view.top, view.height, now)
+  const drawn = drawnRows(rows.length, view.top - shift * ROW_HEIGHT, view.height, now)
   const drawnLinks = drawn.map((i) => rows[i]).filter((r) => r.kind === 'link').map((r) => r.id)
   const wanted = drawnLinks.join()
   const askTargets = useCallback(async (id: number, links: number[]) => {
@@ -332,8 +451,66 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     }
   }
 
+  // A folder that was read again without the item ends its new name.
+  useEffect(() => { if (naming?.item && !at.has(naming.item)) setNaming(null) }, [naming, at])
+  const startName = (item: number) => {
+    if (still || !folder || naming?.saving) return
+    if (item) {
+      select([item], item)
+      revealRef.current = true
+    } else listRef.current!.scrollTop = 0
+    setNaming({ item, saving: false })
+  }
+  const elsewhere = useRef(false) // the user left the field while its answer was on the way
+  const cancelName = () => {
+    if (naming?.saving) elsewhere.current = true
+    else setNaming(null)
+  }
+  const saveName = async (text: string) => {
+    if (!folder || !naming) return
+    const { item } = naming
+    const old = item ? rows[at.get(item)!] : null
+    if (text === '' || (old?.exact && text === old.name)) { setNaming(null); return }
+    const mine = { item, saving: true }
+    const settle = (to: Naming | null) => setNaming((n) => (n === mine ? to : n))
+    elsewhere.current = false
+    setNaming(mine)
+    const c = await (old ? RenameSFTPItem(tab, side, folder.id, item, text) : NewSFTPFolder(tab, side, folder.id, text)).catch(failure)
+    const { code } = c.problem
+    const stopped = code === 'moved_part' || code === 'may_be_moved'
+    if (code && !stopped) {
+      if (code !== 'cancelled' && !downRef.current) setMessage(nameProblem(c.problem, old && old.name))
+      settle(code === 'cancelled' || elsewhere.current ? null : { item, saving: false })
+      return
+    }
+    setMessage(null)
+    if (stopped) setHalfway({ name: c.problem.name, text: nameProblem(c.problem, old && old.name) })
+    else setHalfway((h) => (h?.name === old?.name ? null : h))
+    await goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: c.select })
+    settle(null)
+  }
+
+  // Moves items of the folder on show. Resolves to what is wrong with the target; all else is a message here.
+  const moveTo = async (items: SFTPItem[], to: SFTPTarget): Promise<string | null> => {
+    if (!folder || down || items.length === 0) return null
+    const c = await MoveSFTPItems(tab, side, folder.id, items.map((i) => i.id), to).catch(failure)
+    const { code } = c.problem
+    if (code === 'cancelled') return null
+    if (code === 'no_folder') return problemText(c.problem, c.problem.name)
+    if (code === 'into_itself') return "A folder can't be moved into itself."
+    const failed = c.failed || (code ? items.length : 0)
+    if (!downRef.current) setMessage(code ? moveProblem({ ...c, failed }, items.length, items[0].name) : null)
+    if (failed < items.length) await goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: 0 })
+    return null
+  }
+  const askMove = (items: SFTPItem[]) => {
+    if (!folder) return
+    onMove({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
+  }
+
   const folderMenu = (): ContextMenuItem[] => [
-    { label: 'Go to Folder…', hint: '⇧⌘G', onSelect: () => { fieldNext.current = true } },
+    { label: 'New Folder', hint: '⇧⌘N', onSelect: () => { next.current = () => startName(0) } },
+    { label: 'Go to Folder…', hint: '⇧⌘G', onSelect: () => { next.current = toField } },
     { label: showHidden ? 'Hide Hidden Files' : 'Show Hidden Files', hint: '⇧⌘.', onSelect: () => onShowHidden(!showHidden), separatorBefore: true },
     { label: 'Refresh', hint: '⌘R', onSelect: refresh },
   ]
@@ -353,7 +530,12 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         onSelect: () => void copy(), disabled: !copyable, describedBy: notNow, separatorBefore: true,
       })
     }
-    return [...menu, { ...paths, separatorBefore: true }].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
+    if (items.length === 1) menu.push({ label: 'Rename', hint: '↩', onSelect: () => { next.current = () => startName(one.id) }, separatorBefore: true })
+    menu.push({
+      label: items.length === 1 ? 'Move…' : `Move ${items.length.toLocaleString()} Items…`,
+      onSelect: () => { next.current = () => askMove(items) }, separatorBefore: items.length > 1,
+    })
+    return [...menu, paths].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
   }
 
   const clickRow = (e: React.MouseEvent, i: number) => {
@@ -382,6 +564,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
 
   // Takes only the keys it knows: a key it takes never reaches the menu bar.
   const onListKey = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return // the field of a name
     const take = () => { e.preventDefault(); return !still }
     if (isMenuKey(e)) {
       if (!take()) return
@@ -398,6 +581,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         } else if (key === 'g') {
           e.preventDefault()
           if (!down) toField()
+        } else if (key === 'n') {
+          if (take() && !e.repeat) startName(0)
         }
         return
       }
@@ -430,6 +615,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     } else if (key === 'Escape') {
       e.preventDefault() // else it ends full screen
       if (opening() || busy) cancel()
+    } else if (key === 'Enter' && !e.shiftKey && !e.altKey) {
+      if (take() && !e.repeat && chosen.length === 1) startName(chosen[0].id)
     } else if (key === ' ') {
       e.preventDefault() // else it scrolls; its meaning comes with Phase 31
     } else if ([...e.key].length === 1) {
@@ -523,21 +710,24 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           onChange={(e) => setTyped(e.target.value)}
           onKeyDown={onFieldKey}
         />
+        <button type="button" className="tab-bar__icon-button" aria-label="New Folder" title="New Folder" aria-disabled={down || undefined} aria-describedby={down ? notNow : undefined} onClick={(e) => { back(e); startName(0) }}>
+          <FolderPlusIcon aria-hidden="true" />
+        </button>
         <button type="button" className="tab-bar__icon-button" aria-label="Refresh" title="Refresh" aria-disabled={down || undefined} onClick={(e) => { refresh(); back(e) }}>
           <ArrowPathIcon aria-hidden="true" />
         </button>
       </div>
       {/* A held Return presses once. */}
       {strip && <div ref={stripRef} onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>{strip}</div>}
-      {message !== null && (
-        <div className="banner banner--warning" role="status">
+      {([[halfway?.text ?? null, () => setHalfway(null)], [message, () => setMessage(null)]] as const).map(([text, dismiss], i) => text !== null && (
+        <div key={i} className="banner banner--warning" role="status">
           <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
-          <span className="banner__message">{message}</span>
-          <button type="button" className="banner__dismiss" aria-label="Dismiss" onClick={() => { setMessage(null); listRef.current?.focus() }}>
+          <span className="banner__message">{text}</span>
+          <button type="button" className="banner__dismiss" aria-label="Dismiss" onClick={() => { dismiss(); listRef.current?.focus() }}>
             <XMarkIcon aria-hidden="true" />
           </button>
         </div>
-      )}
+      ))}
       <div className="sftp-columns" onContextMenu={barMenu}>
         {COLUMNS.map(({ key, label, className }) => {
           const on = sort.key === key
@@ -578,24 +768,31 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
             setMenu({ of: 'folder', x: e.clientX, y: e.clientY })
           }}
         >
-          <div className="sftp-list__rows" style={{ height: (rows.length + 1) * ROW_HEIGHT }}>
+          <div className="sftp-list__rows" style={{ height: (rows.length + 1 + shift) * ROW_HEIGHT }}>
+            {shift > 0 && (
+              <div className="sftp-row" style={{ top: 0 }}>
+                <FolderIcon className="sftp-row__icon sftp-row__icon--folder" aria-hidden="true" />
+                <NameField label="New folder name" name="untitled folder" select={15} saving={naming!.saving} onSave={(n) => void saveName(n)} onCancel={cancelName} />
+              </div>
+            )}
             {drawn.map((i) => {
               const item = rows[i]
               const Icon = item.kind === 'folder' ? FolderIcon : item.kind === 'link' ? LinkIcon : DocumentIcon
               const link = targets[item.id] === undefined ? 'link' : `link to ${targets[item.id]}`
+              const named = naming?.item === item.id
               const what = item.kind === 'folder' ? 'folder' : item.kind === 'link' ? link : `${size(item)}, modified ${shownDate(item.time)}`
               return (
                 <div
                   key={item.id}
                   id={rowId(item.id)}
                   className="sftp-row"
-                  role="option"
+                  role={named ? undefined : 'option'} // an option hides what is in it from VoiceOver
                   aria-selected={selected.has(item.id)}
                   aria-posinset={i + 1}
                   aria-setsize={rows.length}
                   aria-label={`${item.name}, ${item.exact ? '' : "this name has characters that can't be shown, "}${what}${side === 'server' ? `, permissions ${permissions(item.mode)}` : ''}`}
                   title={!item.exact ? ODD_NAME : item.kind === 'link' ? `${item.name}, ${link}` : item.name}
-                  style={{ top: i * ROW_HEIGHT }}
+                  style={{ top: (i + shift) * ROW_HEIGHT }}
                   onClick={(e) => clickRow(e, i)}
                   onDoubleClick={() => { if (!still) openItem(item) }}
                   onContextMenu={(e) => {
@@ -608,7 +805,9 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                   }}
                 >
                   <Icon className={`sftp-row__icon sftp-row__icon--${item.kind}`} aria-hidden="true" />
-                  <span className="sftp-row__name">{item.name}</span>
+                  {named
+                    ? <NameField label={`New name for ${item.name}`} name={item.exact ? item.name : ''} select={stem(item)} saving={naming.saving} onSave={(n) => void saveName(n)} onCancel={cancelName} />
+                    : <span className="sftp-row__name">{item.name}</span>}
                   <span className="sftp-row__detail sftp-col--modified">{shownDate(item.time)}</span>
                   <span className="sftp-row__detail sftp-col--size">{size(item)}</span>
                   {side === 'server' && <span className="sftp-row__detail sftp-col--permissions">{permissions(item.mode)}</span>}
@@ -627,7 +826,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
               </div>
             </div>
           </div>
-        ) : folder && rows.length === 0 && (
+        ) : folder && rows.length === 0 && !naming && (
           <div className="sftp-body__note">
             <p>{folder.items.length === 0 ? 'This folder is empty.' : 'This folder has only hidden items.'}</p>
             {folder.items.length > 0 && (
@@ -644,8 +843,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           invoker={listRef.current}
           onClose={() => {
             setMenu(null)
-            if (fieldNext.current) toField()
-            fieldNext.current = false
+            next.current?.()
+            next.current = null
           }}
           items={menu.of === 'items' ? itemsMenu(chosen) : folderMenu()}
         />

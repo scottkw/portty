@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import { CancelSFTPConnect, ConnectSFTP, ReconnectSFTP, type SFTPFolder, type SFTPState } from '../wailsjs/go/main/App'
-import { FilePane } from './FilePane'
+import { FilePane, type MoveRequest } from './FilePane'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
 import { TransferList } from './TransferList'
@@ -18,6 +18,8 @@ interface SftpTabProps {
   active: boolean
   /** Shows what of a folder's row wasn't copied. */
   onDetails: (row: number, name: string) => void
+  /** Asks where to move items of a pane; null takes the question back. */
+  onMove: (m: MoveRequest | null) => void
 }
 
 /** What a failed connection says: before and after ssh's own text. */
@@ -64,7 +66,7 @@ function LinkStrip({ tab, server, state }: { tab: string; server: string; state:
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onMove }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -106,7 +108,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails }: SftpTab
   }
   const failed = link === 'failed' ? failure(state!.error, server) : null
   const linkText = `${tab}-link`
-  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, notNow: link === 'up' ? undefined : linkText }
+  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, onMove, notNow: link === 'up' ? undefined : linkText }
   const touched = () => { busyRef.current = true }
 
   const panes = (

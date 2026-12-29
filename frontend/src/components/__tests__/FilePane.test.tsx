@@ -199,8 +199,8 @@ describe('FilePane: what it shows', () => {
     expect(row('a\\nb').title).toBe("This name has characters that can't be shown.")
     expect(row('a\\nb').getAttribute('aria-label')).toMatch(/^a\\nb, this name has characters that can't be shown, 4 KB, modified /)
     await rightClick(row('a\\nb'))
-    expect(menuItems()[1].getAttribute('aria-disabled')).toBe('true')
-    expect(menuItems()[1].title).toBe("This name has characters that can't be shown.")
+    expect(menuItems()[3].getAttribute('aria-disabled')).toBe('true')
+    expect(menuItems()[3].title).toBe("This name has characters that can't be shown.")
     await press('Escape')
     await press('c', cmd, list())
     expect(api.copy).not.toHaveBeenCalled()
@@ -1285,6 +1285,17 @@ describe('FilePane: new folder and rename', () => {
     dialog.remove()
   })
 
+  it('stays open and keeps the focus when the server connects', async () => {
+    await show()
+    await click(row('file2'))
+    await press('Enter')
+    await act(async () => { list().dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true })) })
+    await write('half')
+    await show({ link: 'up' })
+    expect(name()!.value).toBe('half')
+    expect(document.activeElement).toBe(name())
+  })
+
   it('leaves the keys of the field to the field', async () => {
     await show()
     await click(row('file2'))
@@ -1448,6 +1459,15 @@ describe('FilePane: new folder and rename', () => {
       await press('Enter')
       expect(says()).toEqual(["Couldn't rename “index.html”: you don't have permission. It's now called “index.html.01.portty-rename”."])
       expect(right().querySelector('[aria-selected="true"] .sftp-row__name')!.textContent).toBe(now.name)
+      // It is said until that item has another name, or the user dismisses it.
+      api.rename.mockResolvedValue({ ...DONE, select: LOGS.id })
+      for (const [which, left] of [[0, 1], [1, 0]]) {
+        await click(right().querySelectorAll<HTMLElement>('[role="option"]')[which])
+        await press('Enter')
+        await write('good')
+        await press('Enter')
+        expect(says()).toHaveLength(left)
+      }
     })
 
     it('says only that the link is lost for a change that it stopped, and takes no change until it is back', async () => {
@@ -1528,6 +1548,14 @@ describe('FilePane: Move…', () => {
     expect(message()).toBe(text)
     // Read again only when something was moved.
     expect(api.open.mock.calls.length - reads).toBe(answer.failed < which.length ? 1 : 0)
+  })
+
+  it('says that the folder can’t be read after a move', async () => {
+    await show()
+    const { move } = await ask('file2')
+    api.open.mockResolvedValue(no('failed', 'me', "it's no longer there"))
+    expect(await move('/x')).toBeNull()
+    expect(message()).toBe("Couldn't open “me”: it's no longer there.")
   })
 
   it('says it when the move doesn’t answer', async () => {

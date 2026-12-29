@@ -84,6 +84,8 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
+import { type MoveRequest } from './components/FilePane'
+import { MoveDialog } from './components/MoveDialog'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
@@ -280,6 +282,7 @@ function App(): React.ReactElement {
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string } | null>(null)
+  const [sftpMove, setSftpMove] = useState<MoveRequest & { tab: string } | null>(null)
   // The SFTP tab whose close waits for a yes, with its unfinished transfers.
   const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number } | null>(null)
   const sftpCloseRef = useRef(sftpClose)
@@ -768,6 +771,7 @@ function App(): React.ReactElement {
     removeTabState(id)
     setSftpStates((prev) => without(prev, sftp))
     setSftpDetails((prev) => (prev?.tab === sftp ? null : prev))
+    setSftpMove((prev) => (prev?.tab === sftp ? null : prev))
   }, [removeTabState])
 
   // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
@@ -1557,7 +1561,7 @@ function App(): React.ReactElement {
   const otherDialog = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
     sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
   otherDialogRef.current = otherDialog
-  const dialogOpen = otherDialog || sftpDetails !== null || sftpClose !== null
+  const dialogOpen = otherDialog || sftpDetails !== null || sftpMove !== null || sftpClose !== null
   const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
     const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
     return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
@@ -1969,7 +1973,8 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="sftp">
-                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} onDetails={(row, name) => setSftpDetails({ tab: id, row, name })} />
+                <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} onDetails={(row, name) => setSftpDetails({ tab: id, row, name })}
+                  onMove={(m) => setSftpMove((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
               </ErrorBoundary>
             </div>
           )
@@ -2051,6 +2056,7 @@ function App(): React.ReactElement {
         />
       )}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
+      {sftpMove && <MoveDialog {...sftpMove} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpMove(null)} />}
       <RegenerateKeyModal
         isOpen={sftpClose !== null && !showQuitModal && restartPrompt === 0}
         titleId="close-sftp-title"

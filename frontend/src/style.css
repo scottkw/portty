@@ -2385,6 +2385,9 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .sftp-question .new-session-modal__section-label {
   margin: 0 0 4px;
 }
+.sftp-question .dialog__error {
+  margin: 8px 0 0;
+}
 .sftp-question .settings-input {
   display: block;
   width: 100%;
@@ -2441,6 +2444,13 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre; /* two spaces in a name stay two */
+}
+.sftp-row__field {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  -webkit-user-select: text; /* the list has none */
+  user-select: text;
 }
 .sftp-row__detail {
   overflow: hidden;
