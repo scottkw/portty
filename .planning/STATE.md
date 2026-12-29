@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 28
 current_phase_name: SSH Terminal from Saved Connections
 status: executing
-stopped_at: Completed 27-04-PLAN.md; 27-05 waits for the owner (office Mac, VM password)
-last_updated: "2026-12-29T00:08:32.017Z"
+stopped_at: "Completed 28-01-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)"
+last_updated: "2026-12-29T00:36:20.805Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 28 planned; Phase 27 waits for the office Mac
-state_head: 0627f7e150470501fb64db05fe755b2ff3d87ae6
+state_head: ef4e1ba5dad6f094607fe5485d30e508345d76a1
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 12
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 28 (SSH Terminal from Saved Connections) — READY TO EXECUTE
-Plan: 1 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
+Plan: 2 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
 Last activity: 2026-12-28 — Phase 28 planned; Phase 27 waits for the office Mac
 
@@ -174,6 +174,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 27 P01 | 11min | 3 tasks | 10 files |
 | Phase 27 P02 | 12min | 4 tasks | 13 files |
 | Phase 27 P04 | 205min | 4 tasks | 16 files |
+| Phase 28 P01 | 37min | 4 tasks | 39 files |
 
 ## Accumulated Context
 
@@ -429,6 +430,8 @@ Recent decisions affecting current work:
 - [Phase 27]: The release certificate and its issuer (Developer ID G1) expire 2027-02-01; a new G2 certificate comes before the profiles, and the CI certificate secrets must be replaced before that date and before the first v3.0 tag (27-03 amendment)
 - [Phase 27]: Releases stay on GitHub's Macs (file checks stop a wrong profile; a surviving canary is reported); before each final release the candidate is opened in the VM with SIP on
 - [Phase 27]: macOS does not kill a profile of another App ID (27.3, SIP on): only verify-launch.sh --static refuses it, so 27-06 M-245 must not say it is killed
+- [Phase 28]: A session is locked (no path click, no port grant) unless its command is /bin/zsh; the lock comes from CLI, never from the SSH data
+- [Phase 28]: The ssh-run flags are a contract between builds: only add
 
 ### Pending Todos
 
@@ -608,8 +611,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-28T22:06:59.799Z
-Stopped at: Completed 27-04-PLAN.md; 27-03 still to be closed
+Last session: 2026-12-29T00:36:20.757Z
+Stopped at: Completed 28-01-PLAN.md; Phase 27 still open: 27-05 waits for the owner (office Mac, VM password)
 Resume file: None
 
 ## Operator Next Steps

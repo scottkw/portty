@@ -11,7 +11,7 @@
     {
       "number": "28",
       "name": "SSH Terminal from Saved Connections",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "29",
@@ -39,5 +39,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 2 of 6 · 0% · executing"
   },
-  "updated_at": "2026-12-29T00:08:32.056Z"
+  "updated_at": "2026-12-29T00:36:19.951Z"
 }

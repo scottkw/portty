@@ -140,11 +140,11 @@ Plans:
   4. The user can share an SSH tab to another Mac, a browser and the iPhone view, and reach it with `portty attach`, as with a shell. The share screen says that viewers get a shell on that server. (SSHT-03)
   5. A connection whose host, user or other field carries an `ssh` option, a shell command or a newline is refused when saved, and refused again at connect if the catalog file was edited by hand. File paths, `localhost` links and clipboard-read sequences printed by a server open nothing on the hosting Mac and read no viewer's clipboard. (CONN-05, SSHT-09)
 
-**Plans:** 6 plans
+**Plans:** 1/6 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 28-01-PLAN.md — One SSH tab end to end by config alias: supervisor, `POST /ssh-sessions`, forced options, hold on failure, locked on the hosting Mac (wave 1)
+- [x] 28-01-PLAN.md — One SSH tab end to end by config alias: supervisor, `POST /ssh-sessions`, forced options, hold on failure, locked on the hosting Mac (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 28-02-PLAN.md — `~/.ssh/config` hosts in the sidebar's Connections group, click to connect, sessions nested, End Session and Share wording (wave 2)
@@ -265,7 +265,7 @@ Plans:
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 27. Signing and iCloud Spike | v3.0 | 4/6 | In Progress | - |
-| 28. SSH Terminal from Saved Connections | v3.0 | 0/TBD | Not started | - |
+| 28. SSH Terminal from Saved Connections | v3.0 | 1/6 | In Progress | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 0/TBD | Not started | - |
 | 30. SFTP Browser and Transfers | v3.0 | 0/TBD | Not started | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/TBD | Not started | - |
