@@ -139,6 +139,7 @@ Nothing else happens; the file stays selected.
 | Case | Text | Button |
 |------|------|--------|
 | No access, link lost, disk error | **Couldn't open “{name}”: {reason}.** | |
+| The window's protection against foreign pages is missing | **Couldn't open “{name}”: Portty's window isn't protected. Restart Portty.** | |
 | Over 20 MB | **“{name}” is {size}. Portty opens files up to 20 MB. Download it instead.** | |
 | Text over 1 MB | **“{name}” is {size}, too large for Portty's editor.** | **Open in {app}** |
 | Text, but not UTF-8 | **“{name}” isn't UTF-8 text, so Portty's editor could damage it.** | **Open in {app}** |
@@ -269,7 +270,7 @@ The text is a text area named **{name}, {path} on {server}**; read-only is annou
 
 ### The row in the bottom list
 
-Files open in a Mac app are rows at the top of 30's bottom list, above the transfers. `PencilSquareIcon` (accessible text **Open in {app}**), name with the path in `title`, state, buttons. One row per edit, each with its own state; two edits of one file are told apart by their date.
+Files open in a Mac app are rows at the top of 30's bottom list, above the transfers. `PencilSquareIcon` (accessible text **Open in {app}**), name with the path in `title`, state, buttons. One row per edit, each with its own state; when a file has two, each name's `title` adds **, edited {date}**.
 
 | State | Text | Bar | Buttons |
 |-------|------|-----|---------|
@@ -295,7 +296,7 @@ Files open in a Mac app are rows at the top of 30's bottom list, above the trans
 `{app}` may have a copy open long after Portty stopped watching it, so Portty never removes one by itself, not even an unchanged one.
 
 - Copies that are no longer watched are compared again at start, when an SFTP tab to that server opens, and when that file is opened. A changed one is a kept edit (section 8). An unchanged one isn't shown.
-- Nothing is ever downloaded over a copy. **Open in {app}** uses the old copy again if it equals the server's file, which then becomes its baseline, and otherwise makes a new one beside it.
+- Nothing is ever downloaded over a copy, and an unchanged old one is never used again: **Open in {app}** makes a new one beside it. The same copy opens again only for a file still open there, or to go on with its edit (section 8).
 - Unchanged copies can add up. They go only by **Remove Copies…** in Settings, below (default).
 
 ### Portty isn't in front
@@ -307,7 +308,7 @@ A failed upload or an open question would go unseen while the user looks at `{ap
 | Failed | **“{name}” wasn't uploaded** | **Your edit is kept on this Mac. Open Portty to upload it again.** |
 | Question | **“{name}” needs an answer** | **It isn't uploaded yet. Open Portty to answer.** |
 
-No path, server or reason in it. Nothing for successful uploads.
+No path, server or reason in it. Nothing for successful uploads. A click only brings Portty to the front.
 
 ### Can't open: pane message, no other app is used instead
 
@@ -317,20 +318,24 @@ No path, server or reason in it. Nothing for successful uploads.
 | No default app for text | **This Mac has no app for text files. Choose one in Settings.** | **Settings…** |
 | App doesn't start | **Couldn't open “{name}” in {app}: {reason}.** | |
 | Not text | **“{name}” isn't a text file. Download it to open it on this Mac.** | |
+| `.html` or `.htm` in TextEdit, if fact 6 shows that it rewrites them | **TextEdit shows “{name}” as a web page and would rewrite it. Edit it in Portty, or choose another app in Settings.** | **Settings…** |
 | Read-only on the server | **The server doesn't let you change “{name}”. Double-click opens it for reading.** (SVG and Markdown: **Choose Edit to read it as text.**) | |
 | Name this Mac can't use | **This Mac can't use the name “{name}”. Rename it on the server first.** | |
-| Open in the built-in editor with changes | **“{name}” is open in Portty with changes. Save or close it first.** | |
+| Open in the built-in editor with changes | **“{name}” is open in Portty with changes. Save or close it first.** | **Show** |
+| Has an edit from the built-in editor, without a tab | **“{name}” has an edit from Portty's editor that isn't uploaded. Upload or discard it first.** | **Show** |
 
-Without changes the built-in tab closes and the file opens in `{app}`. An upload or a question still open counts as changes.
+Without changes the built-in tab closes and the file opens in `{app}`. An upload or a question still open counts as changes. An edit is never carried from one editor to the other.
 
-The other way round, opening a file in the built-in editor while it is open in the Mac app gives a pane message. A preview of it opens as usual.
+The other way round, opening a file in the built-in editor while it is open in the Mac app, or has an edit from there, gives a pane message with the button **Show**. A preview of it opens as usual.
+
+**Show** goes to what has the edit: its editor tab; for an edit that waits to be uploaded or discarded, the dialog of section 8, which lists it whatever tab or connection it came from; else the SFTP tab with its row.
 
 | Row shows | Text |
 |-----------|------|
-| **Stop Uploading** | **“{name}” is open in {app}. Choose Stop Uploading below first.** |
+| **Stop Uploading** | **“{name}” is open in {app}. Choose Stop Uploading in its row first.** |
 | Opening, Uploading | **Portty is still working on “{name}” for {app}. Try again in a moment.** |
 | Waiting for your answer | **Answer the question about “{name}” first.** |
-| Not uploaded | **“{name}” has an edit from {app} that isn't uploaded. Upload or discard it below first.** |
+| Not uploaded, or kept edit | **“{name}” has an edit from {app} that isn't uploaded. Upload or discard it first.** |
 
 ### Settings
 
@@ -398,7 +403,9 @@ Tab button, menu or ⌘W.
 | Waiting for your answer | **Portty needs an answer before it can upload them.** Then as above from **Portty can keep** | the same |
 | Uploading | **The upload isn't finished. It goes on if you close the tab, and Portty keeps your changes on this Mac until it's done.** | **Cancel** · **Keep for Later** |
 
-**Save** closes the tab once the upload is confirmed; if it fails or needs an answer the tab stays. After **Keep for Later** a running upload ends normally; once it is confirmed and nothing newer was typed, nothing is kept. Until then the edit has a row in the SFTP tab's bottom list, with section 5's **Uploading…**, **Waiting for your answer** or **Not uploaded** states and buttons, and its question opens there.
+If the server's file may be cut short, each of these texts adds **The file on the server may be cut short.**
+
+**Save** closes the tab once the upload is confirmed; if it fails or needs an answer the tab stays. After **Keep for Later** a running upload ends normally; once it is confirmed and nothing newer was typed, nothing is kept. Until then the edit has a row in the SFTP tab's bottom list, its icon named **Edit of {name}**, with section 5's **Uploading…**, **Waiting for your answer** or **Not uploaded** states and buttons, and its question opens there. Get Server's Version then opens an editor tab. If newer text is left after the upload, the row becomes section 5's **Kept edit** row.
 
 ---
 
@@ -412,6 +419,7 @@ The edit is always on this Mac first. The server's file stays whole, except when
 |------|------|--------|
 | Upload failed | **Not uploaded: {reason}. Your edit is kept on this Mac.** | **Upload Again** |
 | Stopped while writing into the file | **Not uploaded: {reason}. The file on the server is cut short until you upload again. Your edit is kept on this Mac.** | **Upload Again** |
+| The connection was changed to another server | **Not uploaded: this connection leads to another server now. Your edit is kept on this Mac.** | **Upload Again** |
 | Link lost | **SSH connection lost. You can go on editing. Saves are uploaded after you reconnect.** | **Reconnect** |
 | Can't reconnect (connection deleted) | **SSH connection lost, and this tab can't reconnect. Close it to keep your changes for later.** Without changes only the first half | |
 | Safety copy fails | **Portty can't keep a safety copy on this Mac: {reason}. Save soon.** | |
@@ -420,6 +428,7 @@ The edit is always on this Mac first. The server's file stays whole, except when
 - After **Reconnect**, everything saved while the link was down is uploaded by itself, after the changed-on-server check (default). You already pressed save. Transfers still wait for **Retry Failed**.
 - After a write that stopped partway, the changed-on-server question is skipped only if the server's content is exactly the beginning of what Portty was writing. Anything else is asked about.
 - Mac app rows: **Not uploaded: the connection was lost**, then the same.
+- An edit belongs to the server it came from. If its connection leads to another one now, Portty neither reads nor writes there, also for kept edits and Mac app rows. **Save a Copy…** and **Discard…** in section 8 remain, and **Upload Again** works once the connection leads back.
 - No automatic retry for other failures.
 
 **Safety copy:** what is typed in the built-in editor is kept on this Mac within a second of the last key, and every 5 seconds while typing goes on. Before a tab closes, Portty quits or an update installs, it is written once more and Portty waits for the result. Nothing is shown for it.
@@ -452,17 +461,17 @@ Title **Edits Not on the Server**. Text **They stay on this Mac until you upload
 |--------|------|
 | **Upload** | Closes the dialog and goes to the server's SFTP tab, or opens one and signs in as usual. The row shows the upload; section 6 asks where needed. After success the row goes, and the copy too unless it was made for a Mac app. Not shown when the connection was deleted |
 | **Save a Copy…** | Mac's save panel. The file is marked "from the internet" and has no execute permission. The entry stays. **Saved as “{copy}”.** / **Couldn't save the copy: {reason}.** |
-| **Discard…** | `RegenerateKeyModal`, destructive. **Discard your edit of “{name}”?** · **Your changes from {date} are deleted from this Mac. The file on the server stays as it is. This can't be undone.** Made for a Mac app: **If it's still open in {app}, close it there without saving.** · **Cancel** (focused), **Discard Edit** (**Discarding…**) |
+| **Discard…** | `RegenerateKeyModal`, destructive. **Discard your edit of “{name}”?** · **Your changes from {date} are deleted from this Mac. The file on the server stays as it is. This can't be undone.** Made for a Mac app: **If it's still open in {app}, close it there without saving.** When it applies: **The file on the server may be cut short.** · **Cancel** (focused), **Discard Edit** (**Discarding…**) |
 
 An edit open in a built-in tab isn't listed; the tab shows it.
 
 ### Opening a file that has one
 
-Asked by whatever would open it for editing. For SVG and Markdown that is only **Edit** and **Open in {app}**: the preview opens and shows the server's version.
+Asked when the edit comes from the editor that would open the file; for one from the other editor section 5's message comes instead. For SVG and Markdown that is only **Edit** and **Open in {app}**: the preview opens and shows the server's version.
 
 - Title **“{name}” has an edit that isn't on the server**
 - **It was kept on this Mac on {date}. Open it to go on where you stopped. To start from the server's version, discard the edit first.**
-- **Cancel** · **Open My Edit** (primary, focused: it changes nothing). It opens where the user asked, as **Edited** or, in the Mac app, with a **Not uploaded** row. The built-in editor opens the content of a copy made for a Mac app, never the copy itself: **Don't Save** then only takes that content off the list, and the copy stays (section 5).
+- **Cancel** · **Open My Edit** (primary, focused: it changes nothing). It opens as **Edited**, or in the Mac app as the same copy, with a **Not uploaded** row.
 - Several edits of one file, or a copy that can't be read: the text is **There are {n} edits. Upload or discard them until one is left.** or **Portty can't read the copy kept on this Mac: {reason}.** Buttons **Cancel** (focused) · **Show…**, which opens the dialog.
 
 ---
@@ -475,15 +484,16 @@ Texts join 30's questions; there is never a second dialog. With nothing edited a
 |-------|-------------|---------|
 | Close SFTP tab | **{n} files are open in {app}. After closing, later saves there stay on this Mac.** (different apps: **in other apps**) · **{n} files have edits that aren't on the server. They're kept on this Mac, and you can upload them later.** | **Keep Open** (focused, Esc), **Close Tab**; with unfinished transfers 30's **Cancel Transfers and Close** |
 | Quit | **{n} files have edits that aren't on the server. Quit Everything keeps them on this Mac for later.** · **{n} files are open in other apps. After Quit Everything, later saves there stay on this Mac.** | Unchanged; **Keep Running** has the focus |
-| Update, before the install starts | **{n} files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.** · **{n} files are open in other apps. After the restart, later saves there stay on this Mac.** | **Not Now** (default, Esc), **Install and Restart**; with transfers 30's button |
+| Update, before the install starts | **{n} files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.** · **{n} files are open in other apps. After the restart, later saves there stay on this Mac.** | **Not Now** (default), **Install and Restart**; with transfers 30's button |
 | Logout, restart, shutdown, SIGTERM | No question. At most the last seconds of typing are missing | |
 | Delete Connection | **{n} edits for this server aren't uploaded. They stay on this Mac, but Portty can't upload them any more.** | Unchanged |
 
 - Unsaved text, a running upload and an unanswered question all count as edits that aren't on the server. A file both open in an app and not uploaded counts in both lines.
 - The safety copies are written before the question opens. If one can't be, the text says instead: **{n} edits can't be kept on this Mac: {reason}. They are lost if you go on.** **Close Tab** then has the destructive look; the quit dialog and the update's native alert look as always, and **Keep Running** and **Not Now** stay the defaults.
-- While Portty is writing into a file on the server, add: **Portty is writing into “{name}” right now. If you go on, that file stays cut short until you upload again.** In the quit question: **Quit Everything now leaves that file cut short until you upload again.**
+- Close SFTP tab, when it applies: **The file on the server may be cut short.** If the question is about several files, one line for each such file with its name in front: **“{name}”: The file on the server may be cut short.**
+- While Portty is writing into a file on the server, add: **Portty is writing into “{name}” right now. If you go on, that file stays cut short until you upload again.** The quit question says instead: **Portty is writing into “{name}” right now. Quit Everything leaves that file cut short until you upload again.**
 - **Quit GUI Only** hides the window: saves in Mac apps are still uploaded, and questions wait, with the notification.
-- Moving Portty to Applications asks the update's question too. A save after the install began stays on this Mac and is listed after the restart.
+- Moving Portty to Applications says nothing about edits; they are listed afterwards. A save after an install began stays on this Mac and is listed after the restart.
 
 ---
 
@@ -528,7 +538,7 @@ Colours, line numbers, go to line, replace, search patterns, automatic indent, c
 - Bindings take the tab and the entry ID, or an edit's ID; never a path or an app from the page.
 - Opening returns the kind, or a refusal code with a size; for text also: may it be written to.
 - Per edit: ID, shown name, path, connection, app or built-in, state, reason code, date, consent to in-place writing (while open). States live in Go: the quit and update questions need the counts there.
-- Also per edit, on disk before the file opens or an upload starts, so it survives a restart: the **baseline** (hash of the server's content last opened or uploaded; an upload changes it only when confirmed); the hash of the copy that needs no listing (last opened, uploaded or put in Downloads); and, until an upload is confirmed, what is being sent and whether it is written into the file. Writing into a file goes from front to back, or the "beginning of" check in section 7 fails.
+- Also per edit, on disk before the file opens or an upload starts, so it survives a restart: the **baseline** (hash of the server's content last opened or uploaded; an upload changes it only when confirmed); the hash of the copy that needs no listing (last opened, uploaded, or put in Downloads); which server it came from; and, until an upload is confirmed, what is being sent and whether it is written into the file. Writing into a file goes from front to back, or the "beginning of" check in section 7 fails.
 - `PreviewPanel` is mounted only while visible. An editor must stay mounted and hidden instead, or its undo is gone. `retryInit` replaces the tab list and must not drop editor tabs.
 - The close question sits where 30 puts its own: before `removeTabState` in `closeTab` and in the ⌘W handler.
 - `App.tsx` derives `sessionTabId` from a preview's owner; SFTP owners and editor tabs need the same treatment. The `.banner-stack` condition must include the start banner.
