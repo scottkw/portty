@@ -59,10 +59,10 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 - check=unattended-passphrase item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
 - check=unattended-key item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
 - check=unattended-update item=M-265 result=PASS evidence=evidence/vm-secrets.log note=all three kinds in new tabs and in tabs from before; also a helper that started after the app was replaced
-- check=look-light item=M-266 result=PENDING evidence=- note=-
-- check=look-dark item=M-266 result=PENDING evidence=- note=-
-- check=look-phone item=M-266 result=PENDING evidence=- note=-
-- check=banner-resize item=M-266 result=PENDING evidence=- note=-
+- check=look-light item=M-266 result=PASS evidence=evidence/vm-look.log note=as in UI-SPEC after two fixes (0adf59c0, 6b3121b2)
+- check=look-dark item=M-266 result=PASS evidence=evidence/vm-look.log note=as in UI-SPEC; also the sheet in the shortest window
+- check=look-phone item=M-266 result=PASS evidence=evidence/vm-look.log note=Safari at 390 points, Light and Dark; the touch size of the button is owner-iphone
+- check=banner-resize item=M-266 result=PASS evidence=evidence/vm-look.log note=the whole program stays visible and nothing is typed into it; vim takes the new size with the next key, as with every banner of Portty
 - check=owner-iphone item=M-259 result=PENDING evidence=- note=-
 - check=owner-other-mac item=M-259,M-261 result=PENDING evidence=- note=-
 - check=owner-sleep item=M-258 result=PENDING evidence=- note=-

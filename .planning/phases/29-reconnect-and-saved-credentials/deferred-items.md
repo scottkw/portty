@@ -4,4 +4,4 @@
 
 ## Seen in 29-06, not from this phase
 
-- **A full-screen program started by a small viewer shows short in a bigger one.** `vim` started from `portty attach` at 80x24, then the same tab opened for the first time in the app: the app shows lines 13 to 36 and an empty rest until the next key or click redraws it. `vim` itself knows the new size (35 rows). The same without any banner. Seen on 2.9.5 with an SSH tab; a local shell was not tried.
+- **A full-screen program keeps its size until someone types.** Opening a tab, or a banner that comes or goes, doesn't change the size a program has (the rule of v1.0, INPT-06: only typing, a window resize or a zoom takes the size). The app scales the picture to fit; if the program is smaller than the window, the rest stays empty. Seen with `vim`: started from `portty attach` at 80x24 it shows 24 rows in the app, and after a banner has left two rows stay empty, both until the next key. Not a defect of this phase; worth a thought if it annoys.

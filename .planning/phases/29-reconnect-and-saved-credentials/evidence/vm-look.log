@@ -1,0 +1,38 @@
+Phase 29, plan 06, task 4 (M-266). portty-test, 2026-12-29, times are guest UTC, window 1024 points wide on a 1024x768
+screen with scrollbars always shown. Compared with 29-UI-SPEC.md. The screenshots stay outside the repository.
+
+fixes made on the way:
+  0adf59c0  "disconnected" on the selected row was dark on blue; now as bright as the row's name.
+  6b3121b2  In Edit Connection, once the saved line made the sheet scroll, the scrollbar covered the right edge of the
+            fields and of Remove until the next click. Now it stands beside them. Looked at again in Light and Dark on the
+            final build.
+
+== look-light ==
+"SSH connection lost." with Reconnect; "SSH connection lost. This tab can't reconnect." without a button.
+The question for a password, a passphrase, a key with its passphrase, all three, and Replace; with a session name of 60
+characters it takes two lines, the buttons stay whole.
+After the answer: "Saved in the Keychain on this Mac."; "Couldn't save: the Keychain on this Mac is locked. Unlock it,
+then try again." as a warning with the button.
+Sheet: Offer to save as Passwords, Passwords and Key, Never, each with its own line; saved line with all three kinds and
+Remove...; "Nothing is saved for this connection."; both confirms.
+Sidebar: "A se... disconnected" with the Shared icon beside it; "deleted" on the connection's row.
+
+== look-dark ==
+The same: both lost banners, the question for a password, a key and all three (60-character name), Saved, the locked
+warning, the sheet with the three kinds, after an edit and with nothing saved, both confirms, the sidebar row. The passphrase alone and
+Replace were seen in Light only; they are the same banner with other words.
+Shortest window (633 points): the sheet keeps its buttons, its body scrolls, the saved line, Remove... and the last line
+can be reached.
+
+== look-phone ==
+Safari at 390 points, Light and Dark: one line, "SSH connection lost." and Reconnect, nothing wider than the page.
+Light: rgb(11,79,156) on rgb(232,241,252); Dark: rgb(156,203,255) on rgb(31,42,58). The 44-point button needs a touch device
+(owner-iphone).
+
+== banner-resize ==
+top (started before the tab was opened in the app): the question pushes the terminal down and the whole of top is shown a
+little smaller; after x at full size again.
+vim, typed in the app while the question was up: 35 rows. x pressed: the whole of vim stays visible, two rows below it stay
+empty; the next key gives vim 37 rows and it draws them. Nothing was typed into either program by the banner.
+That a program gets the new size with the next key, not at once, is Portty's rule since v1.0 (INPT-06: a banner never
+takes the size); the same without any banner.

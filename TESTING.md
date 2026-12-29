@@ -3301,7 +3301,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. In Light and Dark: the save banner, the question, the sheet's Offer to save field and saved line, the Remove and Delete confirms, and the sidebar word for a lost tab.
   2. The banner at iPhone size. Make the question appear while `vim` or `top` runs.
   PASS when: everything matches 29-UI-SPEC.md, nothing is cut off without a way to read it, and the full-screen program is not covered in a way that loses input or content.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS in Light and Dark and at 390 points in Safari, after 0adf59c0 and 6b3121b2 (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ appearance, real layout and a full-screen program in the real window.
 
 ---
