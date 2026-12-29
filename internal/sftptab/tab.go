@@ -850,6 +850,8 @@ func reason(err error) string {
 		return "you don't have permission"
 	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
 		return errFull.Error()
+	case errors.Is(err, syscall.EILSEQ):
+		return "this Mac can't use the name. Rename it on the server first"
 	case errors.As(err, &no):
 		return no.Error()
 	}

@@ -1,6 +1,8 @@
 package sftptab
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -78,12 +80,17 @@ func TestNames_KeepBoth(t *testing.T) {
 		ext:                               ext[:253] + " 2",
 		"a" + ext[:254]:                   ("a" + ext)[:253] + " 2",
 	} {
-		if got, err := keepBoth(dst, name); err != nil || got != want {
+		if got, err := keepBoth(t.Context(), dst, name); err != nil || got != want {
 			t.Errorf("%.20q (%d): %q, %v; want %q", name, len(name), got, err, want)
 		}
 	}
-	if _, err := keepBoth(dst, "../x"); err == nil {
+	if _, err := keepBoth(t.Context(), dst, "../x"); err == nil {
 		t.Error("a name that leads out of the folder")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := keepBoth(ctx, dst, "x"); !errors.Is(err, context.Canceled) { // a server can say that all are taken
+		t.Error(err)
 	}
 }
 

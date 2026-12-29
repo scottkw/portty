@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"context"
 	"crypto/rand"
 	"fmt"
 	"path"
@@ -70,12 +71,12 @@ func partName(name string) string {
 }
 
 // keepBoth is name with a space and the lowest number from 2 that is free in dst.
-func keepBoth(dst place, name string) (string, error) {
+func keepBoth(ctx context.Context, dst place, name string) (string, error) {
 	ext := path.Ext(name)
 	if strings.Trim(strings.TrimSuffix(name, ext), ".") == "" {
 		ext = "" // the dot of .env
 	}
-	for n := 2; ; n++ {
+	for n := 2; ctx.Err() == nil; n++ { // a server can say that every name is taken
 		number := " " + strconv.Itoa(n)
 		if len(number)+len(ext) >= maxName {
 			ext = ""
@@ -87,4 +88,5 @@ func keepBoth(dst place, name string) (string, error) {
 			return "", err
 		}
 	}
+	return "", ctx.Err()
 }
