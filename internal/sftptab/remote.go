@@ -7,6 +7,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"unicode"
 
 	"github.com/pkg/sftp"
@@ -15,12 +17,49 @@ import (
 // remote is the server's side, over one SFTP connection. A call can hang for as
 // long as the server likes, also in its write; the pane leaves it, and the end
 // of the connection ends it.
-type remote struct{ client *sftp.Client }
+type remote struct {
+	client *sftp.Client
+	// first is the first file made here, as the server made it: it shows the
+	// server's umask, and which owner number is the signed-in user's.
+	first *atomic.Pointer[fs.FileInfo]
+}
 
 // newRemote starts SFTP on conn, which leads to a server.
 func newRemote(conn io.ReadWriteCloser) (remote, error) {
 	client, err := sftp.NewClientPipe(conn, conn)
-	return remote{client}, err
+	return remote{client, new(atomic.Pointer[fs.FileInfo])}, err
+}
+
+// open opens a file for reading.
+func (r remote) open(path string) (serverFile, error) {
+	f, err := r.client.Open(path)
+	return serverFile{f, false}, said(err)
+}
+
+// serverFile is an open file of the server, with its errors as the panes know them.
+type serverFile struct {
+	*sftp.File
+	flushes bool
+}
+
+func (f serverFile) Stat() (fs.FileInfo, error) {
+	info, err := f.File.Stat()
+	return info, said(err)
+}
+
+func (f serverFile) Close() error { return said(f.File.Close()) }
+
+// Sync puts the file on the server's disk, where the server offers that.
+func (f serverFile) Sync() error {
+	if !f.flushes {
+		return nil
+	}
+	return said(f.File.Sync())
+}
+
+func (r remote) flushes() bool {
+	version, ok := r.client.HasExtension("fsync@openssh.com")
+	return ok && version == "1"
 }
 
 // home is where the server puts a new connection, as a full path whatever it says.
@@ -73,7 +112,9 @@ func said(err error) error {
 	switch {
 	case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
 		return err
-	case errors.Is(err, sftp.ErrSSHFxConnectionLost):
+	case errors.Is(err, sftp.ErrSSHFxConnectionLost),
+		// What was sent last can find the pipe closed before the library knows.
+		errors.Is(err, io.ErrClosedPipe), errors.Is(err, fs.ErrClosed), errors.Is(err, syscall.EPIPE):
 		return errLost
 	}
 	text := err.Error()
@@ -86,7 +127,19 @@ func said(err error) error {
 			}
 		}
 	}
-	return errors.New("the server said “" + plain(text) + "”")
+	return serverSaid(plain(text))
+}
+
+// serverSaid is an error only the server has words for.
+type serverSaid string
+
+func (s serverSaid) Error() string { return "the server said “" + string(s) + "”" }
+
+// answered reports whether err is the server's own answer to a request. After any
+// other error the request may have been carried out.
+func answered(err error) bool {
+	var status *sftp.StatusError
+	return errors.As(err, &status) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)
 }
 
 // plain is another's words for one line of Portty's own.

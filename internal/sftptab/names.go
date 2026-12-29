@@ -41,3 +41,7 @@ func shown(name string) (s string, exact bool) {
 	}
 	return b.String(), exact
 }
+
+func partName(name string) string { return "" }
+
+func keepBoth(dst place, name string) (string, error) { return "", nil }

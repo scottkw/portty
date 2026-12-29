@@ -151,10 +151,15 @@ func Verify(ctx context.Context, run Runner, path, teamID, assetName string, now
 	return nil
 }
 
+// QuarantineAttr is the attribute macOS keeps the flag of a download in.
+const QuarantineAttr = "com.apple.quarantine"
+
+// QuarantineFlag is its text for a file downloaded by Portty at now.
+func QuarantineFlag(now time.Time) string { return fmt.Sprintf("0081;%x;Portty;", now.Unix()) }
+
 // Quarantine flags path as downloaded by Portty at now, the way a browser would.
 func Quarantine(ctx context.Context, run Runner, path string, now time.Time) error {
-	flag := fmt.Sprintf("0081;%x;Portty;", now.Unix())
-	_, err := run(ctx, "/usr/bin/xattr", "-w", "com.apple.quarantine", flag, path)
+	_, err := run(ctx, "/usr/bin/xattr", "-w", QuarantineAttr, QuarantineFlag(now), path)
 	return err
 }
 

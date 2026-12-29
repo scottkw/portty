@@ -1,6 +1,13 @@
 package sftptab
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestNames_Shown(t *testing.T) {
 	for _, c := range []struct {
@@ -34,6 +41,72 @@ func TestNames_Usable(t *testing.T) {
 	} {
 		if got := usable(name); got != want {
 			t.Errorf("usable(%q) = %v", name, got)
+		}
+	}
+}
+
+func TestNames_KeepBoth(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	dst, err := openMacPlace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.close()
+	for _, taken := range []string{"docs 2", "docs 3", "docs 5", "Notes 2.TXT"} {
+		write(t, filepath.Join(dir, taken), "")
+	}
+	if err := os.Symlink("nowhere", filepath.Join(dir, "link 2")); err != nil {
+		t.Fatal(err)
+	}
+	ext := "." + strings.Repeat("x", 254)
+	for name, want := range map[string]string{
+		"report.pdf":                      "report 2.pdf",
+		"docs":                            "docs 4",
+		"notes.txt":                       "notes 3.txt", // this disk doesn't tell capitals apart
+		"link":                            "link 3",      // it leads nowhere, but it is there
+		".env":                            ".env 2",
+		"site.tar.gz":                     "site.tar 2.gz",
+		"end.":                            "end 2.",
+		"...":                             "... 2",
+		"..a":                             "..a 2",
+		"a 2.txt":                         "a 2 2.txt",
+		strings.Repeat("a", 251) + ".txt": strings.Repeat("a", 249) + " 2.txt",
+		strings.Repeat("é", 125) + ".txt": strings.Repeat("é", 124) + " 2.txt",
+		strings.Repeat("日", 85):           strings.Repeat("日", 84) + " 2",
+		strings.Repeat("👩", 63):           strings.Repeat("👩", 63) + " 2",
+		ext:                               ext[:253] + " 2",
+		"a" + ext[:254]:                   ("a" + ext)[:253] + " 2",
+	} {
+		if got, err := keepBoth(dst, name); err != nil || got != want {
+			t.Errorf("%.20q (%d): %q, %v; want %q", name, len(name), got, err, want)
+		}
+	}
+	if _, err := keepBoth(dst, "../x"); err == nil {
+		t.Error("a name that leads out of the folder")
+	}
+}
+
+func TestNames_Part(t *testing.T) {
+	t.Parallel()
+	form := regexp.MustCompile(`(?s)^\.(.*)\.[0-9a-f]{16}\.portty-part$`)
+	for name, want := range map[string]string{
+		"index.html":                "index.html",
+		".env":                      ".env",
+		strings.Repeat("a", 255):    strings.Repeat("a", 225),
+		strings.Repeat("é", 127):    strings.Repeat("é", 112),
+		strings.Repeat("日", 85):     strings.Repeat("日", 75),
+		strings.Repeat("👩", 63):     strings.Repeat("👩", 56),
+		"caf\xE9":                   "caf\xE9",
+		strings.Repeat("\xE9", 255): strings.Repeat("\xE9", 225),
+	} {
+		part := partName(name)
+		m := form.FindStringSubmatch(part)
+		if m == nil || m[1] != want || len(part) > 255 || !usable(part) || utf8.ValidString(name) != utf8.ValidString(part) {
+			t.Errorf("%.20q (%d): %q (%d)", name, len(name), part, len(part))
+		}
+		if partName(name) == part {
+			t.Error("the same name twice")
 		}
 	}
 }
