@@ -134,7 +134,7 @@ Remarks for Phase 32:
 - After the office probe started, everything was there within about 3 minutes, the Keychain items first. That is one start on one day with both Macs awake; nothing here says how long it takes after a day apart.
 - The change notification was seen on home for key-value data (`changedKeys` named the office keys). The office record shows none.
 - Not tested: a value changed on both Macs at once, deletion on one Mac, iCloud Drive or Passwords turned off, a Mac that wakes after a long sleep, the real App ID.
-- Whether iCloud Drive and Passwords were on was not asked again: both stores synced. The office Mac's macOS version is not recorded; it is older than 27.3.
+- Whether iCloud Drive and Passwords were on was not asked again: both stores synced. The office Mac runs macOS 27.2, home 27.3.1.
 - **Found on the way:** the first probe copy had this Mac's macOS as its minimum, because its build set none, and the office Mac refused it. Portty's own builds set 14.0 and check it (REL-01).
 
 ## Resume

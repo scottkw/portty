@@ -29,7 +29,7 @@ completed: 2026-12-29
 - **The first probe copy didn't open on the office Mac.** Its build set no minimum macOS, so it needed the 27.3 of the Mac that built it. `build.sh` now sets and checks macOS 14; the copy was notarized again. The VM rehearsal could not find this, because the guest also runs 27.3.
 - Step 7's command was first pasted without its quotes; repeated with them.
 - The window was read about 10 minutes after the start, not 15: a pass with an echo is conclusive at any time, only a miss needs the wait.
-- The iCloud switches were not asked for again after both stores had synced. The office Mac's macOS version is not recorded.
+- The iCloud switches were not asked for again after both stores had synced. The office Mac runs macOS 27.2.
 
 ## Commits
 - 992b0db5 (build for macOS 14), the docs commit with this file (results), and the VM commits of 2026-12-28
