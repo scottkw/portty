@@ -294,7 +294,7 @@ The current row is always drawn, even when it is scrolled out of view. Opening a
 
 ### Buttons
 
-Left title row: **Upload**. Right: **Download**. `.button.button--secondary`, 24px high as in Settings rows; Return and Space work. They copy the pane's selected items into the folder shown in the other pane; `title` **Copy the selected items to {path}**. `aria-disabled` when nothing copyable is selected or the server isn't connected.
+Left title row: **Upload**. Right: **Download**. `.button.button--secondary`, 24px high as in Settings rows; Return and Space work. They copy the pane's selected items into the folder shown in the other pane; `title` **Copy the selected items to {path}**. `aria-disabled` when nothing copyable is selected, the server isn't connected, or the other pane is opening another folder: its path field already shows that one. Reading a folder again changes nothing. For VoiceOver the last case says **The other pane hasn't opened its folder yet.**
 
 ### What is copied
 

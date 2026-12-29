@@ -163,7 +163,9 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, as
   }
   const failed = link === 'failed' ? failure(state!.error, server) : null
   const linkText = `${tab}-link`
-  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, onAsk, notNow: link === 'up' ? undefined : linkText }
+  const waitText = `${tab}-wait`
+  const notNow = (into: SFTPFolder | null) => (link !== 'up' ? linkText : into ? undefined : waitText)
+  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, onAsk }
   const touched = () => { busyRef.current = true }
 
   const panes = (
@@ -178,6 +180,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, as
         onTouched={touched}
         onShown={setMacFolder}
         into={link === 'up' ? serverFolder : null}
+        notNow={notNow(serverFolder)}
         got={state?.macGot ?? 0}
         handle={macPane}
         drop={dropIn('mac')}
@@ -196,6 +199,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, as
           strip={down && <div id={linkText}><LinkStrip key={`${link} ${state!.reason}`} tab={tab} server={server} state={state!} /></div>}
           onShown={setServerFolder}
           into={macFolder}
+          notNow={notNow(macFolder)}
           got={state?.serverGot ?? 0}
           handle={serverPane}
           drop={dropIn('server')}
@@ -242,6 +246,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, as
   return (
     <div className="sftp-tab" {...clicks}>
       {panes}
+      <div id={waitText} hidden>The other pane hasn't opened its folder yet.</div>
       {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails}
         onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} />}
       {state?.count && active && asks && createPortal(

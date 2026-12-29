@@ -199,9 +199,9 @@ interface FilePaneProps {
   onTouched?: () => void
   /** The link is down, and this says so: the list stays but takes nothing. Without it again, the folder is read anew. */
   strip?: React.ReactNode
-  /** The folder on show, for the other pane to copy into. */
+  /** The folder on show, for the other pane to copy into; null while another one is being opened. */
   onShown: (folder: SFTPFolder | null) => void
-  /** The folder the other pane shows: where Upload and Download copy to. null while the server isn't connected. */
+  /** The folder the other pane shows: where Upload and Download copy to. null while it opens another one, and while the server isn't connected. */
   into: SFTPFolder | null
   /** Id of the text that says why nothing can be copied now. */
   notNow?: string
@@ -234,6 +234,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const [shut, setShut] = useState<string | null>(null) // not even home opens: why
   const [busy, setBusy] = useState(false)
   const [heading, setHeading] = useState<string | null>(null) // the path being opened
+  const [leaving, setLeaving] = useState(false) // another folder is being opened, whether its path is known or not
   const [typed, setTyped] = useState<string | null>(null) // the path field while it is edited
   const [targets, setTargets] = useState<Record<number, string>>({})
   const [said, setSaid] = useState('')
@@ -275,6 +276,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     clearTimeout(r.timer)
     setBusy(false)
     setHeading(null)
+    setLeaving(false)
   }
 
   // Opens a folder, or reads the one on show again. The app answers only the newest call of a pane.
@@ -294,6 +296,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const mine = ++r.last
     r.running = key
     r.reread = reread
+    setLeaving(!reread)
     if (!opts.quiet) {
       setHeading(opts.heading ?? null)
       r.timer = window.setTimeout(() => setBusy(true), LOADING_DELAY_MS)
@@ -435,7 +438,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     void askTargets(folder.id, ask)
   }, [folder, wanted, askTargets, down])
 
-  useEffect(() => { onShown(folder) }, [folder])
+  useEffect(() => { onShown(leaving ? null : folder) }, [folder, leaving])
   // A folder that is being opened comes first. What ends that, a folder or a message, brings this back here.
   const gotRead = useRef(got)
   useEffect(() => {

@@ -1115,6 +1115,97 @@ describe('FilePane: Upload and Download', () => {
     expect(api.start).not.toHaveBeenCalled()
   })
 
+  describe('while the other pane opens a folder', () => {
+    const ALIAS = item(3, 'alias', { kind: 'link' })
+    const WWW = folder(100, '/var/www', [LOGS, INDEX, ALIAS])
+    const NEXT = folder(300, '/var/www/logs', [])
+    let answer: (r: SFTPFolderResult) => void
+    const says = (el: Element) => el.getAttribute('aria-describedby') && document.getElementById(el.getAttribute('aria-describedby')!)!.textContent
+    const answered = async (r: SFTPFolderResult) => { await act(async () => { answer(r) }); await settle() }
+    /** Both panes show a folder, a file is selected on the left, and the server answers when it is told to. */
+    const begin = async () => {
+      api.open.mockImplementation(async (_t: string, side: string) => ok(side === 'mac' ? HOME : WWW))
+      await show({ link: 'up' })
+      await click(row('file2'))
+      expect(off('Upload')).toBe(false)
+      expect(says(copy('Upload'))).toBeNull()
+      api.open.mockImplementation((_t: string, side: string) => (side === 'mac' ? Promise.resolve(ok(HOME)) : new Promise((r) => { answer = r })))
+    }
+    const path = () => server().querySelector<HTMLInputElement>('.sftp-path__field')!
+    const typePath = async () => {
+      await act(async () => {
+        path().focus()
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(path(), '/var/www/logs')
+        path().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await press('Enter', {}, path())
+    }
+    const ways: [string, () => Promise<unknown>][] = [
+      ['a row', () => doubleClick(serverRow('logs'))],
+      ['a link', () => doubleClick(serverRow('alias'))],
+      ['a typed path', typePath],
+      ['Up', () => click(server().querySelector('button[aria-label="Enclosing Folder"]')!)],
+    ]
+    it.each(ways)('are off, and copy into the new one after that: %s', async (_how, go) => {
+      await begin()
+      await go()
+      expect(off('Upload')).toBe(true)
+      expect(says(copy('Upload'))).toBe("The other pane hasn't opened its folder yet.")
+      await click(copy('Upload'))
+      await rightClick(row('file2'))
+      const inMenu = menuItems().find((i) => i.textContent === 'Upload')!
+      expect(inMenu.getAttribute('aria-disabled')).toBe('true')
+      expect(says(inMenu)).toBe("The other pane hasn't opened its folder yet.")
+      await press('Escape')
+      expect(api.start).not.toHaveBeenCalled()
+      await answered(ok(NEXT))
+      expect(off('Upload')).toBe(false)
+      expect(says(copy('Upload'))).toBeNull()
+      await click(copy('Upload'))
+      expect(api.start.mock.lastCall![4]).toEqual({ folder: NEXT.id, item: 0 })
+    })
+
+    it.each(ways)('are on again for the old one when it fails: %s', async (_how, go) => {
+      await begin()
+      await go()
+      await answered(no('failed', 'logs', "you don't have permission"))
+      expect(off('Upload')).toBe(false)
+      await click(copy('Upload'))
+      expect(api.start.mock.lastCall![4]).toEqual({ folder: WWW.id, item: 0 })
+    })
+
+    it.each(ways)('are on again after Esc: %s', async (_how, go) => {
+      await begin()
+      await go()
+      await press('Escape', {}, server().querySelector('[role="listbox"]')!)
+      expect(lastWhere()).toEqual(where({ folder: WWW.id })) // which makes Go let go of the other one
+      expect(off('Upload')).toBe(false)
+    })
+
+    it('stay on while it only reads its folder again', async () => {
+      await begin()
+      await click(server().querySelector('button[aria-label="Refresh"]')!)
+      expect(lastWhere()).toEqual(where({ folder: WWW.id }))
+      expect(off('Upload')).toBe(false)
+      await answered(ok(WWW))
+      await show({ link: 'up', serverGot: 1 })
+      expect(off('Upload')).toBe(false)
+      await click(copy('Upload'))
+      expect(api.start.mock.lastCall![4]).toEqual({ folder: WWW.id, item: 0 })
+    })
+
+    it('holds for Download, too', async () => {
+      await begin()
+      await click(serverRow('index.html'))
+      expect(off('Download')).toBe(false)
+      api.open.mockImplementation(() => new Promise((r) => { answer = r }))
+      await doubleClick(row('apps'))
+      expect(off('Download')).toBe(true)
+      await answered(ok(EMPTY))
+      expect(off('Download')).toBe(false)
+    })
+  })
+
   it('start once for two presses, and say why nothing started', async () => {
     let done!: (p: SFTPProblem) => void
     api.start.mockReturnValue(new Promise((r) => { done = r }))

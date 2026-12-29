@@ -1456,6 +1456,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-08 | frontend/src/components/__tests__/FilePane.test.tsx | vitest | Portty 30-07: ⌘I and Permissions… on the server's side only, never for links alone |
 | SFTP-08 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-07: the dialog steps aside for the close question, and closes with the link |
 | SFTP-10 | internal/sftptab/remote_test.go | Go | Portty 30, review CR-04: `TestRemote_OKForEverything` (a server that answers one kind of request after the other with a bare OK, through everything a tab can do: no crash, a reason, nothing lost) |
+| SFTP-03 | frontend/src/components/__tests__/FilePane.test.tsx | vitest | Portty 30, review CR-01: Upload and Download are off while the other pane opens another folder, by a row, a link, a typed path or Up, and on again when that ends |
 | SFTP-05 | internal/sftptab/manage_test.go | Go | Portty 30, review CR-03: `TestManage_NewerThanTheAnswer` (Replace for all never takes a file that the user or another transfer put there after it, from any tab and through any path) |
 | SFTP-05 | internal/sftptab/taken_test.go | Go | Portty 30, review CR-03: `TestTaken` |
 | SFTP-07 | internal/sftptab/delete_test.go | Go | Portty 30, review CR-03: `TestDelete_WhileOthersRun` (a name given in another tab, through a link) |
