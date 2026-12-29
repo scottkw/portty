@@ -145,6 +145,9 @@ func (t *Tabs) Get(id string) *Tab {
 	return t.open[id]
 }
 
+// EndWithin is the longest that Close and CloseAll take.
+const EndWithin = 4 * time.Second
+
 // Close ends a tab, its transfers and its connection; one that isn't open is fine.
 // It takes at most 5 seconds: the transfers get 2 to remove their unfinished
 // copies, ssh gets 2 to end, and then nothing holds back what is left on the Mac.

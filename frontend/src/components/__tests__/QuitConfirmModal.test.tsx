@@ -131,6 +131,26 @@ describe('QuitConfirmModal behaviour (Portty 02-09, LOOK-01)', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
+  it('says what quitting does to unfinished SFTP transfers (Portty 30-05)', () => {
+    const body = (sessions: Array<{ id: string; name: string }> | null, transfers?: number) => {
+      container = document.createElement('div')
+      root = createRoot(container)
+      act(() => {
+        root.render(<QuitConfirmModal isOpen sessions={sessions} transfers={transfers} onQuitGUI={vi.fn()} onQuitAll={vi.fn()} onCancel={vi.fn()} />)
+      })
+      const text = Array.from(container.querySelectorAll('.dialog__body > p')).map((p) => p.textContent)
+      act(() => root.unmount())
+      return text
+    }
+    const ONE = "1 SFTP transfer isn't finished. Quit Everything cancels it. Quit GUI Only lets it go on."
+    const MANY = "1,200 SFTP transfers aren't finished. Quit Everything cancels them. Quit GUI Only lets them go on."
+    expect(body([{ id: 'a', name: 'zsh' }], 1)).toEqual(['You have 1 active session running.', ONE])
+    expect(body(null, 1200)).toEqual(["Portty couldn't check whether any sessions are running.", MANY])
+    expect(body([], 1200)).toEqual([MANY])
+    expect(body([], 0)).toEqual(body([]))
+    expect(body([])).toEqual(['No active sessions.', 'No active sessions.'])
+  })
+
   describe('share warning (22-11)', () => {
     const SENTENCE = 'Quitting also stops sharing your desktop and disconnects everyone watching.'
     function mountSharing(sharing: boolean | undefined) {

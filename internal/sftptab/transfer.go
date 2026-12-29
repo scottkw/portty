@@ -355,6 +355,13 @@ func (t *Tabs) Unfinished() (n int) {
 	return n
 }
 
+// BeginInstall refuses new transfers from now on, unless some are unfinished and cancel
+// is false.
+func (t *Tabs) BeginInstall(cancel bool) (unfinished int, begun bool) { return 0, false }
+
+// EndInstall allows transfers again: the install failed.
+func (t *Tabs) EndInstall() {}
+
 // changed tells the page about the rows; t.mu is held.
 func (t *Tab) changed() { t.set(t.tell) }
 

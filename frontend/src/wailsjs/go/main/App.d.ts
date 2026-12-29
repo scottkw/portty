@@ -121,7 +121,7 @@ export interface SFTPWhere {
   folder: number
 }
 export interface SFTPProblem {
-  code: string // '', failed, no_folder, private, broken_link, cancelled
+  code: string // '', failed, no_folder, private, broken_link, cancelled, installing
   reason: string
   name: string
 }
@@ -270,6 +270,8 @@ export function RetrySFTPTransfers(tab: string, rows: number[]): Promise<void>
 /** What of a folder's row wasn't copied. */
 export function SFTPTransferDetails(tab: string, row: number): Promise<SFTPDetails>
 export function ClearSFTPTransfers(tab: string): Promise<void>
+/** How many of a tab's transfers aren't over; '' for all tabs. */
+export function UnfinishedSFTPTransfers(tab: string): Promise<number>
 export function SFTPState(tab: string): Promise<SFTPState>
 export function ConnectSFTP(tab: string): Promise<void>
 /** Brings a lost connection back, as it is saved now. */

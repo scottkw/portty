@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scottkw/portty/internal/sftptab"
+	"github.com/scottkw/portty/internal/testutil"
 	"github.com/scottkw/portty/internal/updater"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -877,4 +879,97 @@ func TestNotificationClick_IgnoresOtherIDs(t *testing.T) {
 	if n := h.eventCount("update:show"); n != 0 {
 		t.Errorf("update:show emitted %d times, want 0", n)
 	}
+}
+
+const (
+	transfersAlert = "Install Portty 9.9.9 now?|2 SFTP transfers aren't finished. Installing restarts Portty and cancels them. " +
+		"Files already copied stay.|Not Now Cancel Transfers and Install|Not Now|Not Now"
+	cancelAndInstall = "Cancel Transfers and Install"
+)
+
+// SFTP-09: an install that would end a transfer asks first.
+func TestUpdate_TransfersAsk(t *testing.T) {
+	_, home := sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	tab, release := downloads(t, h.app, home, 2)
+	record := h.app.messageDialogFunc
+	h.app.messageDialogFunc = func(o runtime.MessageDialogOptions) (string, error) {
+		if h.showCount() == 0 {
+			t.Error("asked while the window was hidden")
+		}
+		answer, err := record(o)
+		if answer == cancelAndInstall {
+			release() // the server answers again, so the copies can be cleared up
+		}
+		return answer, err
+	}
+	h.gh.set("9.9.9", 0)
+	if _, err := h.app.updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h.app.updates.Bundle = filepath.Join(t.TempDir(), "Portty.app")
+	h.app.updates.StartInstaller = func(updater.Job) error { t.Error("installed after Not Now"); return errors.New("no") }
+	for _, answer := range []string{"Not Now", ""} { // "": the alert couldn't be shown
+		h.answer = answer
+		if st := h.app.DownloadUpdate(); st.State != "available" || st.Error != "" {
+			t.Errorf("%q: %+v", answer, st)
+		}
+		if n := h.app.UnfinishedSFTPTransfers(tab); n != 2 || len(unfinishedCopies(t, home)) != 2 {
+			t.Errorf("%q: %d unfinished", answer, n)
+		}
+	}
+	if tray := h.trayList(); tray[len(tray)-1] != "Update Available…" {
+		t.Errorf("tray %q", tray)
+	}
+
+	h.answer = cancelAndInstall
+	finish := h.holdAt(t, "relaunching")
+	if s := h.app.SFTPState(tab); s.Transfers.Unfinished != 0 || s.Transfers.Retry != 2 {
+		t.Errorf("installs with %+v", s.Transfers)
+	}
+	if left := unfinishedCopies(t, home); len(left) != 0 {
+		t.Errorf("left %q", left)
+	}
+	finish()
+	if got, want := strings.Join(h.dialogList(), "\n"), strings.Repeat(transfersAlert+"\n", 2)+transfersAlert; got != want {
+		t.Errorf("alerts\n%s\nwant\n%s", got, want)
+	}
+}
+
+// SFTP-09: once the install has begun no transfer starts, until it has failed. That a
+// start and the count can't cross is TestTransfers_Install.
+func TestUpdate_NoNewTransfers(t *testing.T) {
+	_, home := sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	if err := os.WriteFile(filepath.Join(home, "file"), []byte("file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	there := t.TempDir()
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(there)})
+	tab := h.app.OpenSFTPTab("", "box").ID
+	testutil.WaitFor(t, 20*time.Second, func() bool { return h.app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
+	mac, server := h.app.OpenSFTPFolder(tab, "mac", sftptab.Where{}).Folder, h.app.OpenSFTPFolder(tab, "server", sftptab.Where{}).Folder
+	start := func() sftptab.Problem {
+		return h.app.StartSFTPTransfers(tab, "mac", mac.ID, []int{mac.Items[0].ID}, sftptab.Target{Folder: server.ID})
+	}
+	for _, state := range []string{"installing", "relaunching"} {
+		finish := h.holdAt(t, state)
+		want := sftptab.Problem{Code: "installing", Reason: "Portty is about to restart for an update. Start this again afterwards"}
+		if p := start(); p != want {
+			t.Errorf("%s: %+v", state, p)
+		}
+		finish()
+		if st := h.app.GetUpdateStatus(); updater.Busy(st.State) {
+			t.Fatalf("%+v", st)
+		}
+	}
+	if d := h.dialogList(); len(d) != 0 {
+		t.Errorf("asked %q with nothing unfinished", d)
+	}
+	if p := start(); p.Code != "" {
+		t.Errorf("after the failed install: %+v", p)
+	}
+	testutil.WaitFor(t, 20*time.Second, func() bool { return h.app.SFTPState(tab).Transfers.Done == 1 }, "not copied")
 }

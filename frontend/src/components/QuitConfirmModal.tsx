@@ -8,6 +8,8 @@ interface QuitConfirmModalProps {
   sessions: Array<{ id: string; name: string }> | null
   // A click-to-share is active: every quit choice ends it (22-09), so the modal says so.
   sharing?: boolean
+  // SFTP transfers that aren't finished, over all tabs.
+  transfers?: number
   onQuitGUI: () => void
   onQuitAll: () => void
   onCancel: () => void

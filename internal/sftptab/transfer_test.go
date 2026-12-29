@@ -1835,3 +1835,175 @@ func TestTransfers_Close(t *testing.T) {
 		}
 	})
 }
+
+// The start of an install counts what isn't finished and shuts the door for more.
+func TestTransfers_Install(t *testing.T) {
+	t.Parallel()
+	try := func(d *desk, name string) Problem {
+		from, to := d.sides()
+		return d.tab.Transfer(from, d.folders[from].ID, []int{d.folders[from].Items[slices.IndexFunc(d.folders[from].Items,
+			func(i Item) bool { return i.Name == name })].ID}, Target{Folder: d.folders[to].ID})
+	}
+	t.Run("no more until it failed", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			put(t, filepath.Join(d.from, "file"), "file", 0o644)
+			put(t, filepath.Join(d.from, "again"), "again", 0o000)
+			d.start(t, "again")
+			d.becomes(t, "again", RowFailed)
+			must(t, os.Chmod(filepath.Join(d.from, "again"), 0o644))
+			tabs := d.tab.tabs
+			if n, begun := tabs.BeginInstall(false); n != 0 || !begun {
+				t.Fatalf("%d, %v", n, begun)
+			}
+			want := "Portty is about to restart for an update. Start this again afterwards"
+			if p := try(d, "file"); p.Code != "installing" || p.Reason != want {
+				t.Errorf("start: %+v", p)
+			}
+			d.tab.RetryTransfers(nil)
+			if r := d.row(t, "again"); r.State != RowFailed || r.Reason != want || !r.Retry || tabs.Unfinished() != 0 {
+				t.Errorf("retry: %+v", r)
+			}
+			tabs.EndInstall()
+			d.tab.RetryTransfers(nil)
+			if p := try(d, "file"); p.Code != "" {
+				t.Errorf("start after the install failed: %+v", p)
+			}
+			d.over(t)
+			for _, name := range []string{"again", "file"} {
+				if got := content(t, filepath.Join(d.to, name)); got != name {
+					t.Errorf("%s has %q", name, got)
+				}
+			}
+		})
+	})
+	t.Run("a start at the same moment", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true)
+		put(t, filepath.Join(d.from, "file"), "file", 0o644)
+		d.look(t)
+		for range 200 {
+			d.srv.hold(reqOpen, "file")
+			started := make(chan Problem)
+			go func() { started <- try(d, "file") }()
+			n, begun := d.tab.tabs.BeginInstall(false)
+			p := <-started
+			switch {
+			case p.Code == "" && !begun && n == 1: // counted
+				d.kept(t, d.srv, 1)
+				d.tab.CancelTransfers(nil)
+				d.srv.release(t, "file")
+				d.over(t)
+			case p.Code == "installing" && begun && n == 0: // refused
+				d.tab.tabs.EndInstall()
+			default:
+				t.Fatalf("start %+v, %d unfinished, begun %v", p, n, begun)
+			}
+		}
+	})
+	t.Run("cancelled first", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			for _, name := range []string{"file", "taken"} {
+				put(t, filepath.Join(d.from, name), long, 0o644)
+			}
+			put(t, filepath.Join(d.to, "taken"), "old", 0o644)
+			kind := byte(reqWrite)
+			if !d.up {
+				kind = 5 // read
+			}
+			d.srv.hold(kind, "")
+			d.start(t, "file", "taken")
+			d.asked(t, "taken")
+			d.kept(t, d.srv, 1)
+			tabs := d.tab.tabs
+			if n, begun := tabs.BeginInstall(false); n != 2 || begun || tabs.Unfinished() != 2 {
+				t.Errorf("asked first: %d, %v", n, begun)
+			}
+			go func() {
+				for !strings.Contains(d.states(), RowCancelling) {
+					if time.Sleep(time.Millisecond); t.Context().Err() != nil {
+						return
+					}
+				}
+				d.srv.hold(kind, "nothing")
+				d.srv.release(t, "")
+			}()
+			if n, begun := tabs.BeginInstall(true); n != 2 || !begun {
+				t.Errorf("%d, %v", n, begun)
+			}
+			if got := parts(t, d.to); len(got) != 0 || d.states() != "file cancelled, taken cancelled" {
+				t.Errorf("left %q, %s", got, d.states())
+			}
+			if p := try(d, "file"); p.Code != "installing" {
+				t.Errorf("start: %+v", p)
+			}
+		})
+	})
+	t.Run("a server that hangs", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true)
+		put(t, filepath.Join(d.from, "file"), long, 0o644)
+		d.srv.hold(reqWrite, "")
+		d.start(t, "file")
+		d.kept(t, d.srv, 1)
+		began := time.Now()
+		if n, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun {
+			t.Errorf("%d, %v", n, begun)
+		}
+		if took := time.Since(began); took < closeWait || took > closeWait+time.Second {
+			t.Errorf("waited %v", took)
+		}
+		d.srv.hold(reqWrite, "nothing")
+		d.srv.release(t, "")
+		d.over(t)
+	})
+}
+
+// The app's end waits for a tab that the user is closing, too, and for nothing longer
+// than an installer waits for the app.
+func TestTransfers_CloseAll(t *testing.T) {
+	t.Parallel()
+	t.Run("while a tab closes", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			put(t, filepath.Join(d.from, "file"), long, 0o644)
+			kind := byte(reqWrite)
+			if !d.up {
+				kind = 5 // read
+			}
+			d.srv.hold(kind, "")
+			d.start(t, "file")
+			d.kept(t, d.srv, 1)
+			tabs, closed := d.tab.tabs, make(chan struct{})
+			go func() { tabs.Close(d.tab.ID); close(closed) }()
+			for tabs.Get(d.tab.ID) != nil {
+				time.Sleep(time.Millisecond)
+			}
+			go func() {
+				time.Sleep(200 * time.Millisecond) // CloseAll has begun by then, or finds it done
+				d.srv.hold(kind, "nothing")
+				d.srv.release(t, "")
+			}()
+			tabs.CloseAll()
+			if got := parts(t, d.to); len(got) != 0 {
+				t.Errorf("left %q", got)
+			}
+			<-closed
+		})
+	})
+	t.Run("an end that never comes", func(t *testing.T) {
+		t.Parallel()
+		tab := openTab(t, t.TempDir())
+		over := make(chan struct{})
+		defer close(over)
+		tab.link.Go(func() { <-over })
+		closed := make(chan struct{})
+		go func() { tab.tabs.CloseAll(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(EndWithin + 500*time.Millisecond):
+			t.Error("it is waited for")
+		}
+	})
+}

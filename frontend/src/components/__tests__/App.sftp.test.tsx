@@ -421,6 +421,130 @@ describe('App: the transfers of an SFTP tab', () => {
   })
 })
 
+describe('App: closing and quitting with unfinished transfers', () => {
+  const dialogs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'))
+  const text = () => dialogs().map((d) => Array.from(d.querySelectorAll('h2, p, button'), (e) => e.textContent).join(' | ')).join(' || ')
+  const press = (name: string) => click(Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button')).find((b) => b.textContent === name)!)
+  const fire = async (event: string) => { await act(async () => { wailsEvents.get(event)!() }); await flush() }
+  const tell = async (s: Partial<SFTPState>) => {
+    await act(async () => { wailsEvents.get('sftp:state')!(state({ link: 'up', ...s })) })
+    await flush()
+  }
+  const CONFLICT: SFTPConflict = {
+    id: 3, case: 'file', all: false, name: 'a.txt', new: 'a.txt', folder: 'me', keepBoth: 'a 2.txt', now: { size: 1, time: 1 }, then: { size: 2, time: 2 },
+    sameName: false, link: '', owner: false, gap: '',
+  }
+  const QUESTION = "Close “shop”? | 3 transfers aren't finished. Closing the tab cancels them. Files already copied stay. | Keep Open | Cancel Transfers and Close"
+  /** n is what Go answers. */
+  const open = async (n: { is: number }, overrides: Record<string, (...args: unknown[]) => unknown> = {}) => {
+    const asked: unknown[] = []
+    const f = fake({ UnfinishedSFTPTransfers: (tab: unknown) => { asked.push(tab); return n.is }, ListSessionsChecked: () => [], SFTPTransfers: () => [], ...overrides })
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({})
+    return { ...f, asked }
+  }
+
+  it('asks before ⌘W, the button and the menu close a tab, and closes on one button only', async () => {
+    const n = { is: 3 }
+    const f = await open(n)
+    const ways = [
+      () => fire('menu:close-tab'),
+      () => click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!),
+      () => menu(tabs()[0], 'Close Tab'),
+    ]
+    for (const close of ways) {
+      await close()
+      expect(text()).toBe(QUESTION)
+      expect(document.activeElement!.textContent).toBe('Keep Open')
+      await fire('menu:close-tab') // a second ⌘W is no answer
+      expect(text()).toBe(QUESTION)
+      await press('Keep Open')
+      expect(dialogs()).toHaveLength(0)
+    }
+    expect(f.asked.every((t) => t === 'sftp-1')).toBe(true)
+    expect(f.calls.close).toEqual([])
+    await fire('menu:close-tab')
+    n.is = 0 // all over while the question is open
+    await fire('menu:close-tab')
+    expect(text()).toBe(QUESTION)
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(dialogs()).toHaveLength(0)
+    expect(tabs()).toHaveLength(1)
+    await fire('menu:close-tab')
+    expect(f.calls.close).toEqual(['sftp-1'])
+    expect(tabs()).toHaveLength(0)
+  })
+
+  it('says that it is closing until the transfers have cleared up', async () => {
+    let release!: () => void
+    const f = await open({ is: 1 }, { CloseSFTPTab: () => new Promise<void>((r) => { release = r }) })
+    await fire('menu:close-tab')
+    expect(text()).toContain("1 transfer isn't finished. Closing the tab cancels it. Files already copied stay.")
+    await press('Cancel Transfers and Close')
+    expect(text()).toContain('Closing…')
+    expect(tabs()).toHaveLength(1)
+    release()
+    await flush()
+    expect(dialogs()).toHaveLength(0)
+    expect(tabs()).toHaveLength(0)
+    expect(f.calls.open).toHaveLength(1)
+  })
+
+  it('puts an SFTP dialog aside for the question, and back after it', async () => {
+    const f = await open({ is: 2 })
+    await tell({ conflict: CONFLICT })
+    for (const [event, title, keep] of [['menu:close-tab', 'Close “shop”?', 'Keep Open'], ['app:quit-requested', 'Quit Portty?', 'Keep Running']]) {
+      expect(dialogs()[0].textContent).toContain('“a.txt” already exists')
+      await fire(event)
+      expect(dialogs()).toHaveLength(1)
+      expect(dialogs()[0].textContent).toContain(title)
+      await press(keep)
+    }
+    expect(dialogs()).toHaveLength(1)
+    expect(dialogs()[0].textContent).toContain('“a.txt” already exists')
+    expect(document.activeElement!.textContent).toBe('Skip')
+    // The quit question comes before the one about the tab.
+    await fire('menu:close-tab')
+    await fire('app:quit-requested')
+    await fire('menu:close-tab')
+    expect(dialogs()).toHaveLength(1)
+    expect(dialogs()[0].textContent).toContain('Quit Portty?')
+    expect(f.calls.close).toEqual([])
+  })
+
+  it('counts the transfers of all tabs when the user quits', async () => {
+    const f = await open({ is: 2 })
+    await fire('app:quit-requested')
+    expect(f.asked).toEqual([''])
+    expect(text()).toBe("Quit Portty? | 2 SFTP transfers aren't finished. Quit Everything cancels them. Quit GUI Only lets them go on. | Keep Running | Quit GUI Only | Quit Everything")
+  })
+
+  it('waits for no answer that never comes', async () => {
+    const f = await open({ is: 0 }, { UnfinishedSFTPTransfers: () => new Promise(() => {}), CloseSFTPTab: () => new Promise(() => {}) })
+    await tell({ transfers: totals({ rows: 4, unfinished: 4 }) })
+    vi.useFakeTimers()
+    try {
+      const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
+      await fire('app:quit-requested')
+      await wait(2000)
+      expect(text()).toContain('Quit Portty? | No active sessions.')
+      await press('Keep Running')
+      await fire('menu:close-tab') // what the page knows has to do
+      await wait(2000)
+      expect(text()).toContain("4 transfers aren't finished.")
+      await press('Cancel Transfers and Close')
+      expect(text()).toContain('Closing…')
+      await wait(6000)
+      expect(dialogs()).toHaveLength(0)
+      expect(tabs()).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(f.calls.open).toHaveLength(1)
+  })
+})
+
 describe('App: no SFTP in web mode', () => {
   it('has no item, no tab, no panel and no call', async () => {
     window.history.pushState({}, '', '/app/?session=s1&cap=good')

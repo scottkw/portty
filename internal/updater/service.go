@@ -46,6 +46,9 @@ type Service struct {
 	// starts the detached installer and quits the GUI; nil keeps the reveal flow too.
 	Bundle         string
 	StartInstaller func(Job) error
+	// MayInstall is asked after the download was checked and before anything is installed; false
+	// puts the update back to available. nil: yes. It may take as long as a person does.
+	MayInstall func(version string) bool
 
 	checkMu sync.Mutex // one Check at a time; a second waits, then runs (a cheap 304)
 	mu      sync.Mutex
@@ -84,6 +87,9 @@ func Busy(state string) bool {
 // checkTimeout bounds one Check. It starts once the Check holds checkMu, so a check queued behind
 // another still gets the whole budget.
 var checkTimeout = 30 * time.Second
+
+// verifyTimeout bounds the checks of a finished download, and its reveal.
+var verifyTimeout = 2 * time.Minute
 
 type manualKey struct{}
 
@@ -255,7 +261,7 @@ func (s *Service) Download() (Status, error) {
 	}
 	// Verify and reveal get their own deadline: a download that used most of its 10 minutes must
 	// not get a good file killed mid-check and reported as a signature failure.
-	vctx, vcancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	vctx, vcancel := context.WithTimeout(context.Background(), verifyTimeout)
 	defer vcancel()
 	if err := Verify(vctx, s.Run, path, TeamID, rel.DMG.Name, now()); err != nil {
 		log.Printf("update: %v", err) // names the failed step

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
+	"github.com/scottkw/portty/internal/updater"
 )
 
 // sftpApp is an app whose SFTP tabs see a scratch folder as this Mac's home.
@@ -591,4 +594,134 @@ func TestSFTPSave(t *testing.T) {
 			t.Errorf("saved for a deleted connection: %+v", got)
 		}
 	})
+}
+
+// stuck is a server's channel that says no more after its first MB, until over.
+type stuck struct {
+	io.ReadWriteCloser
+	left int
+	over chan struct{}
+}
+
+func (s *stuck) Write(p []byte) (int, error) {
+	if s.left -= len(p); s.left < 0 {
+		<-s.over
+	}
+	return s.ReadWriteCloser.Write(p)
+}
+
+// downloads starts n downloads in a tab of its own, which stand still in the middle until
+// release. home is the folder they go to.
+func downloads(t *testing.T, app *App, home string, n int) (tab string, release func()) {
+	t.Helper()
+	dir := t.TempDir()
+	for i := range n {
+		name := filepath.Join(dir, "big"+strconv.Itoa(i))
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(name, 16<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	over := make(chan struct{})
+	release = sync.OnceFunc(func() { close(over) })
+	t.Cleanup(release)
+	serve := testutil.SFTPServer(dir)
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(&stuck{c, 1 << 20, over}) }})
+	tab = app.OpenSFTPTab("", "box").ID
+	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
+	mac, server := app.OpenSFTPFolder(tab, "mac", sftptab.Where{}), app.OpenSFTPFolder(tab, "server", sftptab.Where{})
+	if mac.Problem.Code != "" || server.Problem.Code != "" || len(server.Folder.Items) != n {
+		t.Fatalf("%+v, %+v", mac, server)
+	}
+	var ids []int
+	for _, i := range server.Folder.Items {
+		ids = append(ids, i.ID)
+	}
+	if p := app.StartSFTPTransfers(tab, "server", server.Folder.ID, ids, sftptab.Target{Folder: mac.Folder.ID}); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	testutil.WaitFor(t, 20*time.Second, func() bool { return len(unfinishedCopies(t, home)) == n }, "not all of them began")
+	return tab, release
+}
+
+// unfinishedCopies are the part files in dir.
+func unfinishedCopies(t *testing.T, dir string) []string {
+	t.Helper()
+	parts, err := filepath.Glob(filepath.Join(dir, ".*.portty-part"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parts
+}
+
+// sshChildren are the running ssh of this test.
+func sshChildren(t *testing.T) (pids []int) {
+	t.Helper()
+	out, _ := exec.Command("/usr/bin/pgrep", "-P", strconv.Itoa(os.Getpid()), "-x", "ssh").Output()
+	for _, line := range strings.Fields(string(out)) {
+		pid, err := strconv.Atoi(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pids = append(pids, pid)
+	}
+	return pids
+}
+
+// SFTP-09: however the app ends, its ssh ends with it and no half file is left on the
+// Mac, within the time that the shortest-tempered of those who end it gives.
+func TestQuit_EndsTabs(t *testing.T) {
+	for name, c := range map[string]struct {
+		quit   func(*App)
+		frozen bool // ssh doesn't hear that it is to end
+	}{
+		"Quit Everything":  {quit: (*App).QuitAll},
+		"the window's end": {quit: func(a *App) { a.shutdown(context.Background()) }},
+		"told to quit":     {quit: (*App).onTerminate, frozen: true},
+		"power off":        {quit: (*App).onSystemPowerOff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, home := sftpApp(t)
+			app.ctx, app.quitFunc = context.Background(), func() {}
+			app.emitEventFunc = func(string, any) {}
+			tab, _ := downloads(t, app, home, 2)
+			if n, all := app.UnfinishedSFTPTransfers(tab), app.UnfinishedSFTPTransfers(""); n != 2 || all != 2 {
+				t.Errorf("%d unfinished in the tab, %d in all", n, all)
+			}
+			children := sshChildren(t)
+			if len(children) != 1 {
+				t.Fatalf("ssh runs as %v", children)
+			}
+			if c.frozen {
+				if err := syscall.Kill(children[0], syscall.SIGSTOP); err != nil {
+					t.Fatal(err)
+				}
+			}
+			began := time.Now()
+			c.quit(app)
+			if took := time.Since(began); took > updater.StopWait-500*time.Millisecond {
+				t.Errorf("took %v, and an installer waits %v", took, updater.StopWait)
+			}
+			if left := sshChildren(t); len(left) != 0 {
+				t.Errorf("ssh still runs as %v", left)
+			}
+			if left := unfinishedCopies(t, home); len(left) != 0 {
+				t.Errorf("left %q", left)
+			}
+			if n := app.UnfinishedSFTPTransfers(tab); n != 0 {
+				t.Errorf("%d unfinished in a closed tab", n)
+			}
+		})
+	}
+	// It needs a window, so its text has to do: it only hides.
+	src, err := os.ReadFile("app.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := strings.Cut(string(src), "\nfunc (a *App) QuitGUIOnly() {")
+	if body, _, _ = strings.Cut(body, "\n}\n"); body == "" || strings.Contains(strings.ToLower(body), "sftp") {
+		t.Errorf("QuitGUIOnly: %s", body)
+	}
 }

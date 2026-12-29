@@ -767,3 +767,73 @@ func TestStage_DetachIdempotent(t *testing.T) {
 		t.Errorf("want 3 plain tries then one -force, got %v", calls)
 	}
 }
+
+// SFTP-09: the app may say not now once the download is checked, and before anything
+// touches the disk image.
+func TestDownload_MayInstall(t *testing.T) {
+	// asked is a fixture that asks answer, and notes what had been run by then.
+	asked := func(t *testing.T, answer func() bool) (*siFix, *[]string) {
+		f, before := newSiFix(t), &[]string{}
+		times := 0
+		f.svc.MayInstall = func(version string) bool {
+			if times++; times > 1 || version != "9.9.9" {
+				t.Errorf("asked %d times, about %s", times, version)
+			}
+			if st := f.svc.Status(); !Busy(st.State) { // no other update, and no check, runs meanwhile
+				t.Errorf("asked while %s", st.State)
+			}
+			*before = f.rel.recorded()
+			return answer()
+		}
+		return f, before
+	}
+	t.Run("yes", func(t *testing.T) {
+		f, before := asked(t, func() bool { return true })
+		f.download(t)
+		if f.started != 1 || siMarker(t, f.target) != "9.9.9" {
+			t.Errorf("started %d times, installed %s", f.started, siMarker(t, f.target))
+		}
+		checked := slices.ContainsFunc(*before, func(c string) bool { return strings.Contains(c, "spctl") })
+		touched := slices.ContainsFunc(*before, func(c string) bool { return strings.Contains(c, "hdiutil") || strings.Contains(c, "ditto") })
+		if !checked || touched {
+			t.Errorf("asked after %q", *before)
+		}
+	})
+	t.Run("not now", func(t *testing.T) {
+		f, before := asked(t, func() bool { return false })
+		if st := f.download(t); st.State != "available" || st.Latest != "9.9.9" || st.Error != "" {
+			t.Errorf("status = %+v", st)
+		}
+		if f.started != 0 || len(f.rel.recorded()) != len(*before) || len(*before) == 0 || siMarker(t, f.target) != "1.0.0" {
+			t.Errorf("started %d times, ran %q after the question", f.started, f.rel.recorded()[len(*before):])
+		}
+		f.svc.MayInstall = func(string) bool { return true }
+		if _, err := f.svc.Download(); err != nil || f.started != 1 || siMarker(t, f.target) != "9.9.9" {
+			t.Errorf("the next one: %v, started %d times, installed %s", err, f.started, siMarker(t, f.target))
+		}
+	})
+	t.Run("nobody to ask", func(t *testing.T) {
+		f := newSiFix(t)
+		if f.download(t); f.started != 1 {
+			t.Errorf("started %d times", f.started)
+		}
+	})
+	t.Run("later than the check may take", func(t *testing.T) {
+		defer func(old time.Duration) { verifyTimeout = old }(verifyTimeout)
+		verifyTimeout = 100 * time.Millisecond
+		var check context.Context
+		f, _ := asked(t, func() bool { <-check.Done(); return true })
+		f.svc.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if strings.HasSuffix(name, "spctl") && check == nil {
+				check = ctx
+			}
+			if strings.HasSuffix(name, "hdiutil") && ctx.Err() != nil {
+				t.Errorf("%s %q has no time left", name, args)
+			}
+			return f.rel.run(ctx, name, args...)
+		}
+		if f.download(t); f.started != 1 || siMarker(t, f.target) != "9.9.9" {
+			t.Errorf("started %d times, installed %s", f.started, siMarker(t, f.target))
+		}
+	})
+}
