@@ -777,7 +777,19 @@ func TestTab_ReconnectCancelled(t *testing.T) {
 	}
 	l.tab.Answer(asked().ID, true, "s3cret")
 	l.until(t, LinkUp)
-	l.same(t, "dir", "goes", "stays")
+
+	// Behind the alias is another server now, so what was on show means nothing there.
+	dir := find(t, l.shown, "dir").ID
+	if _, p := l.tab.Go(Server, Where{Folder: l.shown.ID, Item: dir}); p.Reason != "it's no longer there" {
+		t.Errorf("opened an item of the other server: %+v", p)
+	}
+	if p := l.tab.Transfer(Server, l.shown.ID, []int{dir}, Target{}); p.Code == "" {
+		t.Error("copied one")
+	}
+	now := goServer(t, l.tab, Where{Folder: l.shown.ID})
+	if now.ID <= l.shown.ID || now.Path != l.shown.Path || now.Missing != "" || find(t, now, "dir").ID == dir {
+		t.Errorf("read again: %+v\nbefore: %+v", now, l.shown)
+	}
 }
 
 func TestTab_ReconnectFailed(t *testing.T) {

@@ -153,6 +153,9 @@ func TestSFTP_Starts(t *testing.T) {
 		srv, _ := sftpServer(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{pub}})
 		s := startSFTP(t, Target{Host: "box", User: "someone", KeyFile: path}, answers())
 		mustHello(t, s)
+		if want := fmt.Sprintf("someone@127.0.0.1:%d", srv.Port); s.Identity() != want { // box is the config's name
+			t.Errorf("identity %q, want %q", s.Identity(), want)
+		}
 		if s.User() != "someone" || srv.User() != "someone" {
 			t.Errorf("user %q, the server saw %q", s.User(), srv.User())
 		}

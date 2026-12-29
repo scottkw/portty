@@ -24,7 +24,11 @@ type remote struct {
 	// server's umask, and which owner number is the signed-in user's.
 	first *atomic.Pointer[fs.FileInfo]
 	user  string // who is signed in
-	at    string // which server this is
+	// identity says whose files on which server these are: user@host:port, all as ssh itself
+	// evaluates them, so that another HostName behind an alias shows. Whatever outlives a
+	// connection and stands for something on the server keeps it, and goes on only with the
+	// same one. It doesn't show another jump host, or a name that leads to another machine now.
+	identity string
 }
 
 // newRemote starts SFTP on conn, which leads to a server.

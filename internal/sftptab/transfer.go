@@ -137,10 +137,12 @@ type Target struct {
 type transfer struct {
 	Row   // Tab.mu guards it, and what the running row changes below
 	batch *batch
-	from  string  // the source's full path
-	to    string  // the target folder's full path
-	all   []piece // the file; a folder with all that is in it
-	done  int64   // the bytes of a folder's files that are copied
+	// server is the remote.identity of the one that from or to is on.
+	server string
+	from   string  // the source's full path
+	to     string  // the target folder's full path
+	all    []piece // the file; a folder with all that is in it
+	done   int64   // the bytes of a folder's files that are copied
 
 	// The piece whose turn it is, and what the answers about it say so far.
 	at   int
@@ -244,7 +246,7 @@ type question struct {
 
 // leftover is an unfinished copy of this tab that may still be on the server.
 type leftover struct {
-	server    string // remote.at
+	server    string // remote.identity
 	dir, part string
 	row       *transfer
 }
@@ -265,6 +267,9 @@ type queue struct {
 	working   sync.WaitGroup // rows that hold a place, and clean-ups
 }
 
+// errOther: what a row, or the page, means is on the server that this tab was connected to before.
+var errOther = errors.New("this tab leads to another server now")
+
 var errInstalling = errors.New("Portty is about to restart for an update. Start this again afterwards")
 
 // Transfer copies items of a folder on the side from into a folder on the other one.
@@ -273,6 +278,7 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 	if from != Mac {
 		kind, other = RowDownload, Mac
 	}
+	server := t.identity() // before the folders: they are looked up on this one, or a later one
 	source, f := t.kept(from, folder)
 	dir, err := t.into(other, to)
 	if source == nil {
@@ -287,7 +293,7 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 		if !ok {
 			return failed(errGone, "")
 		}
-		rows[i] = source.transfer(kind, source.side.join(f.path, item.name), item, dir)
+		rows[i] = source.transfer(kind, server, source.side.join(f.path, item.name), item, dir)
 	}
 	return t.start(rows)
 }
@@ -295,6 +301,7 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 // Upload copies files and folders that another app dropped, with their full paths, into a
 // folder on the server. The code bad_drop says that some paths lead to nothing; the others start.
 func (t *Tab) Upload(paths []string, to Target) Problem {
+	server := t.identity() // as in Transfer
 	dir, err := t.into(Server, to)
 	if err != nil {
 		return failed(err, "")
@@ -322,7 +329,7 @@ func (t *Tab) Upload(paths []string, to Target) Problem {
 				full = filepath.Join(from, item.name)
 			}
 		}
-		rows = append(rows, t.mac.transfer(RowUpload, full, item, dir))
+		rows = append(rows, t.mac.transfer(RowUpload, server, full, item, dir))
 	}
 	if len(rows) > 0 {
 		if problem := t.start(rows); problem.Code != "" {
@@ -354,8 +361,8 @@ func (t *Tab) into(side string, to Target) (string, error) {
 }
 
 // transfer is a row for item, which has the full path from on this side, into the folder to.
-func (p *pane) transfer(kind, from string, item entry, to string) *transfer {
-	r := &transfer{from: from, to: to, all: []piece{{name: item.name, kind: item.kind, in: -1}}}
+func (p *pane) transfer(kind, server, from string, item entry, to string) *transfer {
+	r := &transfer{server: server, from: from, to: to, all: []piece{{name: item.name, kind: item.kind, in: -1}}}
 	r.Kind, r.From, r.Folder = kind, p.short(from), item.kind == "folder"
 	if !r.Folder {
 		r.Size = item.size
@@ -382,6 +389,9 @@ func (t *Tab) enlist(rows []*transfer) Problem {
 	q := &t.queue
 	if t.state.Link != LinkUp || q.closing {
 		return failed(errLost, "")
+	}
+	if slices.ContainsFunc(rows, func(r *transfer) bool { return r.server != t.server.side.(remote).identity }) {
+		return failed(errOther, "")
 	}
 	q.rows = slices.DeleteFunc(q.rows, func(r *transfer) bool {
 		return !r.unfinished() && !r.Retry && r.Part == "" && (r.Kind != RowDelete || r.State == RowDone)
@@ -916,7 +926,7 @@ func (t *Tab) left(r *transfer, server remote, i int, to *view, err leftError) {
 	if r.was != nil {
 		at, _ = at.follow(r.name, *r.was)
 	}
-	t.leave(server, leftover{server.at, at.(serverPlace).dir, err.part, r})
+	t.leave(server, leftover{server.identity, at.(serverPlace).dir, err.part, r})
 }
 
 // nameLeft puts the first copy that is left on the row. Tab.mu is held.
@@ -979,7 +989,7 @@ func (t *Tab) sweep() {
 		var still []leftover
 		for _, l := range left {
 			err := errors.New("another server")
-			if l.server == server.at {
+			if l.server == server.identity {
 				err = serverPlace{remote: server, dir: l.dir}.remove(l.part)
 			}
 			if err != nil && !gone(err) {
@@ -1104,9 +1114,12 @@ func (t *Tab) RetryTransfers(ids []int) {
 		case !r.Retry || len(ids) > 0 && !slices.Contains(ids, r.ID):
 		case t.tabs.installing:
 			r.end(RowFailed, errInstalling)
+		case r.server != t.server.side.(remote).identity: // its paths mean something else here
+			r.end(RowFailed, errOther)
+			r.Retry = false
 		case r.Whole && !r.Folder: // it goes on naming its file, until Clear List
 			r.Retry = false
-			again := &transfer{from: r.from, to: r.to, all: []piece{{name: r.all[0].name, kind: r.all[0].kind, in: -1}}}
+			again := &transfer{server: r.server, from: r.from, to: r.to, all: []piece{{name: r.all[0].name, kind: r.all[0].kind, in: -1}}}
 			again.Kind, again.Name, again.From, again.Size = r.Kind, r.Name, r.From, r.Size
 			q.add(again)
 		default:

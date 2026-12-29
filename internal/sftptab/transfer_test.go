@@ -901,7 +901,7 @@ func TestTransfers_LostLink(t *testing.T) {
 	d.lose()
 	r := d.becomes(t, "last", RowFailed)
 	d.srv = startServer(t)
-	d.srv.remote.at = "elsewhere"
+	d.srv.remote.identity = "elsewhere"
 	d.tab.up(d.srv.remote, nil)
 	d.tab.queue.working.Wait()
 	if got := d.row(t, "last").Part; got != r.Part || !slices.Contains(parts(t, d.to), got) {
@@ -909,6 +909,76 @@ func TestTransfers_LostLink(t *testing.T) {
 	}
 	d.lose()
 	d.reconnect(t)
+}
+
+// The connection was edited meanwhile, so that Reconnect leads to another server. Here it has the
+// same folders, so that a file that goes there would show.
+func TestTransfers_AnotherServer(t *testing.T) {
+	t.Parallel()
+	elsewhere := func(t *testing.T, d *desk) {
+		t.Helper()
+		d.lose()
+		d.srv = startServer(t)
+		d.srv.remote.identity = "elsewhere"
+		d.srv.told = d.tell
+		d.tab.up(d.srv.remote, nil)
+	}
+	refused := func(t *testing.T, d *desk, name string) {
+		t.Helper()
+		d.tab.RetryTransfers(nil)
+		if r := d.row(t, name); r.State != RowFailed || r.Reason != "this tab leads to another server now" || r.Retry {
+			t.Errorf("%+v", r)
+		}
+		if n := d.tab.State().Transfers.Retry; n != 0 {
+			t.Errorf("%d to retry", n)
+		}
+	}
+	ways(t, func(t *testing.T, d *desk) {
+		plant(t, d.from, "file=new", "tree/", "tree/a=a", "tree/b=b")
+		shut := []string{filepath.Join(d.from, "file"), filepath.Join(d.from, "tree/b")}
+		for _, file := range shut {
+			must(t, os.Chmod(file, 0))
+		}
+		d.start(t, "file", "tree")
+		d.becomes(t, "file", RowFailed)
+		d.becomes(t, "tree", RowPartly)
+		for _, file := range shut {
+			must(t, os.Chmod(file, 0o644))
+		}
+		before := d.folders
+		elsewhere(t, d)
+		refused(t, d, "file")
+		refused(t, d, "tree")
+		if got := grown(t, d.to, false); !slices.Equal(got, []string{"tree/", "tree/a=a"}) {
+			t.Errorf("there now: %q", got)
+		}
+
+		// A folder that is still on show can't be copied from or into.
+		from, to := d.sides()
+		file := find(t, before[from], "file").ID
+		if p := d.tab.Transfer(from, before[from].ID, []int{file}, Target{Folder: before[to].ID}); p.Reason != "it's no longer there" {
+			t.Errorf("%+v", p)
+		}
+		d.start(t, "file")
+		d.becomes(t, "file", RowDone)
+	})
+	t.Run("delete", func(t *testing.T) {
+		b := newBench(t, Server)
+		plant(t, b.dir, "tree/", "tree/a=a")
+		b.show(t, "")
+		b.ask(t, "tree")
+		b.srv.onRequest(reqRemove, deny, nil)
+		b.press(t)
+		b.over(t)
+		r := b.erased(t)
+		elsewhere(t, b.desk)
+		if _, p := b.tab.CountDeleteAgain(r.ID); p.Reason != "this tab leads to another server now" {
+			t.Errorf("%+v", p)
+		}
+		if b.tab.State().Count != nil {
+			t.Error("asks")
+		}
+	})
 }
 
 // cutInGap cuts the link of a row in the gap of a replacement, as in TestWrite_CutInTheGap.

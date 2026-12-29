@@ -353,7 +353,7 @@ func (t *Tab) run(ctx context.Context) error {
 	}
 	server, err := newRemote(conn)
 	if err == nil {
-		server.user, server.at = conn.User(), target.Server()+" "+strconv.Itoa(target.Port)
+		server.user, server.identity = conn.User(), conn.Identity()
 		t.up(server, func() {
 			if t.tabs.Service != nil {
 				conn.SignedIn(t.tabs.Service(t.ID), &t.notNow)
@@ -365,15 +365,18 @@ func (t *Tab) run(ctx context.Context) error {
 	return conn.Err()
 }
 
-// up makes server the server's side, with the folders of the one before; opened
-// is called once it has shown a folder.
+// up makes server the server's side, with the folders of the one before if it is the same
+// server; opened is called once it has shown a folder.
 func (t *Tab) up(server remote, opened func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	next := &pane{side: server, opened: opened}
 	if t.server != nil {
 		t.server.mu.Lock()
-		next.lastID, next.kept = t.server.lastID, t.server.kept
+		next.lastID = t.server.lastID // an ID never stands for something else
+		if t.server.side.(remote).identity == server.identity {
+			next.kept = t.server.kept
+		}
 		t.server.mu.Unlock()
 	}
 	t.server = next
@@ -513,6 +516,9 @@ func (t *Tab) Go(side string, w Where) (Folder, Problem) {
 	p.stop = cancel
 	base := p.folder(w.Folder)
 	p.mu.Unlock()
+	if base == nil && w == (Where{Folder: w.Folder}) {
+		w = Where{} // the folder on show is another server's: start as a new tab does
+	}
 
 	type answer struct {
 		found   reading
@@ -726,6 +732,14 @@ func (t *Tab) Paths(side string, folder int, items []int) (string, error) {
 		paths[i] = full
 	}
 	return strings.Join(paths, "\n"), nil
+}
+
+// identity is the server's while there is a link, else "".
+func (t *Tab) identity() string {
+	if p := t.pane(Server); p != nil {
+		return p.side.(remote).identity
+	}
+	return ""
 }
 
 // kept is a folder the page still has the ID of; nil when it is gone.

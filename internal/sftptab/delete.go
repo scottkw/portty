@@ -118,6 +118,9 @@ func (t *Tab) CountDeleteAgain(row int) (Count, Problem) {
 	r := t.queue.rows[i]
 	roots := r.roots()
 	t.mu.Unlock()
+	if r.server != p.side.(remote).identity {
+		return Count{}, failed(errOther, "")
+	}
 	return t.askDelete(p.side.(remote), r.to, roots, r)
 }
 
@@ -132,8 +135,8 @@ func (r *transfer) roots() (roots []piece) {
 	return roots
 }
 
-func newDelete(dir, real string, roots []piece) *transfer {
-	r := &transfer{from: dir, to: dir, real: real, all: roots}
+func newDelete(server, dir, real string, roots []piece) *transfer {
+	r := &transfer{server: server, from: dir, to: dir, real: real, all: roots}
 	r.Kind, r.Folder, r.Of = RowDelete, true, len(roots)
 	if len(roots) == 1 {
 		r.from = path.Join(dir, roots[0].name)
@@ -163,7 +166,7 @@ func (t *Tab) askDelete(server remote, dir string, roots []piece, again *transfe
 		}
 	}
 
-	c := &asked{r: newDelete(dir, in.dir, roots), again: again}
+	c := &asked{r: newDelete(server.identity, dir, in.dir, roots), again: again}
 	c.r.batch = newBatch()
 	c.r.spare = func(way []string) error { return home.spare(in, way) }
 	c.Of, c.Path = c.r.Of, c.r.From
@@ -258,7 +261,7 @@ func (t *Tab) DeleteItems(id int) Problem {
 		return Problem{Code: "cancelled"}
 	}
 	q.stopCount()
-	r := newDelete(c.r.to, c.r.real, c.r.roots())
+	r := newDelete(c.r.server, c.r.to, c.r.real, c.r.roots())
 	r.batch = c.r.batch
 	problem := t.enlist([]*transfer{r})
 	if problem.Code == "" {

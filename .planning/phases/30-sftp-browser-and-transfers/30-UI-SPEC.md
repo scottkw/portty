@@ -557,7 +557,7 @@ Phase 29's banner, table and rules, unchanged: `SaveSignInBanner` in the `.banne
 
 ### Changes to a connection while an SFTP tab is open
 
-The tab goes on. Reconnect uses the new details. The Delete Connection confirm adds: **An SFTP tab to this server is open. It stays open, but it can't reconnect.** / **{n} SFTP tabs to this server are open. They stay open, but they can't reconnect.**
+The tab goes on. Reconnect uses the new details. When these lead to another server (another user, host or port, as ssh itself evaluates them, so also another HostName behind an alias), the right pane starts there like a new tab, and nothing meant for the server before happens on this one: **Retry** and **Retry Failed** end those rows with **Failed: this tab leads to another server now**, without another Retry, and **Delete Again** says the same. The Delete Connection confirm adds: **An SFTP tab to this server is open. It stays open, but it can't reconnect.** / **{n} SFTP tabs to this server are open. They stay open, but they can't reconnect.**
 
 ---
 

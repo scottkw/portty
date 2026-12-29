@@ -52,14 +52,15 @@ var sftpOptions = []string{
 
 // SFTP is one running ssh.
 type SFTP struct {
-	cmd     *exec.Cmd
-	ask     *signIn
-	user    string
-	in, out *os.File // ssh's input and output, our ends
-	said    *errOut
-	tail    *tail
-	stop    sync.Once
-	done    chan struct{} // closed when ssh, all it started and its folder are gone
+	cmd      *exec.Cmd
+	ask      *signIn
+	user     string
+	identity string
+	in, out  *os.File // ssh's input and output, our ends
+	said     *errOut
+	tail     *tail
+	stop     sync.Once
+	done     chan struct{} // closed when ssh, all it started and its folder are gone
 
 	mu        sync.Mutex
 	head      []byte // the first bytes of the stream, up to a packet's type
@@ -86,7 +87,7 @@ func StartSFTP(ctx context.Context, t Target, ui Asker) (*SFTP, error) {
 		a.cleanup()
 		return nil, SFTPError{SFTPFailed, "Portty couldn't get ready to pass on ssh's questions."}
 	}
-	s := &SFTP{cmd: a.cmd, ask: a.ask, user: a.own.user, tail: &tail{}, done: make(chan struct{})}
+	s := &SFTP{cmd: a.cmd, ask: a.ask, user: a.own.user, identity: a.own.user + "@" + a.own.hostName + ":" + a.own.port, tail: &tail{}, done: make(chan struct{})}
 	s.said = &errOut{out: s.tail, names: a.names, marked: make(chan struct{})}
 	s.ask.refused = s.cancel
 
@@ -273,6 +274,9 @@ func (s *SFTP) Err() SFTPError {
 
 // User is the name ssh signs in with.
 func (s *SFTP) User() string { return s.user }
+
+// Identity is the server and the user as ssh evaluates them: user@host:port.
+func (s *SFTP) Identity() string { return s.identity }
 
 // cancel gives the attempt up for the user.
 func (s *SFTP) cancel() {
