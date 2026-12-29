@@ -1199,6 +1199,14 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .connection-sheet__caption.connection-sheet__field {
   margin-top: 12px;
 }
+.connection-sheet__saved {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.connection-sheet__saved .connection-sheet__caption {
+  margin: 0;
+}
 
 /* --- New Session dialog content --- */
 .new-session-modal__section-label {

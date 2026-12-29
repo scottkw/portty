@@ -52,6 +52,32 @@ export function outcomeLine(code: string, mac: string | null): { text: string; w
   return { text: `Couldn't save to the Keychain on ${at}. Nothing was saved.`, warning: true }
 }
 
-export function savedLine(_kinds: string[], _target: string): string { return '' }
-export function removeBody(_kinds: string[]): string { return '' }
-export function deleteSentence(_status: string, _kinds: string[]): string { return '' }
+// What is saved (UI-SPEC section 3): the sheet's line and the two confirms.
+const KINDS: Record<string, string> = { password: 'password', passphrase: 'key passphrase', key: 'private key' }
+const ONLY_COPY = "If a key file is gone, this removes Portty's only copy."
+
+/** "password, key passphrase and private key", with the verb to match. */
+function listed(kinds: string[]): { list: string; verb: string } {
+  const names = kinds.map((k) => KINDS[k] ?? k)
+  const last = names.pop()!
+  return names.length ? { list: `${names.join(', ')} and ${last}`, verb: 'are' } : { list: last, verb: 'is' }
+}
+
+export function savedLine(kinds: string[], target: string): string {
+  return `Saved on this Mac: ${listed(kinds).list}, for ${target}.`
+}
+
+export function removeBody(kinds: string[]): string {
+  const { list, verb } = listed(kinds)
+  const body = `The saved ${list} ${verb} removed from the Keychain on this Mac. Portty asks again at the next sign-in.`
+  return kinds.includes('key') ? `${body} Your key files aren't touched. ${ONLY_COPY}` : body
+}
+
+/** What a delete says about the Keychain; '' when nothing is saved. */
+export function deleteSentence(status: string, kinds: string[]): string {
+  if (status !== 'ok') return "Anything saved for it in this Mac's Keychain is also removed."
+  if (kinds.length === 0) return ''
+  const { list, verb } = listed(kinds)
+  const sentence = `The saved ${list} in this Mac's Keychain ${verb} also removed.`
+  return kinds.includes('key') ? `${sentence} ${ONLY_COPY}` : sentence
+}

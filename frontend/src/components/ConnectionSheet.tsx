@@ -1,8 +1,13 @@
 // Portty 28 (CONN-01): the New and Edit Connection sheet (UI-SPEC section 2).
 // It holds no validation rule: Go judges the fields and words the messages.
 import React, { useEffect, useRef, useState } from 'react'
-import { ChooseKeyFile, SaveConnection, ValidateConnection, type Connection } from '../wailsjs/go/main/App'
+import {
+  ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, ValidateConnection,
+  type Connection, type SavedSignInResult,
+} from '../wailsjs/go/main/App'
+import { removeBody, savedLine } from '../lib/signInCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
+import { RegenerateKeyModal } from './RegenerateKeyModal'
 
 const AUTH = [
   { id: 'auto', label: 'Automatic', caption: 'Uses your SSH config, SSH agent and keys, then asks for a password.' },
@@ -38,6 +43,11 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   const [keyMissing, setKeyMissing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  // What is saved in the Keychain for this connection; null while it is read.
+  const [signIn, setSignIn] = useState<SavedSignInResult | null>(null)
+  const [removing, setRemoving] = useState(false)
+  // Remove takes its own button away: the focus then goes to Offer to save.
+  const removedRef = useRef(false)
   const fieldsRef = useRef(fields)
   const savingRef = useRef(false)
   // Only the newest check's answer counts.
@@ -60,6 +70,33 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   // Only the key file caption: the record's own errors may say more than a check of these fields.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void check(initial, false) }, [])
+
+  async function readSaved() {
+    if (!initial.id) return // nothing can be saved for a new connection
+    try {
+      setSignIn(await SavedSignIn(initial.id))
+    } catch (err) {
+      console.warn('[ConnectionSheet] SavedSignIn failed:', err) // then no line
+    }
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void readSaved() }, [])
+
+  // After the confirm has handed focus back to a button that is now gone.
+  useEffect(() => {
+    if (removing || !removedRef.current) return
+    removedRef.current = false
+    dialogRef.current?.querySelector<HTMLElement>('[data-offer][tabindex="0"]')?.focus()
+  }, [removing])
+
+  async function removeSaved() {
+    if (await RemoveSavedSignIn(initial.id)) {
+      throw new Error("Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again.")
+    }
+    removedRef.current = true
+    await readSaved()
+    setRemoving(false)
+  }
 
   function set(field: Field | 'offerToSave', value: string) {
     fieldsRef.current = { ...fieldsRef.current, [field]: value }
@@ -127,8 +164,21 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   const offer = OFFER.find((o) => o.id === fields.offerToSave)
   const offerCaption = offer?.id === 'key' && fields.auth === 'password' ? "Keys aren't used while Authentication is Password." : offer?.caption
   const missing = fields.auth === 'key' && keyMissing
+  const kinds = signIn?.status === 'ok' ? signIn.kinds : []
+  // A saved key stands in only for the file and details it was saved for.
+  const savedKey = kinds.includes('key') && !signIn!.differs && fields.keyFile === initial.keyFile
+  const unlessSaved = (caption: string) =>
+    kinds.length ? caption.replace(' in the tab.', " in the tab, unless it's saved.") : caption
+  const savedText = signIn && (
+    signIn.status === 'locked' ? "Couldn't check what's saved: the Keychain on this Mac is locked or didn't answer."
+      : signIn.status === 'daemon_outdated'
+        ? "Portty's background service on this Mac is too old to manage saved sign-ins. Relaunch Portty to update it."
+        : kinds.length === 0 ? 'Nothing is saved for this connection.'
+          : savedLine(kinds, signIn.target) + (signIn.differs ? ' Those details have changed, so Portty asks again.' : '')
+  )
 
   return (
+    <>
     <div className="dialog-scrim">
       <form
         ref={dialogRef}
@@ -200,7 +250,7 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
                 )
               })}
             </div>
-            {auth && <p className="connection-sheet__caption" id="connection-auth-caption">{auth.caption}</p>}
+            {auth && <p className="connection-sheet__caption" id="connection-auth-caption">{unlessSaved(auth.caption)}</p>}
             {errorLine('auth')}
           </div>
           {fields.auth === 'key' && (
@@ -212,7 +262,11 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
                 </div>
                 <button type="button" className="button button--secondary" onClick={() => void choose()}>Choose…</button>
               </div>
-              {missing && <p className="connection-sheet__caption" id="connection-key-missing">No file at this path on this Mac.</p>}
+              {missing && (
+                <p className="connection-sheet__caption" id="connection-key-missing">
+                  {`No file at this path on this Mac.${savedKey ? ' The saved key is used.' : ''}`}
+                </p>
+              )}
               {errorLine('keyFile')}
             </div>
           )}
@@ -252,6 +306,16 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
             </div>
             {offer && <p className="connection-sheet__caption" id="connection-offer-caption">{offerCaption}</p>}
           </div>
+          {savedText && (
+            <div className="connection-sheet__field connection-sheet__saved">
+              <p className="connection-sheet__caption connection-sheet__grow" id="connection-saved">{savedText}</p>
+              {kinds.length > 0 && (
+                <button type="button" className="button button--secondary" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
+                  Remove…
+                </button>
+              )}
+            </div>
+          )}
           <p className="connection-sheet__caption connection-sheet__field">
             Other options, such as ProxyJump, come from ~/.ssh/config.
           </p>
@@ -265,5 +329,19 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
         </div>
       </form>
     </div>
+    {/* After the sheet in the DOM, so it is the topmost dialog. */}
+    <RegenerateKeyModal
+      isOpen={removing}
+      titleId="remove-saved-title"
+      title={`Remove what's saved for “${initial.name || (initial.user ? `${initial.user}@${initial.host}` : initial.host)}”?`}
+      body={kinds.length ? removeBody(kinds) : ''}
+      confirmLabel="Remove Saved Sign-In"
+      actingLabel="Removing…"
+      cancelLabel="Cancel"
+      destructive
+      onConfirm={removeSaved}
+      onCancel={() => setRemoving(false)}
+    />
+    </>
   )
 }

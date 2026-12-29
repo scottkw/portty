@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -78,13 +79,14 @@ func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
 }
 
 // DeleteConnection deletes a saved connection and what is saved for it in the
-// Keychain; "" or the reason it couldn't. Sessions to it keep running.
+// Keychain; "" or the reason it couldn't, "keychain" when what is saved couldn't
+// be removed. Sessions to it keep running.
 func (a *App) DeleteConnection(id string) string {
-	// The secret first: a record without one is better than a secret nothing
-	// names. This is the only Keychain call in the app's own process.
+	// The secrets first: a record without them is better than a secret nothing
+	// names. In its own process the app only reads notes and deletes.
 	if err := sshconn.RemoveSaved(id); err != nil {
 		log.Printf("delete connection: %v", err)
-		return "its saved sign-in couldn't be removed from the Keychain"
+		return "keychain"
 	}
 	if err := catalog().Delete(id); err != nil {
 		return err.Error()
@@ -100,11 +102,41 @@ type SavedSignInResult struct {
 	Differs bool     `json:"differs"`
 }
 
-// SavedSignIn says what is saved for a connection.
-func (a *App) SavedSignIn(connectionID string) SavedSignInResult { return SavedSignInResult{} }
+// SavedSignIn says what is saved for a connection. It never throws, and it reads
+// no secret. A service below daemon.SignInAPI would not use what is saved.
+func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
+	result := SavedSignInResult{Status: "ok", Kinds: []string{}}
+	if a.client != nil {
+		if h, err := a.client.HealthInfo(); err == nil && daemon.DaemonAPI(h) < daemon.SignInAPI {
+			result.Status = "daemon_outdated"
+			return result
+		}
+	}
+	entries, _ := catalog().List()
+	i := slices.IndexFunc(entries, func(e sshconn.Entry) bool { return e.ID == connectionID })
+	if i < 0 {
+		return result
+	}
+	saved, err := sshconn.SavedFor(entries[i].Connection)
+	if err != nil {
+		log.Printf("saved sign-in: %v", err)
+		result.Status = "locked"
+		return result
+	}
+	if len(saved.Kinds) > 0 {
+		result.Kinds, result.Target, result.Differs = saved.Kinds, saved.Target, saved.Differs
+	}
+	return result
+}
 
-// RemoveSavedSignIn removes it.
-func (a *App) RemoveSavedSignIn(connectionID string) string { return "" }
+// RemoveSavedSignIn removes everything saved for a connection; "" or "locked".
+func (a *App) RemoveSavedSignIn(connectionID string) string {
+	if err := sshconn.RemoveSaved(connectionID); err != nil {
+		log.Printf("remove saved sign-in: %v", err)
+		return "locked"
+	}
+	return ""
+}
 
 // ConnectionCheck is what the sheet shows while its fields change.
 type ConnectionCheck struct {

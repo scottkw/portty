@@ -21,6 +21,8 @@ import {
   CreateSession,
   CreateSSHSession,
   DeleteConnection,
+  SavedSignIn,
+  type SavedSignInResult,
   ListConnections,
   ListSessions,
   ListSessionsChecked,
@@ -60,6 +62,7 @@ import { NewSessionModal } from './components/NewSessionModal'
 import { SharePopover } from './components/SharePopover'
 import { clean, menuShareError, menuStopError } from './lib/shareCopy'
 import { SaveSignInBanner } from './components/SaveSignInBanner'
+import { deleteSentence } from './lib/signInCopy'
 import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
@@ -236,6 +239,8 @@ function App(): React.ReactElement {
   // The open New/Edit Connection sheet, and the connection Delete asks about.
   const [sheet, setSheet] = useState<{ initial: Connection; errors?: Record<string, string> } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SavedConnection | null>(null)
+  // What is saved for that connection, so that the confirm can say what else goes.
+  const [deleteSaved, setDeleteSaved] = useState<{ id: string; saved: SavedSignInResult } | null>(null)
   // The sidebar row to focus once a delete closes its dialog; '' is the + button.
   const focusAfterDeleteRef = useRef<string | null>(null)
   // Rows with a connect in flight, so a double-click makes one session.
@@ -1158,6 +1163,10 @@ function App(): React.ReactElement {
     const next = rows.slice(rows.findIndex((r) => r.saved?.id === c.id) + 1).find((r) => r.kind !== 'gone')
     focusAfterDeleteRef.current = next?.key ?? ''
     setDeleteTarget(c)
+    setDeleteSaved(null)
+    void SavedSignIn(c.id)
+      .then((saved) => { if (saved) setDeleteSaved({ id: c.id, saved }) })
+      .catch((err) => console.warn('[App] SavedSignIn failed:', err))
   }, [connections])
 
   // After the dialog has handed focus back to the row that is now gone.
@@ -1885,6 +1894,8 @@ function App(): React.ReactElement {
 
       {mode !== 'web' && (() => {
         const running = sessions.filter((s) => s.ssh?.connectionId === deleteTarget?.id).length
+        const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
+        const sentence = saved ? deleteSentence(saved.status, saved.kinds) : ''
         return (
           <RegenerateKeyModal
             isOpen={!!deleteTarget}
@@ -1893,11 +1904,13 @@ function App(): React.ReactElement {
             body={
               <>
                 This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.
+                {sentence && ` ${sentence}`}
                 {running > 0 && (
                   <span className="end-session__note">
                     {running === 1
                       ? '1 session to this server is running. It stays open until it ends.'
                       : `${running} sessions to this server are running. They stay open until they end.`}
+                    {" If one loses its connection, it can't reconnect."}
                   </span>
                 )}
               </>
@@ -1908,6 +1921,9 @@ function App(): React.ReactElement {
             destructive
             onConfirm={async () => {
               const reason = await DeleteConnection(deleteTarget!.id)
+              if (reason === 'keychain') {
+                throw new Error("Couldn't delete the connection: its saved sign-in couldn't be removed from the Keychain. Unlock the Keychain, then try again.")
+              }
               if (reason) throw new Error(`Couldn't delete the connection: ${reason}. Fix that, then try again.`)
               await readConnections()
               setDeleteTarget(null)

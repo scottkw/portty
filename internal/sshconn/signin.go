@@ -84,10 +84,41 @@ type Saved struct {
 	Differs bool     // the connection has other details now
 }
 
-// SavedFor says what is saved for c.
-func SavedFor(c Connection) (Saved, error) { return Saved{}, nil }
+// SavedFor says what is saved for c, from the items' notes: no secret is read.
+// A Keychain that can't be read is an error, never an empty answer.
+func SavedFor(c Connection) (Saved, error) {
+	now := targetName(Target{Host: c.Host, User: c.User}.Server(), c.Port)
+	var keyFile string
+	if c.Auth == AuthKey {
+		keyFile, _ = FindKey(c.KeyFile)
+	}
+	saved := Saved{Target: now}
+	for _, kind := range savedKinds {
+		note, err := keychain.Note(account(c.ID, kind))
+		if errors.Is(err, keychain.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return Saved{}, err
+		}
+		saved.Kinds = append(saved.Kinds, kind)
+		// An item without a note shows the connection's own details.
+		target, noted, _ := strings.Cut(note, "\n")
+		if target == "" || saved.Differs {
+			continue
+		}
+		saved.Target = target
+		where, _, _ := strings.Cut(target, " via ")
+		// Only a key and its passphrase are tied to a key file.
+		saved.Differs = where != now || noted != "" && c.Auth == AuthKey && noted != keyFile
+	}
+	return saved, nil
+}
 
 // RemoveSaved removes everything saved for a connection; nothing saved is fine.
+//
+// shortcut: a Keychain that refuses one item keeps the ones already removed
+// gone, because restoring them would mean reading secrets in the app.
 func RemoveSaved(connectionID string) error {
 	for _, kind := range savedKinds {
 		if err := keychain.Delete(account(connectionID, kind)); err != nil {

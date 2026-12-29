@@ -575,8 +575,10 @@ func TestSavedSignIn_OutdatedService(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	id := saveOK(t, &App{}, sshconn.Connection{Host: "h", User: "u", Auth: sshconn.AuthAuto})
 	savedItems(t, id)
+	home := os.Getenv("HOME")
 	health := func(api int) *App {
 		app, _ := fakeShareDaemon(t, map[string]shareRoute{"GET /health": {body: fmt.Sprintf(`{"status":"ok","api":%d}`, api)}})
+		t.Setenv("HOME", home) // the fake service moves it, and the connections are there
 		return app
 	}
 	want := func(app *App, id string, want SavedSignInResult) {
