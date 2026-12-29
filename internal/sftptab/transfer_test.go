@@ -651,12 +651,22 @@ func TestTransfers_NoSwapAsksEvenAfterAll(t *testing.T) {
 	must(t, os.Symlink("two", filepath.Join(d.to, "link")))
 	put(t, filepath.Join(d.from, "link"), "through the link", 0o644)
 	d.start(t, "one", "link")
-	for _, c := range [][2]string{{"one", ".one."}, {"link", ".two."}} {
-		// The name in the warning is the one the copy will have, in the folder where it will be.
-		q := d.asked(t, c[0])
-		if !strings.HasPrefix(q.Gap, c[1]) || !strings.HasSuffix(q.Gap, ".portty-part") {
-			t.Errorf("%+v", q)
+	// The name in the warning is the one the copy will have, in the folder where it will be.
+	gaps := map[string]string{"one": ".one.", "link": ".two."}
+	for last := 0; len(gaps) > 0; { // both run at once: either can ask first
+		var q Conflict
+		d.until(t, "asked again", func() bool {
+			if c := d.tab.State().Conflict; c != nil {
+				q = *c
+			}
+			return q.ID != 0 && q.ID != last
+		})
+		gap, ok := gaps[q.New]
+		if !ok || !strings.HasPrefix(q.Gap, gap) || !strings.HasSuffix(q.Gap, ".portty-part") {
+			t.Fatalf("%+v", q)
 		}
+		delete(gaps, q.New)
+		last = q.ID
 		d.tab.AnswerConflict(q.ID, "replace")
 	}
 	d.over(t)
@@ -1239,6 +1249,7 @@ func TestTransfers_Unfinished(t *testing.T) {
 	d.asked(t, "taken")
 	d.becomes(t, "slow3", RowRunning)
 	is(5)
+	d.kept(t, d.srv, 3) // else slow1 can end before it asks the server for anything
 	d.tab.CancelTransfers([]int{d.row(t, "slow1").ID})
 	is(5)
 
@@ -1256,7 +1267,6 @@ func TestTransfers_Unfinished(t *testing.T) {
 	second.kill()
 	tabs.Close(other.ID)
 	is(5)
-	d.kept(t, d.srv, 3)
 	d.srv.hold(reqOpen, "nothing")
 	d.srv.release(t, "slow")
 	d.tab.AnswerConflict(d.asked(t, "taken").ID, "skip")

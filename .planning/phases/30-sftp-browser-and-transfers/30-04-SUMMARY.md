@@ -193,3 +193,9 @@ Reported wrongly:
 ## Self-Check: PASSED
 
 The named files exist and the eight commits are on the branch.
+
+## Review by the main session (2026-12-29)
+
+The code was read in full; no fault found. The full Go run failed once in `TestTransfers_NoSwapAsksEvenAfterAll`: rows run at once, so either can ask first, and the test wanted one order. Stress runs then showed that `TestTransfers_Unfinished` cancelled a row that sometimes hadn't asked the server yet. Both were mistakes of the tests and are fixed; the app's code is unchanged. After that: 150 runs of the two, and 48 runs of all `TestTransfers_*` and `TestWrite_*` in four processes at once, all with -race, pass.
+
+For 30-05: the sentence for a pipe, socket or device in ConflictDialog becomes "Something other than a file or folder has this name, so Portty can't replace it. Keep Both saves the new one as “…”."
