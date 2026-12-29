@@ -42,9 +42,11 @@ import (
 // child of ssh too, and could run the helper with its output in a file, or
 // another program that asks the socket itself.
 func answersTo(pid, owner int) bool {
-	if C.pc_output_to(C.int(pid), C.int(owner)) == 0 {
-		return false
-	}
+	return C.pc_output_to(C.int(pid), C.int(owner)) != 0 && isPortty(pid)
+}
+
+// isPortty reports whether pid runs the program file this process runs.
+func isPortty(pid int) bool {
 	buf := make([]byte, C.PROC_PIDPATHINFO_MAXSIZE)
 	n := C.proc_pidpath(C.int(pid), unsafe.Pointer(&buf[0]), C.uint32_t(len(buf)))
 	if n <= 0 {

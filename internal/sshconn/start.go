@@ -30,7 +30,10 @@ var errInterrupted = errors.New("interrupted")
 // config is evaluated, with errInterrupted when interrupted says so then, and
 // with rejected when ssh refuses the config: one Portty can't check connects
 // nowhere.
-func prepare(ctx context.Context, t Target, notNow *atomic.Bool, interrupted func() bool) (a attempt, err error) {
+//
+// Its questions go to ui. For the app they always do; in a terminal only those
+// of a saved connection, and ssh asks the others by itself.
+func prepare(ctx context.Context, t Target, ui Asker, app bool, notNow *atomic.Bool, interrupted func() bool) (a attempt, err error) {
 	cmd, remove, err := command(t)
 	if err != nil {
 		return attempt{}, err
@@ -63,12 +66,12 @@ func prepare(ctx context.Context, t Target, notNow *atomic.Bool, interrupted fun
 		}
 	}
 
-	if askpassWanted(t) { // saved connections only (contract 5)
+	if app || askpassWanted(t) { // contract 5
 		dir := filepath.Dir(cmd.Args[2])
-		if a.ask = newSignIn(t, own, dir, notNow); a.ask != nil {
+		if a.ask = newSignIn(t, own, dir, ui, app, notNow); a.ask != nil {
 			a.cleanup = func() { a.ask.end(); remove() }
 			cmd.Env = append(cmd.Env, a.ask.env()...)
-			if !t.PasswordOnly {
+			if !t.PasswordOnly && t.ConnectionID != "" {
 				// Options go after -F <file>, so before -i with the key file.
 				cmd.Args = slices.Insert(cmd.Args, 3, a.ask.useSavedKey(dir, own.identities)...)
 				if offer, _ := savedOffer(t.ConnectionID); offer == OfferKey && !t.NoOffer {

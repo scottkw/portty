@@ -185,10 +185,13 @@ func defaultKeys(identities []string) (options []string) {
 func (s *signIn) keyRefused() {
 	s.one.Lock()
 	defer s.one.Unlock()
-	if s.keyRead.Load() && !s.keyUsed.Load() {
+	if s.savedKeyRefused() {
 		s.say(keyRefusedLine)
 	}
 }
+
+// savedKeyRefused: ssh was given the saved key, and the server didn't take it.
+func (s *signIn) savedKeyRefused() bool { return s.keyRead.Load() && !s.keyUsed.Load() }
 
 // openSaved opens the saved key, with the saved passphrase when it is locked;
 // nil and a line in the tab when it can't. The caller holds one.

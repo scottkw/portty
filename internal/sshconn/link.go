@@ -258,12 +258,16 @@ func linkOptions(own hostConfig, mark bool) []string {
 	if own.localCommand != "" {
 		command += "; " + own.localCommand
 	}
-	options := []string{"-o", "PermitLocalCommand=yes", "-o", "LocalCommand=" + command}
+	return append([]string{"-o", "PermitLocalCommand=yes", "-o", "LocalCommand=" + command}, logOptions(own)...)
+}
+
+// logOptions keep ssh saying why it ends.
+func logOptions(own hostConfig) []string {
 	switch own.logLevel {
 	case "QUIET", "FATAL", "ERROR": // these hide the line about a timeout
-		options = append(options, "-o", "LogLevel=INFO")
+		return []string{"-o", "LogLevel=INFO"}
 	}
-	return options
+	return nil
 }
 
 var errEnded = errors.New("the session is being ended")

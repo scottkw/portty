@@ -32,6 +32,41 @@ const AskpassName = "portty-askpass"
 
 const askSocket = "ask.sock" // short: a socket's path holds 103 bytes
 
+// Asker is where a sign-in asks and tells: a tab's terminal, or the dialogs of
+// the app.
+type Asker interface {
+	// Ask returns the answer; false gives the attempt up. It ends with ctx.
+	Ask(ctx context.Context, q Question) (answer []byte, ok bool)
+	Say(line string)
+}
+
+// The kinds of question.
+const (
+	AskPassword   = SecretPassword
+	AskPassphrase = SecretPassphrase
+	AskAnswer     = "answer"  // a code, and anything else a server asks
+	AskConfirm    = "confirm" // yes or no, asked by ssh
+	AskHostKey    = "hostkey" // yes or no to an unknown host
+)
+
+// Question is one question of a sign-in.
+type Question struct {
+	Kind  string
+	Text  string // ssh's own words without control characters
+	Line  string // why it is asked, for above the field; "" = nothing to say
+	Key   string // the key file, for a passphrase
+	Other bool   // it can come from a server on the way
+}
+
+// terminal asks in the tab. It leaves out Line, which it was told to say before.
+type terminal struct{}
+
+func (terminal) Ask(ctx context.Context, q Question) ([]byte, bool) {
+	return askTab(ctx, q.Text, q.Kind == AskConfirm || q.Kind == AskHostKey)
+}
+
+func (terminal) Say(line string) { fmt.Print(printable(line) + "\r\n") }
+
 // The messages are a contract between builds: after an update an old
 // supervisor's ssh starts the new helper. Fields are only added.
 type askRequest struct {
@@ -103,6 +138,9 @@ func (s *signIn) serve(l net.Listener) {
 func (s *signIn) handle(c *net.UnixConn) {
 	defer s.wg.Done()
 	defer c.Close()
+	if s.app && !s.belowSSH(c) {
+		return
+	}
 	var req askRequest
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if json.NewDecoder(c).Decode(&req) != nil {
@@ -116,7 +154,7 @@ func (s *signIn) handle(c *net.UnixConn) {
 		cancel()
 	}()
 	if req.Hint == "none" { // a notice, such as "touch your security key"
-		fmt.Print(printable(req.Prompt) + "\r\n")
+		s.ui.Say(clean(req.Prompt))
 		<-ctx.Done()
 		return
 	}
@@ -126,17 +164,46 @@ func (s *signIn) handle(c *net.UnixConn) {
 	_ = json.NewEncoder(c).Encode(reply)
 }
 
+// belowSSH reports whether Portty's own program is on c, started by this
+// attempt's ssh or by something it started. That is who may ask in the app's
+// dialogs, where a question has no tab around it that shows where it is from.
+func (s *signIn) belowSSH(c *net.UnixConn) bool {
+	pid, ok := s.peer(c)
+	if !ok || !isPortty(pid) {
+		return false
+	}
+	for range 10 { // steps: a jump host's ssh, and what a config puts in between
+		p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+		if err != nil {
+			return false
+		}
+		if pid = int(p.Eproc.Ppid); pid == s.sshPID {
+			return true
+		}
+		if pid <= 1 {
+			return false
+		}
+	}
+	return false
+}
+
+// peer is the process on c, once this attempt's ssh runs.
+func (s *signIn) peer(c *net.UnixConn) (int, bool) {
+	select {
+	case <-s.started:
+	case <-s.ctx.Done():
+		return 0, false
+	}
+	pid, err := fdpass.PeerPID(c)
+	return pid, err == nil
+}
+
 // fromSSH reports whether this attempt's ssh started the helper on c and reads
 // its answer. A jump host's ssh is another process, so its questions are not
 // this sign-in's.
 func (s *signIn) fromSSH(c *net.UnixConn) bool {
-	select {
-	case <-s.started:
-	case <-s.ctx.Done():
-		return false
-	}
-	pid, err := fdpass.PeerPID(c)
-	if err != nil {
+	pid, ok := s.peer(c)
+	if !ok {
 		return false
 	}
 	helper, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
@@ -150,28 +217,42 @@ var (
 	serverPasswordQuestion = regexp.MustCompile(`^\([^\s()]+@[^\s()]+\) Password: *$`)
 )
 
-// echoed reports whether the typed answer is shown: a host key's "yes" or a
-// yes-or-no confirmation, never a secret.
-func echoed(req askRequest) bool {
-	for _, start := range []string{"The authenticity of host ", "Please type 'yes'", "Accept updated hostkeys?"} {
+// questionKind tells the questions apart. A server's own text has "(user@host) "
+// before it, so it can't pass for ssh's. One that isn't this ssh's own is an
+// answer to a server on the way, unless it is a plain yes or no.
+func questionKind(req askRequest, own bool) (kind, key string) {
+	for _, start := range []string{"The authenticity of host ", "Please type 'yes'"} {
 		if strings.HasPrefix(req.Prompt, start) {
-			return true
+			return AskHostKey, ""
 		}
 	}
-	return req.Hint == "confirm"
+	if req.Hint == "confirm" || strings.HasPrefix(req.Prompt, "Accept updated hostkeys?") {
+		return AskConfirm, ""
+	}
+	if own && req.Hint == "" {
+		if m := passphraseQuestion.FindStringSubmatch(req.Prompt); m != nil {
+			return AskPassphrase, m[1]
+		}
+		if sshPasswordQuestion.MatchString(req.Prompt) || serverPasswordQuestion.MatchString(req.Prompt) {
+			return AskPassword, ""
+		}
+	}
+	return AskAnswer, ""
 }
 
-// printable is ssh's question without control characters, line breaks kept:
-// a server writes part of it.
-func printable(s string) string {
-	s = strings.Map(func(r rune) rune {
+// clean is text of ssh without control characters, line breaks kept: a server
+// writes part of it.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r != '\n' && unicode.IsControl(r) {
 			return -1
 		}
 		return r
 	}, s)
-	return strings.ReplaceAll(s, "\n", "\r\n")
 }
+
+// printable is clean for a terminal in raw mode.
+func printable(s string) string { return strings.ReplaceAll(clean(s), "\n", "\r\n") }
 
 // askTab puts a question in the tab and returns the line typed there; false
 // when the input ended or ctx did.

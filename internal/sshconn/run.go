@@ -240,7 +240,7 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 	fmt.Println(line + "…")
 
 	ctx, unwatch := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM)
-	a, err := prepare(ctx, t, notNow, func() bool { return len(interrupt) > 0 }) // Ctrl-C while ssh -G ran
+	a, err := prepare(ctx, t, terminal{}, false, notNow, func() bool { return len(interrupt) > 0 }) // Ctrl-C while ssh -G ran
 	unwatch()
 	var no rejected
 	switch {

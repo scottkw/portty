@@ -10,7 +10,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"regexp"
 	"slices"
@@ -262,11 +261,15 @@ type signIn struct {
 	wg      sync.WaitGroup
 	l       net.Listener
 	link    string
+	ui      Asker
+	app     bool          // ui is the app's dialogs, and its ssh has no terminal
+	refused func()        // the app's user gave the attempt up
+	line    string        // why the next question is asked, for the app; guarded by one
 	started chan struct{} // closed once sshPID is set
 	sshPID  int
 
-	one    sync.Mutex      // one question at a time: there is one terminal
-	asking sync.Mutex      // held while the terminal is being read
+	one    sync.Mutex      // one question at a time: there is one terminal, or one dialog
+	asking sync.Mutex      // held while ui is being asked
 	said   map[string]bool // the lines shown; guarded by one
 
 	mu       sync.Mutex // what was learnt, until the sign-in has worked
@@ -275,9 +278,9 @@ type signIn struct {
 	keys     []*askedKey
 }
 
-// newSignIn starts askpass for a saved connection in dir. Nil when the link or
-// the socket can't be made: ssh then asks by itself and nothing is saved.
-func newSignIn(t Target, own hostConfig, dir string, notNow *atomic.Bool) *signIn {
+// newSignIn starts askpass in dir. Nil when the link or the socket can't be
+// made: ssh then asks by itself and nothing is saved.
+func newSignIn(t Target, own hostConfig, dir string, ui Asker, app bool, notNow *atomic.Bool) *signIn {
 	l, link, err := listenAskpass(dir)
 	if err != nil {
 		return nil
@@ -299,6 +302,8 @@ func newSignIn(t Target, own hostConfig, dir string, notNow *atomic.Bool) *signI
 		notNow:  notNow,
 		l:       l,
 		link:    link,
+		ui:      ui,
+		app:     app,
 		started: make(chan struct{}),
 		said:    map[string]bool{},
 		saved:   map[string]*savedRead{},
@@ -320,7 +325,7 @@ func (s *signIn) running(pid int) {
 	close(s.started)
 }
 
-// isAsking reports whether a question is being read in the tab.
+// isAsking reports whether ui is being asked.
 func (s *signIn) isAsking() bool {
 	if s.asking.TryLock() {
 		s.asking.Unlock()
@@ -335,6 +340,8 @@ func (s *signIn) end() {
 	s.cancel()
 	_ = s.l.Close()
 	s.wg.Wait()
+	s.mu.Lock() // an SFTP stream can be read on another goroutine
+	defer s.mu.Unlock()
 	for _, got := range s.saved {
 		clear(got.item.Secret)
 	}
@@ -350,17 +357,17 @@ func (s *signIn) end() {
 func (s *signIn) answer(ctx context.Context, req askRequest, own bool) ([]byte, bool) {
 	s.one.Lock()
 	defer s.one.Unlock()
-	kind, key := "", ""
-	if own && req.Hint == "" {
-		if m := passphraseQuestion.FindStringSubmatch(req.Prompt); m != nil {
-			kind, key = SecretPassphrase, m[1]
-		} else if sshPasswordQuestion.MatchString(req.Prompt) || serverPasswordQuestion.MatchString(req.Prompt) {
-			kind = SecretPassword
+	q := Question{Text: clean(req.Prompt), Other: !own}
+	q.Kind, q.Key = questionKind(req, own)
+	secret := q.Kind == AskPassword || q.Kind == AskPassphrase
+	if secret {
+		if answer, ok := s.fromSaved(q.Kind, q.Key); ok {
+			return answer, true
 		}
 	}
-	if kind != "" {
-		if secret, ok := s.fromSaved(kind, key); ok {
-			return secret, true
+	if s.app && (secret || q.Kind == AskAnswer) {
+		if q.Line, s.line = s.line, ""; q.Line == "" && secret {
+			q.Line = s.again(q.Kind, q.Key)
 		}
 	}
 	s.asking.Lock()
@@ -368,11 +375,16 @@ func (s *signIn) answer(ctx context.Context, req askRequest, own bool) ([]byte, 
 	if ctx.Err() != nil {
 		return nil, false
 	}
-	typed, ok := askTab(ctx, req.Prompt, echoed(req))
-	if kind != "" {
-		s.keep(kind, key, typed)
+	typed, ok := s.ui.Ask(ctx, q)
+	if secret {
+		s.keep(q.Kind, q.Key, typed)
 	} else if own && newPasswordQuestion.MatchString(req.Prompt) {
 		s.keep(SecretPassword, "", nil) // the one typed before is being replaced
+	}
+	if !ok && s.app && ctx.Err() == nil {
+		// Without an answer ssh would send an empty one, so it is ended first.
+		s.refused()
+		<-ctx.Done()
 	}
 	return typed, ok
 }
@@ -383,12 +395,41 @@ var passphraseQuestion = regexp.MustCompile(`^Enter passphrase for key '(.+)': $
 // newPasswordQuestion is the server making the user choose another password.
 var newPasswordQuestion = regexp.MustCompile(`(?i)\bnew\b.*\bpassword\b`)
 
-// say shows a line in the tab, once in an attempt; the caller holds one.
+// say shows a line, once in an attempt; the caller holds one. In the app only
+// what is being done is shown at once; the others say why the next question comes.
 func (s *signIn) say(line string) {
-	if !s.said[line] {
-		s.said[line] = true
-		fmt.Print(line + "\r\n")
+	if s.said[line] {
+		return
 	}
+	s.said[line] = true
+	if !s.app {
+		s.ui.Say(line)
+		return
+	}
+	text, _ := strings.CutPrefix(line, "Portty: ")
+	text = strings.ToUpper(text[:1]) + text[1:]
+	switch line {
+	case usingPasswordLine, usingPassphraseLine, usingKeyLine:
+		s.ui.Say(text)
+	case lockedLine:
+		s.line = "The Keychain on this Mac is locked or didn't answer. Type it here."
+	default:
+		s.line = text
+	}
+}
+
+// again is why a secret that was typed before is asked for once more, "" when
+// it wasn't. A terminal has ssh's own line for that.
+func (s *signIn) again(kind, key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case kind == SecretPassword && s.password != nil:
+		return "The server didn't accept that password. Type it again."
+	case kind == SecretPassphrase && s.key(key).typed != nil:
+		return "That passphrase doesn't open this key. Type it again."
+	}
+	return ""
 }
 
 // key finds or adds the key ssh names; the caller holds mu.
@@ -413,7 +454,7 @@ func (s *signIn) keep(kind, key string, typed []byte) {
 	*last = slices.Clone(typed)
 }
 
-// load reads the item of kind, once in an attempt, and says in the tab when the
+// load reads the item of kind, once in an attempt, and says when the
 // Keychain fails; the caller holds one.
 func (s *signIn) load(kind string) *savedRead {
 	s.mu.Lock()
@@ -441,6 +482,9 @@ func (s *signIn) load(kind string) *savedRead {
 // why when it doesn't. An item is read at the first use of its kind. The caller
 // holds one.
 func (s *signIn) fromSaved(kind, key string) ([]byte, bool) {
+	if s.id == "" { // a host of the ssh config: the Keychain is never asked
+		return nil, false
+	}
 	if kind == SecretPassphrase {
 		s.mu.Lock()
 		s.key(key).times++
