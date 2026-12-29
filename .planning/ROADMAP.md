@@ -183,13 +183,13 @@ Plans:
   4. If the user, host, port or jump host of a connection changes, or the server rejects the saved secret, Portty asks again and does not retry the old one in a loop. The user can remove a saved credential, and deleting a connection says what else is removed. (CRED-05, CRED-06)
   5. After sign-ins with a saved password, passphrase and key, no secret is found in the terminal, session history, process arguments, environment, logs or any shared view, and no key file is on disk. One-time codes are never offered for saving. (CRED-04, CRED-07)
 
-**Plans:** 2/6 plans executed
+**Plans:** 3/6 plans executed
 
 Plans:
 
 - [x] 29-01-PLAN.md — A lost link keeps the tab and its history; Return reconnects; ssh's reason stays readable after full-screen programs (wave 1)
 - [x] 29-02-PLAN.md — Keychain proof on two signed builds in the VM: askpass, saved password; stops for the owner if it fails (wave 2, needs the external drive)
-- [ ] 29-03-PLAN.md — Link state and the Reconnect button in every viewer; a lost tab survives an update (wave 3)
+- [x] 29-03-PLAN.md — Link state and the Reconnect button in every viewer; a lost tab survives an update (wave 3)
 - [ ] 29-04-PLAN.md — Save question on this Mac and the other Mac, passphrases, "Offer to save", refusal for browsers (wave 4)
 - [ ] 29-05-PLAN.md — Private key in the Keychain, Remove, Delete, leak test (wave 5)
 - [ ] 29-06-PLAN.md — Signed builds in the VM: cuts, Keychain, update, viewers; closes the requirements (wave 6, needs the external drive)
@@ -276,7 +276,7 @@ Plans:
 |-------|-----------|----------------|--------|-----------|
 | 27. Signing and iCloud Spike | v3.0 | 4/6 | In Progress | - |
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
-| 29. Reconnect and Saved Credentials | v3.0 | 2/6 | In Progress | - |
+| 29. Reconnect and Saved Credentials | v3.0 | 3/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 0/TBD | Not started | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/TBD | Not started | - |
 | 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/TBD | Not started | - |
