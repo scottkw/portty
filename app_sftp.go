@@ -256,6 +256,53 @@ func (a *App) OpenSFTPFolder(tab, side string, where sftptab.Where) SFTPFolderRe
 	return SFTPFolderResult{Folder: folder, Problem: problem}
 }
 
+// StartSFTPTransfers copies files of a folder into one of the other pane's; from is
+// the side they are on.
+func (a *App) StartSFTPTransfers(tab, from string, folder int, items []int, to sftptab.Target) sftptab.Problem {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Transfer(from, folder, items, to)
+	}
+	return sftptab.Problem{Code: "cancelled"}
+}
+
+// SFTPTransfers are the rows of the transfer list that are drawn. How many there
+// are is in the tab's state, whose event says that they changed.
+func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Transfers(first, count)
+	}
+	return []sftptab.Row{}
+}
+
+// AnswerSFTPConflict answers the open question id of a transfer: replace, skip,
+// keep_both or cancel. all is for "Apply to all", which isn't offered yet.
+func (a *App) AnswerSFTPConflict(tab string, id int, action string, all bool) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.AnswerConflict(id, action)
+	}
+}
+
+// CancelSFTPTransfers cancels rows; none named: all of them.
+func (a *App) CancelSFTPTransfers(tab string, rows []int) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.CancelTransfers(rows)
+	}
+}
+
+// RetrySFTPTransfers starts failed and cancelled rows again; none named: all of them.
+func (a *App) RetrySFTPTransfers(tab string, rows []int) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.RetryTransfers(rows)
+	}
+}
+
+// ClearSFTPTransfers empties the list, but for what isn't finished.
+func (a *App) ClearSFTPTransfers(tab string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.ClearTransfers()
+	}
+}
+
 // SFTPLinkTargets reads where links point to, for the rows that are drawn.
 func (a *App) SFTPLinkTargets(tab, side string, folder int, items []int) map[int]string {
 	t := a.sftpTabs().Get(tab)

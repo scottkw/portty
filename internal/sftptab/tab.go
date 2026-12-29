@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/scottkw/portty/internal/sshconn"
 )
@@ -89,6 +91,9 @@ type Tabs struct {
 	// Service is who a tab asks whether to save a sign-in; nil for nobody.
 	Service func(tab string) sshconn.Service
 
+	ticks <-chan time.Time // instead of a clock, in tests
+
+	// mu comes before a Tab's.
 	mu     sync.Mutex
 	next   int
 	open   map[string]*Tab
@@ -114,6 +119,7 @@ type Tab struct {
 	giveUp context.CancelFunc // ends the attempt
 	asked  int                // the last question's ID
 	answer chan<- reply       // for the open question
+	queue  queue
 }
 
 // Open makes a tab for target. key names the connection, home is this Mac's
@@ -139,16 +145,16 @@ func (t *Tabs) Get(id string) *Tab {
 	return t.open[id]
 }
 
-// Close ends a tab and its connection, within 2 seconds; one that isn't open is
-// fine.
+// Close ends a tab, its transfers and its connection; one that isn't open is fine.
+// It takes at most 5 seconds: the transfers get 2 to remove their unfinished
+// copies, ssh gets 2 to end, and then nothing holds back what is left on the Mac.
 func (t *Tabs) Close(id string) {
 	t.mu.Lock()
 	tab := t.open[id]
 	delete(t.open, id)
 	t.mu.Unlock()
 	if tab != nil {
-		tab.end()
-		tab.link.Wait()
+		closeTabs(tab)
 	}
 }
 
@@ -158,11 +164,26 @@ func (t *Tabs) CloseAll() {
 	open := t.open
 	t.open = nil
 	t.mu.Unlock()
-	for _, tab := range open {
+	closeTabs(slices.Collect(maps.Values(open))...)
+}
+
+func closeTabs(tabs ...*Tab) {
+	for _, tab := range tabs {
+		tab.stopTransfers()
+	}
+	end := time.Now().Add(closeWait)
+	for _, tab := range tabs {
+		tab.settle(end)
+	}
+	for _, tab := range tabs {
 		tab.end()
 	}
-	for _, tab := range open {
+	for _, tab := range tabs {
 		tab.link.Wait()
+	}
+	end = time.Now().Add(time.Second)
+	for _, tab := range tabs {
+		tab.settle(end)
 	}
 }
 
@@ -188,6 +209,13 @@ type State struct {
 	Port     int       `json:"port"`   // 0 when the connection sets none
 	Notice   string    `json:"notice"` // connecting: which saved sign-in is used, or a notice of ssh
 	Question *Question `json:"question"`
+
+	Transfers Totals    `json:"transfers"`
+	Conflict  *Conflict `json:"conflict"` // the open question of a transfer
+	// These go up when a transfer put a file into the folder on show, at most once a
+	// second: the page reads it again.
+	MacGot    int `json:"macGot"`
+	ServerGot int `json:"serverGot"`
 }
 
 // Question is the open question of a sign-in, an sshconn.Question with an ID.
@@ -216,14 +244,14 @@ func (t *Tab) State() State {
 // the changes in their order.
 func (t *Tab) set(change func(*State)) {
 	change(&t.state)
-	if t.tabs.Emit != nil && t.ctx.Err() == nil {
+	if t.tabs.Emit != nil && t.ctx.Err() == nil && !t.queue.closing {
 		t.tabs.Emit(t.state)
 	}
 }
 
 // to is the same tab with another state of its link, and nothing left of the one before.
 func (s State) to(link string) State {
-	return State{Tab: s.Tab, Server: s.Server, Port: s.Port, Link: link}
+	return State{Tab: s.Tab, Server: s.Server, Port: s.Port, Link: link, Transfers: s.Transfers, MacGot: s.MacGot, ServerGot: s.ServerGot}
 }
 
 // Connect starts ssh for the server's side, unless it runs already or was lost.
@@ -245,13 +273,21 @@ func (t *Tab) attempt(link string, from ...string) {
 	t.set(func(s *State) { *s = s.to(link) })
 	t.link.Go(func() {
 		defer cancel()
-		err := t.run(ctx)
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		if t.state.Link == LinkUp {
-			t.server.letGo()
-		}
-		t.set(func(s *State) { *s = s.ended(link == LinkReconnecting, err) })
+		t.over(link == LinkReconnecting, t.run(ctx))
+	})
+}
+
+// over is the end of the connection, or of the attempt at it, as for State.ended.
+func (t *Tab) over(again bool, err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state.Link == LinkUp {
+		t.server.letGo()
+		t.queue.drop()
+	}
+	t.set(func(s *State) {
+		*s = s.ended(again, err)
+		t.tell(s)
 	})
 }
 
@@ -295,6 +331,7 @@ func (t *Tab) run(ctx context.Context) error {
 	}
 	server, err := newRemote(conn)
 	if err == nil {
+		server.user, server.at = conn.User(), target.Server()+" "+strconv.Itoa(target.Port)
 		t.up(server, func() {
 			if t.tabs.Service != nil {
 				conn.SignedIn(t.tabs.Service(t.ID), &t.notNow)
@@ -319,6 +356,7 @@ func (t *Tab) up(server remote, opened func()) {
 	}
 	t.server = next
 	t.set(func(s *State) { *s = s.to(LinkUp) })
+	t.sweep()
 }
 
 // CancelConnect gives a running attempt up.
@@ -396,7 +434,10 @@ type folder struct {
 	items map[int]entry
 }
 
-type entry struct{ name, kind string }
+type entry struct {
+	name, kind string
+	size       int64
+}
 
 // reading is what a read found.
 type reading struct {
@@ -719,7 +760,7 @@ func (p *pane) show(found reading, base *folder) Folder {
 		if at := info.ModTime(); !at.IsZero() {
 			item.Time = at.Unix()
 		}
-		f.ids[name], f.items[id] = id, entry{name, item.Kind}
+		f.ids[name], f.items[id] = id, entry{name, item.Kind, item.Size}
 		out.Items = append(out.Items, item)
 	}
 	out.Select = f.ids[found.sel]

@@ -34,7 +34,9 @@ import (
 
 // Requests of SFTP version 3, as they are on the wire.
 const (
+	reqOpen   = 3
 	reqClose  = 4
+	reqWrite  = 6
 	reqLstat  = 7
 	reqRemove = 13
 	reqRename = 18
@@ -56,7 +58,10 @@ type wire struct {
 	out    *io.PipeWriter
 
 	mu      sync.Mutex
-	on      func(kind byte) verdict // for each request
+	on      func(kind byte) verdict  // for each request
+	keep    func(packet []byte) bool // true: the request waits in kept
+	kept    [][]byte
+	told    func() // of a request that waits; nil for nobody
 	pending []byte
 	answers map[uint32]verdict
 	dead    bool
@@ -73,6 +78,13 @@ func (w *wire) Write(p []byte) (int, error) {
 		}
 		packet := w.pending[:n]
 		w.pending = w.pending[n:]
+		if w.keep != nil && w.keep(packet) {
+			w.kept = append(w.kept, bytes.Clone(packet))
+			if w.told != nil {
+				w.told()
+			}
+			continue
+		}
 		v := pass
 		if w.on != nil && !w.dead {
 			v = w.on(packet[4])
@@ -91,6 +103,32 @@ func (w *wire) Write(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
+}
+
+// hold keeps the requests of a kind that have text in them from the server.
+func (w *wire) hold(kind byte, text string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.keep = func(packet []byte) bool { return packet[4] == kind && bytes.Contains(packet, []byte(text)) }
+}
+
+// release sends the kept requests that have text in them.
+func (w *wire) release(t *testing.T, text string) {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was := len(w.kept)
+	w.kept = slices.DeleteFunc(w.kept, func(packet []byte) bool {
+		if !bytes.Contains(packet, []byte(text)) {
+			return false
+		}
+		_, err := w.server.Write(packet)
+		must(t, err)
+		return true
+	})
+	if len(w.kept) == was {
+		t.Errorf("no request with %q was kept", text)
+	}
 }
 
 // cut ends the link. w.mu is held.
@@ -141,7 +179,8 @@ func (w *wire) pump(from io.Reader) {
 type server struct {
 	remote
 	*wire
-	kill func() // ends it at once, and returns when it has ended
+	kill   func()               // ends it at once, and returns when it has ended
+	signal func(syscall.Signal) // SIGSTOP freezes it
 }
 
 // hook calls on for every request from now on.
@@ -195,6 +234,7 @@ func startServer(t *testing.T, args ...string) *server {
 		<-ended
 	}
 	t.Cleanup(s.kill)
+	s.signal = func(sig syscall.Signal) { _ = cmd.Process.Signal(sig) }
 	if s.remote, err = newRemote(struct {
 		io.Reader
 		io.WriteCloser

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,6 +141,107 @@ func TestSFTP_EndToEnd(t *testing.T) {
 	if s := app.SFTPState(tab); s.Link != "" {
 		t.Errorf("a closed tab: %+v", s)
 	}
+}
+
+// A file up and one down, a name that exists, and a lost link, over a real
+// /usr/bin/ssh and with the real clock.
+func TestSFTP_TransferEndToEnd(t *testing.T) {
+	app, home := sftpApp(t)
+	serverHome, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := bytes.Repeat([]byte("0123456789abcdef"), 1<<18) // 4 MB
+	put := func(dir, name string, content []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(dir, name string, want []byte) {
+		t.Helper()
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s has %d bytes, want %d: %v", name, len(got), len(want), err)
+		}
+	}
+	put(home, "up", big)
+	put(serverHome, "down", big[1:])
+	put(serverHome, "taken", []byte("new"))
+	put(home, "taken", []byte("old"))
+	srv, _ := testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(serverHome)})
+	p := newSFTPPage(t, app, "")
+	tab := p.open(saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto}))
+	folders := map[string]sftptab.Folder{}
+	for _, side := range []string{"mac", "server"} {
+		res := app.OpenSFTPFolder(tab, side, sftptab.Where{})
+		if res.Problem.Code != "" {
+			t.Fatalf("%+v", res.Problem)
+		}
+		folders[side] = res.Folder
+	}
+	start := func(from, to string, names ...string) {
+		t.Helper()
+		var ids []int
+		for _, i := range folders[from].Items {
+			if slices.Contains(names, i.Name) {
+				ids = append(ids, i.ID)
+			}
+		}
+		if p := app.StartSFTPTransfers(tab, from, folders[from].ID, ids, sftptab.Target{Folder: folders[to].ID}); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+	}
+	until := func(what string, ok func(sftptab.State) bool) sftptab.State {
+		t.Helper()
+		testutil.WaitFor(t, 20*time.Second, func() bool { s, _, _ := p.told(tab); return ok(s) }, "never %s", what)
+		s, _, _ := p.told(tab)
+		return s
+	}
+	start("mac", "server", "up")
+	start("server", "mac", "down", "taken")
+	asked := until("asked", func(s sftptab.State) bool { return s.Conflict != nil }).Conflict
+	if asked.Case != "file" || asked.Name != "taken" || asked.Now.Size != 3 || asked.Owner || asked.Gap != "" {
+		t.Errorf("%+v", asked)
+	}
+	app.AnswerSFTPConflict(tab, asked.ID, "replace", false)
+	until("over", func(s sftptab.State) bool { return s.Transfers.Unfinished == 0 })
+	has(serverHome, "up", big)
+	has(home, "down", big[1:])
+	has(home, "taken", []byte("new"))
+	until("told to read the folders again", func(s sftptab.State) bool { return s.MacGot > 0 && s.ServerGot > 0 })
+	if rows := app.SFTPTransfers(tab, 0, 9); len(rows) != 3 && len(rows) != 2 { // "up" may have been over at the second start
+		t.Errorf("%+v", rows)
+	}
+
+	start("server", "mac", "taken")
+	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
+	srv.Reset()
+	s := until("lost", func(s sftptab.State) bool { return s.Link == sftptab.LinkLost })
+	if s.Conflict != nil || s.Transfers.Failed != 1 || s.Transfers.Retry != 1 {
+		t.Errorf("%+v", s)
+	}
+	app.ReconnectSFTP(tab)
+	p.until(tab, sftptab.LinkUp)
+	app.RetrySFTPTransfers(tab, nil)
+	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
+	app.CancelSFTPTransfers(tab, nil)
+	app.ClearSFTPTransfers(tab)
+	if s := app.SFTPState(tab); s.Transfers != (sftptab.Totals{}) || s.Conflict != nil {
+		t.Errorf("cleared: %+v", s)
+	}
+	app.CloseSFTPTab(tab)
+
+	// All of these are harmless without the tab.
+	if p := app.StartSFTPTransfers(tab, "mac", 1, []int{1}, sftptab.Target{}); p.Code != "cancelled" {
+		t.Errorf("%+v", p)
+	}
+	if rows := app.SFTPTransfers(tab, 0, 9); rows == nil || len(rows) != 0 {
+		t.Errorf("%+v", rows)
+	}
+	app.AnswerSFTPConflict(tab, 1, "replace", false)
+	app.CancelSFTPTransfers(tab, nil)
+	app.RetrySFTPTransfers(tab, nil)
+	app.ClearSFTPTransfers(tab)
 }
 
 // T-30-01: files are read and written by the app alone. Neither the service nor

@@ -22,12 +22,14 @@ type remote struct {
 	// first is the first file made here, as the server made it: it shows the
 	// server's umask, and which owner number is the signed-in user's.
 	first *atomic.Pointer[fs.FileInfo]
+	user  string // who is signed in
+	at    string // which server this is
 }
 
 // newRemote starts SFTP on conn, which leads to a server.
 func newRemote(conn io.ReadWriteCloser) (remote, error) {
 	client, err := sftp.NewClientPipe(conn, conn)
-	return remote{client, new(atomic.Pointer[fs.FileInfo])}, err
+	return remote{client: client, first: new(atomic.Pointer[fs.FileInfo])}, err
 }
 
 // open opens a file for reading.
