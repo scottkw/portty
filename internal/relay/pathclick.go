@@ -48,14 +48,14 @@ const (
 // PathClick starts resolving a click from sub and reports whether it did. It
 // returns at once: the resolve runs on its own goroutine, so the read pump
 // keeps answering pings (a slow disk must not get the viewer dropped as dead).
-// Cheap checks come first and every refusal is silent: a nil or read-only
-// subscriber, a payload that is empty, over PathClickMaxBytes, not UTF-8 or
+// Cheap checks come first and every refusal is silent: a locked session, a nil
+// or read-only subscriber, a payload that is empty, over PathClickMaxBytes, not UTF-8 or
 // holds a control character, a subscriber that left or was revoked, a hub that
 // ended or is freezing for an upgrade,
 // a preview still streaming, a click already resolving. A dropped click is
 // never queued; the user clicks again.
 func (h *Hub) PathClick(sub *Subscriber, payload []byte) bool {
-	if sub == nil || sub.ReadOnly || len(payload) == 0 || len(payload) > PathClickMaxBytes || !utf8.Valid(payload) {
+	if !h.userShell.Load() || sub == nil || sub.ReadOnly || len(payload) == 0 || len(payload) > PathClickMaxBytes || !utf8.Valid(payload) {
 		return false
 	}
 	text := string(payload)

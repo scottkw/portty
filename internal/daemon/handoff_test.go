@@ -1235,7 +1235,7 @@ func TestTakeover_FinalizeDeniesRelayPort(t *testing.T) {
 	ptyR, ptyW := io.Pipe()
 	_, inW := io.Pipe()
 	defer ptyW.Close()
-	api.engine.Manager().Create(sid, ptyR, inW, nil)
+	api.engine.Manager().Create(sid, ptyR, inW, nil).MarkShell()
 	otherPort := relayPort + 1
 	if otherPort == shareLn.Addr().(*net.TCPAddr).Port { // the ephemeral ports can be adjacent
 		otherPort++

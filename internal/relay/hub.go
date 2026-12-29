@@ -107,6 +107,12 @@ type Hub struct {
 	// per hub); a second one answers false.
 	portPrintedBusy atomic.Bool
 
+	// userShell: the session is the user's own shell, so its output may name
+	// files and ports of this Mac (SSHT-09). The zero value locks, so a new
+	// way to make a hub stays locked; only the session engine sets it
+	// (MarkShell).
+	userShell atomic.Bool
+
 	// Phase 9 handoff (UPGR-01): freezing is set from Freeze until Thaw (or
 	// a failed freeze) and frozen is closed by Run when it stops for it, so
 	// a frozen hub has freezing set and frozen closed. Both under mu.
@@ -1751,6 +1757,10 @@ func (h *Hub) pendingWrapLocked(pos uv.Position) string {
 	return ""
 }
 
+// MarkShell unlocks path clicks and port grants for a session that runs the
+// user's own shell.
+func (h *Hub) MarkShell() { h.userShell.Store(true) }
+
 // Replay is what Join captured for a joining viewer: Mode is ReplayFull or
 // ReplayDelta, Chunks are MsgOutput frames of at most ReplayChunk payload each
 // (none when there is nothing to replay), End is the ring end offset the
@@ -1759,9 +1769,10 @@ type Replay struct {
 	Mode   string
 	Chunks [][]byte
 	End    uint64
-	// PathClick: the subscriber may write, so the host honours its path clicks
-	// (PATH-02). Frames puts it on the replay meta; read-only viewers, and any
-	// host older than Phase 12, never get it, and the viewer offers no links.
+	// PathClick: the subscriber may write and the session is the user's shell,
+	// so the host honours its path clicks (PATH-02). Frames puts it on the
+	// replay meta; read-only viewers, locked sessions, and any host older than
+	// Phase 12, never get it, and the viewer offers no links.
 	PathClick bool
 }
 
@@ -1824,7 +1835,7 @@ type Replay struct {
 // grid), so the #109 raw replay keeps the common never-resized case.
 func (h *Hub) Join(sub *Subscriber, resume uint64, hasResume bool) Replay {
 	r, data, raw := h.joinLocked(sub, resume, hasResume)
-	r.PathClick = !sub.ReadOnly
+	r.PathClick = !sub.ReadOnly && h.userShell.Load()
 	// Strip and chunk outside emuMu so the drain loop is not held up.
 	if raw {
 		data = stripRingQueries(data)

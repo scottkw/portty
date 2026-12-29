@@ -152,6 +152,7 @@ func main() {
 		gridMu.Unlock()
 		return nil
 	})
+	hub.MarkShell() // the browser tests stand for a shell session
 
 	// 3. WebServer in tailscale-mode with TLSConfig override (mirrors
 	//    testServerWithHub but without *testing.T).

@@ -144,7 +144,7 @@ func newPPEnv(t *testing.T, o ppOpts) *ppEnv {
 	manager := relay.NewHubManager()
 	ptyR, ptyW := io.Pipe()
 	_, inW := io.Pipe()
-	manager.Create(ppSID, ptyR, inW, nil)
+	manager.Create(ppSID, ptyR, inW, nil).MarkShell()
 	tlsCfg, client := selfSignedTLSForTest(t)
 	ws, err := NewWebServer(Config{BindIP: "127.0.0.1", Port: 0, FQDN: "127.0.0.1", TLSConfig: tlsCfg}, manager)
 	if err != nil {

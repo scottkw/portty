@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -53,6 +54,9 @@ type SessionEngine struct {
 	// spawnCommand returns the binary and argv every new session runs.
 	// Defaults to (sessionShell, ["-l"]); tests override via SetSpawnCommandForTest.
 	spawnCommand func() (string, []string)
+	// testCommand is the path SetSpawnCommandForTest set; markIfShell takes it
+	// for the shell in a test binary only.
+	testCommand string
 }
 
 // daemonConfigDir returns os.UserConfigDir()/portty (~/Library/Application Support/portty
@@ -173,10 +177,26 @@ func (e *SessionEngine) ConfigDirForTest(dir string) {
 // process). Test-only; production code must never call this.
 func (e *SessionEngine) SetSpawnCommandForTest(path string, args []string) {
 	e.spawnCommand = func() (string, []string) { return path, args }
+	e.testCommand = path
 }
 
 // sessionShell is the binary every session runs; $SHELL and settings are ignored.
 const sessionShell = "/bin/zsh"
+
+// isShell reports whether cli is the user's own shell. A command set by a test
+// counts only in a test binary, so no product build can unlock a hub that way.
+// An unknown or empty command is not a shell.
+func isShell(cli, testCommand string, underTest bool) bool {
+	return cli == sessionShell || (underTest && testCommand != "" && cli == testCommand)
+}
+
+// markIfShell unlocks hub when its session runs the user's shell (SSHT-09).
+// The one place a hub is unlocked, for a created and for an adopted session.
+func (e *SessionEngine) markIfShell(hub *relay.Hub, cli string) {
+	if isShell(cli, e.testCommand, testing.Testing()) {
+		hub.MarkShell()
+	}
+}
 
 // NewSessionEngine creates a SessionEngine with all subsystems initialised.
 func NewSessionEngine() *SessionEngine {
@@ -250,6 +270,7 @@ func (e *SessionEngine) CreateSession(ctx context.Context, name, workDir string,
 		return e.backend.Resize(id, cols, rows)
 	}
 	hub := e.manager.Create(id, sess, sess, resizeFn)
+	e.markIfShell(hub, cliPath)
 
 	// Phase 118 / FS-02: resolve workDir ONCE here (the Hub groups cards by
 	// SessionInfo.WorkDir, GRID-02). EvalSymlinks runs OUTSIDE the lock — it
@@ -356,6 +377,7 @@ func (e *SessionEngine) importSession(meta pty.AdoptMeta, name, workDir string, 
 	id := meta.ID
 	hub, err := relay.NewHubFromState(st, sess, sess, func(cols, rows int) error { return e.backend.Resize(id, cols, rows) })
 	if err == nil {
+		e.markIfShell(hub, meta.CLI)
 		err = e.manager.AddStaged(id, hub)
 	}
 	if err != nil {

@@ -143,7 +143,7 @@ func testServerWithHub(t *testing.T, sessionID string) (*WebServer, *http.Client
 	manager := relay.NewHubManager()
 	ptyOutputR, ptyOutputW := io.Pipe()
 	inputCaptureR, inputCaptureW := io.Pipe()
-	manager.Create(sessionID, ptyOutputR, inputCaptureW, nil)
+	manager.Create(sessionID, ptyOutputR, inputCaptureW, nil).MarkShell()
 
 	tlsCfg, client := selfSignedTLSForTest(t)
 	cfg := Config{

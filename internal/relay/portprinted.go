@@ -17,9 +17,10 @@ var loopbackHosts = []string{"localhost", "127.0.0.1", "[::1]", "0.0.0.0", "[::]
 
 // PortPrinted reports whether the hub's retained output holds a loopback http
 // URL for port. A search already running on this hub answers false: a
-// write-cap holder cannot stall emuMu with back-to-back snapshots.
+// write-cap holder cannot stall emuMu with back-to-back snapshots. A locked
+// session grants no port.
 func (h *Hub) PortPrinted(port int) bool {
-	if port < 1 || port > 65535 {
+	if !h.userShell.Load() || port < 1 || port > 65535 {
 		return false
 	}
 	if !h.portPrintedBusy.CompareAndSwap(false, true) {

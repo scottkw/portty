@@ -18,6 +18,7 @@ import (
 func cwdHub(t *testing.T, cols, rows int) *Hub {
 	t.Helper()
 	hub := NewHub("cwd", strings.NewReader(""), io.Discard, DefaultScrollbackBytes, nil)
+	hub.MarkShell()
 	resizeHub(t, hub, cols, rows)
 	return hub
 }

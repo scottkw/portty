@@ -36,6 +36,7 @@ func TestPortPrinted_RangeRefused(t *testing.T) {
 
 func TestPortPrinted_NoOutput(t *testing.T) {
 	hub := NewHub("pp", strings.NewReader(""), io.Discard, DefaultScrollbackBytes, nil)
+	hub.MarkShell() // else it passes because of the lock, not the empty output
 	if _, ok := hub.pathSnapshot(); ok {
 		t.Fatal("fixture: a fresh hub has a snapshot")
 	}

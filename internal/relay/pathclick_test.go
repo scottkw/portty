@@ -97,6 +97,7 @@ func pcServer(t *testing.T, readOnly bool) (*httptest.Server, *Hub, *io.PipeWrit
 	const sid = "pc-session"
 	mgr := NewHubManager()
 	hub := mgr.Create(sid, ptyR, inW, nil)
+	hub.MarkShell()
 	api := NewServer(mgr, nil)
 	api.testReadOnly = readOnly
 	// httptest's Close does not wait for hijacked (websocket) handlers; wait for
@@ -512,6 +513,7 @@ func TestPathClick_Outcomes(t *testing.T) {
 
 	cw := new(countWriter)
 	hub := NewHub("pc", strings.NewReader(""), cw, DefaultScrollbackBytes, nil)
+	hub.MarkShell()
 	resizeHub(t, hub, 200, 24)
 	ch := pcSeam(hub)
 	clicker, _ := previewSub()
@@ -852,6 +854,7 @@ func TestPathClick_NeverLogsPath(t *testing.T) {
 func TestPathClick_CapabilityBit(t *testing.T) {
 	hub, w := makeTestHub(t)
 	defer w.Close()
+	hub.MarkShell()
 	metaOf := func(frame []byte) map[string]any {
 		t.Helper()
 		var m map[string]any
