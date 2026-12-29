@@ -60,3 +60,7 @@ Not in this phase: iCloud sync (32), editing local files, comparing or merging v
 - `.planning/phases/29-reconnect-and-saved-credentials/29-UI-SPEC.md`: banners and wording
 
 </canonical_refs>
+
+## Added 2026-12-29, after the plans
+
+- **VS Code may be downloaded from Microsoft's official site and installed in the test VM only (owner's yes).** Download it inside the guest, not on this Mac, and check its signature before it is opened. It is in no build and on no real Mac.

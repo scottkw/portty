@@ -62,3 +62,8 @@ Not in this phase: syncing last folders (`sftp-folders.json`), known hosts, `~/.
 - `.planning/phases/29-reconnect-and-saved-credentials/29-UI-SPEC.md`: the connection's settings this phase extends
 
 </canonical_refs>
+
+## Added 2026-12-29, after PHASE-32-FACTS.md
+
+- **No test Apple Accounts (owner: too much trouble). Don't ask again.** Signed out, iCloud Drive off, iCloud Keychain off and a changed account are covered by automated tests with a fake iCloud, and by a design that is safe whatever macOS answers: no answer from iCloud ever deletes or replaces something saved on this Mac, and the status text names no cause that Portty can't be sure of. Real sync is checked on the owner's two Macs, with the owner's account, in the same visit as the other checks of the first v3.0 test build. Nobody signs that account out, turns its iCloud settings off, or signs it in to a VM.
+- Told to the owner, no objection so far: the certificate on GitHub is replaced at the start of this phase, with rehearsed steps; the final release waits as a draft until its own file has passed in the VM.

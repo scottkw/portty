@@ -288,7 +288,7 @@ The body depends on sync as below; the rest, the title and the buttons stay. A m
 |-------|------|
 | Sync off | As today: **This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.** |
 | Sync on | **This removes the saved connection from Portty on this Mac, and on each other Mac that syncs when it next hears from iCloud, with the passwords saved there. A Mac with its own private key for it asks first. Your ~/.ssh/config and known hosts stay as they are.** |
-| Sync off, but it was on before on this Mac | The same, with **If you turn sync on again, it's deleted on your other Macs too.** after the first sentence. Not for a marked or kept connection |
+| Sync off, but it was on before on this Mac | As with sync off, with **If you turn sync on again, it's also deleted on your other Macs that sync, with the passwords saved there. A Mac with its own private key for it asks first.** after the first sentence. Not for a marked or kept connection |
 | Own copies here | As today: **The saved {list} in this Mac's Keychain {is/are} also removed.** |
 | In iCloud Keychain, sync on | **The {list} in iCloud Keychain {is/are} removed for all your Macs.** |
 | In iCloud Keychain, sync off | **The {list} in iCloud Keychain {stays/stay} for your other Macs until then.** Without the sentence above: **… for your other Macs.** |
@@ -324,7 +324,7 @@ If Portty couldn't find out, the texts say **may have** instead of **has**. Dism
 | **Delete…** | The Delete Connection confirm with today's texts, the sentence about Portty's only copy included. It changes nothing in iCloud |
 | Can't be stored | The mark stays: **Couldn't save the choice: {reason}.** in the banner's place |
 
-The sheet of a marked or kept connection shows above its footnote: **This connection was deleted on another Mac, so it isn't synced any more. Duplicate it to share it again. The saved key stays with this one.** Saving it changes nothing about the mark. **Duplicate…** makes a new connection, without sign-ins, as today; that one is synced.
+The sheet of a marked or kept connection shows above its footnote: **This connection was deleted on another Mac, so it isn't synced any more. Duplicate it to share it again. A saved key stays with this one.** Saving it changes nothing about the mark. **Duplicate…** makes a new connection, without sign-ins, as today; that one is synced.
 
 ---
 
@@ -477,7 +477,7 @@ Applicable state considerations resolved: 22 covered, 5 backstop, 1 unresolved.
 | partial | key file only on one Mac | ✅ covered | Section 6 |
 | zero-one-many | counts, kinds | ✅ covered | Singular and plural; one switch per saved kind |
 | long-text | names, targets, paths | ✅ covered | Dialogs and captions wrap |
-| populated | Light and Dark, 800 × 600, sheet with three switches | 🧪 backstop | VM look; the sheet's body scrolls |
+| populated | Light and Dark, 800 × 600, sheet with two switches | 🧪 backstop | VM look; the sheet's body scrolls |
 | populated | VoiceOver in the group, sheet and questions | 🧪 backstop | VM row |
 | populated | merge, newest wins, deletion with an offline Mac | 🧪 backstop | Tests with two lists, then a check on both real Macs |
 | error | crafted record, crafted marker | 🧪 backstop | Tests; a marker can only turn sync off |
