@@ -16,9 +16,9 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481, guest macOS 27.3 with SIP on. Evid
 - check=jump item=M-251 result=PASS evidence=evidence/vm-signin.log note=jump ssh runs with -F Portty file
 - check=jump-changedkey item=M-251 result=PASS evidence=evidence/vm-signin.log note=stopped with StrictHostKeyChecking no and with UserKnownHostsFile /dev/null on the jump host
 - check=dropped-fullscreen item=M-255 result=PARTIAL evidence=evidence/vm-signin.log note=the screen is usable and Portty's line is readable, but ssh's own message (why the link ended) is not visible after vim or top
-- check=localnet-prompt item=M-252 result=PENDING evidence=- note=-
-- check=localnet-window-closed item=M-252 result=PENDING evidence=- note=-
-- check=localnet-locked item=M-252 result=PENDING evidence=- note=-
+- check=localnet-prompt item=M-252 result=PARTIAL evidence=evidence/vm-local-network.log note=the alert names Portty; the first connect already fails with No route to host and the tab does not mention Local Network; after Allow TCP connects, but the guests cannot reach each other, so no full sign-in
+- check=localnet-window-closed item=M-252 result=PASS evidence=evidence/vm-local-network.log note=same alert with the window closed
+- check=localnet-locked item=M-252 result=PARTIAL evidence=evidence/vm-local-network.log note=no alert on the lock screen; what happens after unlocking was not seen
 - check=update-live item=M-253 result=PENDING evidence=- note=-
 - check=update-held item=M-253 result=PENDING evidence=- note=-
 - check=update-between item=M-253 result=PENDING evidence=- note=-
@@ -37,3 +37,4 @@ Continue at the first PENDING line.
 ## Unproven
 
 - Signing in with a key or an agent against anything but macOS OpenSSH servers on loopback.
+- Local Network: a sign-in to another machine after Allow, turning the switch on after Don't Allow, and the alert after a locked screen is unlocked. Also the office Mac's case (nobody at the screen).

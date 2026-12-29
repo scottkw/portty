@@ -1,0 +1,38 @@
+Phase 28, plan 06, task 3 (M-252). Portty 2.9.1 (e4a56481, Developer ID signed, not notarized), macOS 27.3,
+2026-12-29 (guest UTC). Client: a fresh clone of portty-base for each case, deleted afterwards. Server:
+portty-test, by its network address. One ssh config host "lan" in the client. Portty opened from Finder.
+Gatekeeper assessments in these clones: disabled by the base image (read in case 2; not changed here).
+
+The two guests cannot reach each other: from the client's Terminal a TCP test to the server's port 22 failed.
+So a full sign-in to another machine is unproven here.
+
+== case 1: window open (clone 1) ==
+Click on "lan". Before any answer the tab already showed:
+  Connecting to lan…
+  ssh: connect to host <server guest> port 22: No route to host
+  Portty: ssh ended with an error. Press Return to close this tab.
+Then macOS showed, over the Portty window:
+  Allow "Portty" to find devices on local networks?
+  Portty needs this to connect to servers on your network and to show your other Mac's desktop in a tab.
+  [Don't Allow] [Allow]
+Don't Allow. Return closed the tab; a new click on "lan" ended the same way, "No route to host", at once.
+The tab says nothing about Local Network. System Settings, Privacy & Security, Local Network: one entry,
+"Portty", switch off. The switch was not turned on here, so turning it on after a refusal is not tried.
+The alert names Portty, so AssociatedBundleIdentifiers was not needed.
+
+== case 2: window closed (clone 2) ==
+The connect was asked over the service's socket 40 s later, with Portty's window closed before that. The same
+alert, same name and text, appeared over Terminal. Allow. The tab started while closed still showed
+"No route to host" and the closing line.
+Connects after Allow, from the sidebar:
+  server guest, port 22: "Operation timed out" (not "No route to host": no longer refused by macOS)
+  the client's gateway, port 53: "Connection timed out during banner exchange" (the TCP connection was made
+  by Portty's service)
+Seen once, not explained: after reopening the closed window, two clicks on the session row showed nothing,
+then "Connection lost — reconnecting…" for under 30 s, then the tab.
+
+== case 3: screen locked (clone 3) ==
+The connect was asked over the socket while the screen was locked (CGSSessionScreenIsLocked = Yes, the
+ssh-run process for "lan" was running 22 s later). The lock screen showed no Local Network alert. Unlocking
+needs the guest's password, which Claude does not type, so whether the alert appears after unlocking and what
+the tab showed are not seen.

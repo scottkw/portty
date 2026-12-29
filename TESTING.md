@@ -3129,14 +3129,14 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. From a signed build that has never connected, connect to a server on the local network. Note the alert's name and text, what the tab shows before the answer, after Don't Allow and after Allow, and the entry under System Settings, Privacy & Security, Local Network.
   2. Repeat with Portty's window closed before the connect, and with the screen locked.
   PASS when: the alert names Portty and reads "Portty needs this to connect to servers on your network and to show your other Mac's desktop in a tab.", and after Allow the connection works; each case's behavior is recorded.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ 2026-12-29 in two VMs: window closed PASS; window open and screen locked PARTIAL (`.planning/phases/28-ssh-terminal-from-saved-connections/28-RESULTS.md`).
   - _Why not automatable:_ a real macOS privacy prompt and a remembered permission.
 
 - **M-253** SSH tabs survive a real update (SSHT-02; Claude runs it in the portty-test VM with two signed builds).
   1. With one SSH tab printing a counter, one waiting on its closing line and one shell tab, install the next build through the app.
   2. Again from the older build: swap the bundle in /Applications by rename while the service runs, ask the old service for a new SSH session, then restart the service through the app.
   PASS when: after step 1 the same sessions are under the same connections with no gap in the counter, typing works, Return closes the waiting tab and a printed path in an SSH tab is still no link; in step 2 the new session works before and after the restart.
-  - _Last run:_ not run yet (28-06)
+  - _Last run:_ not run yet (28-06).
   - _Why not automatable:_ a real bundle swap between two signed builds; the handoff itself is in `TestHandoff_LiveSSHSession` and `TestHandoff_HeldSSHSession`.
 
 - **M-254** Other viewers of an SSH tab (SSHT-03, SSHT-09; Claude runs it in the portty-test VM, then the owner with an iPhone and another Mac).
