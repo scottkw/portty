@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/pprof"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
@@ -316,18 +318,11 @@ func TestRemote_SlowServer(t *testing.T) {
 	problem := make(chan Problem, 2)
 	open := func() { _, p := tab.Go(Server, Where{}); problem <- p }
 	go open()
-	quick := func(what string, f func()) {
-		t.Helper()
-		began := time.Now()
-		if f(); time.Since(began) > time.Second {
-			t.Errorf("%s took %v", what, time.Since(began))
-		}
-	}
 	pane := tab.pane(Server)
 	testutil.WaitFor(t, 5*time.Second, func() bool { pane.mu.Lock(); defer pane.mu.Unlock(); return pane.stop != nil }, "the read didn't start")
-	quick("the Mac side", func() { goTo(t, tab, Where{}) })
+	quick(t, "the Mac side", func() { goTo(t, tab, Where{}) })
 	go open() // another path, or the shown folder after Esc
-	quick("letting go", func() {
+	quick(t, "letting go", func() {
 		if p := <-problem; p.Code != "cancelled" {
 			t.Errorf("the older read: %+v", p)
 		}
@@ -431,16 +426,394 @@ func TestTab_States(t *testing.T) {
 	}
 	goServer(t, tab, Where{})
 	n := srv.Accepted()
-	tab.Connect() // does nothing
-	srv.Reset()
-	seen.until(t, at, "failed", link(LinkFailed))
-	if srv.Accepted() != n {
-		t.Error("it connected without being asked")
+	tab.Connect()   // does nothing
+	tab.Reconnect() // neither
+	if srv.Accepted() != n || tab.State().Link != LinkUp {
+		t.Errorf("connected again, state %+v", tab.State())
 	}
-	if _, p := tab.Go(Server, Where{}); p.Reason != "the connection was lost" {
-		t.Errorf("without a link: %+v", p)
-	}
+	tab.tabs.Close(tab.ID)
 	noSSH(t)
+}
+
+// lostTab is a tab that was up, showed the folder "sites" and lost its link. root
+// is the server's home; sign-in needs no question.
+func lostTab(t *testing.T) (l lost) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"stays", "goes", "dir/x"} {
+		write(t, filepath.Join(root, "sites", name), "")
+	}
+	l.root = root
+	l.srv, l.dir = testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(root)})
+	l.tab, l.seen = sshTab(t)
+	t.Cleanup(func() {
+		l.tab.tabs.Close(l.tab.ID)
+		noSSH(t)
+	})
+	l.tab.Connect()
+	_, l.at = l.seen.until(t, 0, "up", link(LinkUp))
+	l.shown = goServer(t, l.tab, Where{Typed: root + "/sites"})
+	l.lose(t)
+	return l
+}
+
+type lost struct {
+	tab       *Tab
+	seen      *states
+	at        int // the states seen so far
+	srv       *testutil.SSHD
+	root, dir string // the server's home, and the scratch ssh folder
+	shown     Folder
+}
+
+func (l *lost) until(t *testing.T, want string) (s State) {
+	t.Helper()
+	s, l.at = l.seen.until(t, l.at, want, link(want))
+	return s
+}
+
+func (l *lost) lose(t *testing.T) {
+	t.Helper()
+	began := time.Now()
+	l.srv.Reset()
+	if s := l.until(t, LinkLost); s.Reason != "" || s.Question != nil {
+		t.Errorf("lost: %+v", s)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("the loss was told after %v", took)
+	}
+}
+
+// config writes the scratch ssh config for box again.
+func (l *lost) config(t *testing.T, srv *testutil.SSHD, extra string) {
+	t.Helper()
+	text := srv.Alias("box") + "  IdentityFile " + filepath.Join(l.dir, "id") + "\n" + extra
+	if err := os.WriteFile(filepath.Join(l.dir, "config"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (l *lost) known(t *testing.T, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(l.dir, "known_hosts"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// quick fails when f takes longer than a second.
+func quick(t *testing.T, what string, f func()) {
+	t.Helper()
+	began := time.Now()
+	if f(); time.Since(began) > time.Second {
+		t.Errorf("%s took %v", what, time.Since(began))
+	}
+}
+
+// same checks that the folder on show is the one from before the loss.
+func (l *lost) same(t *testing.T, want ...string) Folder {
+	t.Helper()
+	now := goServer(t, l.tab, Where{Folder: l.shown.ID})
+	if now.ID != l.shown.ID || now.Path != l.shown.Path || now.Missing != "" || !slices.Equal(names(now), want) {
+		t.Errorf("after: %+v\nbefore: %+v", now, l.shown)
+	}
+	for _, i := range l.shown.Items {
+		if slices.Contains(want, i.Name) && find(t, now, i.Name).ID != i.ID {
+			t.Errorf("%s has another ID", i.Name)
+		}
+	}
+	return now
+}
+
+func TestTab_Lost(t *testing.T) {
+	l := lostTab(t)
+	n := l.srv.Accepted()
+	dir := find(t, l.shown, "dir")
+	for _, w := range []Where{{}, {Folder: l.shown.ID}, {Folder: l.shown.ID, Item: dir.ID}, {Folder: l.shown.ID, Up: true}, {Typed: "/"}} {
+		if _, p := l.tab.Go(Server, w); p.Code != "failed" || p.Reason != "the connection was lost" {
+			t.Errorf("Go(%+v): %+v", w, p)
+		}
+	}
+	if got := l.tab.LinkTargets(Server, l.shown.ID, []int{dir.ID}); len(got) != 0 {
+		t.Errorf("targets %v", got)
+	}
+	goTo(t, l.tab, Where{})
+	l.tab.Connect() // only Reconnect does it
+	time.Sleep(3 * time.Second)
+	if l.srv.Accepted() != n || l.tab.State().Link != LinkLost {
+		t.Errorf("%d connections, want %d; %+v", l.srv.Accepted(), n, l.tab.State())
+	}
+}
+
+func TestTab_Reconnect(t *testing.T) {
+	l := lostTab(t)
+	n := l.srv.Accepted()
+	if err := os.Remove(filepath.Join(l.root, "sites", "goes")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(l.root, "sites", "new"), "")
+	l.tab.Reconnect()
+	l.tab.Reconnect()
+	quick(t, "the Mac side", func() { goTo(t, l.tab, Where{}) })
+	l.until(t, LinkReconnecting)
+	if s := l.until(t, LinkUp); s.Reason != "" || s.Server != "box" {
+		t.Errorf("up: %+v", s)
+	}
+	now := l.same(t, "dir", "new", "stays")
+	for _, i := range l.shown.Items {
+		if i.ID == find(t, now, "new").ID {
+			t.Errorf("the new item has the ID of %s", i.Name)
+		}
+	}
+	if got := l.srv.Accepted(); got != n+1 {
+		t.Errorf("%d connections, want %d", got, n+1)
+	}
+	// And once more, from the connection Reconnect made.
+	l.lose(t)
+	l.tab.Reconnect()
+	l.until(t, LinkUp)
+	l.same(t, "dir", "new", "stays")
+}
+
+func TestTab_ReconnectFolderGone(t *testing.T) {
+	l := lostTab(t)
+	if err := os.RemoveAll(filepath.Join(l.root, "sites")); err != nil {
+		t.Fatal(err)
+	}
+	l.tab.Reconnect()
+	l.until(t, LinkUp)
+	if f := goServer(t, l.tab, Where{Folder: l.shown.ID}); f.Path != l.root || f.Missing != l.root+"/sites" {
+		t.Errorf("shows %+v", f)
+	}
+}
+
+func TestTab_ReconnectCancelled(t *testing.T) {
+	l := lostTab(t)
+	// The server is another one now, and asks for a password.
+	srv := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "s3cret", SFTP: testutil.SFTPServer(l.root)})
+	l.config(t, srv, "")
+	l.known(t, srv.KnownHostsLine(srv.HostKey))
+	asked := func() *Question {
+		t.Helper()
+		l.tab.Reconnect()
+		var s State
+		s, l.at = l.seen.until(t, l.at, "asked", func(s State) bool { return s.Question != nil })
+		if s.Link != LinkReconnecting {
+			t.Errorf("asked as %+v", s)
+		}
+		return s.Question
+	}
+	for _, cancel := range []func(q *Question){
+		func(q *Question) { l.tab.Answer(q.ID, false, "") },
+		func(*Question) { l.tab.CancelConnect() },
+	} {
+		cancel(asked())
+		if s := l.until(t, LinkLost); s.Reason != "" || s.Question != nil || s.Error != "" {
+			t.Errorf("cancelled: %+v", s)
+		}
+	}
+	l.tab.Answer(asked().ID, true, "s3cret")
+	l.until(t, LinkUp)
+	l.same(t, "dir", "goes", "stays")
+}
+
+func TestTab_ReconnectFailed(t *testing.T) {
+	l := lostTab(t)
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := closed.Addr().(*net.TCPAddr).Port
+	_ = closed.Close()
+	l.config(t, &testutil.SSHD{Port: port}, "")
+	l.tab.Reconnect()
+	want := "ssh: connect to host 127.0.0.1 port " + strconv.Itoa(port) + ": Connection refused"
+	if s := l.until(t, LinkLost); s.Reason != want || s.Error != "" || s.Said != "" {
+		t.Errorf("refused: %+v", s)
+	}
+
+	l.config(t, l.srv, "")
+	l.known(t, l.srv.KnownHostsLine(testutil.NewSSHSigner(t).PublicKey()))
+	n := l.srv.AuthAttempts()
+	l.tab.Reconnect()
+	if s := l.until(t, LinkFailed); s.Error != sshconn.SFTPHostKey || !strings.Contains(s.Said, "known_hosts:1") {
+		t.Errorf("another key: %+v", s)
+	}
+	if got := l.srv.AuthAttempts(); got != n {
+		t.Error("signed in to a server with another key")
+	}
+	l.known(t, l.srv.KnownHostsLine(l.srv.HostKey))
+	l.tab.Connect() // Try Again
+	l.until(t, LinkUp)
+	l.same(t, "dir", "goes", "stays")
+}
+
+func TestLastLine(t *testing.T) {
+	for said, want := range map[string]string{
+		"one\ntwo: gone.\n\n":    "two: gone",
+		"":                       "",
+		"a\u202eb\x1b[2J":        "ab[2J",
+		strings.Repeat("é", 500): strings.Repeat("é", 200),
+	} {
+		if got := lastLine(said); got != want {
+			t.Errorf("%q: %q, want %q", said, got, want)
+		}
+	}
+}
+
+func TestTab_ReconnectUsesNewDetails(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := testutil.ScratchSSH(t, "")
+	key := filepath.Join(dir, "id")
+	public := testutil.NewSSHKeyFile(t, key)
+	first := testutil.StartSSHD(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}, SFTP: testutil.SFTPServer(root)})
+	second := testutil.StartSSHD(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}, SFTP: testutil.SFTPServer(root)})
+	known := first.KnownHostsLine(first.HostKey) + second.KnownHostsLine(second.HostKey)
+	if err := os.WriteFile(filepath.Join(dir, "known_hosts"), []byte(known), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tabs := newTabs(t)
+	tabs.Connections = t.TempDir()
+	seen := &states{}
+	tabs.Emit = seen.add
+	t.Cleanup(tabs.CloseAll)
+	catalog := sshconn.OpenCatalog(tabs.Connections)
+	record := sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(first.Port), Auth: sshconn.AuthKey, KeyFile: key}
+	if record.ID, err = catalog.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	target, _, err := sshconn.SavedTarget(tabs.Connections, record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab := tabs.Open(target, "id:"+record.ID, t.TempDir())
+	if s := tab.State(); s.Server != "tester@127.0.0.1" || s.Port != first.Port {
+		t.Errorf("a new tab: %+v", s)
+	}
+	l := lost{tab: tab, seen: seen, srv: first}
+	tab.Connect()
+	l.until(t, LinkUp)
+	l.lose(t)
+
+	// A record that can't be used now can be repaired.
+	good, err := os.ReadFile(catalog.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(catalog.Path(), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tab.Reconnect()
+	if s := l.until(t, LinkLost); s.Reason != "the saved connections file can't be read or isn't valid" {
+		t.Errorf("an unreadable file: %+v", s)
+	}
+	if err := os.WriteFile(catalog.Path(), good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	record.Port = strconv.Itoa(second.Port)
+	if _, err := catalog.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	tab.Reconnect()
+	if s := l.until(t, LinkUp); s.Port != second.Port {
+		t.Errorf("up: %+v", s)
+	}
+	if first.Accepted() != 1 || second.Accepted() != 1 {
+		t.Errorf("%d and %d connections", first.Accepted(), second.Accepted())
+	}
+
+	if err := catalog.Delete(record.ID); err != nil {
+		t.Fatal(err)
+	}
+	goServer(t, tab, Where{}) // the tab goes on
+	l.srv = second
+	l.lose(t)
+	tab.Reconnect()
+	l.until(t, LinkGone)
+	tab.Reconnect()
+	tab.Connect()
+	if s := tab.State(); s.Link != LinkGone || second.Accepted() != 1 {
+		t.Errorf("after gone: %+v", s)
+	}
+
+	// An alias that left the config: the list the sidebar has.
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".ssh", "config"), "Host box\n")
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(second.Alias("box")+"  IdentityFile "+key+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l.tab = tabs.Open(sshconn.Target{Host: "box"}, "alias:box", home)
+	l.tab.Connect()
+	l.until(t, LinkUp)
+	l.lose(t)
+	write(t, filepath.Join(home, ".ssh", "config"), "Host other\n")
+	l.tab.Reconnect()
+	l.until(t, LinkGone)
+	tabs.CloseAll()
+	noSSH(t)
+}
+
+// A server that takes nothing more: writes hang until ssh gives the link up.
+func TestTab_FrozenServer(t *testing.T) {
+	l := lostTab(t)
+	// stall reconnects to a server of its own and fills everything on the way to it.
+	stall := func() *sync.WaitGroup {
+		t.Helper()
+		public := testutil.NewSSHKeyFile(t, filepath.Join(l.dir, "id"))
+		srv := testutil.StartSSHD(t, testutil.SSHDOptions{AuthorizedKeys: []ssh.PublicKey{public}, SFTP: testutil.SFTPServer(l.root)})
+		l.config(t, srv, "  ServerAliveInterval 1\n")
+		l.known(t, srv.KnownHostsLine(srv.HostKey))
+		quick(t, "Reconnect", l.tab.Reconnect)
+		l.until(t, LinkUp)
+		f, err := l.tab.pane(Server).side.(remote).client.Create(l.root + "/big")
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.Freeze()
+		var writes sync.WaitGroup
+		const piece = 32 << 10
+		for i := range 256 {
+			writes.Go(func() { _, _ = f.WriteAt(make([]byte, piece), int64(i*piece)) })
+		}
+		inWrite := func() bool {
+			var all strings.Builder
+			_ = pprof.Lookup("goroutine").WriteTo(&all, 1)
+			return strings.Contains(all.String(), "sshconn.(*SFTP).Write")
+		}
+		testutil.WaitFor(t, 5*time.Second, func() bool {
+			if !inWrite() {
+				return false
+			}
+			time.Sleep(100 * time.Millisecond)
+			return inWrite()
+		}, "no write hangs")
+		return &writes
+	}
+
+	writes := stall()
+	problem := make(chan Problem, 1)
+	go func() { _, p := l.tab.Go(Server, Where{Folder: l.shown.ID}); problem <- p }()
+	quick(t, "the Mac side", func() { goTo(t, l.tab, Where{}) })
+	l.until(t, LinkLost)
+	writes.Wait()
+	if p := <-problem; p.Code == "" {
+		t.Errorf("the read: %+v", p)
+	}
+
+	writes = stall()
+	began := time.Now()
+	l.tab.tabs.Close(l.tab.ID)
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("closing took %v", took)
+	}
+	writes.Wait()
 }
 
 func TestTab_FirstFolderIsRemembered(t *testing.T) {

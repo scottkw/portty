@@ -133,6 +133,7 @@ func TestSFTP_EndToEnd(t *testing.T) {
 	}
 	// All of these are harmless without the tab.
 	app.ConnectSFTP(tab)
+	app.ReconnectSFTP(tab)
 	app.CancelSFTPConnect(tab)
 	app.AnswerSFTPQuestion(tab, 1, true, "x")
 	if s := app.SFTPState(tab); s.Link != "" {
@@ -435,8 +436,8 @@ func TestSFTPSave(t *testing.T) {
 		p.list(tab)
 		answer(t, p, tab, p.question(tab).ID, "not_now", "done")
 		srv.Reset()
-		p.until(tab, sftptab.LinkFailed)
-		p.app.ConnectSFTP(tab)
+		p.until(tab, sftptab.LinkLost)
+		p.app.ReconnectSFTP(tab)
 		p.until(tab, sftptab.LinkUp)
 		p.list(tab)
 		p.quiet(tab, "again in this tab")

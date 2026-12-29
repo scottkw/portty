@@ -352,3 +352,47 @@ func TestReconnect_NoPathInLines(t *testing.T) {
 		}
 	}
 }
+
+// Phase 30 (SFTP-12): the app asks the same way. ErrNotFound is what ends a tab
+// for good; everything else can be repaired.
+func TestAgain(t *testing.T) {
+	dir, home := t.TempDir(), t.TempDir()
+	c := OpenCatalog(dir)
+	record := Connection{Host: "h", User: "u", Port: "2222", Auth: AuthAuto}
+	id, err := c.Save(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := Target{Host: "old", ConnectionID: id}
+	if got, err := Again(old, dir, home); err != nil || got.Server() != "u@h" || got.Port != 2222 || got.ConnectionID != id {
+		t.Errorf("edited: %+v, %v", got, err)
+	}
+	if err := c.Delete(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Again(old, dir, home); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleted: %v", err)
+	}
+
+	alias := Target{Host: "box"}
+	if got, err := Again(alias, dir, home); err != nil || got != alias {
+		t.Errorf("without a config: %+v, %v", got, err)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for text, gone := range map[string]bool{"Host box\n": false, "Host other\n": true, "Include %d/x\nHost other\n": false} {
+		if err := os.WriteFile(filepath.Join(home, ".ssh", "config"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Again(alias, dir, home); errors.Is(err, ErrNotFound) != gone || (err != nil) != gone {
+			t.Errorf("config %q: %v", text, err)
+		}
+	}
+	if err := os.WriteFile(c.Path(), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Again(old, dir, home); err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("unreadable: %v", err)
+	}
+}
