@@ -14,7 +14,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SFTPLinkTargets, StartSFTPTransfers,
+  CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SetSFTPPermissions, SFTPLinkTargets, StartSFTPTransfers,
   TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
@@ -166,6 +166,20 @@ export interface MoveRequest {
   move: (path: string) => Promise<string | null>
 }
 
+/** Permissions… was chosen, on the server. */
+export interface PermissionsRequest {
+  side: 'server'
+  /** The selected items but for the links. */
+  items: SFTPItem[]
+  /** How many links are left out. */
+  links: number
+  /** Switches these bits on and off. Resolves to what went wrong. */
+  change: (set: number, clear: number) => Promise<string | null>
+}
+
+/** What a pane needs a dialog of the app for. */
+export type PaneQuestion = MoveRequest | PermissionsRequest
+
 interface FilePaneProps {
   /** The tab's ID in the app's Go part. */
   tab: string
@@ -191,8 +205,8 @@ interface FilePaneProps {
   into: SFTPFolder | null
   /** Id of the text that says why nothing can be copied now. */
   notNow?: string
-  /** Asks where to move items; null takes the question back. */
-  onAsk: (m: MoveRequest | null) => void
+  /** Asks where to move items, or for their permissions; null takes the question back. */
+  onAsk: (q: PaneQuestion | null) => void
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
   /** What a drag needs of this pane. */
@@ -528,6 +542,23 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     onAsk({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
   }
 
+  const askPermissions = () => {
+    const items = chosen.filter((i) => i.kind !== 'link')
+    if (still || !folder || items.length === 0) return
+    const n = items.length
+    const change = async (set: number, clear: number) => {
+      const c = await SetSFTPPermissions(tab, folder.id, items.map((i) => i.id), set, clear).catch(failure)
+      const { code, reason } = c.problem
+      if (code === 'cancelled') return null
+      const failed = c.failed || (code ? n : 0)
+      if (failed < n) void goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: 0 })
+      if (!code) return null
+      if (n === 1) return `Couldn't change “${items[0].name}”: ${reason}.`
+      return `${failed.toLocaleString()} of ${n.toLocaleString()} items ${failed === 1 ? "wasn't" : "weren't"} changed: ${reason}.`
+    }
+    onAsk({ side: 'server', items, links: chosen.length - n, change })
+  }
+
   // One at a time: a second ⌘⌫ would only find that the items are gone.
   const removing = useRef(false)
   const toTrash = async (items: SFTPItem[]) => {
@@ -603,12 +634,14 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       label: items.length === 1 ? 'Move…' : `Move ${items.length.toLocaleString()} Items…`,
       onSelect: () => { next.current = () => askMove(items) }, separatorBefore: items.length > 1,
     })
+    const rights: ContextMenuItem[] = side === 'server' && items.some((i) => i.kind !== 'link')
+      ? [{ label: 'Permissions…', hint: '⌘I', onSelect: () => { next.current = askPermissions } }] : []
     const n = `${items.length.toLocaleString()} Items`
     const gone: ContextMenuItem = {
       label: side === 'mac' ? (items.length === 1 ? 'Move to Trash' : `Move ${n} to Trash`) : (items.length === 1 ? 'Delete…' : `Delete ${n}…`),
       hint: '⌘⌫', onSelect: () => void remove(), separatorBefore: true,
     }
-    return [...menu, paths, gone].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
+    return [...menu, paths, ...rights, gone].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
   }
 
   const clickRow = (e: React.MouseEvent, i: number) => {
@@ -672,6 +705,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         if (!e.repeat) up()
       } else if (key === 'Backspace') {
         if (take() && !e.repeat) void remove()
+      } else if (key === 'i' && side === 'server') {
+        if (take() && !e.repeat) askPermissions()
       }
       return
     }

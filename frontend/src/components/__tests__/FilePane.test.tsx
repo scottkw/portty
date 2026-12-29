@@ -1502,7 +1502,7 @@ describe('FilePane: Move…', () => {
     for (const n of which.slice(1)) await click(row(n), cmd)
     await rightClick(row(which[0]))
     await choose(which.length === 1 ? 'Move…' : `Move ${which.length} Items…`)
-    const m = onAsk.mock.lastCall![0]!
+    const m = onAsk.mock.lastCall![0] as MoveRequest
     return { m, move: async (path: string) => { let said: string | null = null; await act(async () => { said = await m.move(path) }); await settle(); return said } }
   }
   const THREE = ['apps', 'Sites', 'file2']

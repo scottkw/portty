@@ -18,7 +18,7 @@ import (
 type Changed struct {
 	Problem Problem `json:"problem"`
 	Select  int     `json:"select"` // the new or renamed item: it has this ID when the folder is read again
-	Failed  int     `json:"failed"` // how many items weren't moved
+	Failed  int     `json:"failed"` // how many items weren't moved, put into the Trash or changed
 }
 
 var errOtherDisk = errors.New("the folder is on another disk")

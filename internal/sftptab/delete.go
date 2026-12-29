@@ -288,7 +288,7 @@ func (t *Tab) erase(ctx context.Context, r *transfer, server remote) error {
 			return err
 		}
 		p := &r.all[i]
-		info, err := in.remote.look(in.at(p.name))
+		info, err := in.look(in.at(p.name))
 		is := p.kind
 		if err == nil {
 			switch is = kind(info.Mode()); {
@@ -445,11 +445,11 @@ func (h house) spare(in serverPlace, way []string) error {
 		if !strings.EqualFold(name, own) && (!odd(name) || !odd(own)) {
 			continue
 		}
-		this, err := in.remote.look("/" + path.Join(way...))
+		this, err := in.look("/" + path.Join(way...))
 		if err != nil {
 			return err
 		}
-		that, err := in.remote.look("/" + path.Join(h[:i+1]...))
+		that, err := in.look("/" + path.Join(h[:i+1]...))
 		if err != nil && !gone(err) {
 			return err
 		}

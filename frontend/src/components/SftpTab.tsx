@@ -4,7 +4,7 @@ import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import {
   CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPState,
 } from '../wailsjs/go/main/App'
-import { FilePane, type MoveRequest } from './FilePane'
+import { FilePane, type PaneQuestion } from './FilePane'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
@@ -23,8 +23,8 @@ interface SftpTabProps {
   active: boolean
   /** Shows what of a folder's row wasn't copied, or wasn't deleted: then deleted is how many items that was about. */
   onDetails: (row: number, name: string, deleted: number) => void
-  /** Asks where to move items of a pane; null takes the question back. */
-  onAsk: (m: MoveRequest | null) => void
+  /** Asks where to move items of a pane, or for their permissions; null takes the question back. */
+  onAsk: (q: PaneQuestion | null) => void
   /** No other dialog comes before the question of a delete. */
   asks: boolean
 }

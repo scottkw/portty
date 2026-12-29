@@ -614,7 +614,8 @@ describe('App: closing and quitting with unfinished transfers', () => {
     const changed: unknown[][] = []
     await open({ is: 2 }, { SetSFTPPermissions: (...args: unknown[]) => { changed.push(args); return { problem: { code: '', reason: '', name: '' }, select: 0, failed: 0 } } })
     const right = document.querySelectorAll('.sftp-pane')[1]
-    await menu(right.querySelector<HTMLElement>('.sftp-row')!, 'Permissions…')
+    const ask = () => menu(right.querySelector<HTMLElement>('.sftp-row')!, 'Permissions…⌘I')
+    await ask()
     expect(dialogs()[0].textContent).toContain('Permissions for “Sites”')
     const write = () => dialogs()[0].querySelector<HTMLInputElement>('[aria-label="Group, write"]')!
     const was = write().checked
@@ -626,6 +627,10 @@ describe('App: closing and quitting with unfinished transfers', () => {
     expect(write().checked).toBe(!was)
     await press('Change Permissions')
     expect(changed).toEqual([['sftp-1', HOME.id, [3], was ? 0 : 0o020, was ? 0o020 : 0]])
+    expect(dialogs()).toHaveLength(0)
+    await ask()
+    expect(dialogs()).toHaveLength(1)
+    await tell({ link: 'lost' })
     expect(dialogs()).toHaveLength(0)
   })
 

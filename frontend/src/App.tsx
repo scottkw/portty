@@ -84,8 +84,9 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
-import { type MoveRequest } from './components/FilePane'
+import { type PaneQuestion } from './components/FilePane'
 import { MoveDialog } from './components/MoveDialog'
+import { PermissionsDialog } from './components/PermissionsDialog'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
@@ -282,7 +283,7 @@ function App(): React.ReactElement {
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
-  const [sftpAsk, setSftpAsk] = useState<MoveRequest & { tab: string } | null>(null)
+  const [sftpAsk, setSftpAsk] = useState<PaneQuestion & { tab: string } | null>(null)
   // The SFTP tab whose close waits for a yes, with its unfinished transfers.
   const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number } | null>(null)
   const sftpCloseRef = useRef(sftpClose)
@@ -2074,7 +2075,9 @@ function App(): React.ReactElement {
         />
       )}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
-      {sftpAsk && <MoveDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />}
+      {sftpAsk && ('move' in sftpAsk
+        ? <MoveDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />
+        : <PermissionsDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />)}
       <RegenerateKeyModal
         isOpen={sftpClose !== null && !showQuitModal && restartPrompt === 0}
         titleId="close-sftp-title"

@@ -2393,6 +2393,27 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   width: 100%;
   box-sizing: border-box;
 }
+.sftp-permissions {
+  display: grid;
+  grid-template-columns: auto repeat(3, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+}
+.sftp-permissions > :is(span, input[type="checkbox"]):not(:nth-child(4n + 1)) {
+  margin: 0;
+  justify-self: center;
+}
+.sftp-permissions .settings-input {
+  width: 72px;
+}
+.sftp-permissions__captions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
 .sftp-body {
   position: relative;
   flex: 1;
