@@ -27,3 +27,8 @@ Observed, not changed:
   a row of a running session does not move the keyboard to the terminal either, in shell tabs too.
 - while the config can't be read, the headings of running config sessions have no "config" mark and no "not
   listed" hint (the code says that only about a file it read)
+
+== connections (CONN-01), 2.9.2 ==
+Creating through the sheet made the three saved connections of the sign-in checks. Here: Duplicate on "password"
+opened New Connection with "password copy" and saved it; Edit renamed it "edited" with port 2222, and
+connections.json held both; Delete with its confirm removed it from the list and the file.

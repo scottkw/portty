@@ -32,10 +32,27 @@ Builds: Portty 2.9.1 and 2.9.2 from e4a56481 (the update checks: from b289e8cf; 
 
 ## Resume
 
-Continue at the first PENDING line.
+All checks that need no owner have a result. Open: owner-iphone, owner-other-mac, and the owner's decision on nothing-opens. No 28-06-SUMMARY.md until then.
 
 ## Unproven
 
 - Signing in with a key or an agent against anything but macOS OpenSSH servers on loopback.
 - Local Network: a sign-in to another machine after Allow, turning the switch on after Don't Allow, and the alert after a locked screen is unlocked. Also the office Mac's case (nobody at the screen).
 - The update with notarized builds: the rig answered the updater's signature and notarization questions.
+- A share of an SSH tab over a real tailnet, to a real iPhone and another Mac (the guest's share server is a stand-in on its own loopback).
+- The phone's touch layout: Safari in the guest only had the iPhone's screen size.
+- An update across a change in the contract between window, service and supervisor (no two builds with such a change exist).
+- A silent dead link: only a killed sshd was tried, which closes the connection at once.
+
+## Accepted limits, for the owner
+
+- **A web address that secretly points at your own Mac.** A public name (DNS) can be set to 127.0.0.1. Portty can't tell without looking it up, so such a link opens. Any web page can hold the same link. (T-28-29)
+- **A `ProxyCommand ssh ...` you wrote yourself** is a separate ssh without Portty's forced options. (T-28-32)
+- **kitty's own clipboard protocol.** Behind `portty attach` in the kitty terminal, a server can ask for your clipboard through OSC 5522, which Portty does not filter. kitty asks you before every read. (T-28-41)
+- **A Mac still on an older Portty** that views an SSH tab does not get the new link rules (from 28-04).
+
+## For later phases
+
+- Phase 29: how long a silent dead link stays quiet was not measured here. Portty sets no ServerAlive option, so it is left to ssh, the SSH config and TCP. ssh's own reason for a dropped link is hidden after a full-screen program (dropped-fullscreen); keeping it needs the supervisor to read ssh's error output.
+- Phase 30: a jump ssh is started with the same `-F` file as the connection (seen in the process list), and a changed key on the jump host stops the connect whatever the config says.
+- Phase 32: a saved file with a newer schemaVersion still lists and connects, with changes disabled; an unreadable file is left as it is.

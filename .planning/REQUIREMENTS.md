@@ -15,15 +15,15 @@
 
 ### Connections
 
-- [ ] **CONN-01**: User can create, edit, duplicate and delete saved connections (name, host, port, user, authentication) in the Mac app
+- [x] **CONN-01**: User can create, edit, duplicate and delete saved connections (name, host, port, user, authentication) in the Mac app
 - [ ] **CONN-02**: User can open an SSH terminal or an SFTP tab from a saved connection in the sidebar
-- [ ] **CONN-03**: User can see and connect to the hosts in `~/.ssh/config`; Portty never edits that file
-- [ ] **CONN-04**: User's `~/.ssh/config` options (such as `ProxyJump` and `IdentityFile`) apply to saved connections too
-- [ ] **CONN-05**: A saved or synced connection cannot run a command or add `ssh` options through its host, user or other fields
+- [x] **CONN-03**: User can see and connect to the hosts in `~/.ssh/config`; Portty never edits that file
+- [x] **CONN-04**: User's `~/.ssh/config` options (such as `ProxyJump` and `IdentityFile`) apply to saved connections too
+- [x] **CONN-05**: A saved or synced connection cannot run a command or add `ssh` options through its host, user or other fields
 
 ### Credentials
 
-- [ ] **CRED-01**: User can sign in with ssh-agent, key files, a password, a key passphrase, or a one-time code, including when Portty was opened from Finder
+- [x] **CRED-01**: User can sign in with ssh-agent, key files, a password, a key passphrase, or a one-time code, including when Portty was opened from Finder
 - [ ] **CRED-02**: User can save a connection's password or passphrase in the local Keychain; this is off by default and saves only after a successful sign-in
 - [ ] **CRED-03**: User can choose, per connection, to save passwords and passphrases only, or the private key too
 - [ ] **CRED-04**: User can sign in with a private key saved in the Keychain without Portty writing the key to disk
@@ -33,10 +33,10 @@
 
 ### SSH Terminal
 
-- [ ] **SSHT-01**: User gets the same look, settings, find, resize, rename, notifications and close behavior in an SSH tab as in a Portty shell tab
-- [ ] **SSHT-02**: User's SSH session keeps running when the Portty window is quit and across a Portty update
+- [x] **SSHT-01**: User gets the same look, settings, find, resize, rename, notifications and close behavior in an SSH tab as in a Portty shell tab
+- [x] **SSHT-02**: User's SSH session keeps running when the Portty window is quit and across a Portty update
 - [ ] **SSHT-03**: User can share an SSH tab to another Mac, a browser or an iPhone, and use `portty attach`, exactly as with a shell; the share screen says that viewers get a shell on that server
-- [ ] **SSHT-04**: User is shown the fingerprint of a new server and must accept it before connecting
+- [x] **SSHT-04**: User is shown the fingerprint of a new server and must accept it before connecting
 - [ ] **SSHT-05**: User is stopped with a clear warning when a server's host key has changed, in both SSH and SFTP, even if `~/.ssh/config` turns checking off
 - [ ] **SSHT-06**: User sees "Connection lost" within about a minute of a dropped link, with the tab and its history kept
 - [ ] **SSHT-07**: User can press Reconnect in the same tab, from any Mac, browser or iPhone viewing it, and gets a new shell below the old history; a normal `exit` ends the session as it does today
@@ -115,23 +115,23 @@ Each requirement maps to the phase that can verify all of it.
 | SIGN-01 | Phase 27 | Pending |
 | SIGN-02 | Phase 27 | Pending |
 | SIGN-03 | Phase 32 | Pending (early evidence in Phase 27) |
-| CONN-01 | Phase 28 | Pending |
-| CONN-02 | Phase 30 | Pending (SSH half built in Phase 28) |
-| CONN-03 | Phase 28 | Pending |
-| CONN-04 | Phase 28 | Pending |
-| CONN-05 | Phase 28 | Pending |
-| CRED-01 | Phase 28 | Pending |
+| CONN-01 | Phase 28 | Complete |
+| CONN-02 | Phase 30 | Pending (SSH half proven in Phase 28) |
+| CONN-03 | Phase 28 | Complete |
+| CONN-04 | Phase 28 | Complete |
+| CONN-05 | Phase 28 | Complete |
+| CRED-01 | Phase 28 | Complete |
 | CRED-02 | Phase 29 | Pending |
 | CRED-03 | Phase 29 | Pending |
 | CRED-04 | Phase 29 | Pending |
 | CRED-05 | Phase 29 | Pending |
 | CRED-06 | Phase 29 | Pending |
 | CRED-07 | Phase 29 | Pending |
-| SSHT-01 | Phase 28 | Pending |
-| SSHT-02 | Phase 28 | Pending |
+| SSHT-01 | Phase 28 | Complete |
+| SSHT-02 | Phase 28 | Complete |
 | SSHT-03 | Phase 28 | Pending |
-| SSHT-04 | Phase 28 | Pending |
-| SSHT-05 | Phase 30 | Pending (SSH half built in Phase 28) |
+| SSHT-04 | Phase 28 | Complete |
+| SSHT-05 | Phase 30 | Pending (SSH half proven in Phase 28) |
 | SSHT-06 | Phase 29 | Pending |
 | SSHT-07 | Phase 29 | Pending |
 | SSHT-08 | Phase 29 | Pending |
