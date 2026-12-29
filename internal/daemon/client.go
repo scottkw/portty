@@ -748,6 +748,48 @@ func (c *DaemonClient) OpenRemotePort(sessionID, rawURL string, consent bool) (P
 	return out, nil
 }
 
+// SSHSessionError is a POST /ssh-sessions failure with a stable SSHErr* code.
+type SSHSessionError struct{ Code, Detail string }
+
+func (e *SSHSessionError) Error() string { return e.Code + ": " + e.Detail }
+
+// CreateSSHSession asks the daemon for an SSH tab (POST /ssh-sessions) and
+// returns its session ID. A refusal is an *SSHSessionError; a daemon whose mux
+// lacks the route gives SSHErrOutdated.
+func (c *DaemonClient) CreateSSHSession(req SSHSessionRequest) (string, error) {
+	b, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.doRetrying(c.http, time.Now().Add(frozenRetryBudget), func() (*http.Request, error) {
+		r, err := http.NewRequestWithContext(c.reqCtx(), http.MethodPost, c.base+"/ssh-sessions", bytes.NewReader(b))
+		if err == nil {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		return r, err
+	})
+	if err != nil {
+		return "", fmt.Errorf("do request: %w", err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		var e SSHErrorResponse
+		if json.Unmarshal(body, &e) == nil && e.Error != "" {
+			return "", &SSHSessionError{Code: e.Error, Detail: e.Detail}
+		}
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
+			return "", &SSHSessionError{Code: SSHErrOutdated}
+		}
+		return "", fmt.Errorf("daemon API POST /ssh-sessions: status %d: %s", resp.StatusCode, bytes.TrimSpace(body))
+	}
+	var out CreateResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return "", fmt.Errorf("decode response: %w", err)
+	}
+	return out.ID, nil
+}
+
 // doJSON is a shared request/response helper. It marshals body (if non-nil),
 // sends the request, checks the status code, and decodes result (if non-nil).
 func (c *DaemonClient) doJSON(method, path string, body, result any) error {

@@ -13,6 +13,38 @@ type SessionInfo struct {
 	ExitCode    *int   `json:"exitCode,omitempty"` // nil while running; set when State is "stopped"
 	Duration    *int   `json:"duration,omitempty"` // seconds since CreatedAt; set when State is "stopped"
 	WorkDir     string `json:"workDir"`            // Phase 131 / GRID-02: EvalSymlinks-resolved session working directory; populated from engine.sessionWorkDirs map; enables Hub card grouping by directory
+	// SSH is what an SSH session connected to; nil is a shell session.
+	SSH *SSHInfo `json:"ssh,omitempty"`
+}
+
+// SSHInfo describes an SSH session, captured when it connected.
+type SSHInfo struct {
+	Alias  string `json:"alias,omitempty"` // the ssh config alias
+	Name   string `json:"name"`            // the connection's name at connect
+	Server string `json:"server"`          // what the session connected to, at connect
+}
+
+// SSHSessionRequest is the request body for POST /ssh-sessions. It names a
+// connection and never carries a host, argument or option: the daemon builds
+// the command (CONN-05).
+type SSHSessionRequest struct {
+	Alias string `json:"alias,omitempty"`
+	Name  string `json:"name"`
+	Cols  int    `json:"cols,omitempty"`
+	Rows  int    `json:"rows,omitempty"`
+}
+
+// SSH session error codes.
+const (
+	SSHErrInvalid  = "invalid_connection"
+	SSHErrOutdated = "daemon_outdated"
+	SSHErrFailed   = "failed"
+)
+
+// SSHErrorResponse is the body of a failed POST /ssh-sessions.
+type SSHErrorResponse struct {
+	Error  string `json:"error"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // CreateRequest is the request body for POST /sessions. Legacy "cli" and
@@ -60,8 +92,14 @@ type StyledTailLinesResponse struct {
 // APIVersion is the daemon API this build serves (UPGR-04). v1.0 and v1.1
 // send no "api" field and count as 1. 3 adds the preview route (PreviewAPI);
 // 4 adds path clicks (viewers gate them on the replay meta's pathClick bit);
-// 5 adds remote localhost forwards (PortProxyAPI).
-const APIVersion = 5
+// 5 adds remote localhost forwards (PortProxyAPI); 6 adds SSH sessions
+// (SSHAPI).
+const APIVersion = 6
+
+// SSHAPI is the lowest daemon API that serves POST /ssh-sessions. The app
+// checks it first, so an older service is never asked and never answers with a
+// local shell.
+const SSHAPI = 6
 
 // PreviewAPI is the lowest daemon API that serves POST /sessions/{id}/preview;
 // `portty open` needs it (CONTEXT "Session id").

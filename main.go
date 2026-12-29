@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/scottkw/portty/internal/daemon"
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
@@ -245,6 +246,9 @@ func runCLI(args []string) {
 	cmd := args[0]
 	if cmd == installUpdateCmd { // internal: no daemon flags, no daemon ensure, no usage entry
 		os.Exit(runInstallUpdateFunc(args[1:]))
+	}
+	if cmd == sshconn.RunCommand { // internal too: the daemon runs it inside an SSH tab
+		os.Exit(sshconn.Run(args[1:]))
 	}
 	var forceRestart, keepDaemon bool
 	var err error

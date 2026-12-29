@@ -233,6 +233,8 @@ func (a *API) registerRoutes() {
 	a.mux.HandleFunc("GET /health", a.handleHealth)
 	a.mux.HandleFunc("GET /sessions", a.handleListSessions)
 	a.mux.HandleFunc("POST /sessions", a.handleCreateSession)
+	// SSH tabs (ssh.go). It starts processes: this socket only.
+	a.mux.HandleFunc("POST /ssh-sessions", a.handleCreateSSHSession)
 	a.mux.HandleFunc("GET /sessions/{id}", a.handleGetSession)
 	a.mux.HandleFunc("DELETE /sessions/{id}", a.handleDeleteSession)
 	a.mux.HandleFunc("PATCH /sessions/{id}/name", a.handleRenameSession)

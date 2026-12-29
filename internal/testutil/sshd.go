@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 // SSHDOptions says how the server lets a client in. The zero value lets nobody
@@ -73,6 +75,52 @@ func ScratchSSH(t testing.TB, config string) string {
 	}
 	t.Setenv("PORTTY_TEST_SSH_DIR", dir) // sshconn reads it in test binaries only
 	return dir
+}
+
+// NewSSHKeyFile writes a fresh private key to path and returns its public half.
+func NewSSHKeyFile(t testing.TB, path string) ssh.PublicKey {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.PublicKey()
+}
+
+// KnownHostsLine is the known_hosts entry that trusts key for this server.
+func (s *SSHD) KnownHostsLine(key ssh.PublicKey) string {
+	return knownhosts.Line([]string{fmt.Sprintf("127.0.0.1:%d", s.Port)}, key) + "\n"
+}
+
+// ScratchLogin starts a server that the alias "box" signs in to with a scratch
+// key and a known host key, so no question is asked. It returns the server and
+// the scratch folder.
+func ScratchLogin(t testing.TB, o SSHDOptions) (*SSHD, string) {
+	t.Helper()
+	dir := ScratchSSH(t, "")
+	key := filepath.Join(dir, "id")
+	o.AuthorizedKeys = append(o.AuthorizedKeys, NewSSHKeyFile(t, key))
+	s := StartSSHD(t, o)
+	for name, text := range map[string]string{
+		"config":      s.Alias("box") + "  IdentityFile " + key + "\n",
+		"known_hosts": s.KnownHostsLine(s.HostKey),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, dir
 }
 
 // StartSSHD serves until the test ends.

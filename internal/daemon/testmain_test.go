@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/scottkw/portty/internal/desktop"
+	"github.com/scottkw/portty/internal/sshconn"
 )
 
 // realHome and testHome are HOME before and after TestMain moved it.
@@ -17,6 +18,11 @@ var realHome, testHome string
 // runDaemonCore's test bound the real socket and lock. /tmp, not TMPDIR, so
 // DefaultSocketPath fits the 103-char sun_path limit.
 func TestMain(m *testing.M) {
+	// A session made by POST /ssh-sessions runs this binary as its supervisor.
+	if len(os.Args) > 1 && os.Args[1] == sshconn.RunCommand {
+		os.Exit(sshconn.Run(os.Args[2:]))
+	}
+	os.Unsetenv("SSH_AUTH_SOCK") // no test reaches the developer's agent
 	// Daemon tests never read the host's lock, display or power state and never
 	// take a power assertion (the host may be locked while tests run).
 	desktopTestDeps = func(d *desktop.Deps) {

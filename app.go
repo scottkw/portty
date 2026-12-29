@@ -1068,19 +1068,28 @@ func (a *App) CreateSession(name, workDir string, cols, rows int) (string, error
 	if a.client == nil {
 		return "", fmt.Errorf("daemon not connected")
 	}
+	unlock, err := a.lockForCreate()
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	return a.client.CreateSession(name, workDir, cols, rows)
+}
+
+// lockForCreate waits until a session may be created and returns the unlock.
+func (a *App) lockForCreate() (unlock func(), err error) {
 	// 08-06-REVIEW WR-02: a restart counts the daemon's sessions and then stops
 	// it, so this never runs beside one: not beside startup's, not while a
 	// restart question is open (Restart Now runs under it), and not beside the
 	// poller's or Retry's EnsureDaemon (daemonMu).
 	if !a.awaitStartup() {
-		return "", errStartupTimeout
+		return nil, errStartupTimeout
 	}
 	for a.GetDaemonRestartPrompt() != 0 && !a.quitting.Load() {
 		time.Sleep(restartPromptPoll)
 	}
 	a.daemonMu.Lock()
-	defer a.daemonMu.Unlock()
-	return a.client.CreateSession(name, workDir, cols, rows)
+	return a.daemonMu.Unlock, nil
 }
 
 // restartPromptPoll is how often a waiting CreateSession checks the restart question.

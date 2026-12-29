@@ -227,6 +227,17 @@ func (e *SessionEngine) CreateSession(ctx context.Context, name, workDir string,
 	// Fixed argv: callers never supply process arguments (T-01-15).
 	cliPath, args := e.spawnCommand()
 
+	env := e.cliPathEnv() // portty on the session PATH (PREV-05)
+	if cliPath == sessionShell {
+		// OSC 7 cwd reports (PATH-01); never for test spawns like /bin/cat.
+		env = append(env, e.zshEnv()...)
+	}
+	return e.spawn(ctx, name, workDir, cliPath, args, env, cols, rows, onExit)
+}
+
+// spawn starts cliPath in a new PTY session with its hub, for a shell and for
+// an SSH tab. Empty workDir is the home directory.
+func (e *SessionEngine) spawn(ctx context.Context, name, workDir, cliPath string, args, env []string, cols, rows int, onExit func(string, int)) (string, error) {
 	if workDir == "" {
 		// WR-01: validate $HOME against known-useless values. On
 		// service-mode daemons (RESEARCH.md Pitfall 4) $HOME is often
@@ -243,12 +254,6 @@ func (e *SessionEngine) CreateSession(ctx context.Context, name, workDir string,
 	}
 	if rows <= 0 {
 		rows = 24
-	}
-
-	env := e.cliPathEnv() // portty on the session PATH (PREV-05)
-	if cliPath == sessionShell {
-		// OSC 7 cwd reports (PATH-01); never for test spawns like /bin/cat.
-		env = append(env, e.zshEnv()...)
 	}
 
 	sess, err := e.backend.Create(ctx, pty.CreateRequest{
