@@ -113,6 +113,11 @@ type Hub struct {
 	// (MarkShell).
 	userShell atomic.Bool
 
+	// link is an SSH session's link state and onReconnect what an accepted
+	// request calls (link.go). Both under mu.
+	link        string
+	onReconnect func()
+
 	// Phase 9 handoff (UPGR-01): freezing is set from Freeze until Thaw (or
 	// a failed freeze) and frozen is closed by Run when it stops for it, so
 	// a frozen hub has freezing set and frozen closed. Both under mu.
@@ -1782,6 +1787,9 @@ type Replay struct {
 	PathClick bool
 	// SSH: the session is locked (MetaPayload.SSH), for every viewer.
 	SSH bool
+	// Link is the link state at the join, "" for none (MetaPayload.Link). A later
+	// change is in the frames queued since.
+	Link string
 }
 
 // Join subscribes sub and captures its catch-up replay as one atomic step, and
@@ -1845,6 +1853,7 @@ func (h *Hub) Join(sub *Subscriber, resume uint64, hasResume bool) Replay {
 	r, data, raw := h.joinLocked(sub, resume, hasResume)
 	shell := h.userShell.Load()
 	r.PathClick, r.SSH = !sub.ReadOnly && shell, !shell
+	r.Link = h.Link() // after the subscribe: no change can be missed
 	// Strip and chunk outside emuMu so the drain loop is not held up.
 	if raw {
 		data = stripRingQueries(data)
@@ -1868,6 +1877,9 @@ func (r Replay) Frames() [][]byte {
 	}
 	if r.SSH {
 		meta.SSH = &r.SSH
+	}
+	if r.Link != "" {
+		meta.Link = &r.Link
 	}
 	frames = append(frames, MakeMeta(meta))
 	frames = append(frames, r.Chunks...)

@@ -210,6 +210,12 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 				if !sub.ReadOnly {
 					hub.PathClick(sub, payload)
 				}
+			case MsgReconnect:
+				// SSHT-07: the capability to type, checked here and in the hub. The
+				// payload is ignored: nothing a viewer sends picks what is connected to.
+				if !sub.ReadOnly {
+					hub.RequestReconnect(sub)
+				}
 			case MsgPing:
 				// INPT-02: the write pump writes it ahead of queued output.
 				// No WebSocket heartbeat on this loopback relay.

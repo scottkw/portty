@@ -9,8 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
+	"slices"
 
+	"github.com/scottkw/portty/internal/pty"
+	"github.com/scottkw/portty/internal/relay"
 	"github.com/scottkw/portty/internal/sshconn"
 )
 
@@ -76,6 +80,51 @@ func (a *API) handleCreateSSHSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, CreateResponse{ID: id})
+}
+
+// handlePutLink takes a session's supervisor's word for the state of its link,
+// which every viewer is then told.
+func (a *API) handlePutLink(w http.ResponseWriter, r *http.Request) {
+	var report sshconn.LinkReport
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSSHQuestion)).Decode(&report)
+	if err != nil || !slices.Contains([]string{sshconn.LinkUp, sshconn.LinkLost, sshconn.LinkConnecting, sshconn.LinkGone}, report.State) {
+		http.Error(w, "invalid link state", http.StatusBadRequest)
+		return
+	}
+	if !a.engine.setLink(r.PathValue("id"), report) {
+		http.NotFound(w, r)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setLink records a report; false without the session.
+func (e *SessionEngine) setLink(id string, report sshconn.LinkReport) bool {
+	hub, ok := e.manager.Get(id)
+	if !ok {
+		return false
+	}
+	if report.State == sshconn.LinkConnecting && report.Server != "" {
+		// A changed copy: a list or a handoff may hold the old one.
+		e.mu.Lock()
+		if old := e.sshInfos[id]; old != nil {
+			info := *old
+			info.Server = report.Server
+			e.sshInfos[id] = &info
+		}
+		e.mu.Unlock()
+	}
+	hub.SetLink(report.State)
+	return true
+}
+
+// wakeOnReconnect lets an accepted Reconnect reach the session's supervisor.
+func wakeOnReconnect(hub *relay.Hub, sess *pty.Session) {
+	hub.OnReconnect(func() {
+		if err := sess.Wake(); err != nil {
+			log.Printf("reconnect: session %s: %v", relay.DiagID(sess.ID), err)
+		}
+	})
 }
 
 // createSSHSession starts the supervisor for t in the home directory. The

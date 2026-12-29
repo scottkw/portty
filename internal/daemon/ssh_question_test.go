@@ -642,7 +642,9 @@ func TestSaveQuestion_OldDaemon(t *testing.T) {
 	time.Sleep(1500 * time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
-	if want := []string{"POST /sessions/" + id + "/ssh-question"}; !slices.Equal(asked, want) {
+	// Each once: the question, and the link report of the same sign-in.
+	slices.Sort(asked)
+	if want := []string{"POST /sessions/" + id + "/ssh-question", "PUT /sessions/" + id + "/link"}; !slices.Equal(asked, want) {
 		t.Errorf("asked %q, want %q", asked, want)
 	}
 	if after := sshHistory(t, s.direct, id); after != before || strings.Contains(after, "404") {

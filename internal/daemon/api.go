@@ -246,6 +246,9 @@ func (a *API) registerRoutes() {
 	a.mux.HandleFunc("POST /sessions/{id}/ssh-question", a.handleAskSSHQuestion)
 	a.mux.HandleFunc("GET /sessions/{id}/ssh-question", a.handleGetSSHQuestion)
 	a.mux.HandleFunc("PUT /sessions/{id}/ssh-question", a.handleAnswerSSHQuestion)
+	// The link state of an SSH session, from its supervisor (ssh.go): this
+	// socket only.
+	a.mux.HandleFunc("PUT /sessions/{id}/link", a.handlePutLink)
 	a.mux.HandleFunc("GET /sessions/{id}", a.handleGetSession)
 	a.mux.HandleFunc("DELETE /sessions/{id}", a.handleDeleteSession)
 	a.mux.HandleFunc("PATCH /sessions/{id}/name", a.handleRenameSession)

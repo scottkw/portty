@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -177,16 +178,23 @@ func Run(args []string, service Service) int {
 	signal.Notify(stop, syscall.SIGHUP, syscall.SIGTERM)
 	signedIn := make(chan os.Signal, 1) // sent by ssh's LocalCommand
 	signal.Notify(signedIn, syscall.SIGUSR2)
+	wake := make(chan os.Signal, 1) // a viewer pressed Reconnect
+	// Ignored before it is caught, so Go records "ignored" as what was there
+	// before. Without that, a signal that meets restart's Ignore is re-raised by
+	// Go with its default action, which ends the tab.
+	signal.Ignore(syscall.SIGUSR1)
+	signal.Notify(wake, syscall.SIGUSR1)
 	// The handlers are in place: the signal keys restart switched off come back.
 	saved.Lflag |= unix.ISIG
 	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, saved)
 
 	said := &errOut{out: os.Stderr}
+	links := newReporter(service)
 	var code int
 	var in, stopped bool
 	t, err := parseRunArgs(args)
 	if err == nil {
-		code, in, stopped, err = connect(t, said, service, stop, interrupt, signedIn)
+		code, in, stopped, err = connect(t, said, service, links, stop, interrupt, signedIn)
 	}
 	switch {
 	case stopped:
@@ -201,18 +209,18 @@ func Run(args []string, service Service) int {
 	}
 	switch {
 	case in && code == 255 && said.lost:
-		reconnect(saved, stop, t, said.held, lostLine)
+		reconnect(saved, stop, wake, links, t, said.held, lostLine)
 	case t.Reconnect && !in:
-		reconnect(saved, stop, t, said.held, retryLine)
+		reconnect(saved, stop, wake, links, t, said.held, retryLine)
 	default:
-		wait(saved, stop, said.held, closingLine)
+		wait(saved, stop, nil, said.held, closingLine, nil)
 	}
 	return 255
 }
 
 // connect runs ssh for t until it ends and returns its exit status and whether
 // the sign-in worked, or stopped when a signal ended the session.
-func connect(t Target, said *errOut, service Service, stop, interrupt, signedIn <-chan os.Signal) (code int, in, stopped bool, err error) {
+func connect(t Target, said *errOut, service Service, links *reporter, stop, interrupt, signedIn <-chan os.Signal) (code int, in, stopped bool, err error) {
 	line := "Connecting to " + t.Server()
 	if t.Port != 0 && t.Port != 22 {
 		line += " port " + strconv.Itoa(t.Port)
@@ -264,6 +272,10 @@ func connect(t Target, said *errOut, service Service, stop, interrupt, signedIn 
 	}
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
 	if t.Reconnect {
+		// Said again here: an older build's supervisor came this way without it.
+		if !links.confirm(LinkReport{State: LinkConnecting, Server: t.Server()}, stop) {
+			return 0, false, true, nil
+		}
 		discardInput() // nothing typed for the lost shell reaches this one
 	}
 	if err := cmd.Start(); err != nil {
@@ -292,6 +304,7 @@ func connect(t Target, said *errOut, service Service, stop, interrupt, signedIn 
 			}
 		case <-signedIn:
 			in = true
+			links.send(LinkReport{State: LinkUp})
 			if ask != nil {
 				ask.signedIn(service)
 			}
@@ -302,29 +315,39 @@ func connect(t Target, said *errOut, service Service, stop, interrupt, signedIn 
 }
 
 // wait puts the terminal back, writes what ssh said and then line under the
-// last output, and reports whether Return was pressed; false is the end of
-// input, SIGHUP or SIGTERM.
-func wait(saved *unix.Termios, stop <-chan os.Signal, said []byte, line string) bool {
+// last output, calls shown, and reports whether Return was pressed or wake
+// fired; false is the end of input, SIGHUP or SIGTERM.
+func wait(saved *unix.Termios, stop, wake <-chan os.Signal, said []byte, line string, shown func()) bool {
 	// ssh may have died in raw mode: back to the modes it found, without echo
 	// or line editing.
 	quiet := *saved
 	quiet.Lflag &^= unix.ECHO | unix.ICANON
 	quiet.Cc[unix.VMIN], quiet.Cc[unix.VTIME] = 1, 0
 	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, &quiet)
-	// A key typed before the line was shown must not answer it.
+	// Neither a press nor a key from before the line was shown may answer it.
+	select {
+	case <-wake:
+	default:
+	}
 	discardInput()
 	fmt.Print(modeReset + string(said) + "\r\n" + line + "\r\n")
+	if shown != nil {
+		shown()
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var woken atomic.Bool
 	go func() {
 		select {
 		case <-stop:
-			cancel()
+		case <-wake: // never for a nil channel
+			woken.Store(true)
 		case <-ctx.Done():
 		}
+		cancel()
 	}()
-	return readTerminal(ctx, 1, func(b []byte) bool { return b[0] == '\r' || b[0] == '\n' })
+	return readTerminal(ctx, 1, func(b []byte) bool { return b[0] == '\r' || b[0] == '\n' }) || woken.Load()
 }
 
 // discardInput drops what was typed and not yet read.

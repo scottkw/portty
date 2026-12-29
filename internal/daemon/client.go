@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,7 @@ type DaemonClient struct {
 	http *http.Client
 	base string
 	ctx  context.Context // nil: context.Background(); see WithContext
+	link *lastLink       // a supervisor's last report (ReportLink)
 }
 
 // WithContext returns a copy of c whose requests end when ctx does, so a
@@ -59,6 +61,7 @@ func NewDaemonClient(socketPath string) *DaemonClient {
 		// except StreamDesktopShareEvents, which copies the client and lifts the bound.
 		http: &http.Client{Transport: transport, Timeout: 30 * time.Second},
 		base: "http://daemon",
+		link: &lastLink{},
 	}
 }
 
@@ -845,16 +848,56 @@ func (c *DaemonClient) AskToSave(ctx context.Context, q sshconn.SaveQuestion) (s
 		return "", errors.New("not in a Portty session")
 	}
 	var reply SSHQuestionAction
-	err := c.supervisorRequest(ctx, http.MethodPost, "/sessions/"+url.PathEscape(id)+"/ssh-question", q, &reply)
+	// The service that took over may not have the link state: it goes first.
+	err := c.supervisorRequest(ctx, http.MethodPost, "/sessions/"+url.PathEscape(id)+"/ssh-question", q, &reply,
+		func() { c.resendLink(ctx) })
 	return reply.Action, err
+}
+
+// lastLink is shared by the copies of a client. mu is held while the report is
+// on its way, so a repeat of it can't land after a newer one.
+type lastLink struct {
+	mu     sync.Mutex
+	report *sshconn.LinkReport
+}
+
+// ReportLink is sshconn.Service: the supervisor's word for the state of its
+// link. Any answer ends it, a 404 from a service without the route too.
+func (c *DaemonClient) ReportLink(ctx context.Context, r sshconn.LinkReport) error {
+	c.link.mu.Lock()
+	defer c.link.mu.Unlock()
+	c.link.report = &r
+	return c.sendLink(ctx)
+}
+
+// resendLink sends the last report again.
+func (c *DaemonClient) resendLink(ctx context.Context) {
+	c.link.mu.Lock()
+	defer c.link.mu.Unlock()
+	if c.link.report != nil {
+		_ = c.sendLink(ctx)
+	}
+}
+
+// sendLink puts the last report; the caller holds its mutex.
+func (c *DaemonClient) sendLink(ctx context.Context) error {
+	id := os.Getenv("PORTTY_SESSION_ID")
+	if id == "" {
+		return errors.New("not in a Portty session")
+	}
+	// A daemon that takes the request and never answers must not hold a Return.
+	ctx, cancel := context.WithTimeout(ctx, 2*frozenRetryBudget)
+	defer cancel()
+	return c.supervisorRequest(ctx, http.MethodPut, "/sessions/"+url.PathEscape(id)+"/link", c.link.report, nil, nil)
 }
 
 // supervisorRequest is a supervisor's call to its daemon. It has no time limit
 // of its own and ends with ctx. An update replaces the daemon, which breaks off
 // a waiting request: one that ends without any answer is sent again, until
 // frozenRetryBudget has passed since the daemon was last reached. Any answer
-// ends it, a 404 from a daemon without the route too.
-func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path string, body, result any) error {
+// ends it, a 404 from a daemon without the route too. again, when set, runs
+// before the request is sent again. A nil result reads no body.
+func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path string, body, result any, again func()) error {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -873,6 +916,9 @@ func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path strin
 			if resp.StatusCode >= 400 {
 				return fmt.Errorf("daemon API %s %s: status %d", method, path, resp.StatusCode)
 			}
+			if result == nil {
+				return nil
+			}
 			return json.NewDecoder(resp.Body).Decode(result)
 		}
 		if connected { // it was there until now
@@ -886,6 +932,9 @@ func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path strin
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(250 * time.Millisecond):
+		}
+		if again != nil {
+			again()
 		}
 	}
 }

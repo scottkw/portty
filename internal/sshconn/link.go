@@ -1,21 +1,98 @@
 package sshconn
 
-// A lost link (SSHT-06, SSHT-07): how it is told from every other end, and the
-// next attempt. One process image runs one attempt. For the next one the
-// supervisor replaces itself with the Portty on disk: same process id and
-// terminal, but the code of the build that is installed now.
+// A lost link (SSHT-06, SSHT-07): how it is told from every other end, what the
+// daemon is told about it, and the next attempt. One process image runs one
+// attempt. For the next one the supervisor replaces itself with the Portty on
+// disk: same process id and terminal, but the code of the build that is
+// installed now.
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
+
+// The link states every viewer is told; "" is unknown.
+const (
+	LinkUp         = "up"
+	LinkLost       = "lost"
+	LinkConnecting = "connecting"
+	LinkGone       = "gone" // lost, and this tab can't reconnect
+)
+
+// LinkReport is what a supervisor tells its daemon.
+type LinkReport struct {
+	State  string `json:"state"`
+	Server string `json:"server,omitempty"` // with connecting: what is being connected to now
+}
+
+// reporter tells the daemon the link state. One goroutine sends, always the
+// newest, so a state that is sent late can't overwrite a newer one.
+type reporter struct {
+	mu      sync.Mutex
+	newest  LinkReport
+	waiting []chan struct{} // closed once newest, or a later one, is done with
+	more    chan struct{}
+}
+
+func newReporter(service Service) *reporter {
+	r := &reporter{more: make(chan struct{}, 1)}
+	go func() {
+		for range r.more {
+			r.mu.Lock()
+			report, waiting := r.newest, r.waiting
+			r.waiting = nil
+			r.mu.Unlock()
+			if len(waiting) == 0 {
+				continue
+			}
+			// An error is a daemon without the route, or none at all: the tab says
+			// nothing about it, and Return works without any state.
+			if service != nil {
+				_ = service.ReportLink(context.Background(), report)
+			}
+			for _, done := range waiting {
+				close(done)
+			}
+		}
+	}()
+	return r
+}
+
+// send queues report. The channel closes when the daemon has answered it or a
+// later one, or it was given up.
+func (r *reporter) send(report LinkReport) <-chan struct{} {
+	done := make(chan struct{})
+	r.mu.Lock()
+	r.newest = report
+	r.waiting = append(r.waiting, done)
+	r.mu.Unlock()
+	select {
+	case r.more <- struct{}{}:
+	default:
+	}
+	return done
+}
+
+// confirm sends report and waits for it; false when the session is being ended.
+func (r *reporter) confirm(report LinkReport, stop <-chan os.Signal) bool {
+	select {
+	case <-r.send(report):
+		return true
+	case <-stop:
+		return false
+	}
+}
 
 const (
 	lostLine  = "Portty: connection lost. Press Return to reconnect."
@@ -108,19 +185,26 @@ func linkOptions(own hostConfig) []string {
 	return options
 }
 
-// reconnect waits under line and at Return starts the next attempt for t. It
-// returns only when the tab is ended.
-func reconnect(saved *unix.Termios, stop <-chan os.Signal, t Target, said []byte, line string) {
-	for wait(saved, stop, said, line) {
+var errEnded = errors.New("the session is being ended")
+
+// reconnect waits under line and, at Return or a viewer's press (wake), starts
+// the next attempt for t. It returns only when the tab is ended.
+func reconnect(saved *unix.Termios, stop <-chan os.Signal, wake chan os.Signal, links *reporter, t Target, said []byte, line string) {
+	// After the line, so any press answers a state its viewer has seen.
+	lost := func() { links.send(LinkReport{State: LinkLost}) }
+	for wait(saved, stop, wake, said, line, lost) {
 		// The error isn't shown: it names a path, and browsers see the tab.
-		_ = restart(saved, t)
+		if errors.Is(restart(saved, stop, links, t), errEnded) {
+			return
+		}
+		signal.Notify(wake, syscall.SIGUSR1) // restart ignores it for the exec
 		said, line = nil, startLine
 	}
 }
 
 // restart replaces this process with the supervisor of the next attempt, for
 // the connection as it is saved now. It returns only if that can't be done.
-func restart(saved *unix.Termios, t Target) error {
+func restart(saved *unix.Termios, stop <-chan os.Signal, links *reporter, t Target) error {
 	if t.ConnectionID != "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
@@ -135,11 +219,20 @@ func restart(saved *unix.Termios, t Target) error {
 	if err != nil {
 		return err
 	}
+	// Confirmed by the daemon before anything typed is dropped: from here on no
+	// viewer has a button, and a second Return never reaches the new shell.
+	if !links.confirm(LinkReport{State: LinkConnecting, Server: t.Server()}, stop) {
+		return errEnded
+	}
+	discardInput()
+	// A press that lost against a typed Return may send its signal now, and the
+	// new image has no handler for a moment: ignored carries over until Go's own
+	// is there.
+	signal.Ignore(syscall.SIGUSR1)
 	// The new image has no signal handlers for a moment, and Ctrl-C or Ctrl-\
 	// would end it with the tab's history: no signal keys until Run has them.
 	modes := *saved
 	modes.Lflag &^= unix.ISIG
 	_ = unix.IoctlSetTermios(0, unix.TIOCSETA, &modes)
-	discardInput()
 	return syscall.Exec(exe, append([]string{exe}, t.RunArgs()...), os.Environ())
 }

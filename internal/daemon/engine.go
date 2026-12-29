@@ -281,6 +281,9 @@ func (e *SessionEngine) spawn(ctx context.Context, name, workDir, cliPath string
 	}
 	hub := e.manager.Create(id, sess, sess, resizeFn)
 	e.markIfShell(hub, cliPath)
+	if ssh != nil {
+		wakeOnReconnect(hub, sess)
+	}
 
 	// Phase 118 / FS-02: resolve workDir ONCE here (the Hub groups cards by
 	// SessionInfo.WorkDir, GRID-02). EvalSymlinks runs OUTSIDE the lock — it
@@ -392,6 +395,9 @@ func (e *SessionEngine) importSession(meta pty.AdoptMeta, name, workDir string, 
 	hub, err := relay.NewHubFromState(st, sess, sess, func(cols, rows int) error { return e.backend.Resize(id, cols, rows) })
 	if err == nil {
 		e.markIfShell(hub, meta.CLI)
+		if ssh != nil {
+			wakeOnReconnect(hub, sess)
+		}
 		err = e.manager.AddStaged(id, hub)
 	}
 	if err != nil {
@@ -446,8 +452,14 @@ func (e *SessionEngine) ListSessions() []SessionInfo {
 		// manager.Get acquires HubManager.mu; RemoteViewerCount acquires hub.mu.
 		// Both are safe to call while holding e.mu.RLock (no lock ordering conflict).
 		viewerCount := 0
+		sshInfo := e.sshInfos[s.ID]
 		if hub, ok := e.manager.Get(s.ID); ok {
 			viewerCount = hub.RemoteViewerCount()
+			if sshInfo != nil {
+				info := *sshInfo
+				info.Link = hub.Link()
+				sshInfo = &info
+			}
 		}
 
 		var exitCodePtr *int
@@ -479,7 +491,7 @@ func (e *SessionEngine) ListSessions() []SessionInfo {
 			// Phase 131 / GRID-02: e.mu.RLock is already held via defer at the top
 			// of this function — map read is safe without acquiring a new lock.
 			WorkDir: e.sessionWorkDirs[s.ID],
-			SSH:     e.sshInfos[s.ID],
+			SSH:     sshInfo,
 		})
 	}
 	return result

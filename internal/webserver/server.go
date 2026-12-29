@@ -1127,6 +1127,12 @@ func (ws *WebServer) handleWSSRelay(w http.ResponseWriter, r *http.Request) {
 				if !sub.ReadOnly {
 					hub.PathClick(sub, payload)
 				}
+			case relay.MsgReconnect:
+				// SSHT-07: the capability to type, checked here and in the hub. The
+				// payload is ignored: nothing a viewer sends picks what is connected to.
+				if !sub.ReadOnly {
+					hub.RequestReconnect(sub)
+				}
 			case relay.MsgPing:
 				pongs.Owe() // INPT-02: the write pump writes it ahead of queued output
 			}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	gopty "github.com/aymanbagabas/go-pty"
@@ -202,6 +203,25 @@ func (s *Session) Signal(sig os.Signal) error {
 		return fmt.Errorf("session %s: process not running", s.ID)
 	}
 	return cmd.Process.Signal(sig)
+}
+
+// Wake sends SIGUSR1 to the session's process alone, never to its group: the
+// supervisor of an SSH tab waits for it, and nothing else may get it. A process
+// that is killed, reaped or exited gets nothing, as its pid may be another's by
+// now (the windows killSession accepts).
+func (s *Session) Wake() error {
+	s.mu.Lock()
+	pid, exited, killed := s.pid, s.exited, s.killed
+	s.mu.Unlock()
+	if killed || pid <= 1 || s.reaped.Load() {
+		return nil
+	}
+	select {
+	case <-exited: // nil for a created session
+		return nil
+	default:
+	}
+	return signalGroup(pid, syscall.SIGUSR1) // a positive pid: one process
 }
 
 // MarkKilled sets the killed flag so the exit watcher skips cmd.Wait().

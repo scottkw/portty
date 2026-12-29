@@ -21,6 +21,9 @@ const (
 	// printed (PATH-02, pathclick.go): the payload is the clicked text, UTF-8,
 	// at most PathClickMaxBytes. Old hosts drop it (no case, no default arm).
 	MsgPathClick byte = 0x13
+	// MsgReconnect is a viewer asking to connect a lost SSH link again (link.go):
+	// no payload. The host drops it unless the link is lost. Old hosts drop it.
+	MsgReconnect byte = 0x14
 
 	// MsgMeta is the server-to-client metadata push channel (JSON payload).
 	// Reserved range 0x20-0x2F for future server-push frame types.
@@ -118,6 +121,10 @@ type MetaPayload struct {
 	// server; shells never send it. Older viewers ignore it, and the host still
 	// refuses paths, ports and clipboard replies.
 	SSH *bool `json:"ssh,omitempty"`
+	// Link is an SSH session's link state (sshconn.LinkUp and so on), one word
+	// that names nothing: on every change, and on the replay meta. A session
+	// that never reported one sends none. Older viewers ignore it.
+	Link *string `json:"link,omitempty"`
 	// Notice is a one-viewer message with a fixed code (NoticePath*), sent only
 	// to the viewer that clicked, never broadcast.
 	Notice *string `json:"notice,omitempty"`

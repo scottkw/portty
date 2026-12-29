@@ -30,6 +30,8 @@ const (
 type Service interface {
 	// AskToSave shows q and returns what was answered; it waits as long as ctx.
 	AskToSave(ctx context.Context, q SaveQuestion) (action string, err error)
+	// ReportLink tells the daemon the link state, once it has answered.
+	ReportLink(ctx context.Context, r LinkReport) error
 }
 
 // SaveQuestion is the question to save. It never holds a secret.

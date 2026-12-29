@@ -22,7 +22,10 @@ type SSHInfo struct {
 	Alias        string `json:"alias,omitempty"`        // the ssh config alias
 	ConnectionID string `json:"connectionId,omitempty"` // or the saved connection
 	Name         string `json:"name"`                   // the connection's name at connect
-	Server       string `json:"server"`                 // what the session connected to, at connect
+	Server       string `json:"server"`                 // what the session last connected to
+	// Link is the link state (sshconn.LinkUp and so on), filled when a list is
+	// made; "" = none reported.
+	Link string `json:"link,omitempty"`
 }
 
 // SSHSessionRequest is the request body for POST /ssh-sessions. It names a

@@ -251,3 +251,10 @@ func TestPathClickFrames_Fixture(t *testing.T) {
 		t.Errorf("MsgPathClick = 0x%02x, want 0x13", MsgPathClick)
 	}
 }
+
+// The number is spoken between Macs of different versions.
+func TestMsgReconnectWireValue(t *testing.T) {
+	if MsgReconnect != 0x14 {
+		t.Errorf("MsgReconnect = 0x%02x, want 0x14", MsgReconnect)
+	}
+}

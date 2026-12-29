@@ -986,10 +986,10 @@ func TestSSHLink_LatePress(t *testing.T) {
 
 func TestSSHLink_ListFollows(t *testing.T) {
 	srv, _, _ := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, nil)
+	api, client, _ := linkDaemon(t) // first: it moves the config folder
 	record := sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(srv.Port)}
 	record.ID = saveConnection(t, record)
 	record.Auth = sshconn.AuthAuto
-	api, client, _ := linkDaemon(t)
 	id := createSaved(t, client, record.ID, "list")
 	if got := waitLink(t, client, id, up); got.Server != "tester@127.0.0.1" {
 		t.Errorf("server %q", got.Server)
