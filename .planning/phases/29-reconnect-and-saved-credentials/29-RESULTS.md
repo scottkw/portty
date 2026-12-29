@@ -17,7 +17,63 @@
 
 - proof=PASS
 
+## The finished phase (29-06)
+
+Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both from commit 3f36deab, in portty-test (macOS 27.3, SIP and Gatekeeper on). How it was set up: `evidence/vm-setup.log`.
+
+- check=cut-network item=M-258 result=PENDING evidence=- note=-
+- check=cut-interface item=M-258 result=PENDING evidence=- note=-
+- check=cut-sleep item=M-258 result=PENDING evidence=- note=-
+- check=cut-fullscreen item=M-258 result=PENDING evidence=- note=-
+- check=exit-normal item=M-258 result=PENDING evidence=- note=-
+- check=reconnect-app item=M-259 result=PENDING evidence=- note=-
+- check=reconnect-attach item=M-259 result=PENDING evidence=- note=-
+- check=reconnect-browser item=M-259 result=PENDING evidence=- note=-
+- check=reconnect-phone-size item=M-259 result=PENDING evidence=- note=-
+- check=two-presses item=M-259 result=PENDING evidence=- note=-
+- check=late-press item=M-259 result=PENDING evidence=- note=-
+- check=edited item=M-259 result=PENDING evidence=- note=-
+- check=deleted item=M-259 result=PENDING evidence=- note=-
+- check=localnet-reconnect item=M-259 result=PENDING evidence=- note=-
+- check=update-lost item=M-260 result=PENDING evidence=- note=-
+- check=save-password item=M-261 result=PENDING evidence=- note=-
+- check=save-passphrase item=M-261 result=PENDING evidence=- note=-
+- check=save-key item=M-261 result=PENDING evidence=- note=-
+- check=save-replace item=M-261 result=PENDING evidence=- note=-
+- check=save-choices item=M-261 result=PENDING evidence=- note=-
+- check=save-locked item=M-261 result=PENDING evidence=- note=-
+- check=browser-no-question item=M-261 result=PENDING evidence=- note=-
+- check=browser-refused item=M-261 result=PENDING evidence=- note=-
+- check=peer-save item=M-261 result=PENDING evidence=- note=-
+- check=details-changed item=M-262 result=PENDING evidence=- note=-
+- check=rejected-once item=M-262 result=PENDING evidence=- note=-
+- check=jump-typed item=M-262 result=PENDING evidence=- note=-
+- check=code-after-password item=M-262 result=PENDING evidence=- note=-
+- check=saved-line item=M-263 result=PENDING evidence=- note=-
+- check=remove item=M-263 result=PENDING evidence=- note=-
+- check=remove-locked item=M-263 result=PENDING evidence=- note=-
+- check=delete-saved item=M-263 result=PENDING evidence=- note=-
+- check=secrets-nowhere item=M-264 result=PENDING evidence=- note=-
+- check=no-key-on-disk item=M-264 result=PENDING evidence=- note=-
+- check=unattended-password item=M-265 result=PENDING evidence=- note=-
+- check=unattended-passphrase item=M-265 result=PENDING evidence=- note=-
+- check=unattended-key item=M-265 result=PENDING evidence=- note=-
+- check=unattended-update item=M-265 result=PENDING evidence=- note=-
+- check=look-light item=M-266 result=PENDING evidence=- note=-
+- check=look-dark item=M-266 result=PENDING evidence=- note=-
+- check=look-phone item=M-266 result=PENDING evidence=- note=-
+- check=banner-resize item=M-266 result=PENDING evidence=- note=-
+- check=owner-iphone item=M-259 result=PENDING evidence=- note=-
+- check=owner-other-mac item=M-259,M-261 result=PENDING evidence=- note=-
+- check=owner-sleep item=M-258 result=PENDING evidence=- note=-
+
+## Resume
+
+Go on at the first PENDING line that is not the owner's.
+
 ## Unproven
+
+From the proof (29-02):
 
 - A wake from sleep, and a Keychain that locked itself on sleep or after a timeout (29-06, owner-sleep).
 - Replacing a saved password on a signed build (the Keychain update call). Only the first write, reads and the delete ran there.

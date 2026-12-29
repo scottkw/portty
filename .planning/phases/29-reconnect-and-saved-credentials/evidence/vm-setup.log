@@ -1,0 +1,34 @@
+Phase 29, plan 06, task 1. portty-test, 2026-12-29, times are guest UTC. Guest home shown as ~, the guest's own
+servers as "server" (port 22), "hop" (2222), "code" (2223) and "behind" (22, reached through hop).
+
+guest: macOS 27.3 (26C62)
+csrutil: System Integrity Protection status: enabled.
+spctl: assessments enabled
+
+builds: Portty 2.9.5 and 2.9.6, both from commit 3f36deab, rig build (tags wailsassets vmpreview: fake Tailscale,
+share server and update feed on the guest's loopback), one throwaway worktree each, removed afterwards.
+Signed with scripts/sign-bundle.sh (Developer ID, hardened runtime, release entitlements, no profile).
+verify-bundle.sh --signed: exit 0 for both. Not notarized: this Mac has no notary login.
+  2.9.5 CDHash 482cf346dc130c36ba91eec39ef723a16e7a69ea
+  2.9.6 CDHash 3f7a62b8e15eed7df63f8700bee61809a409fa5c
+spctl on the installed 2.9.5: rejected, source=Unnotarized Developer ID. Copied in without quarantine, so it opens.
+
+servers: the system sshd on 22, and 28-06's sshd on 2222 and 2223 started again; all three ports answer. The user
+sshcheck still accepts the key without a passphrase and the one with. The guest's config host "server" now names
+the key without a passphrase, because the login agent lost its key with the restart. No Keychain item of Portty
+was left from 29-02 (security find-generic-password, attributes only: not found).
+
+2.9.5 deployed with the rig (2.9.4 and its service removed first) and opened from Finder.
+  window program 09:54:45, /health at 09:56:08: v2.9.5, api 7, handoff 1, launchd true, service since 09:55:56.
+  The first start took 71 s: the process waited in the kernel ("U") for macOS's check of an unnotarized app.
+Added in the sheet: "pw" (server, Password), "key" (server, Key File with a passphrase, Offer to save: Passwords
+and Key), "jump" (host behind, Password).
+2.9.6 packed as a DMG in the guest for the update check; the feed starts then.
+
+Seen before the deploy: after the guest's start the window program of 2.9.4 ran at 09:49:00 and its service at
+09:49:45 (launchctl before that: runs = 0, "pended nondemand spawn = speculative"). It is what 29-02 saw once
+(deferred-items.md); macOS holds the login item back, no change of Phase 29 is involved.
+
+second guest: a clone of portty-test, started with --suspendable. The two guests can't reach each other: ping
+both ways 100% loss, TCP to port 22 fails. So it can't be the server for cut-interface and localnet-reconnect;
+it is used for cut-sleep. `pmset sleepnow` fails there too ("Unable to sleep system: error 0xe00002e2").
