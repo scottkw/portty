@@ -53,12 +53,12 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 - check=remove item=M-263 result=PASS evidence=evidence/vm-signin.log note=all three items gone, the key file untouched
 - check=remove-locked item=M-263 result=PASS evidence=evidence/vm-signin.log note=macOS lets Portty list and delete its items while the Keychain is locked, so Remove and Delete work; the two "Couldn't" texts did not appear
 - check=delete-saved item=M-263 result=PASS evidence=evidence/vm-signin.log note=with a session running and with a key whose file is gone; items gone
-- check=secrets-nowhere item=M-264 result=PENDING evidence=- note=-
-- check=no-key-on-disk item=M-264 result=PENDING evidence=- note=-
-- check=unattended-password item=M-265 result=PENDING evidence=- note=-
-- check=unattended-passphrase item=M-265 result=PENDING evidence=- note=-
-- check=unattended-key item=M-265 result=PENDING evidence=- note=-
-- check=unattended-update item=M-265 result=PENDING evidence=- note=-
+- check=secrets-nowhere item=M-264 result=PASS evidence=evidence/vm-secrets.log note=no secret found; the planted copy was; the six digits of the code occur by chance in other programs' log numbers; Match exec and KnownHostsCommand got nothing
+- check=no-key-on-disk item=M-264 result=PASS evidence=evidence/vm-secrets.log note=only the user's own key files; the saved key signs in without its file
+- check=unattended-password item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
+- check=unattended-passphrase item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
+- check=unattended-key item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
+- check=unattended-update item=M-265 result=PASS evidence=evidence/vm-secrets.log note=all three kinds in new tabs and in tabs from before; also a helper that started after the app was replaced
 - check=look-light item=M-266 result=PENDING evidence=- note=-
 - check=look-dark item=M-266 result=PENDING evidence=- note=-
 - check=look-phone item=M-266 result=PENDING evidence=- note=-

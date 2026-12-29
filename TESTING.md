@@ -3287,14 +3287,14 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. With test secrets only, sign in with all three kinds, save them, sign in with them, cut a link and reconnect.
   2. Search, for each secret and its base64 and hex forms: the process list with environments, the service log, the terminal history, the temporary folders, the support folder and the files on disk.
   PASS when: nothing is found outside the Keychain and the test's own key files.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS, also with `Match exec` and `KnownHostsCommand` (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ `TestSecretsNowhere` searches a test's own folders and processes; an installed service under launchd has its own log, folders and environment.
 
 - **M-265** M-257 again on the finished build (CRED-02, CRED-04, CRED-06; Claude runs it in the portty-test VM).
   1. Save a password, a key passphrase and a private key.
   2. Sign in with each with the window quit, with the screen locked, and after an update through the app, in a new tab and with Return in a tab that lost its link.
   PASS when: every sign-in with a readable Keychain happens with nothing typed and no macOS dialog. The password is included because the sign-in code changed after M-257 was run.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test, 2.9.5 to 2.9.6: PASS for all three kinds (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the same as M-257, and the key is served by an agent inside the installed service's supervisor.
 
 - **M-266** The look of everything Phase 29 added (CRED-02, CRED-03, CRED-05, SSHT-07; Claude runs it in the portty-test VM, the iPhone size in a browser).
