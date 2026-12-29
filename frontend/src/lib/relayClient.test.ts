@@ -1579,6 +1579,18 @@ describe('MSG_PATH_CLICK (PATH-02)', () => {
     expect(onPathClickCapability).toHaveBeenLastCalledWith(false)
   })
 
+  it('a meta with ssh:true calls onSSH; one without does not (SSHT-09)', () => {
+    const onSSH = vi.fn()
+    make({ onSSH })
+    feed(hex(frames.replayMetaHex))
+    feed(new Uint8Array([0x20, ...enc.encode(JSON.stringify({ replay: 'full' }))]))
+    feed(new Uint8Array([0x20, ...enc.encode(JSON.stringify({ replay: 'full', ssh: 'true' }))]))
+    feed(new Uint8Array([0x20, ...enc.encode(JSON.stringify({ offset: 1 }))]))
+    expect(onSSH).not.toHaveBeenCalled()
+    feed(new Uint8Array([0x20, ...enc.encode(JSON.stringify({ replay: 'full', ssh: true }))]))
+    expect(onSSH).toHaveBeenCalledTimes(1)
+  })
+
   it('close clears the capability', () => {
     const onPathClickCapability = vi.fn()
     make({ onPathClickCapability })

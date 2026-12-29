@@ -7,6 +7,7 @@ import { ImageAddon } from '@xterm/addon-image'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
+import { BrowserClipboardProvider } from '@xterm/addon-clipboard'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -27,6 +28,7 @@ import { isAllowedScheme, getRisk, type RiskKind } from '../lib/urlSafety'
 import { openLink, isModifierPressed, type ModifierMode } from '../lib/openLink'
 import { registerPathLinks } from '../lib/pathLinks'
 import { classifyLoopbackUrl, trimLinkTail } from '../lib/localhostUrl'
+import { opensLoopback } from '../lib/loopbackLink'
 import type { PathLinksHandle } from '../lib/pathLinks'
 import { LinkConfirmPopover } from './LinkConfirmPopover'
 import { SessionEndedBanner, type SessionEndedBannerProps } from './SessionEndedBanner'
@@ -258,6 +260,8 @@ export function TerminalPanel({
   // (replay meta pathClick:true), so a read-only viewer or an older host sees no links.
   const pathLinksRef = useRef<PathLinksHandle | null>(null)
   const pathClickEnabledRef = useRef(false)
+  // Phase 28 SSHT-09: true once the session is known to be SSH (lockForSSH).
+  const sshRef = useRef(false)
   // Phase 96 IMG-01/IMG-02: ImageAddon ref. Construction is NEXT-SESSION-ONLY
   // (mount useEffect, NOT hot-swap useEffect) — toggling pluginConfig.image
   // in Settings does NOT re-attach on already-open terminals. The italic
@@ -390,7 +394,7 @@ export function TerminalPanel({
   // Phase 12 PATH-02: the host refused a clicked file (unsupported type or too large). One notice at a time,
   // auto-dismissed after PATH_NOTICE_MS; a newer one replaces it and restarts the timer. It yields to every
   // other banner: dropped (not queued) if one holds the slot, removed if one takes it, never moves focus.
-  const [pathNotice, setPathNotice] = useState<'path-unsupported' | 'path-too-large' | null>(null)
+  const [pathNotice, setPathNotice] = useState<'path-unsupported' | 'path-too-large' | 'ssh-localhost' | null>(null)
   const pathNoticeTimerRef = useRef<number | null>(null)
   const otherBannerRef = useRef(false)
   otherBannerRef.current = !!pasteNotice || reconnecting || (isGuestRef.current && sessionEnded.ended)
@@ -399,7 +403,7 @@ export function TerminalPanel({
     pathNoticeTimerRef.current = null
     setPathNotice(null)
   }, [])
-  const showPathNotice = useCallback((kind: 'path-unsupported' | 'path-too-large') => {
+  const showPathNotice = useCallback((kind: 'path-unsupported' | 'path-too-large' | 'ssh-localhost') => {
     if (otherBannerRef.current) return
     if (pathNoticeTimerRef.current !== null) window.clearTimeout(pathNoticeTimerRef.current)
     setPathNotice(kind)
@@ -604,6 +608,21 @@ export function TerminalPanel({
     // closure (same lifetime as the relay connection — one RelayClient per session).
     const isGuest = remote || !!wsURL
 
+    // Phase 28 SSHT-09: an SSH session's output is a stranger's. The replay meta says so, or a peer tab's
+    // snapshot. Printed links and clipboard reads check the ref; hidden (OSC 8) links get a handler here,
+    // because xterm's own would open localhost too, through window.open.
+    sshRef.current = false
+    const lockForSSH = () => {
+      sshRef.current = true
+      term.options.linkHandler = {
+        activate: (event, uri) => {
+          if (!isAllowedScheme(uri)) return
+          if (opensLoopback(uri)) { showPathNotice('ssh-localhost'); return }
+          setLinkConfirmState({ url: uri, risk: 'osc8', x: event.clientX, y: event.clientY })
+        },
+      }
+    }
+
     // HARD-05: a desktop peer tab is unmounted when hidden, so it keeps its content
     // and stream offset across the switch and rejoins with a delta. Its own serializer:
     // the Phase 97 serializeAddonRef is plugin-controlled (off for peer tabs).
@@ -631,6 +650,7 @@ export function TerminalPanel({
       if (snap) {
         serverGridRef.current = { cols: snap.cols, rows: snap.rows }
         applyHostGrid(term, snap.cols, snap.rows, recomputeScale)
+        if (snap.ssh) lockForSSH()
         term.write(snap.data)
       }
 
@@ -648,6 +668,7 @@ export function TerminalPanel({
           pathLinksRef.current?.invalidate()
         },
         onPathNotice: showPathNotice,
+        onSSH: lockForSSH,
         onOutput: (data) => { peerWatch?.feed(data); term.write(data) },
         onOpen: () => { lastReportRef.current = null; reportFit() },
         // Phase 175-06 (BUG-02 / #125): show the end banner on the guest path
@@ -810,6 +831,7 @@ export function TerminalPanel({
         // never comes, the timeout still disposes the terminal and stores nothing
         // (the buffer may lag the offset). A remount waits on settleSave (IN-03).
         const settleSave = beginPeerSave(snapKey)
+        const ssh = sshRef.current // read now: the flush may run after the ref is reused
         let finished = false
         const finish = (save: boolean) => {
           if (finished) return
@@ -818,7 +840,7 @@ export function TerminalPanel({
           // WR-01: no snapshot when the delta would land in a torn or unrepresentable state.
           const extra = save ? (peerWatch?.suffix() ?? null) : null
           if (extra !== null) {
-            putPeerSnapshot(snapKey, { data: snapSerializer.serialize() + extra, cols: term.cols, rows: term.rows, offset: resumePoint }, snapGeneration)
+            putPeerSnapshot(snapKey, { data: snapSerializer.serialize() + extra, cols: term.cols, rows: term.rows, offset: resumePoint, ...(ssh && { ssh }) }, snapGeneration)
           }
           peerWatch?.dispose()
           snapSerializer.dispose()
@@ -947,7 +969,12 @@ export function TerminalPanel({
     // Clipboard hot-swap (CLIP-01)
     if (pluginConfig?.clipboard) {
       if (!clipboardAddonRef.current) {
-        const clipAddon = new ClipboardAddon()
+        // SSHT-09: an SSH server's clipboard read gets an empty answer; writes follow the Settings switch.
+        const browser = new BrowserClipboardProvider()
+        const clipAddon = new ClipboardAddon(undefined, {
+          readText: (selection) => (sshRef.current ? '' : browser.readText(selection)),
+          writeText: (selection, text) => browser.writeText(selection, text),
+        })
         term.loadAddon(clipAddon)
         clipboardAddonRef.current = clipAddon
       }
@@ -1024,6 +1051,8 @@ export function TerminalPanel({
           // is the primary defense; this is the secondary belt-and-braces.
           const modifier = (cfg?.modifier || 'platform') as ModifierMode
           if (!isModifierPressed(event, modifier)) return
+          // Phase 28 SSHT-09: before the peer branch, so no forward is asked for either.
+          if (sshRef.current && opensLoopback(uri)) { showPathNotice('ssh-localhost'); return }
           // Phase 13 URL-01: in a desktop peer tab a printed loopback URL names a port on the host Mac, so the
           // viewing daemon opens it through a forward. Every other tab and URL falls through to today's path.
           const loopback = desktopPeerRef.current ? classifyLoopbackUrl(uri) : null

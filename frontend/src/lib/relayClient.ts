@@ -240,6 +240,8 @@ export interface RelayClientCallbacks {
   onPathClickCapability?: (enabled: boolean) => void
   /** Phase 12: the host refused a clicked file; only the two known codes arrive, never the wire string. */
   onPathNotice?: (kind: 'path-unsupported' | 'path-too-large') => void
+  /** Phase 28: a meta says ssh:true, the session is SSH: refuse localhost links and clipboard reads. */
+  onSSH?: () => void
 }
 
 /**
@@ -553,9 +555,10 @@ export class RelayClient {
       this.offsetValid = false
       return
     }
-    const { replay, offset, pathClick, notice } = m as {
-      replay?: unknown; offset?: unknown; pathClick?: unknown; notice?: unknown
+    const { replay, offset, pathClick, notice, ssh } = m as {
+      replay?: unknown; offset?: unknown; pathClick?: unknown; notice?: unknown; ssh?: unknown
     }
+    if (ssh === true) this.callbacks.onSSH?.()
     // A notice meta carries no replay or offset, so the resume logic below is untouched.
     if (notice === 'path-unsupported' || notice === 'path-too-large') this.callbacks.onPathNotice?.(notice)
     if (typeof replay === 'string') {

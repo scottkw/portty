@@ -19,6 +19,8 @@ export interface PeerSnapshot {
   cols: number
   rows: number
   offset: number
+  /** SSHT-09: an SSH session's screen; the restored tab is locked before any meta arrives. */
+  ssh?: boolean
 }
 
 export const PEER_SNAPSHOT_MAX = 8

@@ -28,6 +28,9 @@ import { InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
  * refused a clicked file. The kind is chosen from the host's two exact notice codes, so the copy is
  * fixed and the wire value is never rendered.
  *
+ * Phase 28 (SSHT-09): kind 'ssh-localhost' tells the clicking pane that a localhost link from an SSH tab
+ * stays shut.
+ *
  * Phase 13 (URL-01): the five 'port-*' kinds tell the clicking pane why a remote localhost URL did not open.
  * They are chosen from the binding's error codes and show only the host label and a numeric port.
  *
@@ -63,7 +66,7 @@ export interface SessionEndedBannerProps {
    * probes have failed for minutes (still reconnecting, never final).
    */
   kind?:
-    | 'ended' | 'share-stopped' | 'reconnecting' | 'unreachable' | 'paste-interrupted' | 'path-unsupported' | 'path-too-large'
+    | 'ended' | 'share-stopped' | 'reconnecting' | 'unreachable' | 'paste-interrupted' | 'path-unsupported' | 'path-too-large' | 'ssh-localhost'
     | 'port-host-outdated' | 'port-daemon-outdated' | 'port-in-use' | 'port-refused' | 'port-unreachable'
   /** Local host label (peer tab or cap-verified session info) for 'share-stopped', 'unreachable' and the 'port-*' kinds. */
   host?: string
@@ -110,6 +113,8 @@ export function SessionEndedBanner({
             ? "Can't preview this file type. Portty previews images, PDFs and Markdown files."
           : kind === 'path-too-large'
             ? 'Too large to preview. The limit is 20 MB.'
+          : kind === 'ssh-localhost'
+            ? "Links to localhost don't open from an SSH tab."
           : kind === 'port-host-outdated'
             ? `${host || 'The host Mac'} needs a Portty update to open its local pages.`
           : kind === 'port-daemon-outdated'
