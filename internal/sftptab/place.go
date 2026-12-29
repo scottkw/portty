@@ -687,7 +687,7 @@ func (p serverPlace) create(name string, mode fs.FileMode, exact bool) (partFile
 	}
 	f, err := p.client.OpenFile(p.at(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
-		if err = said(err); !errors.Is(err, errLost) && p.has(name) { // SFTP has no word for it
+		if err = said(err); !mayBe(err) && p.has(name) { // SFTP has no word for it
 			err = errExists
 		}
 		return nil, err
@@ -710,6 +710,9 @@ func (p serverPlace) create(name string, mode fs.FileMode, exact bool) (partFile
 	}
 	return file, said(f.Chmod(mode.Perm()))
 }
+
+// mayBe reports whether a file may have been made in spite of err.
+func mayBe(err error) bool { return errors.Is(err, errLost) || errors.Is(err, errAnswer) }
 
 // has reports whether something has the name for certain.
 func (p serverPlace) has(name string) bool {

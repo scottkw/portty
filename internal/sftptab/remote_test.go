@@ -249,6 +249,167 @@ func TestRemote_ServerWords(t *testing.T) {
 	}
 }
 
+// A server that answers one kind of request with the status OK and does nothing else for it. The
+// library takes that for success also where something is due, such as attributes or a handle.
+func TestRemote_OKForEverything(t *testing.T) {
+	t.Parallel()
+	mac := []string{"new=n", "file=f", "tree/", "tree/x=x", "tree/sub/", "tree/sub/y=y"}
+	server := []string{"file=1", "docs/", "docs/a=2", "docs/sub/", "docs/sub/b=3", "in/", "link>docs/a"}
+	with := func(lines []string, more ...string) []string { return append(slices.Clone(lines), more...) }
+	but := func(lines []string, less ...string) []string {
+		return slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return slices.Contains(less, line) })
+	}
+	open := func(w func(t *testing.T, b *bench) Where) func(*testing.T, *bench) string {
+		return func(t *testing.T, b *bench) string {
+			f, p := b.tab.Go(Server, w(t, b))
+			b.tab.LinkTargets(Server, b.on.ID, b.ids(t, "link"))
+			if p.Code == "" && len(f.Items) == 0 {
+				t.Errorf("shows nothing: %+v", f)
+			}
+			return p.Code
+		}
+	}
+	// over waits for the rows, and says why they failed.
+	over := func(t *testing.T, b *bench) (why string) {
+		b.desk.each(t, func(Conflict) (string, bool) { return "replace", true })
+		for _, r := range b.tab.Transfers(0, 9) {
+			why += r.Reason
+			for _, d := range b.tab.Details(r.ID).Failed {
+				why += d.Reason
+			}
+			if r.State != RowDone && why == "" {
+				t.Errorf("no word why: %+v", r)
+			}
+		}
+		return why
+	}
+	copies := func(from, name string) func(*testing.T, *bench) string {
+		return func(t *testing.T, b *bench) string {
+			source, target := goTo(t, b.tab, Where{Typed: b.from}), b.on
+			if from == Server {
+				source, target = target, source
+			}
+			if p := b.tab.Transfer(from, source.ID, []int{find(t, source, name).ID}, Target{Folder: target.ID}); p.Code != "" {
+				return p.Code
+			}
+			return over(t, b)
+		}
+	}
+	for name, c := range map[string]struct {
+		do          func(t *testing.T, b *bench) string
+		mac, server []string // what is there when nothing went wrong
+	}{
+		"browse": {open(func(t *testing.T, b *bench) Where { return Where{Folder: b.on.ID, Item: find(t, b.on, "docs").ID} }), mac, server},
+		"path":   {open(func(_ *testing.T, b *bench) Where { return Where{Typed: b.at("file")} }), mac, server},
+		"link":   {open(func(t *testing.T, b *bench) Where { return Where{Folder: b.on.ID, Item: find(t, b.on, "link").ID} }), mac, server},
+		"home":   {open(func(*testing.T, *bench) Where { return Where{Typed: "~"} }), mac, server},
+
+		"upload":          {copies(Mac, "new"), mac, with(server, "new=n")},
+		"replace":         {copies(Mac, "file"), mac, with(but(server, "file=1"), "file=f")},
+		"upload folder":   {copies(Mac, "tree"), mac, with(server, "tree/", "tree/x=x", "tree/sub/", "tree/sub/y=y")},
+		"download":        {copies(Server, "file"), with(but(mac, "file=f"), "file=1"), server},
+		"download folder": {copies(Server, "docs"), with(mac, "docs/", "docs/a=2", "docs/sub/", "docs/sub/b=3"), server},
+
+		"new folder": {func(_ *testing.T, b *bench) string { return b.tab.NewFolder(Server, b.on.ID, "made").Problem.Code }, mac, with(server, "made/")},
+		"rename":     {func(t *testing.T, b *bench) string { return b.rename(t, "file", "other").Problem.Code }, mac, with(but(server, "file=1"), "other=1")},
+		"move": {func(t *testing.T, b *bench) string {
+			return b.move(t, Target{Item: find(t, b.on, "in").ID}, "file").Problem.Code
+		}, mac, with(but(server, "file=1"), "in/file=1")},
+		"delete": {func(t *testing.T, b *bench) string {
+			_, p := b.tab.CountDelete(b.on.ID, b.ids(t, "docs", "link"))
+			if p.Code == "" {
+				if c := b.counted(t); c.Reason == "" && c.Items != 3 {
+					t.Errorf("counted %+v", c)
+				}
+				b.press(t)
+				return over(t, b)
+			}
+			return p.Reason
+		}, mac, []string{"file=1", "in/"}},
+		"permissions": {func(t *testing.T, b *bench) string {
+			return b.tab.SetPermissions(b.on.ID, b.ids(t, "file"), 0o020, 0).Problem.Code
+		}, mac, server},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for kind := byte(reqOpen); kind <= 20; kind++ {
+				b := newBench(t, Server)
+				plant(t, b.from, mac...)
+				plant(t, b.dir, server...)
+				b.show(t, "")
+				answered := false
+				b.srv.hook(func(is byte) verdict {
+					if is != kind {
+						return pass
+					}
+					answered = true
+					return okay
+				})
+				why := c.do(t, b)
+				b.srv.hook(nil)
+				b.parts = parts(t, b.dir) // when it was told that they are gone
+				left := func(dir string) (lines []string) {
+					for _, line := range grown(t, dir, false) {
+						if !strings.Contains(line, ".portty-part") {
+							lines = append(lines, line)
+						}
+					}
+					return lines
+				}
+				hereNow, thereNow := left(b.from), left(b.dir)
+				// Of a request with nothing due but a word, OK is the word.
+				if owes([]byte{4: kind, 12: 0}) || !answered {
+					right := slices.Equal(hereNow, slices.Sorted(slices.Values(c.mac))) && slices.Equal(thereNow, slices.Sorted(slices.Values(c.server)))
+					if why == "" && !right {
+						t.Errorf("request %d: no word that it failed, and there is\n%q\n%q", kind, hereNow, thereNow)
+					}
+				}
+				for _, text := range []string{"n", "x", "y"} {
+					if !slices.ContainsFunc(hereNow, func(line string) bool { return strings.HasSuffix(line, "="+text) }) {
+						t.Errorf("request %d: %s is lost, there is %q", kind, text, hereNow)
+					}
+				}
+				for _, text := range []string{"1", "2", "3"} {
+					if wanted := name == "delete" && text != "1" || name == "replace" && text == "1"; wanted {
+						continue
+					}
+					if !slices.ContainsFunc(thereNow, func(line string) bool { return strings.HasSuffix(line, "="+text) }) {
+						t.Errorf("request %d: %s is lost, there is %q", kind, text, thereNow)
+					}
+				}
+			}
+		})
+	}
+	t.Run("room on the disk", func(t *testing.T) {
+		s := startServer(t)
+		if left, err := (serverPlace{remote: s.remote, dir: "/"}).free(); err != nil || left == 0 {
+			t.Errorf("%d, %v", left, err)
+		}
+		s.onRequest(200, okay, nil)
+		if _, err := (serverPlace{remote: s.remote, dir: "/"}).free(); !errors.Is(err, errAnswer) {
+			t.Error(err)
+		}
+	})
+	t.Run("data of no length", func(t *testing.T) {
+		t.Parallel()
+		d := fakeDesk(t, false, func(c io.ReadWriteCloser) {
+			s := shelf{names: []string{"x"}}
+			_ = sftp.NewRequestServer(c, sftp.Handlers{FileGet: blank{}, FilePut: s, FileCmd: s, FileList: s}).Serve()
+		})
+		d.start(t, "x")
+		d.over(t)
+		if r := d.row(t, "x"); r.State != RowFailed || r.Reason != errAnswer.Error() {
+			t.Errorf("%+v", r)
+		}
+	})
+}
+
+// blank answers a read with no data, and doesn't say that the file ends.
+type blank struct{}
+
+func (blank) Fileread(*sftp.Request) (io.ReaderAt, error) { return blank{}, nil }
+func (blank) ReadAt([]byte, int64) (int, error)           { return 0, nil }
+
 // silentSFTP starts SFTP and then answers nothing.
 func silentSFTP(c io.ReadWriteCloser) {
 	var hello [9]byte

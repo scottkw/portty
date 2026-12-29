@@ -51,6 +51,7 @@ const (
 	lose           // it is carried out; its answer and the link are gone
 	refuse         // it is carried out; the answer is a failure
 	deny           // it never arrives; the answer is a failure
+	okay           // it never arrives; the answer is OK, and nothing else
 )
 
 // wire is a pipe to a server of the test.
@@ -97,8 +98,8 @@ func (w *wire) Write(p []byte) (int, error) {
 			return 0, io.ErrClosedPipe
 		}
 		id := binary.BigEndian.Uint32(packet[5:])
-		if v == deny {
-			go func() { _, _ = w.out.Write(failure(id)) }()
+		if v == deny || v == okay {
+			go func() { _, _ = w.out.Write(status(id, map[verdict]byte{deny: 4, okay: 0}[v])) }()
 			continue
 		}
 		if v != pass {
@@ -170,7 +171,7 @@ func (w *wire) pump(from io.Reader) {
 		case lose:
 			return
 		case refuse:
-			head, body = nil, failure(id)
+			head, body = nil, status(id, 4)
 		}
 		if _, err := w.out.Write(append(head, body...)); err != nil {
 			return
@@ -178,10 +179,10 @@ func (w *wire) pump(from io.Reader) {
 	}
 }
 
-// failure is the answer to the request id that it failed.
-func failure(id uint32) []byte {
+// status is the answer to the request id with that code.
+func status(id uint32, code byte) []byte {
 	body := binary.BigEndian.AppendUint32([]byte{101}, id)
-	body = append(body, 0, 0, 0, 4, 0, 0, 0, 7)
+	body = append(body, 0, 0, 0, code, 0, 0, 0, 7)
 	body = append(body, "Failure\x00\x00\x00\x00"...)
 	return append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)
 }

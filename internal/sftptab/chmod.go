@@ -55,7 +55,7 @@ func (t *Tab) SetPermissions(in int, items []int, set, clear uint32) Changed {
 }
 
 func (p serverPlace) chmod(item entry, set, clear fs.FileMode) error {
-	info, err := p.look(p.at(item.name))
+	info, err := p.remote.lstat(p.at(item.name))
 	if err != nil {
 		return err
 	}

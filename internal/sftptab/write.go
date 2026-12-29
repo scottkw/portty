@@ -76,7 +76,7 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 
 	part, w, err := newPart(at, as, gap, mode, exact)
 	if w == nil {
-		if errors.Is(err, errLost) { // it may have been made
+		if mayBe(err) {
 			return leftError{error: err, part: part}
 		}
 		return full(at, err)

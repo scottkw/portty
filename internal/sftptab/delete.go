@@ -77,7 +77,6 @@ var (
 	errHome     = errors.New("it's your home folder, or your home folder is in it")
 	errWhere    = errors.New("the server doesn't say where the folder really is")
 	errNotEmpty = errors.New("it isn't empty")
-	errAnswer   = errors.New("the server's answer makes no sense")
 )
 
 // CountDelete opens the question whether to delete items of a folder on show on the server,
@@ -288,7 +287,7 @@ func (t *Tab) erase(ctx context.Context, r *transfer, server remote) error {
 			return err
 		}
 		p := &r.all[i]
-		info, err := in.look(in.at(p.name))
+		info, err := in.remote.lstat(in.at(p.name))
 		is := p.kind
 		if err == nil {
 			switch is = kind(info.Mode()); {
@@ -358,7 +357,7 @@ func (t *Tab) eraseOne(ctx context.Context, r *transfer, in serverPlace, i int) 
 		return errTaken
 	}
 	if r.all[i].kind != "folder" {
-		return unlink(from, name)
+		return from.remove(name)
 	}
 	err = from.rmdir(name)
 	if err != nil && !gone(err) && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, errLost) { // SFTP has no word for it
@@ -367,26 +366,6 @@ func (t *Tab) eraseOne(ctx context.Context, r *transfer, in serverPlace, i int) 
 		}
 	}
 	return err
-}
-
-// look is lstat, for which an answer without attributes is an error: of the status OK the library makes nil.
-func (r remote) look(path string) (fs.FileInfo, error) {
-	info, err := r.lstat(path)
-	if err == nil && info == nil {
-		err = errAnswer
-	}
-	return info, err
-}
-
-// unlink removes what isn't a folder. After a refusal the library asks what it is, and
-// panics when the answer to that is the status OK.
-func unlink(in place, name string) (err error) {
-	defer func() {
-		if recover() != nil {
-			err = errAnswer
-		}
-	}()
-	return in.remove(name)
 }
 
 // house is the real path of the user's home folder on the server, name by name.
@@ -445,11 +424,11 @@ func (h house) spare(in serverPlace, way []string) error {
 		if !strings.EqualFold(name, own) && (!odd(name) || !odd(own)) {
 			continue
 		}
-		this, err := in.look("/" + path.Join(way...))
+		this, err := in.remote.lstat("/" + path.Join(way...))
 		if err != nil {
 			return err
 		}
-		that, err := in.look("/" + path.Join(h[:i+1]...))
+		that, err := in.remote.lstat("/" + path.Join(h[:i+1]...))
 		if err != nil && !gone(err) {
 			return err
 		}

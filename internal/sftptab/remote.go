@@ -28,6 +28,7 @@ type remote struct {
 
 // newRemote starts SFTP on conn, which leads to a server.
 func newRemote(conn io.ReadWriteCloser) (remote, error) {
+	conn = &answers{ReadWriteCloser: conn, owed: map[uint32]bool{}}
 	client, err := sftp.NewClientPipe(conn, conn)
 	return remote{client: client, first: new(atomic.Pointer[fs.FileInfo])}, err
 }
@@ -134,6 +135,9 @@ func said(err error) error {
 	text := err.Error()
 	var status *sftp.StatusError
 	if errors.As(err, &status) {
+		if status.Code == noAnswer {
+			return errAnswer
+		}
 		// The library keeps the words to itself: `sftp: "words" (code)`.
 		if quoted, qerr := strconv.QuotedPrefix(strings.TrimPrefix(text, "sftp: ")); qerr == nil {
 			if words, _ := strconv.Unquote(quoted); words != "" {
