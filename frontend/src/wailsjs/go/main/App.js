@@ -34,6 +34,7 @@ export const UploadDroppedFiles      = (tab, paths, to) => Call('main.App.Upload
 export const NewSFTPFolder           = (tab, side, folder, name) => Call('main.App.NewSFTPFolder', [tab, side, folder, name])
 export const RenameSFTPItem          = (tab, side, folder, item, name) => Call('main.App.RenameSFTPItem', [tab, side, folder, item, name])
 export const MoveSFTPItems           = (tab, side, folder, items, to) => Call('main.App.MoveSFTPItems', [tab, side, folder, items, to])
+export const SetSFTPPermissions      = (tab, folder, items, set, clear) => Call('main.App.SetSFTPPermissions', [tab, folder, items, set, clear])
 export const TrashSFTPItems          = (tab, folder, items) => Call('main.App.TrashSFTPItems', [tab, folder, items])
 export const CountSFTPDelete         = (tab, folder, items) => Call('main.App.CountSFTPDelete', [tab, folder, items])
 export const CountSFTPDeleteAgain    = (tab, row) => Call('main.App.CountSFTPDeleteAgain', [tab, row])

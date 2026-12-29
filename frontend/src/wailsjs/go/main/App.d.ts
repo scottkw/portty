@@ -306,13 +306,15 @@ export interface SFTPChanged {
   problem: SFTPProblem
   /** The new or renamed item: it has this ID when the folder is read again. */
   select: number
-  /** How many items weren't moved, or weren't put into the Trash. */
+  /** How many items weren't moved, put into the Trash or changed. */
   failed: number
 }
 /** None of these three ever takes the place of something. A name is one that the user typed. */
 export function NewSFTPFolder(tab: string, side: string, folder: number, name: string): Promise<SFTPChanged>
 export function RenameSFTPItem(tab: string, side: string, folder: number, item: number, name: string): Promise<SFTPChanged>
 export function MoveSFTPItems(tab: string, side: string, folder: number, items: number[], to: SFTPTarget): Promise<SFTPChanged>
+/** Changes the permission bits in set and clear, and no others, of items on the server; links are left out. */
+export function SetSFTPPermissions(tab: string, folder: number, items: number[], set: number, clear: number): Promise<SFTPChanged>
 /** no_trash: the disk has none. What isn't in the Trash is where it was. */
 export function TrashSFTPItems(tab: string, folder: number, items: number[]): Promise<SFTPChanged>
 /** Opens the question whether to delete items on the server; it is in the tab's state, with the count as it goes on. */

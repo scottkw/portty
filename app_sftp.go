@@ -312,6 +312,15 @@ func (a *App) MoveSFTPItems(tab, side string, folder int, items []int, to sftpta
 	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
 }
 
+// SetSFTPPermissions changes the permission bits in set and clear, and no others, of items of a
+// folder on the server.
+func (a *App) SetSFTPPermissions(tab string, folder int, items []int, set, clear uint32) sftptab.Changed {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.SetPermissions(folder, items, set, clear)
+	}
+	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
 // TrashSFTPItems moves items of a folder on this Mac to the Trash. What the Trash doesn't
 // take stays where it is.
 func (a *App) TrashSFTPItems(tab string, folder int, items []int) sftptab.Changed {

@@ -7,12 +7,12 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPChanged, SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn(), make: vi.fn(), rename: vi.fn(), move: vi.fn(), trash: vi.fn(), count: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn(), make: vi.fn(), rename: vi.fn(), move: vi.fn(), trash: vi.fn(), count: vi.fn(), permit: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
   OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel, ReconnectSFTP: api.reconnect,
-  StartSFTPTransfers: api.start, SFTPTransfers: async () => [], NewSFTPFolder: api.make, RenameSFTPItem: api.rename, MoveSFTPItems: api.move, TrashSFTPItems: api.trash, CountSFTPDelete: api.count,
+  StartSFTPTransfers: api.start, SFTPTransfers: async () => [], NewSFTPFolder: api.make, RenameSFTPItem: api.rename, MoveSFTPItems: api.move, TrashSFTPItems: api.trash, CountSFTPDelete: api.count, SetSFTPPermissions: api.permit,
 }))
-import type { MoveRequest } from '../FilePane'
+import type { MoveRequest, PermissionsRequest } from '../FilePane'
 import { SftpTab } from '../SftpTab'
 
 const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
@@ -39,8 +39,8 @@ const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', sa
 
 let root: Root
 let box: HTMLDivElement
-/** What Move… asked for; null when that was taken back. */
-const onAsk = vi.fn<(m: MoveRequest | null) => void>()
+/** What Move… or Permissions… asked for; null when that was taken back. */
+const onAsk = vi.fn<(m: MoveRequest | PermissionsRequest | null) => void>()
 const DONE: SFTPChanged = { problem: { code: '', reason: '', name: '' }, select: 0, failed: 0 }
 const refused = (code: string, name = '', reason = '', failed = 0): SFTPChanged => ({ problem: { code, name, reason }, select: 0, failed })
 
@@ -57,6 +57,7 @@ beforeEach(() => {
   api.move.mockReset().mockResolvedValue(DONE)
   api.trash.mockReset().mockResolvedValue(DONE)
   api.count.mockReset().mockResolvedValue({ problem: DONE.problem })
+  api.permit.mockReset().mockResolvedValue(DONE)
   onAsk.mockReset()
   box = document.createElement('div')
   document.body.appendChild(box)
@@ -1632,5 +1633,133 @@ describe('FilePane: Move to Trash', () => {
     await press('Backspace', cmd)
     expect(message()).toBe(text)
     expect(api.open.mock.calls.length - reads).toBe(answer.failed < which.length ? 1 : 0)
+  })
+})
+
+describe('FilePane: Permissions…', () => {
+  const NOW = item(3, 'now', { kind: 'link' })
+  const WWW = folder(100, '/var/www', [LOGS, INDEX, NOW])
+  const right = () => box.querySelectorAll<HTMLElement>('.sftp-pane')[1]
+  const there = (name: string) => Array.from(right().querySelectorAll<HTMLElement>('[role="option"]')).find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
+  const asked = () => onAsk.mock.lastCall![0] as PermissionsRequest
+  const both = async () => {
+    api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : WWW))
+    await show({ link: 'up' })
+    onAsk.mockClear()
+  }
+
+  it('asks with ⌘I and from the menu, on the right only, and never for links alone', async () => {
+    await both()
+    await click(row('file2'))
+    expect(await press('i', cmd)).toBe(false)
+    expect(onAsk).not.toHaveBeenCalled()
+
+    await click(there('index.html'))
+    expect(await press('i', { ...cmd, repeat: true })).toBe(true)
+    expect(onAsk).not.toHaveBeenCalled()
+    await press('i', cmd)
+    expect(asked()).toMatchObject({ items: [INDEX], links: 0 })
+    await click(there('now'), cmd)
+    await click(there('logs'), cmd)
+    await rightClick(there('logs'))
+    await choose('Permissions…')
+    expect(asked()).toMatchObject({ items: [LOGS, INDEX], links: 1 })
+
+    onAsk.mockClear()
+    await click(there('now'))
+    await press('i', cmd)
+    await rightClick(there('now'))
+    expect(menu()).not.toContain('Permissions… ⌘I')
+    expect(onAsk).not.toHaveBeenCalled()
+  })
+
+  it('changes the bits, shows them, and says what wasn’t changed in the dialog', async () => {
+    await both()
+    await click(there('index.html'))
+    await press('i', cmd)
+    api.open.mockResolvedValue(ok({ ...WWW, items: [LOGS, { ...INDEX, mode: 0o600 }, NOW] }))
+    let said: string | null = ''
+    await act(async () => { said = await asked().change(0, 0o044) })
+    await settle()
+    expect(said).toBeNull()
+    expect(api.permit).toHaveBeenCalledExactlyOnceWith('sftp-1', WWW.id, [INDEX.id], 0, 0o044)
+    expect(there('index.html').textContent).toContain('rw-------')
+    expect(there('index.html').getAttribute('aria-selected')).toBe('true')
+
+    const reads = api.open.mock.calls.length
+    api.permit.mockResolvedValue(refused('failed', 'index.html', "you don't have permission", 1))
+    expect(await asked().change(0, 0o044)).toBe("Couldn't change “index.html”: you don't have permission.")
+    expect(api.open.mock.calls).toHaveLength(reads)
+    await click(there('logs'), cmd)
+    await press('i', cmd)
+    expect(await asked().change(0, 0o044)).toBe("1 of 2 items wasn't changed: you don't have permission.")
+    await settle()
+    expect(api.open.mock.calls).toHaveLength(reads + 1)
+    api.permit.mockResolvedValue(refused('failed', 'index.html', "you don't have permission", 2))
+    expect(await asked().change(0, 0o044)).toBe("2 of 2 items weren't changed: you don't have permission.")
+    api.permit.mockResolvedValue(refused('cancelled'))
+    expect(await asked().change(0, 0o044)).toBeNull()
+  })
+
+  it('takes the question back when the link is lost', async () => {
+    await both()
+    await click(there('index.html'))
+    await press('i', cmd)
+    await show({ link: 'lost' })
+    expect(onAsk).toHaveBeenLastCalledWith(null)
+  })
+})
+
+// 30-UI-SPEC section 3, its two tables, on both sides.
+describe('FilePane: every menu and key', () => {
+  const WWW = folder(100, '/var/www', [item(1, 'logs', { kind: 'folder' }), item(2, 'a.txt'), item(3, 'now', { kind: 'link' }), item(4, 'old', { kind: 'link' })])
+  const pane = (side: string) => box.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]
+  const there = (side: string, name: string) => Array.from(pane(side).querySelectorAll<HTMLElement>('[role="option"]')).find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
+  const both = async () => {
+    api.open.mockImplementation(async () => ok(WWW))
+    await show({ link: 'up' })
+  }
+  const FREE = ['New Folder ⇧⌘N', 'Go to Folder… ⇧⌘G', '-', 'Show Hidden Files ⇧⌘.', 'Refresh ⌘R']
+
+  it.each<[string, string[], string[]]>([
+    ['mac', ['logs'], ['Open ⌘O', '-', 'Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
+    ['mac', ['a.txt'], ['Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
+    ['mac', ['now'], ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
+    ['mac', ['logs', 'a.txt'], ['Upload 2 Items', '-', 'Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Move 2 Items to Trash ⌘⌫']],
+    ['mac', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Move 2 Items to Trash ⌘⌫']],
+    ['mac', [], FREE],
+    ['server', ['logs'], ['Open ⌘O', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
+    ['server', ['a.txt'], ['Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
+    ['server', ['now'], ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Delete… ⌘⌫']],
+    ['server', ['logs', 'a.txt', 'now'], ['Download 3 Items', '-', 'Move 3 Items…', 'Copy 3 Paths ⌘C', 'Permissions… ⌘I', '-', 'Delete 3 Items… ⌘⌫']],
+    ['server', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Delete 2 Items… ⌘⌫']],
+    ['server', [], FREE],
+  ])('menu on %s of %j', async (side, which, items) => {
+    await both()
+    for (const [i, n] of which.entries()) await click(there(side, n), i ? cmd : {})
+    await rightClick(which.length > 0 ? there(side, which[0]) : pane(side).querySelector('.sftp-list__rows')!)
+    expect(menu()).toEqual(items)
+  })
+
+  it.each(['mac', 'server'])('keys on %s', async (side) => {
+    const taken: [string, KeyboardEventInit][] = [
+      ['ArrowDown', {}], ['ArrowUp', {}], ['ArrowDown', shift], ['ArrowUp', shift], ['ArrowLeft', {}], ['ArrowRight', {}],
+      ['Home', {}], ['End', {}], ['PageUp', {}], ['PageDown', {}], ['Home', shift], ['End', shift], ['PageUp', shift], ['PageDown', shift],
+      ['a', cmd], ['ArrowDown', cmd], ['o', cmd], ['ArrowUp', cmd], ['Enter', {}], ['Backspace', cmd], ['n', { ...cmd, ...shift }], ['g', { ...cmd, ...shift }],
+      ['.', { ...cmd, ...shift }], ['r', cmd], ['c', cmd], ['x', {}], ['7', {}], ['F10', shift], ['ContextMenu', {}], ['Escape', {}], [' ', {}],
+    ]
+    const left: [string, KeyboardEventInit][] = [
+      ['t', cmd], ['w', cmd], [',', cmd], ['h', cmd], ['q', cmd], ['s', { ...cmd, ctrlKey: true }], ['m', cmd], ['f', { ...cmd, ctrlKey: true }],
+      ['z', cmd], ['z', { ...cmd, ...shift }], ['x', cmd], ['v', cmd], ['v', { ...cmd, ...shift, altKey: true }], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd],
+    ]
+    ;(side === 'server' ? taken : left).push(['i', cmd])
+    await both()
+    for (const [keys, want] of [[taken, true], [left, false]] as const) {
+      for (const [key, mods] of keys) {
+        await click(there(side, 'a.txt'))
+        expect([key, mods, await press(key, mods)]).toEqual([key, mods, want])
+        if (document.querySelector('[role="menu"]') || box.querySelector('.sftp-row__field')) await press('Escape')
+      }
+    }
   })
 })

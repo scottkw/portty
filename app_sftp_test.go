@@ -280,6 +280,14 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	app.CancelSFTPTransfers(tab, nil)
 	app.ClearSFTPTransfers(tab)
 
+	// Its permissions.
+	if c := app.SetSFTPPermissions(tab, there, []int{made.Select}, 0o020, 0o005); c != (sftptab.Changed{}) {
+		t.Errorf("%+v", c)
+	}
+	if info, err := os.Stat(filepath.Join(serverHome, "made")); err != nil || info.Mode().Perm() != 0o770 {
+		t.Errorf("%v, %v", info, err)
+	}
+
 	// To the Trash, which is a scratch folder here, and a delete on the server.
 	trash := func() sftptab.Changed {
 		t.Helper()
@@ -365,7 +373,7 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 		}
 	}
 	for _, c := range []sftptab.Changed{app.NewSFTPFolder(tab, "mac", 1, "x"), app.RenameSFTPItem(tab, "mac", 1, 1, "x"),
-		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{}), app.TrashSFTPItems(tab, 1, []int{1})} {
+		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{}), app.TrashSFTPItems(tab, 1, []int{1}), app.SetSFTPPermissions(tab, 1, []int{1}, 1, 0)} {
 		if c.Problem.Code != "cancelled" {
 			t.Errorf("%+v", c)
 		}

@@ -610,6 +610,25 @@ describe('App: closing and quitting with unfinished transfers', () => {
     expect(text()).toContain('“a.txt” already exists')
   })
 
+  it('shows the permissions of an item on the server, and puts them aside like Move…', async () => {
+    const changed: unknown[][] = []
+    await open({ is: 2 }, { SetSFTPPermissions: (...args: unknown[]) => { changed.push(args); return { problem: { code: '', reason: '', name: '' }, select: 0, failed: 0 } } })
+    const right = document.querySelectorAll('.sftp-pane')[1]
+    await menu(right.querySelector<HTMLElement>('.sftp-row')!, 'Permissions…')
+    expect(dialogs()[0].textContent).toContain('Permissions for “Sites”')
+    const write = () => dialogs()[0].querySelector<HTMLInputElement>('[aria-label="Group, write"]')!
+    const was = write().checked
+    await act(async () => { write().click() })
+    await fire('menu:close-tab')
+    expect(dialogs()).toHaveLength(1)
+    expect(dialogs()[0].textContent).not.toContain('Permissions')
+    await press('Keep Open')
+    expect(write().checked).toBe(!was)
+    await press('Change Permissions')
+    expect(changed).toEqual([['sftp-1', HOME.id, [3], was ? 0 : 0o020, was ? 0o020 : 0]])
+    expect(dialogs()).toHaveLength(0)
+  })
+
   it('counts the transfers of all tabs when the user quits', async () => {
     const f = await open({ is: 2 })
     await fire('app:quit-requested')
