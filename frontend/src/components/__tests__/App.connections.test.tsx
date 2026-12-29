@@ -380,7 +380,8 @@ describe('App: saved connections', () => {
     await mountApp({
       ...d.impl,
       OpenSFTPTab: () => ({ id: `sftp-${++opened}`, server: 'h', port: 0, error: '', detail: '' }),
-      SFTPState: (tab: unknown) => ({ tab, link: 'connecting', error: '', said: '', reason: '', server: 'h', port: 0, notice: '', question: null }),
+      SFTPState: (tab: unknown) => ({ tab, link: 'connecting', error: '', said: '', reason: '', server: 'h', port: 0, notice: '', question: null,
+        transfers: { rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, macGot: 0, serverGot: 0 }),
       OpenSFTPFolder: () => ({ folder: null, problem: { code: 'cancelled', reason: '', name: '' } }),
     })
     for (let i = 0; i < n; i++) await menu(savedRow('Office'), i === 0 ? 'Open SFTP' : 'Open SFTP in New Tab')

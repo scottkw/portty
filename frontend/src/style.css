@@ -2175,9 +2175,15 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .sftp-panel--hidden {
   visibility: hidden;
 }
+.sftp-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 .sftp-panes {
   display: flex;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 .sftp-pane {
   container-type: inline-size; /* the columns follow the pane, not the window */
@@ -2215,6 +2221,17 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   font-weight: 600;
   line-height: 14px;
   color: var(--color-text-secondary);
+}
+.sftp-title .button,
+.sftp-transfers .button {
+  flex-shrink: 0;
+  height: 24px;
+  min-width: 0;
+  padding: 0 12px;
+}
+.sftp-title .button[aria-disabled="true"],
+.sftp-transfers .button[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
 }
 .sftp-path {
   gap: 4px;
@@ -2464,6 +2481,59 @@ html.is-inactive .sftp-pane--front .sftp-row[aria-selected="true"] {
   line-height: 16px;
   color: var(--color-text-secondary);
   background: var(--color-toolbar);
+}
+/* The transfers under both panes (30-UI-SPEC section 5). */
+.sftp-transfers {
+  flex-shrink: 0;
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-toolbar);
+}
+.sftp-transfers__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+}
+.sftp-transfers__title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--color-text-secondary);
+}
+.sftp-transfers__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+.sftp-transfers__rows {
+  overflow-y: auto;
+}
+.sftp-transfers__rows:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
+}
+.sftp-transfers__state {
+  max-width: 60%;
+  flex-shrink: 0;
+}
+/* It names a file that is left, which the user may have to look for. */
+.sftp-transfers__state--part {
+  max-width: 75%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.sftp-transfers .preview-receiving__bar {
+  flex-shrink: 0;
+  width: 120px;
+  margin: 0;
 }
 
 /* The one app-wide arrival announcement: read by screen readers, never shown. */

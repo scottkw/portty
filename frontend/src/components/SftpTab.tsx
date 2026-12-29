@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
-import { CancelSFTPConnect, ConnectSFTP, ReconnectSFTP, type SFTPState } from '../wailsjs/go/main/App'
+import { CancelSFTPConnect, ConnectSFTP, ReconnectSFTP, type SFTPFolder, type SFTPState } from '../wailsjs/go/main/App'
 import { FilePane } from './FilePane'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
+import { TransferList } from './TransferList'
 
 interface SftpTabProps {
   /** The tab's ID in the app's Go part. */
@@ -64,6 +65,8 @@ function LinkStrip({ tab, server, state }: { tab: string; server: string; state:
 export function SftpTab({ tab, server, port, state, active }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
+  const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
+  const [serverFolder, setServerFolder] = useState<SFTPFolder | null>(null)
   const panesRef = useRef<HTMLDivElement>(null)
   // The user did something in this Mac's pane while the server connected: the focus stays there.
   const busyRef = useRef(false)
@@ -100,10 +103,11 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
     void (link === 'connecting' ? CancelSFTPConnect(tab) : ConnectSFTP(tab))
   }
   const failed = link === 'failed' ? failure(state!.error, server) : null
-  const pane = { tab, active, showHidden, onShowHidden: setShowHidden }
+  const linkText = `${tab}-link`
+  const pane = { tab, active, showHidden, onShowHidden: setShowHidden, notNow: link === 'up' ? undefined : linkText }
   const touched = () => { busyRef.current = true }
 
-  return (
+  const panes = (
     <div className="sftp-panes" ref={panesRef}>
       <FilePane
         {...pane}
@@ -113,6 +117,9 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
         onFront={() => setFront('mac')}
         onOther={() => focusList('server')}
         onTouched={touched}
+        onShown={setMacFolder}
+        into={link === 'up' ? serverFolder : null}
+        got={state?.macGot ?? 0}
       />
       {listed ? (
         <FilePane
@@ -123,7 +130,10 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
           onFront={() => setFront('server')}
           onOther={() => focusList('mac')}
           // Another strip for each state: a second press meant for the old button must not reach the next.
-          strip={down && <LinkStrip key={`${link} ${state!.reason}`} tab={tab} server={server} state={state!} />}
+          strip={down && <div id={linkText}><LinkStrip key={`${link} ${state!.reason}`} tab={tab} server={server} state={state!} /></div>}
+          onShown={setServerFolder}
+          into={macFolder}
+          got={state?.serverGot ?? 0}
         />
       ) : (
         <section className="sftp-pane" role="group" aria-label={server}>
@@ -134,7 +144,7 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
           <div className="empty-state sftp-link">
             <div className="empty-state__content">
               {/* The key makes a new element, which is what gets an alert read. The button stays, and keeps the focus. */}
-              <div key={`${link} ${state?.error}`} className="sftp-link__text" role={state?.error === 'hostkey' ? 'alert' : 'status'}>
+              <div key={`${link} ${state?.error}`} id={linkText} className="sftp-link__text" role={state?.error === 'hostkey' ? 'alert' : 'status'}>
                 {failed ? (
                   <>
                     <h2 className="empty-state__heading">{failed.heading}</h2>
@@ -160,6 +170,12 @@ export function SftpTab({ tab, server, port, state, active }: SftpTabProps): Rea
           </div>
         </section>
       )}
+    </div>
+  )
+  return (
+    <div className="sftp-tab">
+      {panes}
+      {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} />}
     </div>
   )
 }

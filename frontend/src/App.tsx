@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore } from 'react'
+import React, { useEffect, useState, useCallback, useRef, useMemo, useSyncExternalStore, startTransition } from 'react'
 import type { IProgressState } from '@xterm/addon-progress'
 import { TabBar, type Tab } from './components/TabBar'
 import { EmptyState } from './components/EmptyState'
@@ -26,6 +26,7 @@ import {
   AnswerSFTPQuestion,
   SFTPSaveQuestion,
   AnswerSFTPSave,
+  AnswerSFTPConflict,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -84,6 +85,7 @@ import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
+import { ConflictDialog } from './components/ConflictDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
 import type { UpdateStatus } from './components/UpdateBanner'
@@ -1195,7 +1197,8 @@ function App(): React.ReactElement {
   // Phase 30: files are for the Mac app alone, so a browser never listens.
   useEffect(() => {
     if (mode === 'web') return
-    return EventsOn('sftp:state', (s: SFTPState) => setSftpStates((prev) => ({ ...prev, [s.tab]: s })))
+    // Thousands of small files change it faster than the page is drawn: a transition draws only the newest.
+    return EventsOn('sftp:state', (s: SFTPState) => startTransition(() => setSftpStates((prev) => ({ ...prev, [s.tab]: s }))))
   }, [])
   useEffect(() => {
     if (mode === 'web') return
@@ -1527,9 +1530,13 @@ function App(): React.ReactElement {
     const s = sftpStates[sftp.id]
     return s?.server ? { ...sftp, server: s.server, port: s.port } : sftp
   }
-  const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question }
+  const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question, conflict: sftpStates[saveTab.sftp.id]?.conflict }
   const dialogOpen = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
     sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
+  const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
+    const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
+    return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
+  }))
   const previewProgress = useMemo(() => Object.fromEntries(previews
     .filter((e) => e.state === 'receiving' || e.refreshing)
     .map((e) => [e.tabId, e.size > 0 ? (100 * e.received) / e.size : 0])), [previews])
@@ -1575,7 +1582,7 @@ function App(): React.ReactElement {
       <div className="app__content">
         <TabBar
           tabs={tabs.map((t) => ({
-            ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!sftpStates[t.sftp.id]?.question,
+            ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!(sftpStates[t.sftp.id]?.question || sftpStates[t.sftp.id]?.conflict),
             sftp: t.sftp && sftpNow(t.sftp),
           }))}
           activeId={activeId}
@@ -1584,7 +1591,7 @@ function App(): React.ReactElement {
           onRename={(id, name) => void renameSession(id, name)}
           onEndSession={setEndSessionTarget}
           onRequestSave={pluginConfig?.serialize ? handleRequestSave : undefined}
-          tabProgress={{ ...tabProgress, ...previewProgress }}
+          tabProgress={{ ...tabProgress, ...previewProgress, ...sftpProgress }}
           webMode={mode === 'web'}
           sidebarHidden={mode !== 'web' && sidebarHidden}
           onShowSidebar={() => setSidebarHidden(false)}
@@ -2009,6 +2016,13 @@ function App(): React.ReactElement {
           server={asking.server}
           question={asking.question}
           onAnswer={(ok, answer) => void AnswerSFTPQuestion(asking.id, asking.question!.id, ok, answer)}
+        />
+      )}
+      {asking?.conflict && !asking.question && !dialogOpen && (
+        <ConflictDialog
+          key={`${asking.id} ${asking.conflict.id}`}
+          conflict={asking.conflict}
+          onAnswer={(action) => void AnswerSFTPConflict(asking.id, asking.conflict!.id, action, false)}
         />
       )}
 

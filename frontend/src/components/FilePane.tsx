@@ -13,10 +13,10 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, OpenSFTPFolder, SFTPLinkTargets,
+  CopySFTPPaths, OpenSFTPFolder, SFTPLinkTargets, StartSFTPTransfers,
   type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPWhere,
 } from '../wailsjs/go/main/App'
-import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
+import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
 import { ContextMenu, isMenuKey, type ContextMenuItem } from './ContextMenu'
 
@@ -31,8 +31,6 @@ const COLUMNS: { key: SortKey; label: string; className: string }[] = [
 ]
 const ODD_NAME = "This name has characters that can't be shown."
 
-const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
-const date = (item: SFTPItem) => (item.time === 0 ? '—' : dates.format(item.time * 1000))
 const size = (item: SFTPItem) => { const n = shownSize(item); return n === null ? '—' : formatSize(n) }
 const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`
 
@@ -73,11 +71,19 @@ interface FilePaneProps {
   onTouched?: () => void
   /** The link is down, and this says so: the list stays but takes nothing. Without it again, the folder is read anew. */
   strip?: React.ReactNode
+  /** The folder on show, for the other pane to copy into. */
+  onShown: (folder: SFTPFolder | null) => void
+  /** The folder the other pane shows: where Upload and Download copy to. null while the server isn't connected. */
+  into: SFTPFolder | null
+  /** Id of the text that says why nothing can be copied now. */
+  notNow?: string
+  /** Changes when a transfer put files into the folder on show. */
+  got: number
 }
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, got }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -278,6 +284,32 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     void askTargets(folder.id, ask)
   }, [folder, wanted, askTargets, down])
 
+  useEffect(() => { onShown(folder) }, [folder])
+  // A folder that is being opened comes first. What ends that, a folder or a message, brings this back here.
+  const gotRead = useRef(got)
+  useEffect(() => {
+    if (got === gotRead.current || !folder || reads.current.running) return
+    gotRead.current = got
+    void goRef.current({ folder: folder.id }, { quiet: true })
+  }, [got, folder, message])
+
+  const copyWord = side === 'mac' ? 'Upload' : 'Download'
+  // Folders come with 30-05. Until then a selection with one can't be copied at all, so that none is left out without a word.
+  const copyable = !down && into !== null && chosen.some((i) => i.kind === 'file') && !chosen.some((i) => i.kind === 'folder')
+  const starting = useRef(false)
+  const copy = async () => {
+    if (!copyable || !folder || still || starting.current) return
+    starting.current = true
+    try {
+      const problem = await StartSFTPTransfers(tab, side, folder.id, chosen.map((i) => i.id), { folder: into.id, item: 0 })
+      if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
+    } catch (err) {
+      setMessage(`Couldn't start the ${copyWord.toLowerCase()}: ${err instanceof Error ? err.message : String(err)}.`)
+    } finally {
+      starting.current = false
+    }
+  }
+
   const openItem = (item: SFTPItem | undefined) => {
     if (!folder || !item || (item.kind !== 'folder' && item.kind !== 'link')) return
     const inside = `${folder.path === '/' ? '' : folder.path}/${item.name}`
@@ -308,13 +340,20 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const itemsMenu = (items: SFTPItem[]): ContextMenuItem[] => {
     if (items.length === 0) return folderMenu()
     const odd = items.some((i) => !i.exact)
-    const copy: ContextMenuItem = {
+    const paths: ContextMenuItem = {
       label: items.length === 1 ? 'Copy Path' : `Copy ${items.length.toLocaleString()} Paths`,
       hint: '⌘C', onSelect: () => void copyPaths(), disabled: odd, title: odd ? ODD_NAME : undefined,
     }
     const [one] = items
-    if (items.length > 1 || (one.kind !== 'folder' && one.kind !== 'link')) return [copy]
-    return [{ label: 'Open', hint: '⌘O', onSelect: () => openItem(one) }, { ...copy, separatorBefore: true }]
+    const menu: ContextMenuItem[] = items.length === 1 && (one.kind === 'folder' || one.kind === 'link')
+      ? [{ label: 'Open', hint: '⌘O', onSelect: () => openItem(one) }] : []
+    if (items.some((i) => i.kind !== 'link')) {
+      menu.push({
+        label: items.length === 1 ? copyWord : `${copyWord} ${items.length.toLocaleString()} Items`,
+        onSelect: () => void copy(), disabled: !copyable, describedBy: notNow, separatorBefore: true,
+      })
+    }
+    return [...menu, { ...paths, separatorBefore: true }].map((i, at) => (at === 0 ? { ...i, separatorBefore: false } : i))
   }
 
   const clickRow = (e: React.MouseEvent, i: number) => {
@@ -445,6 +484,17 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       <div className="sftp-title">
         <TitleIcon className="sftp-title__icon" aria-hidden="true" />
         <span className="sftp-title__name" title={title}>{title}</span>
+        <button
+          type="button"
+          className="button button--secondary"
+          title={into ? `Copy the selected items to ${into.path}` : undefined}
+          aria-disabled={!copyable || undefined}
+          aria-describedby={notNow}
+          onKeyDown={(e) => { if (e.repeat) e.preventDefault() }} // a held Return presses once
+          onClick={(e) => { void copy(); back(e) }}
+        >
+          {copyWord}
+        </button>
       </div>
       <div className="sftp-path" onContextMenu={barMenu}>
         <button type="button" className="tab-bar__icon-button" aria-label="Enclosing Folder" title="Enclosing Folder" aria-disabled={down || (atTop && !busy) || undefined} onClick={(e) => { up(); back(e) }}>
@@ -533,7 +583,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
               const item = rows[i]
               const Icon = item.kind === 'folder' ? FolderIcon : item.kind === 'link' ? LinkIcon : DocumentIcon
               const link = targets[item.id] === undefined ? 'link' : `link to ${targets[item.id]}`
-              const what = item.kind === 'folder' ? 'folder' : item.kind === 'link' ? link : `${size(item)}, modified ${date(item)}`
+              const what = item.kind === 'folder' ? 'folder' : item.kind === 'link' ? link : `${size(item)}, modified ${shownDate(item.time)}`
               return (
                 <div
                   key={item.id}
@@ -559,7 +609,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
                 >
                   <Icon className={`sftp-row__icon sftp-row__icon--${item.kind}`} aria-hidden="true" />
                   <span className="sftp-row__name">{item.name}</span>
-                  <span className="sftp-row__detail sftp-col--modified">{date(item)}</span>
+                  <span className="sftp-row__detail sftp-col--modified">{shownDate(item.time)}</span>
                   <span className="sftp-row__detail sftp-col--size">{size(item)}</span>
                   {side === 'server' && <span className="sftp-row__detail sftp-col--permissions">{permissions(item.mode)}</span>}
                 </div>
