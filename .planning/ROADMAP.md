@@ -140,7 +140,27 @@ Plans:
   4. The user can share an SSH tab to another Mac, a browser and the iPhone view, and reach it with `portty attach`, as with a shell. The share screen says that viewers get a shell on that server. (SSHT-03)
   5. A connection whose host, user or other field carries an `ssh` option, a shell command or a newline is refused when saved, and refused again at connect if the catalog file was edited by hand. File paths, `localhost` links and clipboard-read sequences printed by a server open nothing on the hosting Mac and read no viewer's clipboard. (CONN-05, SSHT-09)
 
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+**Wave 1**
+- [ ] 28-01-PLAN.md — One SSH tab end to end by config alias: supervisor, `POST /ssh-sessions`, forced options, hold on failure, locked on the hosting Mac (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 28-02-PLAN.md — `~/.ssh/config` hosts in the sidebar's Connections group, click to connect, sessions nested, End Session and Share wording (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 28-03-PLAN.md — Saved connections: sync-ready `connections.json`, field rules at save and connect, sheet, menus, delete (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 28-04-PLAN.md — Nothing a server prints reaches the Mac: clipboard replies dropped, `localhost` links refused in every viewer (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 28-05-PLAN.md — Every sign-in method, known-hosts override, SSH sessions through an update handoff, VM checklist (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 28-06-PLAN.md — Signed build in the VM: real sshd, jump hosts, Local Network, real update, viewers, look; closes the requirements (wave 6, needs the external drive)
+
 **Notes**:
 - Engine: `/usr/bin/ssh` in the daemon PTY under a small per-tab supervisor (research C2). Build the supervisor here, not in Phase 29, so that Reconnect does not have to rework how sessions end.
 - The catalog's record format is sync-ready from its first version: stable IDs, modified times, tombstones, a schema version, and unknown fields kept. Phase 32 must need no migration.

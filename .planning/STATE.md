@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
-current_phase: 27
-current_phase_name: Signing and iCloud Spike
+current_phase: 28
+current_phase_name: SSH Terminal from Saved Connections
 status: executing
 stopped_at: Completed 27-04-PLAN.md; 27-05 waits for the owner (office Mac, VM password)
-last_updated: "2026-12-28T22:06:59.843Z"
+last_updated: "2026-12-29T00:08:32.017Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 27 execution started
-state_head: d5fddfa2f3656c2cd6be96b9d1d9bbd19bcd7124
+last_activity_desc: Phase 28 planned; Phase 27 waits for the office Mac
+state_head: 0627f7e150470501fb64db05fe755b2ff3d87ae6
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 6
+  total_plans: 12
   completed_plans: 4
   percent: 0
 ---
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 
 ## Current Position
 
-Phase: 27 (Signing and iCloud Spike) — EXECUTING
-Plan: 5 of 6
+Phase: 28 (SSH Terminal from Saved Connections) — READY TO EXECUTE
+Plan: 1 of 6 (Phase 27 still open: 27-05 waits for the office Mac, then 27-06)
 Status: Ready to execute
-Last activity: 2026-12-28 — Phase 27 execution started
+Last activity: 2026-12-28 — Phase 28 planned; Phase 27 waits for the office Mac
 
 Progress: [░░░░░░░░░░] 0%
 
