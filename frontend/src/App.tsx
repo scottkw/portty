@@ -5,7 +5,7 @@ import { EmptyState } from './components/EmptyState'
 import { desktopTabId, hostlessWebSessionId, nextActiveTabId, peerTabsRemoved, renameInList, tabLabel, webSessionTabId } from './lib/tabs'
 import { RegenerateKeyModal } from './components/RegenerateKeyModal'
 import { Sidebar } from './components/Sidebar'
-import { connectError, connectionRows, mostRecentSession, newSessionName, NEW_CONNECTION, sessionKey, SSH_DAEMON_OUTDATED, toConnection, type ConnectionRow } from './lib/connections'
+import { connectError, connectionRows, isDisconnected, mostRecentSession, newSessionName, NEW_CONNECTION, sessionKey, SSH_DAEMON_OUTDATED, toConnection, type ConnectionRow } from './lib/connections'
 import { ConnectionSheet } from './components/ConnectionSheet'
 import { SettingsSheet, type Appearance } from './components/SettingsSheet'
 import { ShareDesktopSheet } from './components/ShareDesktopSheet'
@@ -1746,7 +1746,9 @@ function App(): React.ReactElement {
             title={`End “${target?.name || 'shell'}”?`}
             body={
               <>
-                {target?.ssh
+                {target && isDisconnected(target)
+                  ? "The tab and its history will be removed. This can't be undone."
+                  : target?.ssh
                   ? `The connection to ${target.ssh.server} will close and programs running in it may stop. This can't be undone.`
                   : "The shell and everything running in it will stop. This can't be undone."}
                 {target?.webEnabled && (

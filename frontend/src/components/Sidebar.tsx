@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { CommandLineIcon, ComputerDesktopIcon, GlobeAltIcon, PlusIcon, SignalIcon } from '@heroicons/react/24/outline'
 import type { Tab } from './TabBar'
 import type { ConnectionList, SavedConnection, SessionInfo } from '../wailsjs/go/main/App'
-import type { ConnectionRow } from '../lib/connections'
+import { isDisconnected, type ConnectionRow } from '../lib/connections'
 import type { RemotePeerSessions, RemoteSession } from '../lib/remoteSession'
 import type { TailscaleHealth } from '../lib/tailscale'
 import { DESKTOP_ROW_LINES, desktopConnectHost, peerColorIndex, shortHost, type DesktopRowState, type PeerView } from '../lib/sidebarPeers'
@@ -140,6 +140,7 @@ export function Sidebar({
           type="button"
           className="sidebar__row"
           aria-current={s.id === activeLocalId ? 'page' : undefined}
+          title={isDisconnected(s) ? 'SSH connection lost' : undefined}
           onClick={() => onOpenLocal(s.id, s.name)}
           onContextMenu={(e) => {
             e.preventDefault()
@@ -154,6 +155,7 @@ export function Sidebar({
         >
           <CommandLineIcon className="sidebar__row-icon" aria-hidden="true" />
           <span className="sidebar__row-name" title={name} onDoubleClick={() => setEditingId(s.id)}>{name}</span>
+          {isDisconnected(s) && <span className="sidebar__row-hint">disconnected</span>}
           {s.webEnabled && (
             <SignalIcon className="sidebar__row-icon" role="img" aria-hidden={false} aria-label="Shared" />
           )}

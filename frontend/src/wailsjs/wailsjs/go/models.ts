@@ -167,7 +167,7 @@ export namespace main {
 	    exitCode?: number;
 	    duration?: number;
 	    workDir: string;
-	    ssh?: { alias?: string; connectionId?: string; name: string; server: string };
+	    ssh?: { alias?: string; connectionId?: string; name: string; server: string; link?: string };
 	
 	    static createFrom(source: any = {}) {
 	        return new SessionInfo(source);

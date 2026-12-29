@@ -34,6 +34,9 @@ export const toConnection = ({ id, name, host, port, user, auth, keyFile }: Conn
 export const sessionKey = (ssh: NonNullable<SessionInfo['ssh']>) =>
   ssh.connectionId ? `saved:${ssh.connectionId}` : `config:${ssh.alias ?? ssh.name}`
 
+/** Phase 29: an SSH tab whose link to its server is down, for now or for good. */
+export const isDisconnected = (s: Pick<SessionInfo, 'ssh'>) => s.ssh?.link === 'lost' || s.ssh?.link === 'gone'
+
 /** Equal names: saved before config. */
 const KIND_ORDER = { saved: 0, config: 1, gone: 2 }
 

@@ -17,7 +17,7 @@ export interface SessionInfo {
   /** Phase 131 / GRID-02: EvalSymlinks-resolved session working directory. Used by the Hub to group session cards by working directory. */
   workDir: string
   /** Portty 28: set for an SSH session; absent is a shell session. */
-  ssh?: { alias?: string; connectionId?: string; name: string; server: string }
+  ssh?: { alias?: string; connectionId?: string; name: string; server: string; link?: string }
 }
 
 // Portty 28: the hosts of ~/.ssh/config. configStatus is ok, none (no file), unreadable or partial
