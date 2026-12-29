@@ -1283,9 +1283,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SSHT-08 | internal/relay/handoff_state_test.go | Go | Portty 29-03: `TestHubState_LinkCompat` |
 | SSHT-08 | app_ssh_test.go | Go | Portty 29-03: `TestListSessionsChecked_CopiesSSH` (the link state reaches the Mac app) |
 | CRED-02 | internal/daemon/ssh_question_test.go | Go | Portty 29-02, password only, no window yet (29-04): `TestSaveQuestion_EndToEnd`, `_OnlyAfterSuccess`, `_NotNow`, `_Ends`, `_Locked`, `_Handoff`, `_ConnectionCut`, `_OldDaemon`; the real Keychain is M-257 |
-| CRED-02 | internal/sshconn/askpass_test.go | Go | Portty 29-02: `TestAskpass_SavedPassword`, `TestAskpass_ServerCannotImitate`, `TestAskpass_EveryPasswordQuestionReachesTheTab` |
-| CRED-05 | app_ssh_test.go | Go | Portty 29-02, the password only: `TestDeleteConnection_SavedPassword` |
-| CRED-06 | internal/sshconn/askpass_test.go | Go | Portty 29-02: `TestAskpass_RejectedSavedPassword`, `TestAskpass_ChangedHost`, `TestAskpass_LockedKeychain` |
+| CRED-02 | internal/sshconn/askpass_test.go | Go | Portty 29-02: `TestAskpass_SavedPassword`, `TestAskpass_ServerCannotImitate`, `TestAskpass_TypedQuestions` |
+| CRED-06 | internal/sshconn/askpass_test.go | Go | Portty 29-02: `TestAskpass_RejectedOnce`, `TestAskpass_BindingDiffers`, `TestAskpass_KeychainLocked` |
 | CRED-07 | internal/daemon/ssh_question_test.go | Go | Portty 29-02: `TestSaveQuestion_NoSecretOnSocket`, `_SocketOnly` |
 | CRED-07 | internal/keychain/keychain_test.go | Go | Portty 29-02: `TestKeychain_TestBinary` (no test reads or writes this Mac's Keychain) |
 | CRED-02 | internal/sshconn/signin_test.go | Go | Portty 29-04, the passphrase: `TestSignIn_SavedPassphrase`; the real Keychain and a signed build are M-261 |
@@ -3237,10 +3236,10 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   - _Why not automatable:_ which program may read a Keychain item without a dialog is decided by macOS from the signature of a real build; a test binary never touches the Keychain.
 
 - **M-258** A real cut is noticed (SSHT-06; Claude runs it in the portty-test VM).
-  1. Connect to a real sshd and wait for the shell. Cut it in turn with a network filter on the server, with the guest's interface off, and by putting the Mac to sleep and waking it.
+  1. Connect to a real sshd and wait for the shell. Cut it in turn with a network filter on the server, with the guest's interface off, and by putting the Mac to sleep and waking it. For the sleep use a connection with a saved password and press Reconnect after the wake.
   2. Cut again with `vim` open, then with `top`. Once, end the session normally with `exit`.
-  PASS when: each cut brings "Portty: connection lost. Press Return to reconnect." within about a minute, ssh's own message is readable, the screen is the normal one with a visible cursor and intact scrollback, the row says disconnected, and `exit` closes the tab without any of it.
-  - _Last run:_ 2026-12-29 in portty-test: network, interface, full-screen and normal exit PASS; sleep PARTIAL (no guest can sleep); the owner's MacBook lid not run yet (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
+  PASS when: each cut brings "Portty: connection lost. Press Return to reconnect." within about a minute, ssh's own message is readable, the screen is the normal one with a visible cursor and intact scrollback, the row says disconnected, `exit` closes the tab without any of it, and after the wake Reconnect signs in by itself or says that the Keychain is locked and takes typing.
+  - _Last run:_ 2026-12-29 in portty-test: network, interface, full-screen (vim and top were cut by killing the server's process, not the network) and normal exit PASS; sleep PARTIAL (no guest can sleep); the owner's MacBook lid not run yet (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the tests cut a server on 127.0.0.1; a dead network path, sleep and a real screen need real macOS and a second machine.
 
 - **M-259** Reconnect from every viewer (SSHT-07; Claude runs it in the portty-test VM, then the owner with an iPhone and another Mac).
@@ -3281,8 +3280,8 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Open it with the login Keychain locked, and from a second signed build after an update through the app.
   3. Move the key file away, then connect.
   4. Use Remove Saved Sign-In on one connection and Delete Connection on another.
-  PASS when: the line names what is saved and for which target without any macOS dialog, the locked Keychain says it couldn't check, the saved key signs in with the file gone, Remove and Delete leave no item of that connection in Keychain Access and touch no key file, and the delete keeps the record when the Keychain is locked.
-  - _Last run:_ 2026-12-29 in portty-test: PASS; with a locked Keychain Remove and Delete still work, because macOS allows both (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
+  PASS when: the line names what is saved and for which target without any macOS dialog, also with the login Keychain locked, the saved key signs in with the file gone, and Remove and Delete leave no item of that connection in Keychain Access and touch no key file, also with the Keychain locked.
+  - _Last run:_ 2026-12-29 in portty-test: PASS by the criteria above. They were corrected after the run: before, they expected "couldn't check" and a refused delete with a locked Keychain, but macOS lets Portty list and delete its items then. Those two answers are covered by unit tests only (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the tests use a stand-in Keychain; how macOS answers for an item's note and delete, locked or after an update, is only seen on a signed build.
 
 - **M-264** No saved secret on a running Mac (CRED-07; Claude runs it in the portty-test VM).

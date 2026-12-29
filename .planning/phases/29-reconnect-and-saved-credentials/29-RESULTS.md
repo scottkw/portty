@@ -24,7 +24,7 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 - check=cut-network item=M-258 result=PASS evidence=evidence/vm-link.log note=dropped: 20.4 to 26.6 s to the line, reset while typing: 2.1 s; ssh's own lines readable in every viewer; the ssh_packet_write_poll line was never seen
 - check=cut-interface item=M-258 result=PASS evidence=evidence/vm-link.log note=27.7 s idle, 20.5 s while typing; the server was the guest itself by its network address, because the two guests can't reach each other
 - check=cut-sleep item=M-258 result=PARTIAL evidence=evidence/vm-link.log note=no guest can sleep or be resumed here; with ssh and its supervisor stopped for 150 s behind a dead link the line came 18.1 s after they went on; owner-sleep remains
-- check=cut-fullscreen item=M-258 result=PASS evidence=evidence/vm-link.log note=vim and top: both messages readable, normal screen, visible cursor, no mouse codes, history there; settles M-255
+- check=cut-fullscreen item=M-258 result=PASS evidence=evidence/vm-link.log note=cut by killing the server's process for the connection, not the network; vim and top: both messages readable, normal screen, visible cursor, no mouse codes, history there; settles M-255
 - check=exit-normal item=M-258 result=PASS evidence=evidence/vm-link.log note=exit and exit 3 close the tab, exit 255 holds it with the closing line, as in Phase 28
 - check=reconnect-app item=M-259 result=PASS evidence=evidence/vm-viewers.log note=one sign-in, typing goes on at once; Return and Space held on the button type nothing
 - check=reconnect-attach item=M-259 result=PASS evidence=evidence/vm-viewers.log note=after the fix 0adf59c0; before it the prompt was hidden under the status line
@@ -60,12 +60,12 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 - check=unattended-key item=M-265 result=PASS evidence=evidence/vm-secrets.log note=window quit, only the service, and screen locked
 - check=unattended-update item=M-265 result=PASS evidence=evidence/vm-secrets.log note=all three kinds in new tabs and in tabs from before; also a helper that started after the app was replaced
 - check=look-light item=M-266 result=PASS evidence=evidence/vm-look.log note=as in UI-SPEC after two fixes (0adf59c0, 6b3121b2)
-- check=look-dark item=M-266 result=PASS evidence=evidence/vm-look.log note=as in UI-SPEC; also the sheet in the shortest window
+- check=look-dark item=M-266 result=PASS evidence=evidence/vm-look.log note=as in UI-SPEC; also the sheet in the shortest window; the passphrase-only and Replace banners were seen in Light only
 - check=look-phone item=M-266 result=PASS evidence=evidence/vm-look.log note=Safari at 390 points, Light and Dark; the touch size of the button is owner-iphone
 - check=banner-resize item=M-266 result=PASS evidence=evidence/vm-look.log note=the whole program stays visible and nothing is typed into it; vim takes the new size with the next key, as with every banner of Portty
-- check=owner-iphone item=M-259 result=PENDING evidence=- note=-
-- check=owner-other-mac item=M-259,M-261 result=PENDING evidence=- note=-
-- check=owner-sleep item=M-258 result=PENDING evidence=- note=-
+- check=owner-iphone item=M-259 result=PENDING evidence=- note=Reconnect once on the real iPhone; no save question, no keyboard jumps up
+- check=owner-other-mac item=M-259,M-261 result=PENDING evidence=- note=Reconnect once, then Save Password there; use a server on another machine and note any Local Network question (localnet-reconnect)
+- check=owner-sleep item=M-257,M-258 result=PENDING evidence=- note=lid closed five minutes with a saved password; lost or alive, then Reconnect signs in by itself or says the Keychain is locked (keychain-after-wake)
 
 ## Resume
 
@@ -83,6 +83,8 @@ Everything but the owner's three lines is done (29-06). Go on with owner-iphone,
 - On a signed build: the texts "Couldn't check what's saved", "Couldn't remove it" and "Couldn't save to the Keychain", the one for a key Portty can't use, and "It's too late to save this one". macOS never gave a reason for them; the unit tests cover them.
 - The environment of ssh itself: macOS hides it. The ones of Portty's own processes were searched.
 - Safari is the only browser that was used.
+- In Dark: the banners for a passphrase alone and for Replace. They are the same banner with other words.
+- A network cut while vim or top runs: those two were cut by killing the server's process. The way back to the normal screen is the same code for every loss.
 
 ## Accepted limits, for the owner
 
