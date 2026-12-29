@@ -90,7 +90,7 @@ Full details: `.planning/milestones/v2.1-ROADMAP.md`. Audit: `.planning/mileston
 - Every phase that adds, renames or removes tests updates TESTING.md: the Section 2 manifest, Section 4 traceability rows (repo-relative paths, checked with `bash tests/check-traceability-paths.sh`), and Section 5 M-NN items for anything that cannot be automated.
 - All work stays on `gsd/v3.0-ssh-sftp` and merges to main at milestone end.
 
-- [ ] **Phase 27: Signing and iCloud Spike** - A signed test build shows which iCloud route works for Portty, and the release pipeline refuses to publish a build macOS will not launch
+- [x] **Phase 27: Signing and iCloud Spike** - A signed test build shows which iCloud route works for Portty, and the release pipeline refuses to publish a build macOS will not launch
 - [ ] **Phase 28: SSH Terminal from Saved Connections** - Save a connection in the sidebar, open it, sign in, and get an SSH tab that behaves and shares like a Portty shell
 - [ ] **Phase 29: Reconnect and Saved Credentials** - A dropped SSH tab keeps its history and comes back with one Reconnect press from any viewer, using a Keychain credential if the user saved one
 - [ ] **Phase 30: SFTP Browser and Transfers** - A two-pane browser that moves and manages files on any saved server without silently overwriting or leaving partial files
@@ -118,8 +118,8 @@ Plans:
 - [x] 27-02-PLAN.md — Portty Probe test app with its own App ID, its signing script and owner command sheet, results sheet (wave 1)
 - [x] 27-03-PLAN.md — One owner stop (Apple portal, notary login, push OK); profile committed, gate run on a GitHub runner, probe notarized (wave 2)
 - [x] 27-04-PLAN.md — Test VM on the external drive; real App ID passes the gate, mismatched build refused, owner steps rehearsed; probe started on the home Mac (wave 3)
-- [ ] 27-05-PLAN.md — Office Mac step, VM update test from v2.1.0, first sync window (wave 4)
-- [ ] 27-06-PLAN.md — Next-day recheck only if a route is still open, route for Phase 32, SIGN-02's remaining gap and TESTING.md records (wave 5)
+- [x] 27-05-PLAN.md — Office Mac step, VM update test from v2.1.0, first sync window (wave 4)
+- [x] 27-06-PLAN.md — Next-day recheck only if a route is still open, route for Phase 32, SIGN-02's remaining gap and TESTING.md records (wave 5)
 
 **Notes**:
 - Owner steps first: in the Apple portal, the iCloud capability on the App ID and a Developer ID profile. Claude writes each step out and tries what it can in the VM before handing it over. The test build must not replace the installed Portty on the office Mac.
@@ -286,7 +286,7 @@ Plans:
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 27. Signing and iCloud Spike | v3.0 | 4/6 | In Progress | - |
+| 27. Signing and iCloud Spike | v3.0 | 6/6 | Complete | 2026-12-29 |
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 0/8 | Not started | - |
