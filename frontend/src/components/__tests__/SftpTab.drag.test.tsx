@@ -1,6 +1,7 @@
-// Portty 30-06 (SFTP-03, SFTP-06): dragging between and within the panes (30-UI-SPEC section 4).
+// Portty 30-06 (SFTP-03, SFTP-06): dragging between and within the panes, and files from Finder
+// (30-UI-SPEC section 4).
 // jsdom has no layout: a test says what lies under the pointer, and draws the frames itself.
-// Real mouse, WebKit and full screen are M-274's.
+// Real mouse, Finder, WebKit and full screen are M-274's.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
@@ -8,10 +9,12 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPFolder, SFTPItem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), start: vi.fn(), move: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), start: vi.fn(), move: vi.fn(), dropped: vi.fn(), on: vi.fn(), off: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
   OpenSFTPFolder: api.open, StartSFTPTransfers: api.start, MoveSFTPItems: api.move, SFTPLinkTargets: async () => ({}), SFTPTransfers: async () => [],
+  UploadDroppedFiles: api.dropped,
 }))
+vi.mock('../../wailsjs/wailsjs/runtime/runtime', () => ({ OnFileDrop: api.on, OnFileDropOff: api.off }))
 import { SftpTab } from '../SftpTab'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -45,6 +48,9 @@ beforeEach(() => {
   Element.prototype.setPointerCapture = function (this: Element, id: number) { captured(this, id) }
   api.open.mockReset().mockImplementation(async (_tab: string, side: string, _where: SFTPWhere) => ({ folder: shows[side], problem: NOTHING }))
   api.start.mockReset().mockResolvedValue(NOTHING)
+  api.dropped.mockReset().mockResolvedValue(NOTHING)
+  api.on.mockReset()
+  api.off.mockReset()
   api.move.mockReset().mockResolvedValue({ problem: NOTHING, select: 0, failed: 0 })
   box = document.createElement('div')
   document.body.appendChild(box)
@@ -519,5 +525,189 @@ describe('SftpTab: a list scrolls under a drag', () => {
     await over(list('server'))
     await letGo(list('server'))
     expect(api.start.mock.calls).toEqual([['sftp-1', 'mac', 100, [3], { folder: 200, item: 0 }]])
+  })
+})
+
+describe('SftpTab: files dropped from Finder', () => {
+  const FILES = ['/Users/me/Desktop/a.txt', '/Users/me/Desktop/photos']
+  const status = (side: 'mac' | 'server' = 'server') => pane(side).querySelector('.sftp-status')!.textContent
+  const message = () => pane('server').querySelector('.banner__message')?.textContent
+  /** A drag event of the page. Its default is always prevented, and nobody else hears of it. */
+  async function finder(type: string, el: Element | null, x: number, types = ['Files']): Promise<string> {
+    under = el
+    const heard = vi.fn()
+    window.addEventListener(type, heard)
+    const e = Object.assign(new MouseEvent(type, { clientX: x, clientY: 300, bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'uninitialized' } })
+    await act(async () => { (el ?? document.body).dispatchEvent(e) })
+    await settle()
+    window.removeEventListener(type, heard)
+    expect(heard).not.toHaveBeenCalled()
+    if (type !== 'dragleave') expect(e.defaultPrevented).toBe(true)
+    return e.dataTransfer.dropEffect
+  }
+  const hover = (el: Element | null, x = ++lastX) => finder('dragover', el, x)
+  /** What Wails tells the page of a drop. */
+  async function wails(paths = FILES, x = lastX) {
+    await act(async () => { (api.on.mock.lastCall![0] as (x: number, y: number, paths: string[]) => void)(x, 300, paths) })
+    await settle()
+  }
+  /** Lets go of the files: Wails and the page tell of it, one before the other. */
+  const ORDERS = {
+    'Wails first': async (el: Element | null, paths = FILES) => { under = el; await wails(paths); await finder('drop', el, lastX) },
+    'the page first': async (el: Element | null, paths = FILES) => { await finder('drop', el, lastX); none(); await wails(paths) },
+  }
+  const drop = ORDERS['Wails first']
+
+  describe.each(Object.entries(ORDERS))('%s', (_order, letGoOf) => {
+    it('uploads into the folder shown, and into a folder', async () => {
+      await show()
+      expect(await hover(list('server'))).toBe('copy')
+      expect(ring()).toEqual(['server list'])
+      expect(status()).toBe('Upload to “www”')
+      expect(label()).toBeNull()
+      await letGoOf(list('server'))
+      none()
+      expect(status()).toBe('3 items')
+      await hover(row('server', 'index.html'))
+      expect(ring()).toEqual(['server list'])
+      await hover(row('server', 'shop'))
+      expect(ring()).toEqual(['server shop'])
+      expect(status()).toBe('Upload to “shop”')
+      await letGoOf(row('server', 'shop'))
+      expect(api.dropped.mock.calls).toEqual([['sftp-1', FILES, { folder: 200, item: 0 }], ['sftp-1', FILES, { folder: 200, item: 3 }]])
+      expect(calls()).toEqual([])
+      none()
+    })
+
+    it('does nothing in any other place', async () => {
+      await show({ transfers: { ...UP.transfers, rows: 1 } })
+      const places = [list('mac'), row('mac', 'old'), up('mac'), box.querySelector('.sftp-transfers')!, document.body, null]
+      expect(places[3]).toBeTruthy()
+      for (const el of places) {
+        await hover(list('server'))
+        expect(await hover(el)).toBe('none')
+        expect(ring()).toEqual([])
+        expect([status('mac'), status()]).toEqual(['5 items', '3 items'])
+        await letGoOf(el)
+      }
+      expect(api.dropped).not.toHaveBeenCalled()
+      expect(message()).toBeUndefined()
+    })
+
+    it('takes only the target that had the ring', async () => {
+      await show()
+      await hover(row('server', 'shop'))
+      await letGoOf(row('server', 'logs')) // the rows moved in the last moment
+      await hover(row('server', 'shop'))
+      under = row('server', 'logs')
+      await frames()
+      expect(ring()).toEqual([])
+      expect(await hover(row('server', 'logs'), lastX)).toBe('none')
+      await letGoOf(row('server', 'logs'))
+      await hover(list('server'))
+      shows.server = folder(201, '/srv', '/', [])
+      await show({ serverGot: 1 })
+      await letGoOf(list('server'))
+      expect(api.dropped).not.toHaveBeenCalled()
+      none()
+    })
+
+    it('takes a drop once, and none without a drag', async () => {
+      await show()
+      await wails()
+      await hover(list('server'))
+      await letGoOf(list('server'))
+      await wails()
+      expect(api.dropped).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a drop of no file', async () => {
+      await show()
+      await hover(list('server'))
+      await letGoOf(list('server'), [''])
+      expect(api.dropped).not.toHaveBeenCalled()
+    })
+  })
+
+  it('does nothing without a server, under a dialog, and once the link is lost', async () => {
+    await show({ link: 'connecting' })
+    expect(await hover(pane('server'))).toBe('none')
+    await drop(pane('server'))
+    await show()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('aria-modal', 'true')
+    document.body.appendChild(dialog)
+    expect(await hover(list('server'))).toBe('none')
+    await drop(list('server'))
+    dialog.remove()
+    await hover(list('server'))
+    expect(ring()).toEqual(['server list'])
+    await show({ link: 'lost' })
+    await frames()
+    none()
+    await drop(list('server'))
+    expect(api.dropped).not.toHaveBeenCalled()
+  })
+
+  it('leaves no ring when the drag leaves the window, ends, or the tab goes', async () => {
+    await show()
+    await hover(list('server'))
+    await finder('dragleave', list('server'), lastX)
+    none()
+    expect(status()).toBe('3 items')
+    await frames(3)
+    none()
+    await wails()
+    await hover(list('server'))
+    await act(async () => { document.body.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })) }) // no mouse moves in the page during a drag from outside
+    none()
+    await hover(list('server'))
+    await show({}, false)
+    none()
+    expect(api.dropped).not.toHaveBeenCalled()
+  })
+
+  it('refuses links and text, for Wails takes a link for a file', async () => {
+    await show()
+    for (const types of [['text/uri-list'], ['text/plain']]) {
+      for (const el of [list('server'), row('server', 'shop'), pane('server').querySelector('input')!, document.body]) {
+        expect(await finder('dragenter', el, ++lastX, types)).toBe('none')
+        expect(await finder('dragover', el, lastX, types)).toBe('none')
+        none()
+        await wails()
+      }
+    }
+    expect(api.dropped).not.toHaveBeenCalled()
+  })
+
+  it('says what it couldn’t read, and why nothing started', async () => {
+    await show()
+    const said = async (problem: { code: string; reason: string }) => {
+      api.dropped.mockResolvedValue({ name: '', ...problem })
+      await hover(list('server'))
+      await drop(list('server'))
+      return message()
+    }
+    expect(await said({ code: 'bad_drop', reason: '' })).toBe("Portty couldn't read the name of a dropped item. Upload it from the left pane instead.")
+    expect(await said({ code: 'failed', reason: "it's no longer there" })).toBe("Couldn't start the upload: it's no longer there.")
+    expect(await said({ code: '', reason: '' })).toBeUndefined()
+    api.dropped.mockRejectedValue(new Error('gone'))
+    await hover(list('server'))
+    await drop(list('server'))
+    expect(message()).toBe("Couldn't start the upload: gone.")
+  })
+
+  it('listens only while the tab is in front', async () => {
+    await show({}, false)
+    expect(api.on).not.toHaveBeenCalled()
+    await show()
+    expect(api.on.mock.calls).toEqual([[expect.any(Function), false]])
+    await show({ link: 'lost' })
+    expect(api.on).toHaveBeenCalledTimes(1)
+    await show({}, false)
+    expect(api.off).toHaveBeenCalledTimes(1)
+    const e = new MouseEvent('dragover', { bubbles: true, cancelable: true })
+    document.body.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(false)
   })
 })

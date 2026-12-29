@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -243,6 +245,37 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	}
 	has(serverHome, "made/Up", big)
 
+	// A drop from another app. Only what macOS says was dragged is uploaded, whatever the page sends.
+	outside := t.TempDir()
+	put(outside, "dropped", []byte("dropped"))
+	put(outside, "never dragged", nil)
+	app.ClearSFTPTransfers(tab)
+	drop := func(names ...string) sftptab.Problem {
+		for i := range names {
+			names[i] = filepath.Join(outside, names[i])
+		}
+		return app.UploadDroppedFiles(tab, names, sftptab.Target{Folder: there, Item: made.Select})
+	}
+	if p := drop("dropped"); p.Code != "bad_drop" {
+		t.Errorf("a test sees the user's last drag: %+v", p)
+	}
+	old := droppedPaths
+	droppedPaths = func() []string { return []string{filepath.Join(outside, "dropped"), filepath.Join(outside, "two\nlines")} }
+	t.Cleanup(func() { droppedPaths = old })
+	if p := drop("never dragged"); p.Code != "bad_drop" || app.SFTPState(tab).Transfers.Rows != 0 {
+		t.Errorf("%+v, %+v", p, app.SFTPTransfers(tab, 0, 9))
+	}
+	if p := drop("dropped", "never dragged"); p.Code != "bad_drop" {
+		t.Errorf("%+v", p)
+	}
+	until("dropped", func(s sftptab.State) bool { return s.Transfers.Done == 1 && s.Transfers.Rows == 1 })
+	has(serverHome, "made/dropped", []byte("dropped"))
+	if p := drop("dropped"); p != (sftptab.Problem{}) {
+		t.Errorf("%+v", p)
+	}
+	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
+	app.CancelSFTPTransfers(tab, nil)
+
 	start("server", "mac", "taken")
 	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
 	srv.Reset()
@@ -265,6 +298,9 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	if p := app.StartSFTPTransfers(tab, "mac", 1, []int{1}, sftptab.Target{}); p.Code != "cancelled" {
 		t.Errorf("%+v", p)
 	}
+	if p := app.UploadDroppedFiles(tab, []string{"/x"}, sftptab.Target{}); p.Code != "cancelled" {
+		t.Errorf("%+v", p)
+	}
 	for _, c := range []sftptab.Changed{app.NewSFTPFolder(tab, "mac", 1, "x"), app.RenameSFTPItem(tab, "mac", 1, 1, "x"),
 		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{})} {
 		if c.Problem.Code != "cancelled" {
@@ -281,6 +317,30 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	app.CancelSFTPTransfers(tab, nil)
 	app.RetrySFTPTransfers(tab, nil)
 	app.ClearSFTPTransfers(tab)
+}
+
+// Wails takes any dragged link for a file: https://host/Users/me/key becomes /Users/me/key.
+// macOS knows which ones are. The pasteboard has a name of its own, and is not the user's.
+func TestFilesOnPasteboard(t *testing.T) {
+	name := "app.portty.test." + rand.Text()
+	run := func(script string) {
+		t.Helper()
+		const with = "ObjC.import('AppKit'); function run([name, ...files]) { const pb = $.NSPasteboard.pasteboardWithName(name); %s }"
+		args := []string{"-l", "JavaScript", "-e", fmt.Sprintf(with, script), name, "/scratch/a b", "/scratch/two\nlines"}
+		if out, err := exec.Command("/usr/bin/osascript", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	t.Cleanup(func() { run("pb.releaseGlobally") })
+	if got := filesOnPasteboard(name); len(got) != 0 {
+		t.Errorf("an empty one has %q", got)
+	}
+	run(`pb.clearContents
+		const links = ['https://example.com/scratch/secret', 'mailto:a@example.com', 'https://example.com'].map((l) => $.NSURL.URLWithString(l))
+		pb.writeObjects($([...files.map((f) => $.NSURL.fileURLWithPath(f)), ...links]))`)
+	if got, want := filesOnPasteboard(name), []string{"/scratch/a b", "/scratch/two\nlines"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
 }
 
 // T-30-01: files are read and written by the app alone. Neither the service nor

@@ -313,6 +313,9 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 	return Problem{}
 }
 
+// Upload copies files and folders with these full paths into a folder on the server.
+func (t *Tab) Upload(paths []string, to Target) Problem { return Problem{} }
+
 // add puts r at the end of the list, to wait for its turn.
 func (q *queue) add(r *transfer) {
 	q.last++

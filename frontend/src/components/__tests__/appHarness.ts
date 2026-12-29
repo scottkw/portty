@@ -11,6 +11,9 @@ type Impl = Record<string, (...args: unknown[]) => unknown>
 /** The callback App registered per Wails event name (EventsOn), so tests can fire Go events. */
 export const wailsEvents = new Map<string, (...args: unknown[]) => void>()
 
+/** The other runtime calls App made, by name. */
+export const runtimeCalls: string[] = []
+
 let root: Root | undefined
 let container: HTMLDivElement | undefined
 
@@ -34,7 +37,7 @@ export async function mountApp(overrides: Impl): Promise<HTMLDivElement> {
   w.runtime = new Proxy({}, {
     get: (_t, k: string) => k === 'EventsOn' // the test runtime stub (src/wailsjs/runtime) calls window.runtime.EventsOn
       ? (name: string, cb: (...args: unknown[]) => void) => { wailsEvents.set(name, cb); return () => {} }
-      : () => () => {},
+      : () => { runtimeCalls.push(k); return () => {} },
   })
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -60,4 +63,5 @@ export async function unmountApp(): Promise<void> {
   delete w.go
   delete w.runtime
   wailsEvents.clear()
+  runtimeCalls.length = 0
 }

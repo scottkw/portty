@@ -30,6 +30,7 @@ export const OpenSFTPFolder          = (tab, side, where) => Call('main.App.Open
 export const SFTPLinkTargets         = (tab, side, folder, items) => Call('main.App.SFTPLinkTargets', [tab, side, folder, items])
 export const CopySFTPPaths           = (tab, side, folder, items) => Call('main.App.CopySFTPPaths', [tab, side, folder, items])
 export const StartSFTPTransfers      = (tab, from, folder, items, to) => Call('main.App.StartSFTPTransfers', [tab, from, folder, items, to])
+export const UploadDroppedFiles      = (tab, paths, to) => Call('main.App.UploadDroppedFiles', [tab, paths, to])
 export const NewSFTPFolder           = (tab, side, folder, name) => Call('main.App.NewSFTPFolder', [tab, side, folder, name])
 export const RenameSFTPItem          = (tab, side, folder, item, name) => Call('main.App.RenameSFTPItem', [tab, side, folder, item, name])
 export const MoveSFTPItems           = (tab, side, folder, items, to) => Call('main.App.MoveSFTPItems', [tab, side, folder, items, to])

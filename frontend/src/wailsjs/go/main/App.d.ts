@@ -123,7 +123,7 @@ export interface SFTPWhere {
   folder: number
 }
 export interface SFTPProblem {
-  code: string // '', failed, no_folder, private, broken_link, cancelled, installing, and for a change those of SFTPChanged
+  code: string // '', failed, no_folder, private, broken_link, cancelled, installing, bad_drop, and for a change those of SFTPChanged
   reason: string
   name: string
 }
@@ -261,6 +261,8 @@ export interface SFTPConflict {
 }
 /** Copies files of a folder into the one the other pane shows; from is the side they are on. item 0: the folder itself. */
 export function StartSFTPTransfers(tab: string, from: string, folder: number, items: number[], to: SFTPTarget): Promise<SFTPProblem>
+/** Uploads what OnFileDrop told of. Only paths that macOS says were in the last drag count; bad_drop: some didn't, the others start. */
+export function UploadDroppedFiles(tab: string, paths: string[], to: SFTPTarget): Promise<SFTPProblem>
 /** A folder of a pane: one of its folders, or itself with item 0. Only for a move: typed, a path the user wrote, or the folder above. */
 export interface SFTPTarget { folder: number; item: number; typed?: string; up?: boolean }
 export interface SFTPChanged {

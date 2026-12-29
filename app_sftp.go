@@ -265,6 +265,11 @@ func (a *App) StartSFTPTransfers(tab, from string, folder int, items []int, to s
 	return sftptab.Problem{Code: "cancelled"}
 }
 
+// UploadDroppedFiles uploads what the user dropped from another app.
+func (a *App) UploadDroppedFiles(tab string, paths []string, to sftptab.Target) sftptab.Problem {
+	return sftptab.Problem{}
+}
+
 // NewSFTPFolder makes a folder in a folder of a pane, which nothing may have the name of.
 func (a *App) NewSFTPFolder(tab, side string, folder int, name string) sftptab.Changed {
 	if t := a.sftpTabs().Get(tab); t != nil {

@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
-import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
+import { mountApp, unmountApp, flush, runtimeCalls, wailsEvents } from './appHarness'
 import type { SavedConnection, SessionInfo, SFTPConflict, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({
@@ -208,6 +208,53 @@ describe('App: SFTP tab', () => {
     const panels = Array.from(document.querySelectorAll<HTMLElement>('.sftp-panel'))
     expect(panels.map((p) => p.getAttribute('aria-hidden'))).toEqual(['true', null])
     expect(f.calls.folder.filter(([, , where]) => !(where as { folder: number }).folder)).toHaveLength(2)
+  })
+})
+
+describe('App: drops from other apps', () => {
+  const session: SessionInfo = {
+    id: 's1', name: 'zsh', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '', webEnabled: false, viewerCount: 0, workDir: '',
+  }
+  /** What the runtime was told about drops since the last look. */
+  const told = () => runtimeCalls.splice(0).filter((k) => k.startsWith('OnFileDrop'))
+  /** A drag of these types over what the page shows; true when the page let nobody else hear of it. */
+  const refused = (types: string[]) => {
+    const heard = vi.fn()
+    window.addEventListener('dragover', heard)
+    const e = Object.assign(new MouseEvent('dragover', { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
+    document.body.dispatchEvent(e)
+    window.removeEventListener('dragover', heard)
+    return e.defaultPrevented && e.dataTransfer.dropEffect === 'none' && heard.mock.calls.length === 0
+  }
+
+  it('listens while an SFTP tab is the visible one, and never else', async () => {
+    const f = fake({ ListSessions: () => [session] })
+    await mountApp(f.impl)
+    expect(tabs().map((t) => t.textContent)).toEqual(['zsh'])
+    expect(told()).toEqual([])
+    await menu(row(), 'Open SFTP')
+    expect(told()).toEqual(['OnFileDrop'])
+    await click(tabs()[0])
+    expect(told()).toEqual(['OnFileDropOff'])
+    await click(tabs()[1])
+    expect(told()).toEqual(['OnFileDrop'])
+    await menu(row('box'), 'Open SFTP') // from one SFTP tab to another: off before on, for Wails takes one listener
+    expect(told()).toEqual(['OnFileDropOff', 'OnFileDrop'])
+    await act(async () => { wailsEvents.get('menu:close-tab')!() })
+    await flush()
+    expect(told()[0]).toBe('OnFileDropOff')
+    await click(tabs()[0])
+    told()
+    await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    expect(told()).toEqual([])
+  })
+
+  it('lets a terminal have files as before, and takes no link anywhere', async () => {
+    const f = fake({ ListSessions: () => [session] })
+    await mountApp(f.impl)
+    expect(refused(['Files'])).toBe(false)
+    expect(refused(['text/plain'])).toBe(false)
+    expect(refused(['text/uri-list', 'text/plain'])).toBe(true)
   })
 })
 
@@ -581,6 +628,7 @@ describe('App: no SFTP in web mode', () => {
       expect(document.querySelector('[data-row-key]')).toBeNull()
       expect(document.body.innerHTML).not.toContain('SFTP')
       expect(document.querySelector('.sftp-panel')).toBeNull()
+      expect(runtimeCalls.filter((k) => k.startsWith('OnFileDrop'))).toEqual([])
       await act(async () => { wailsEvents.get('sftp:state')?.(state({ question: PASSWORD })) })
       expect(document.querySelector('[role="dialog"]')).toBeNull()
       expect(f.calls).toEqual({ open: [], close: [], folder: [], answer: [], state: [] })

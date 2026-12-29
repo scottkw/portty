@@ -425,6 +425,77 @@ func TestTransfers_Items(t *testing.T) {
 	})
 }
 
+// Files that another app dropped come as full paths.
+func TestUploadDropped(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t, true)
+	at := func(name string) string { return filepath.Join(d.from, name) }
+	for _, dir := range []string{"one", "two", "two/folder"} {
+		must(t, os.Mkdir(at(dir), 0o755))
+	}
+	put(t, at("one/file"), "1", 0o644)
+	put(t, at("two/other"), "2", 0o644)
+	put(t, at("two/folder/in it"), "3", 0o644)
+	must(t, os.Symlink("file", at("one/link")))
+	must(t, os.Mkdir(filepath.Join(d.to, "in"), 0o755))
+	d.look(t)
+	srv := d.folders[Server]
+	good := []string{at("one/file"), at("two/folder"), at("one/link"), at("two/other")}
+	bad := []string{"file", "one/file", "./one", "", "~/file", at("gone"), "/", at("one/.."), at("one/half"), "of a name"}
+
+	if p := d.tab.Upload(bad, Target{Folder: srv.ID}); p != (Problem{Code: "bad_drop"}) || d.tab.State().Transfers.Rows != 0 {
+		t.Errorf("nothing but bad paths: %+v, %+v", p, d.tab.Transfers(0, 100))
+	}
+	for name, to := range map[string]Target{"unknown folder": {Folder: 9999}, "unknown item": {Folder: srv.ID, Item: 9999}} {
+		if p := d.tab.Upload(good, to); p.Reason != "it's no longer there" {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	all := append(slices.Clone(bad), good...)
+	if p := d.tab.Upload(all, Target{Folder: srv.ID, Item: find(t, srv, "in").ID}); p != (Problem{Code: "bad_drop"}) {
+		t.Errorf("some bad: %+v", p)
+	}
+	d.over(t)
+	if got, want := d.states(), "file done, folder done, link link, other done"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+	if r := d.row(t, "folder"); r.Kind != RowUpload || r.From != "~/two/folder" || !r.Folder || r.Files != 1 {
+		t.Errorf("%+v", r)
+	}
+	for name, want := range map[string]string{"file": "1", "other": "2", "folder/in it": "3"} {
+		if got := content(t, filepath.Join(d.to, "in", name)); got != want {
+			t.Errorf("%s holds %q", name, got)
+		}
+	}
+	if left, _ := os.ReadDir(filepath.Join(d.to, "in")); len(left) != 3 {
+		t.Errorf("arrived: %v", left)
+	}
+
+	// Finder gives names in another form than the disk has; the server gets the disk's.
+	put(t, at("two/caf\u00e9"), "4", 0o644)
+	if p := d.tab.Upload([]string{at("two/cafe\u0301")}, Target{Folder: srv.ID}); p != (Problem{}) {
+		t.Errorf("another form of a name: %+v", p)
+	}
+	d.becomes(t, "caf\u00e9", RowDone)
+
+	// One batch: an answer for all covers the rest of the drop.
+	if p := d.tab.Upload([]string{at("one/file"), at("two/other") + "/"}, Target{Folder: srv.ID, Item: find(t, srv, "in").ID}); p != (Problem{}) {
+		t.Errorf("all good: %+v", p)
+	}
+	d.allAsk(t)
+	ask := d.tab.State().Conflict
+	if !ask.All {
+		t.Errorf("no answer for all: %+v", ask)
+	}
+	d.tab.AnswerConflict(ask.ID, "skip", true)
+	d.over(t)
+
+	d.lose()
+	if p := d.tab.Upload(good, Target{Folder: srv.ID}); p.Reason != "the connection was lost" {
+		t.Errorf("without a link: %+v", p)
+	}
+}
+
 func TestTransfers_Conflict(t *testing.T) {
 	t.Parallel()
 	old := time.Unix(1_700_000_000, 0)

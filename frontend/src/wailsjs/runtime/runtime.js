@@ -27,6 +27,18 @@ export function EventsOff(eventName) {
   }
 }
 
+export function OnFileDrop(callback, useDropTarget) {
+  if (window.runtime && window.runtime.OnFileDrop) {
+    window.runtime.OnFileDrop(callback, useDropTarget)
+  }
+}
+
+export function OnFileDropOff() {
+  if (window.runtime && window.runtime.OnFileDropOff) {
+    window.runtime.OnFileDropOff()
+  }
+}
+
 export function BrowserOpenURL(url) {
   if (window.runtime && window.runtime.BrowserOpenURL) {
     window.runtime.BrowserOpenURL(url)
