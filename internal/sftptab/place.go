@@ -46,8 +46,10 @@ type place interface {
 	// was made and isn't fit for use.
 	create(name string, mode fs.FileMode, exact bool) (partFile, error)
 	commitNew(part, name string) error // errExists when something has the name by now
-	swaps() bool                       // whether swap works here
-	swap(part, name string) error      // in one step; errNoSwap when the server can't
+	// bring is commitNew for an item of any kind out of from, a folder of the same side.
+	bring(from place, item, name string) error
+	swaps() bool                  // whether swap works here
+	swap(part, name string) error // in one step; errNoSwap when the server can't
 	remove(name string) error
 	free() (int64, error) // bytes left, to tell "the disk is full" from other failures
 	close()
@@ -412,36 +414,61 @@ func (p *macPlace) create(name string, mode fs.FileMode, exact bool) (partFile, 
 	return f, err
 }
 
-func (p *macPlace) commitNew(part, name string) error {
-	if err := check(part, name); err != nil {
+func (p *macPlace) commitNew(part, name string) error { return p.bring(p, part, name) }
+
+func (p *macPlace) bring(from place, item, name string) error {
+	if err := check(item, name); err != nil {
 		return err
 	}
-	switch err := renameExcl(p.fd(), part, p.fd(), name); {
+	old := from.(*macPlace)
+	switch err := renameExcl(old.fd(), item, p.fd(), name); {
 	case errors.Is(err, unix.EEXIST):
 		return errExists
 	case errors.Is(err, unix.ENOTSUP), errors.Is(err, unix.EOPNOTSUPP), errors.Is(err, unix.EINVAL):
-		return p.claim(part, name)
+		return p.claim(old, item, name)
 	default:
 		return err
 	}
 }
 
-// claim is commitNew on a disk without RENAME_EXCL: an empty file takes the name,
-// and the part takes its place. A crash in between can leave the empty file.
-func (p *macPlace) claim(part, name string) error {
-	f, err := p.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+// claim is bring on a disk without RENAME_EXCL: an empty file takes the name, for a
+// folder an empty folder, and the item takes its place. macOS puts a folder only in the
+// place of one that is still empty. A crash in between can leave the claim.
+func (p *macPlace) claim(from *macPlace, item, name string) error {
+	is, err := from.root.Lstat(item)
+	if err != nil {
+		return err
+	}
+	var mine fs.FileInfo // the claim; nil when it couldn't be looked at
+	if is.IsDir() {
+		if err = p.root.Mkdir(name, 0o700); err == nil {
+			mine, _ = p.root.Lstat(name)
+		}
+	} else {
+		var f *os.File
+		if f, err = p.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
+			mine, _ = f.Stat()
+			_ = f.Close()
+		}
+	}
 	switch {
 	case errors.Is(err, fs.ErrExist):
 		return errExists
 	case err != nil:
 		return err
 	}
-	mine, statErr := f.Stat()
-	_ = f.Close()
-	if err = unix.Renameat(p.fd(), part, p.fd(), name); err != nil && statErr == nil {
-		if now, lerr := p.root.Lstat(name); lerr == nil && os.SameFile(mine, now) && now.Size() == 0 {
+	if err = renameat(from.fd(), item, p.fd(), name); err == nil {
+		return nil
+	}
+	if now, lerr := p.root.Lstat(name); mine != nil && lerr == nil && os.SameFile(mine, now) {
+		if now.IsDir() {
+			_ = p.rmdir(name) // refused when something is in it by now
+		} else if now.Size() == 0 {
 			_ = p.remove(name)
 		}
+	}
+	if errors.Is(err, unix.ENOTEMPTY) {
+		err = errExists
 	}
 	return err
 }
@@ -690,11 +717,14 @@ func (p serverPlace) has(name string) bool {
 	return err == nil
 }
 
-// commitNew looks, then uses SFTP's plain rename. OpenSSH does that with a hard
-// link, which fails when the name exists. Another server may overwrite a file that
+func (p serverPlace) commitNew(part, name string) error { return p.bring(p, part, name) }
+
+// bring looks, then uses SFTP's plain rename. OpenSSH does that with a hard link, which
+// fails when the name exists; for a folder or a link it looks and then renames, and the
+// system refuses a folder that isn't empty. Another server may overwrite a file that
 // appears between the two; SFTP has no better request.
-func (p serverPlace) commitNew(part, name string) error {
-	if err := check(part, name); err != nil {
+func (p serverPlace) bring(from place, item, name string) error {
+	if err := check(item, name); err != nil {
 		return err
 	}
 	if _, err := p.remote.lstat(p.at(name)); err == nil {
@@ -702,7 +732,7 @@ func (p serverPlace) commitNew(part, name string) error {
 	} else if !gone(err) {
 		return err
 	}
-	err := p.client.Rename(p.at(part), p.at(name))
+	err := p.client.Rename(from.(serverPlace).at(item), p.at(name))
 	switch {
 	case err == nil:
 		return nil
@@ -738,8 +768,17 @@ func (p serverPlace) remove(name string) error {
 	if err := check(name); err != nil {
 		return err
 	}
-	return said(p.client.Remove(p.at(name)))
+	err := said(p.client.Remove(p.at(name)))
+	if gone(err) {
+		if _, ferr := p.remote.lstat(p.dir); gone(ferr) {
+			return errAway
+		}
+	}
+	return err
 }
+
+// errAway: the folder was moved or removed, so nobody knows what became of the things in it.
+var errAway = errors.New("the folder is no longer there")
 
 func (p serverPlace) free() (int64, error) {
 	disk, err := p.client.StatVFS(p.dir)

@@ -20,6 +20,36 @@ func (local) stat(path string) (fs.FileInfo, error)  { return os.Stat(path) }
 func (local) lstat(path string) (fs.FileInfo, error) { return os.Lstat(path) }
 func (local) readlink(path string) (string, error)   { return os.Readlink(path) }
 
+func (local) place(dir string) (place, error) {
+	p, err := openMacPlace(dir)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// inside compares the folders themselves: a path can be written in other capitals.
+func (local) inside(dir, item string) (bool, error) {
+	is, err := os.Lstat(item)
+	if err != nil {
+		return false, err
+	}
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return false, err
+	}
+	for {
+		at, err := os.Stat(dir)
+		if err != nil || os.SameFile(is, at) {
+			return err == nil, err
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false, nil
+		}
+		dir = up
+	}
+}
+
 func (local) list(dir string) (items []fs.FileInfo, more bool, err error) {
 	f, err := os.Open(dir)
 	if err != nil {

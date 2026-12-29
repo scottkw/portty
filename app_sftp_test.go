@@ -227,6 +227,22 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 		t.Errorf("%+v", rows)
 	}
 
+	// A new folder, a new name and a move, on the server.
+	there := folders["server"].ID
+	made := app.NewSFTPFolder(tab, "server", there, "made")
+	var up int
+	for _, i := range app.OpenSFTPFolder(tab, "server", sftptab.Where{Folder: there}).Folder.Items {
+		if i.Name == "up" {
+			up = i.ID
+		}
+	}
+	renamed := app.RenameSFTPItem(tab, "server", there, up, "Up")
+	moved := app.MoveSFTPItems(tab, "server", there, []int{up}, sftptab.Target{Folder: there, Item: made.Select})
+	if ok := (sftptab.Changed{}); made.Problem != ok.Problem || renamed != (sftptab.Changed{Select: up}) || moved != ok {
+		t.Errorf("%+v, %+v, %+v", made, renamed, moved)
+	}
+	has(serverHome, "made/Up", big)
+
 	start("server", "mac", "taken")
 	until("asked", func(s sftptab.State) bool { return s.Conflict != nil })
 	srv.Reset()
@@ -248,6 +264,12 @@ func TestSFTP_TransferEndToEnd(t *testing.T) {
 	// All of these are harmless without the tab.
 	if p := app.StartSFTPTransfers(tab, "mac", 1, []int{1}, sftptab.Target{}); p.Code != "cancelled" {
 		t.Errorf("%+v", p)
+	}
+	for _, c := range []sftptab.Changed{app.NewSFTPFolder(tab, "mac", 1, "x"), app.RenameSFTPItem(tab, "mac", 1, 1, "x"),
+		app.MoveSFTPItems(tab, "mac", 1, []int{1}, sftptab.Target{})} {
+		if c.Problem.Code != "cancelled" {
+			t.Errorf("%+v", c)
+		}
 	}
 	if rows := app.SFTPTransfers(tab, 0, 9); rows == nil || len(rows) != 0 {
 		t.Errorf("%+v", rows)

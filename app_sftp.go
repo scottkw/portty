@@ -265,6 +265,31 @@ func (a *App) StartSFTPTransfers(tab, from string, folder int, items []int, to s
 	return sftptab.Problem{Code: "cancelled"}
 }
 
+// NewSFTPFolder makes a folder in a folder of a pane, which nothing may have the name of.
+func (a *App) NewSFTPFolder(tab, side string, folder int, name string) sftptab.Changed {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.NewFolder(side, folder, name)
+	}
+	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
+// RenameSFTPItem gives an item another name, which nothing may have.
+func (a *App) RenameSFTPItem(tab, side string, folder, item int, name string) sftptab.Changed {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Rename(side, folder, item, name)
+	}
+	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
+// MoveSFTPItems moves items of a folder into another one of the same side. It never
+// replaces anything, and never copies.
+func (a *App) MoveSFTPItems(tab, side string, folder int, items []int, to sftptab.Target) sftptab.Changed {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Move(side, folder, items, to)
+	}
+	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
 // SFTPTransfers are the rows of the transfer list that are drawn. How many there
 // are is in the tab's state, whose event says that they changed.
 func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {

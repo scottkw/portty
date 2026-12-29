@@ -88,6 +88,18 @@ func (r remote) readlink(path string) (string, error) {
 	return target, said(err)
 }
 
+func (r remote) place(dir string) (place, error) { return serverPlace{remote: r, dir: dir}, nil }
+
+// inside goes by the full paths. Where that isn't enough, such as with other capitals on
+// a disk that ignores them, the server refuses the rename.
+func (r remote) inside(dir, item string) (bool, error) {
+	dir, err := r.client.RealPath(dir)
+	if err == nil {
+		item, err = r.client.RealPath(item)
+	}
+	return err == nil && (dir == item || strings.HasPrefix(dir, item+"/")), said(err)
+}
+
 // list reads the whole folder, which is all the library offers.
 //
 // shortcut: about half a KB of memory per item, read in pieces if folders of a

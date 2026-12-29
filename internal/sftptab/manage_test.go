@@ -343,14 +343,13 @@ func TestManage_Race(t *testing.T) {
 	}
 	claimed := func(t *testing.T, f func(name string) error) {
 		t.Helper()
-		real := renameat
 		renameat = func(from int, item string, to int, name string) error {
 			if err := f(name); err != nil {
 				return err
 			}
-			return real(from, item, to, name)
+			return unix.Renameat(from, item, to, name)
 		}
-		t.Cleanup(func() { renameat = real })
+		t.Cleanup(func() { renameat = unix.Renameat })
 	}
 	t.Run("without RENAME_EXCL, no race", func(t *testing.T) {
 		b := newBench(t, Mac)
@@ -915,7 +914,7 @@ func TestManage_WhileTransfersRun(t *testing.T) {
 			t.Run(how, func(t *testing.T) {
 				t.Parallel()
 				ways(t, func(t *testing.T, d *desk) {
-					source, target := d.sides()
+					_, target := d.sides()
 					plant(t, d.from, "a=new", "report="+long, "docs/in=new")
 					plant(t, d.to, "a=old", "draft=only", "folder/in=only")
 					d.srv.hold(reqOpen, "report")
@@ -927,8 +926,8 @@ func TestManage_WhileTransfersRun(t *testing.T) {
 					d.kept(t, d.srv, 1)
 					d.tab.AnswerConflict(q.ID, "replace", true)
 					d.becomes(t, "a", RowDone)
+					d.srv.hold(reqOpen, "nothing") // the rename asks the server about the same name
 					rename(t, d, target, "draft", "report")
-					d.srv.hold(reqOpen, "nothing")
 					d.srv.release(t, "report")
 					if q := d.asked(t, "report"); q.All || q.Case != "file" {
 						t.Errorf("%+v", q)
@@ -938,7 +937,6 @@ func TestManage_WhileTransfersRun(t *testing.T) {
 					}
 					d.tab.AnswerConflict(d.asked(t, "report").ID, "skip", false)
 					d.over(t)
-					_ = source
 				})
 			})
 		}

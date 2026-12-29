@@ -70,6 +70,15 @@ func partName(name string) string {
 	return "." + cut(name, maxName-1-len(end)) + end
 }
 
+// ownName is the name that an item has in the middle of a change of capitals. It is the
+// user's only copy: the name shows in every list, and no cleanup may ever know it.
+func ownName(name string) string {
+	var random [8]byte
+	_, _ = rand.Read(random[:]) // never fails
+	end := fmt.Sprintf(".%x.portty-rename", random)
+	return strings.TrimLeft(cut(name, maxName-len(end))+end, ".")
+}
+
 // keepBoth is name with a space and the lowest number from 2 that is free in dst.
 func keepBoth(ctx context.Context, dst place, name string) (string, error) {
 	ext := path.Ext(name)

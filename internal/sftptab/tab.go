@@ -65,7 +65,9 @@ type Where struct {
 
 // Problem says why a pane stays where it is.
 type Problem struct {
-	Code   string `json:"code"`   // "", failed, no_folder, private (macOS refuses), broken_link, cancelled
+	// "", failed, no_folder, private (macOS refuses), broken_link, cancelled, installing;
+	// for a change also those in manage.go.
+	Code   string `json:"code"`
 	Reason string `json:"reason"` // why, as the end of a sentence
 	Name   string `json:"name"`   // the folder or path the message names
 }
@@ -80,6 +82,8 @@ type side interface {
 	readlink(path string) (string, error)
 	// list reads at most maxItems items, links as links; more says there are others.
 	list(dir string) (items []fs.FileInfo, more bool, err error)
+	place(dir string) (place, error)       // for changes; the caller closes it
+	inside(dir, item string) (bool, error) // whether dir is the folder item or lies in it, links followed
 }
 
 // Tabs are the open SFTP tabs. The zero value works, and remembers no folder.
@@ -581,21 +585,10 @@ func (p *pane) read(w Where, base *folder, last string) (reading, Problem) {
 
 // typed opens a path the user wrote. The path of a file is its folder, with the file selected.
 func (p *pane) typed(text string, base *folder) (reading, Problem) {
-	dir, rest := "/", text
-	switch {
-	case text == "~" || strings.HasPrefix(text, "~/"):
-		home, err := p.side.home()
-		if err != nil {
-			return reading{}, failed(err, "")
-		}
-		dir, rest = home, text[1:]
-	case !strings.HasPrefix(text, "/"):
-		if base == nil {
-			return reading{}, failed(errGone, "")
-		}
-		dir = base.path
+	full, err := p.full(text, base)
+	if err != nil {
+		return reading{}, failed(err, "")
 	}
-	full := p.side.join(dir, rest)
 	info, err := p.side.stat(full)
 	switch {
 	case gone(err):
@@ -609,6 +602,20 @@ func (p *pane) typed(text string, base *folder) (reading, Problem) {
 		return p.list(full)
 	}
 	return p.listWith(p.side.parent(full), full)
+}
+
+// full is the path that a path the user wrote means; a relative one starts at base.
+func (p *pane) full(text string, base *folder) (string, error) {
+	switch {
+	case text == "~" || strings.HasPrefix(text, "~/"):
+		home, err := p.side.home()
+		return p.side.join(home, text[1:]), err
+	case strings.HasPrefix(text, "/"):
+		return p.side.join("/", text), nil
+	case base == nil:
+		return "", errGone
+	}
+	return p.side.join(base.path, text), nil
 }
 
 // item opens a folder, or follows a link. A link to a folder opens under its own

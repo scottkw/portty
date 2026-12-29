@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -153,6 +154,7 @@ type batch struct {
 	gap   bool              // with that, the warning about a server without the one-step swap was read
 	owner bool              // and the line about another user's file
 	made  map[spot]bool     // what its rows made, replaced or merged into
+	given []string          // full paths that the user gave to something meanwhile
 }
 
 func newBatch() *batch {
@@ -167,6 +169,13 @@ func (b *batch) answer(q *question) string {
 		return ""
 	}
 	return action
+}
+
+// isGiven reports whether the user made, renamed or moved what is at a spot, or a folder
+// that it is in, after this batch began.
+func (b *batch) isGiven(at spot) bool {
+	full := path.Join(at.dir, at.name)
+	return slices.ContainsFunc(b.given, func(g string) bool { return full == g || strings.HasPrefix(full, g+"/") })
 }
 
 // spot is a name in a folder of the target, both as they are there.
@@ -663,8 +672,8 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 	}
 
 	t.mu.Lock()
-	// What this transfer brought itself, or another name for the same, was in no answer yet.
-	if !certain || q.Link != "" || r.batch.made[q.at] || r.busy {
+	// What this transfer or the user brought meanwhile, or another name for the same, was in no answer yet.
+	if !certain || q.Link != "" || r.batch.made[q.at] || r.batch.isGiven(q.at) || r.busy {
 		q.kind = ""
 	}
 	action := r.batch.answer(q)
