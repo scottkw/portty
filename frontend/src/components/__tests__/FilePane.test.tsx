@@ -1073,7 +1073,7 @@ describe('FilePane: Upload and Download', () => {
   it('need something that can be copied', async () => {
     await both()
     expect(off('Upload')).toBe(true)
-    for (const [names, disabled] of [[['current'], true], [['apps'], true], [['file2'], false], [['file2', 'apps'], true], [['file2', 'current'], false]] as [string[], boolean][]) {
+    for (const [names, disabled] of [[['current'], true], [['apps'], false], [['file2'], false], [['file2', 'apps'], false], [['file2', 'current'], false]] as [string[], boolean][]) {
       await click(row(names[0]))
       for (const n of names.slice(1)) await click(row(n), cmd)
       expect([names, off('Upload')]).toEqual([names, disabled])

@@ -16,20 +16,24 @@ import { TransferList } from '../TransferList'
 const PART = '.big.iso.a1b2c3.portty-part'
 const transfer = (r: Partial<SFTPTransfer>): SFTPTransfer => ({
   id: 1, kind: 'upload', name: 'big.iso', from: '~/Sites/big.iso', state: 'waiting', bytes: 0, size: 0, speed: 0,
-  reason: '', part: '', whole: false, unsure: false, retry: false, ...r,
+  reason: '', part: '', whole: false, unsure: false, retry: false,
+  folder: false, reading: false, files: 0, filesDone: 0, failed: 0, links: 0, skipped: 0, partOf: '', ...r,
 })
 const sums = (t: Partial<SFTPTotals>): SFTPTotals =>
   ({ rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
+const folder = (r: Partial<SFTPTransfer>) => transfer({ name: 'docs', from: '~/docs', folder: true, ...r })
 const RUNNING = { rows: 1, unfinished: 1 }
 
 let root: Root
 let box: HTMLDivElement
 let all: SFTPTransfer[]
 const gone = vi.fn()
+const details = vi.fn()
 
 beforeEach(() => {
   all = []
   gone.mockReset()
+  details.mockReset()
   api.rows.mockReset().mockImplementation(async (_tab: string, first: number, count: number) => all.slice(first, first + count))
   for (const f of [api.cancel, api.retry, api.clear]) f.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
@@ -44,7 +48,7 @@ afterEach(async () => {
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(rows: SFTPTransfer[], totals: Partial<SFTPTotals>, connected = true) {
   all = rows
-  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} />) })
+  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} onDetails={details} />) })
   await settle()
 }
 const section = () => box.querySelector('section')
@@ -81,6 +85,46 @@ describe('TransferList: a row', () => {
     expect(state.getAttribute('title')).toBe(text) // it can be cut off
     expect(item.querySelector('progress') !== null).toBe(bar)
     expect(buttons(item)).toEqual(names)
+  })
+
+  it.each<[string, Partial<SFTPTransfer>, string, boolean, string[]]>([
+    ['being read', { state: 'running', reading: true, files: 1200, size: 40_000_000 }, '1,200 files, 40.0 MB', true, ['Cancel docs']],
+    ['being read, stalled', { state: 'stalled', reading: true, files: 1, size: 5 }, '1 file, 5 bytes, Waiting for the server', true, ['Cancel docs']],
+    ['running', { state: 'running', files: 340, filesDone: 12, bytes: 5, size: 50, speed: 8_100_000 }, '12 of 340 files, 8.1 MB/s', true, ['Cancel docs']],
+    ['running, one file', { state: 'running', files: 1, bytes: 5, size: 50, speed: 9 }, '0 of 1 file, 9 bytes/s', true, ['Cancel docs']],
+    ['stalled', { state: 'stalled', files: 340, filesDone: 12, size: 50 }, '12 of 340 files, Waiting for the server', true, ['Cancel docs']],
+    ['waiting', { state: 'waiting', reading: true }, 'Waiting', false, ['Cancel docs']],
+    ['asking', { state: 'asking', files: 3, size: 5 }, 'Waiting for your answer', true, ['Cancel docs']],
+    ['cancelling', { state: 'cancelling', files: 3 }, 'Cancelling…', false, []],
+    ['cancelled', { state: 'cancelled', files: 40, filesDone: 12, retry: true }, 'Cancelled after 12 files', false, ['Retry docs']],
+    ['cancelled after one', { state: 'cancelled', files: 40, filesDone: 1, failed: 1, retry: true }, 'Cancelled after 1 file', false, ['Retry docs', 'Details docs']],
+    ['done', { state: 'done', files: 340, filesDone: 340, size: 40_000_000 }, 'Done, 340 files, 40.0 MB', false, []],
+    ['done, one file', { state: 'done', files: 1, filesDone: 1, size: 5 }, 'Done, 1 file, 5 bytes', false, []],
+    ['done, with links', { state: 'done', files: 3, filesDone: 3, size: 5, links: 2 }, 'Done, 3 files, 5 bytes, 2 links skipped', false, ['Details docs']],
+    ['done, with one link', { state: 'done', files: 3, filesDone: 3, size: 5, links: 1 }, 'Done, 3 files, 5 bytes, 1 link skipped', false, ['Details docs']],
+    ['done, with links and others', { state: 'done', files: 4, filesDone: 3, size: 5, links: 2, skipped: 1 }, 'Done, 3 files, 5 bytes, 3 items skipped', false, ['Details docs']],
+    ['done, with one other', { state: 'done', files: 4, filesDone: 3, size: 5, skipped: 1 }, 'Done, 3 files, 5 bytes, 1 item skipped', false, ['Details docs']],
+    ['partly failed', { state: 'partly', files: 340, filesDone: 338, failed: 2, retry: true }, '338 of 340 files copied, 2 failed', false, ['Retry docs', 'Details docs']],
+    ['skipped', { state: 'skipped', skipped: 1 }, 'Skipped', false, []],
+    ['failed itself', { state: 'failed', reason: "you don't have permission", failed: 1, retry: true }, "Failed: you don't have permission", false, ['Retry docs']],
+    ['failed on the way', { state: 'failed', reason: 'the connection was lost', files: 9, filesDone: 2, failed: 1, retry: true }, 'Failed: the connection was lost', false, ['Retry docs', 'Details docs']],
+    ['with the new file of one in it left', { state: 'partly', files: 2, filesDone: 1, failed: 1, part: PART, partOf: 'big.iso', whole: true, unsure: true, retry: true },
+      `1 of 2 files copied, 1 failed. The new file is there as “big.iso” or still as “${PART}”.`, false, ['Retry docs', 'Details docs']],
+  ])('of a folder: %s', async (_state, r, text, bar, names) => {
+    await show([folder(r)], RUNNING)
+    const [item] = items()
+    expect(item.querySelector('.sftp-transfers__state')!.textContent).toBe(text)
+    const progress = item.querySelector('progress')
+    expect(progress !== null).toBe(bar)
+    if (progress) expect(progress.hasAttribute('value')).toBe(!r.reading)
+    expect(buttons(item)).toEqual(names)
+  })
+
+  it('opens the details of its folder', async () => {
+    await show([folder({ id: 7, state: 'partly', files: 2, filesDone: 1, failed: 1, retry: true })], { failed: 1, retry: 1 })
+    expect(button('Details docs').textContent).toBe('Details…')
+    await press('Details docs')
+    expect(details.mock.calls).toEqual([[7, 'docs']])
   })
 
   it('has its kind in words, the full source path and the filled part of the bar', async () => {

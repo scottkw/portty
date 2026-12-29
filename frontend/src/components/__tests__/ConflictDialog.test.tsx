@@ -9,7 +9,7 @@ import { shownDate } from '../../lib/fileList'
 import { ConflictDialog } from '../ConflictDialog'
 
 const conflict = (c: Partial<SFTPConflict>): SFTPConflict => ({
-  id: 1, case: 'file', name: 'report.pdf', new: 'report.pdf', folder: 'docs', keepBoth: 'report 2.pdf',
+  id: 1, case: 'file', all: false, name: 'report.pdf', new: 'report.pdf', folder: 'docs', keepBoth: 'report 2.pdf',
   now: { size: 4000, time: 1_700_000_000 }, then: { size: 5_200_000, time: 1_760_000_000 },
   sameName: false, link: '', owner: false, gap: '', ...c,
 })
@@ -54,7 +54,7 @@ const CASES: [string, Partial<SFTPConflict>, string[], string[]][] = [
   ['on a link', { case: 'link' },
     ["A link has this name, and Portty can't replace it. Keep Both saves the new one as “report 2.pdf”."], ['Cancel', 'Skip', 'Keep Both']],
   ['on a pipe', { case: 'other' },
-    ["Something that is no file and no folder has this name, and Portty can't replace it. Keep Both saves the new one as “report 2.pdf”."], ['Cancel', 'Skip', 'Keep Both']],
+    ["Something other than a file or folder has this name, so Portty can't replace it. Keep Both saves the new one as “report 2.pdf”."], ['Cancel', 'Skip', 'Keep Both']],
   ['a name that differs in capitals', { name: 'Report.pdf', sameName: true },
     [FACTS, KEEP, 'This disk treats “report.pdf” and “Report.pdf” as the same name.'], ['Cancel', 'Skip', 'Keep Both', 'Replace']],
   ['a link on the server', { link: '/srv/real.pdf' },
@@ -92,7 +92,21 @@ describe('ConflictDialog', () => {
     await click('Merge')
     await show({ gap: 'x' })
     await click('Replace Anyway')
-    expect(answer.mock.calls).toEqual([['cancel'], ['skip'], ['keep_both'], ['replace'], ['merge'], ['replace']])
+    expect(answer.mock.calls).toEqual(['cancel', 'skip', 'keep_both', 'replace', 'merge', 'replace'].map((a) => [a, false]))
+  })
+
+  it.each(CASES)('%s: has Apply to all when it is offered, off', async (_name, c) => {
+    await show(c)
+    expect(dialog().querySelector('input')).toBeNull()
+    await show({ ...c, all: true })
+    const check = dialog().querySelector<HTMLInputElement>('.settings-check input[type="checkbox"]')!
+    expect(check.closest('label')!.textContent).toBe('Apply to all')
+    expect(check.checked).toBe(false)
+    await act(async () => { check.click() })
+    await click('Keep Both')
+    await act(async () => { check.click() })
+    await click('Skip')
+    expect(answer.mock.calls).toEqual([['keep_both', true], ['skip', false]])
   })
 
   it('answers only once to a double-click, and never to a held key', async () => {
@@ -107,7 +121,7 @@ describe('ConflictDialog', () => {
   it('cancels with Esc', async () => {
     await show({})
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
-    expect(answer.mock.calls).toEqual([['cancel']])
+    expect(answer.mock.calls).toEqual([['cancel', false]])
   })
 
   it('shows names as plain text', async () => {

@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
-import type { SavedConnection, SessionInfo, SFTPConflict, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SessionInfo, SFTPConflict, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({
   TerminalPanel: (p: { sessionId: string }) =>
@@ -312,18 +312,21 @@ describe('App: the transfers of an SFTP tab', () => {
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
   const press = (name: string) => click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === name)!)
   const conflict = (id: number, name: string): SFTPConflict => ({
-    id, case: 'file', name, new: name, folder: 'me', keepBoth: `${name} 2`, now: { size: 1, time: 1 }, then: { size: 2, time: 2 },
+    id, case: 'file', all: false, name, new: name, folder: 'me', keepBoth: `${name} 2`, now: { size: 1, time: 1 }, then: { size: 2, time: 2 },
     sameName: false, link: '', owner: false, gap: '',
   })
-  const withAnswers = () => {
+  const withAnswers = (f2: Partial<SFTPTransfer> = {}) => {
     const answers: unknown[][] = []
     const starts: unknown[][] = []
+    const asked: unknown[][] = []
     const f = fake({
       AnswerSFTPConflict: (...args: unknown[]) => { answers.push(args) },
       StartSFTPTransfers: (...args: unknown[]) => { starts.push(args); return { code: '', reason: '', name: '' } },
-      SFTPTransfers: () => [{ id: 1, kind: 'upload', name: 'notes.txt', from: '~/notes.txt', state: 'running', bytes: 30, size: 100, speed: 9, reason: '', part: '', whole: false, unsure: false, retry: false }],
+      SFTPTransfers: () => [{ id: 1, kind: 'upload', name: 'notes.txt', from: '~/notes.txt', state: 'running', bytes: 30, size: 100, speed: 9, reason: '', part: '', whole: false, unsure: false, retry: false,
+        folder: true, reading: false, files: 3, filesDone: 1, failed: 0, links: 0, skipped: 0, partOf: '', ...f2 }],
+      SFTPTransferDetails: (...args: unknown[]) => { asked.push(args); return { failed: [{ path: 'sub/a', reason: 'the disk is full' }], skipped: [], moreFailed: 0, moreSkipped: 0 } },
     })
-    return { ...f, answers, starts }
+    return { ...f, answers, starts, asked }
   }
 
   it('goes from the button to the row and the line under the tab', async () => {
@@ -376,6 +379,33 @@ describe('App: the transfers of an SFTP tab', () => {
     expect(tabs()[0].textContent).toBe('shop')
     expect(dialog()!.textContent).toContain('“a.txt” already exists')
     expect(f.answers).toEqual([])
+  })
+
+  it('passes Apply to all on', async () => {
+    const f = withAnswers()
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({ conflict: { ...conflict(3, 'a.txt'), all: true } })
+    await click(dialog()!.querySelector<HTMLElement>('input[type="checkbox"]')!)
+    await press('Replace')
+    expect(f.answers).toEqual([['sftp-1', 3, 'replace', true]])
+    await tell({ conflict: { ...conflict(4, 'b.txt'), all: true } })
+    expect(dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false)
+  })
+
+  it('opens the details of a folder, and holds a question back until they are closed', async () => {
+    const f = withAnswers({ name: 'docs', state: 'partly', failed: 1, retry: true })
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await tell({ transfers: totals({ rows: 1, failed: 1, retry: 1 }) })
+    await click(document.querySelector<HTMLElement>('[aria-label="Details docs"]')!)
+    expect(f.asked).toEqual([['sftp-1', 1]])
+    expect(dialog()!.textContent).toContain("“docs”: What Wasn't Copied")
+    expect(dialog()!.textContent).toContain('sub/a')
+    await tell({ transfers: totals({ rows: 1, failed: 1, retry: 1 }), conflict: conflict(3, 'a.txt') })
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    await press('Close')
+    expect(dialog()!.textContent).toContain('“a.txt” already exists')
   })
 
   it('shows one dialog at a time', async () => {
