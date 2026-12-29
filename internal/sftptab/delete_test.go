@@ -304,8 +304,8 @@ func TestDelete_Tree(t *testing.T) {
 	if r.State != RowDone || r.Name != "docs" || r.From != b.at("docs") || r.Of != 1 || r.Files != 15 || r.FilesDone != 15 || r.Failed != 0 || r.Retry {
 		t.Errorf("%+v", r)
 	}
-	left := []string{"stay/", "stay/file=6", "docs2/", "docs2/x=7", "alone=8", "more/", "more/y=9"}
-	has(t, b.dir, left...)
+	left := []string{"stay/", "stay/file=6", "docs2/", "docs2/x=7"}
+	has(t, b.dir, append([]string{"alone=8", "more/", "more/y=9"}, left...)...)
 	has(t, outside, "keep=k", "dir/", "dir/keep=k")
 
 	// The pane reads again, and several items are one row.
@@ -317,7 +317,7 @@ func TestDelete_Tree(t *testing.T) {
 	if r = b.erase(t, "more", "alone"); r.State != RowDone || r.Name != "" || r.From != b.dir || r.Of != 2 || r.Files != 3 || r.FilesDone != 3 {
 		t.Errorf("%+v", r)
 	}
-	has(t, b.dir, left[:4]...)
+	has(t, b.dir, left...)
 
 	// A folder that is shown through a link: the real one's items go, and the link stays.
 	plant(t, b.dir, "way>stay", "stay/sub/z=1")
@@ -325,7 +325,7 @@ func TestDelete_Tree(t *testing.T) {
 	if r = b.erase(t, "sub"); r.State != RowDone || r.Files != 2 {
 		t.Errorf("%+v", r)
 	}
-	has(t, b.dir, append(left[:4:4], "way>stay")...)
+	has(t, b.dir, append(left, "way>stay")...)
 }
 
 func TestDelete_LinkItself(t *testing.T) {
@@ -626,6 +626,31 @@ func TestDelete_Refused(t *testing.T) {
 		})
 	}
 
+	// A folder that shows it once more somewhere inside goes, but for that.
+	t.Run("somewhere inside", func(t *testing.T) {
+		t.Parallel()
+		r := &realm{home: "/Users/me", tree: map[string]string{
+			"/Users": "folder", "/Users/me": "folder of mine", "/Users/me/a": "file", "/vol": "folder", "/vol/b": "file", "/vol/x": "folder",
+			"/vol/x/me": "folder of mine", "/vol/x/me/a": "file", "/vol/y": "folder", "/vol/y/me": "folder of another", "/vol/y/me/a": "file",
+		}}
+		d := fakeDesk(t, true, r.serve)
+		f := goServer(t, d.tab, Where{Typed: "/"})
+		if _, p := d.tab.CountDelete(f.ID, []int{find(t, f, "vol").ID}); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+		if c := d.counted(t); c.Items != 6 || c.Reason != errHome.Error() {
+			t.Errorf("%+v", c)
+		}
+		d.press(t)
+		d.over(t)
+		if row := d.erased(t); row.State != RowPartly || row.Failed != 3 || !slices.Contains(d.tab.Details(row.ID).Failed, Detail{"x/me", errHome.Error()}) {
+			t.Errorf("%+v", row)
+		}
+		if got, want := r.told(), []string{"Remove /vol/y/me/a", "Rmdir /vol/y/me", "Rmdir /vol/y", "Remove /vol/b"}; !slices.Equal(got, want) {
+			t.Errorf("told %q, want %q", got, want)
+		}
+	})
+
 	// Where the server doesn't say which folder is the home folder, or this one, none goes.
 	for name, c := range map[string]struct {
 		realm  *realm
@@ -633,7 +658,7 @@ func TestDelete_Refused(t *testing.T) {
 	}{
 		"no real paths":          {&realm{home: "/Users/me"}, "the server said “no real paths here”"},
 		"a home behind a link":   {&realm{home: "/way/me"}, "the server doesn't say where the folder really is"},
-		"a home that isn't told": {&realm{home: ""}, ""},
+		"a home that isn't told": {&realm{home: ""}, "the server doesn't say where the folder really is"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -644,7 +669,7 @@ func TestDelete_Refused(t *testing.T) {
 			c.realm.mute = name == "no real paths"
 			c.realm.mu.Unlock()
 			_, p := d.tab.CountDelete(f.ID, []int{find(t, f, "me").ID})
-			if c.reason != "" && (p.Code != "failed" || p.Reason != c.reason) {
+			if p.Code != "failed" || p.Reason != c.reason {
 				t.Errorf("%+v", p)
 			}
 			if got := c.realm.told(); got != nil {
@@ -668,7 +693,7 @@ func TestDelete_Refused(t *testing.T) {
 		r.mu.Unlock()
 		d.press(t)
 		d.over(t)
-		if row := d.erased(t); row.State != RowFailed || row.Reason != "it is your home folder, or it contains it" {
+		if row := d.erased(t); row.State != RowFailed || row.Reason != "it's your home folder, or your home folder is in it" {
 			t.Errorf("%+v", row)
 		}
 		if got := r.told(); got != nil {
@@ -710,10 +735,11 @@ func TestDelete_Refused(t *testing.T) {
 		}
 		d.press(t)
 		d.over(t)
-		if r := d.erased(t); r.State != RowPartly || r.FilesDone != 1 {
+		if r := d.erased(t); r.State != RowPartly || r.FilesDone != 2 {
 			t.Errorf("%+v", r)
 		}
-		if got := told.told(); !slices.Equal(got, []string{"Remove /T/ok"}) {
+		// Of a path the library takes the last name, which is one in this folder.
+		if got := told.told(); !slices.Equal(got, []string{"Remove /T/ok", "Remove /T/x"}) {
 			t.Errorf("told %q", got)
 		}
 	})
@@ -1037,7 +1063,7 @@ func TestDelete_CountMustMatch(t *testing.T) {
 // A delete, and transfers, renames and moves in or into the same folder.
 func TestDelete_WhileOthersRun(t *testing.T) {
 	t.Parallel()
-	const taken, writing = "something else has the name by now", "an upload is writing to it"
+	const taken = "something else has the name by now"
 	// start copies a name of the Mac's folder into the folder on show on the server, or into in there.
 	upload := func(t *testing.T, b *bench, name, in string) {
 		t.Helper()
@@ -1095,8 +1121,8 @@ func TestDelete_WhileOthersRun(t *testing.T) {
 		b.srv.release(t, "")
 		b.over(t)
 		has(t, b.dir)
-		if r := b.row(t, "docs"); r.State == RowDone || r.Failed == 0 && r.Reason == "" {
-			t.Errorf("it says nothing: %+v", b.tab.Transfers(0, 9))
+		if r := b.tab.Transfers(0, 9)[0]; r.Kind != RowDownload || r.State != RowPartly || r.Failed != 1 {
+			t.Errorf("%+v", r)
 		}
 		for _, line := range grown(t, b.from, false) { // what is there is whole
 			if line != "docs/" && line != "docs/a="+long {
@@ -1117,7 +1143,7 @@ func TestDelete_WhileOthersRun(t *testing.T) {
 		b.ask(t, "file")
 		b.press(t)
 		b.until(t, "refused", func() bool { return b.erased(t).State == RowFailed })
-		if r := b.erased(t); r.Reason != writing {
+		if r := b.erased(t); r.Reason != taken {
 			t.Errorf("%+v", r)
 		}
 		b.srv.hold(reqWrite, "nothing")

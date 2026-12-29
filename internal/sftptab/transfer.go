@@ -156,6 +156,11 @@ type transfer struct {
 	copied atomic.Int64
 	pace   []sample // the last speedOver
 	moved  time.Time
+	making string // the full path that it writes to, or did last
+
+	// A delete's own.
+	real  string                   // the real path of the folder that the selected items, the first pieces, are in
+	spare func(way []string) error // why the folder that way leads to must stay
 }
 
 // batch is what was started together.
@@ -251,6 +256,7 @@ type queue struct {
 	batch     *batch    // the last one
 	busy      int       // rows that hold a place
 	asking    *transfer // whose question is on show
+	count     *asked    // the open question of a delete
 	left      []leftover
 	received  map[string]map[string]bool // by side: the folders that got a file since the page heard of it
 	receiveAt map[string]time.Time       // when it did
@@ -363,20 +369,28 @@ func (t *Tab) start(rows []*transfer) Problem {
 	// Under this lock Unfinished counts, too: a count and a start can't cross.
 	t.tabs.mu.Lock()
 	defer t.tabs.mu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.enlist(rows)
+}
+
+// enlist is start; both locks are held.
+func (t *Tab) enlist(rows []*transfer) Problem {
 	if t.tabs.installing {
 		return Problem{Code: "installing", Reason: errInstalling.Error()}
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	q := &t.queue
 	if t.state.Link != LinkUp || q.closing {
 		return failed(errLost, "")
 	}
 	q.rows = slices.DeleteFunc(q.rows, func(r *transfer) bool {
-		return !r.unfinished() && !r.Retry && r.Part == ""
+		return !r.unfinished() && !r.Retry && r.Part == "" && (r.Kind != RowDelete || r.State == RowDone)
 	})
 	q.batch = newBatch()
 	for _, r := range rows {
+		if r.batch != nil { // a delete's, since its question
+			q.batch.given = r.batch.given
+		}
 		q.add(r)
 	}
 	t.next()
@@ -413,7 +427,7 @@ func (r *transfer) ready(i int) {
 // end gives r one of its last states.
 func (r *transfer) end(state string, why error) {
 	r.State, r.Speed, r.Reading, r.ask = state, 0, false, nil
-	r.Retry = state == RowFailed || state == RowCancelled || state == RowPartly
+	r.Retry = r.Kind != RowDelete && (state == RowFailed || state == RowCancelled || state == RowPartly)
 	if why != nil {
 		r.Reason = reason(why)
 	}
@@ -500,6 +514,8 @@ func (t *Tab) tell(s *State) {
 			sum.Done++
 		case r.State == RowFailed, r.State == RowPartly:
 			sum.Failed++
+		case r.Kind == RowDelete:
+			sum.Stopped++
 		}
 		if r.Retry {
 			sum.Retry++
@@ -516,6 +532,11 @@ func (t *Tab) tell(s *State) {
 	}
 	if q.asking != nil {
 		s.Conflict = &q.asking.ask.Conflict
+	}
+	s.Count = nil
+	if q.count != nil {
+		count := q.count.Count // the page's copy; this one goes on
+		s.Count = &count
 	}
 }
 
@@ -546,6 +567,9 @@ func (t *Tab) next() {
 // copy copies what isn't copied yet of r, or returns the question that has to be
 // answered first.
 func (t *Tab) copy(ctx context.Context, r *transfer, server remote) (*question, error) {
+	if r.Kind == RowDelete {
+		return nil, t.erase(ctx, r, server)
+	}
 	var src, dst place = serverPlace{remote: server, dir: path.Dir(r.from)}, serverPlace{remote: server, dir: r.to}
 	var err error
 	if r.Kind == RowUpload {
@@ -669,6 +693,8 @@ func (t *Tab) claim(r *transfer, to *view, name string) (undo func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	at, made := spot{to.dir, name}, r.batch.made
+	r.making = path.Join(to.dir, name)
+	t.queue.give(r.making, func(r *transfer) bool { return r.Kind == RowDelete })
 	if made[at] {
 		return func() {}
 	}
@@ -853,6 +879,9 @@ func (t *Tab) ended(r *transfer, server remote, ask *question, err error) {
 		r.end(RowSkipped, nil)
 	case err != nil:
 		r.end(RowFailed, err)
+	case r.Kind == RowDelete && r.FilesDone == 0 && r.Failed > 0:
+		r.end(RowFailed, nil)
+		r.Reason = r.cause()
 	case top.state == markFailed && r.FilesDone == 0:
 		r.end(RowFailed, nil)
 		r.Reason = top.why
@@ -1171,6 +1200,13 @@ func (t *Tab) tick(now time.Time) bool {
 			news = true
 		}
 	}
+	if c := q.count; c != nil && !c.Done {
+		more = true
+		if len(c.r.all)-c.Of != c.Items {
+			c.look()
+			news = true
+		}
+	}
 	if news {
 		t.changed()
 	}
@@ -1194,6 +1230,7 @@ func (t *Tab) stopTransfers() {
 	defer t.mu.Unlock()
 	t.queue.closing = true
 	t.queue.cancel(func(*transfer) bool { return true })
+	t.queue.stopCount()
 }
 
 // waitUntil waits until wait returns, but not beyond end.

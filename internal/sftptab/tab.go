@@ -305,6 +305,7 @@ func (t *Tab) over(again bool, err error) {
 	if t.state.Link == LinkUp {
 		t.server.letGo()
 		t.queue.drop()
+		t.queue.stopCount()
 	}
 	t.set(func(s *State) {
 		*s = s.ended(again, err)

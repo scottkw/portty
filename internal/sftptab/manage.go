@@ -276,7 +276,7 @@ func (p *pane) target(to Target, base *folder) (string, Problem) {
 }
 
 // give notes, before it happens, that the user gives this name to something in dir: no
-// earlier answer for all transfers may replace that.
+// earlier answer for all transfers may replace that, and no delete that was asked about before may take it.
 func (t *Tab) give(p *pane, dir, name string) {
 	if !usable(name) {
 		return
@@ -284,10 +284,23 @@ func (t *Tab) give(p *pane, dir, name string) {
 	full := p.side.join(dir, name)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for _, r := range t.queue.rows {
-		if r.unfinished() && !slices.Contains(r.batch.given, full) {
-			r.batch.given = append(r.batch.given, full)
+	t.queue.give(full, func(*transfer) bool { return true })
+}
+
+// give notes it for the rows that aren't over and the open question of a delete. Tab.mu is held.
+func (q *queue) give(full string, to func(*transfer) bool) {
+	note := func(b *batch) {
+		if !slices.Contains(b.given, full) {
+			b.given = append(b.given, full)
 		}
+	}
+	for _, r := range q.rows {
+		if r.unfinished() && to(r) {
+			note(r.batch)
+		}
+	}
+	if q.count != nil {
+		note(q.count.r.batch)
 	}
 }
 

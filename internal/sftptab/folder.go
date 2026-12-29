@@ -42,7 +42,7 @@ type mark uint8
 
 const (
 	markOpen    mark = iota // not reached
-	markCopied              // or a folder that is there
+	markCopied              // or a folder that is there; by a delete: deleted
 	markSkipped             // left out: a link, no file, or the user's answer
 	markBelow               // in a folder that was skipped
 	markFailed
@@ -56,6 +56,15 @@ func (r *transfer) count() {
 	r.Files, r.FilesDone, r.Failed, r.Links, r.Skipped, r.Size, r.done = 0, 0, 0, 0, 0, 0, 0
 	for i := range r.all {
 		p := &r.all[i]
+		if r.Kind == RowDelete {
+			switch r.Files++; p.state {
+			case markCopied:
+				r.FilesDone++
+			case markFailed:
+				r.Failed++
+			}
+			continue
+		}
 		switch {
 		case p.state == markFailed:
 			r.Failed++
@@ -76,6 +85,19 @@ func (r *transfer) count() {
 			r.Size = min(math.MaxInt64-p.size, r.Size) + p.size // a server can say anything
 		}
 	}
+}
+
+// cause is why a delete took nothing: the first reason that isn't about something else in
+// the folder. Tab.mu is held.
+func (r *transfer) cause() (why string) {
+	for i := range r.all {
+		if p := &r.all[i]; p.state == markFailed {
+			if why = p.why; why != errNotEmpty.Error() {
+				break
+			}
+		}
+	}
+	return why
 }
 
 // fail notes why piece i wasn't copied. Tab.mu is held.
@@ -121,8 +143,15 @@ func (t *Tab) walk(ctx context.Context, r *transfer, src place) error {
 				in.close()
 			}
 		}
-		items, err := list(ctx, src, way)
-		if err != nil && (i == 0 || stops(ctx, err)) {
+		var items []fs.FileInfo
+		var err error
+		if r.spare != nil {
+			err = r.spare(way)
+		}
+		if err == nil {
+			items, err = list(ctx, src, way)
+		}
+		if err != nil && (i == 0 && r.Kind != RowDelete || stops(ctx, err)) {
 			return err
 		}
 		t.mu.Lock()
@@ -163,7 +192,7 @@ func (r *transfer) grow(i int, items []fs.FileInfo) {
 			switch {
 			case !usable(p.name):
 				p.state, p.why = markFailed, reason(errName)
-			case p.kind == "link" || p.kind == "other":
+			case r.Kind != RowDelete && (p.kind == "link" || p.kind == "other"):
 				p.state = markSkipped
 			}
 			r.all = append(r.all, p)
@@ -434,7 +463,7 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 // maxDetails is how many lines of each kind Details gives.
 const maxDetails = 200
 
-// Details are what of a row wasn't copied.
+// Details are what of a row wasn't copied, or wasn't deleted.
 type Details struct {
 	Failed      []Detail `json:"failed"`
 	Skipped     []Detail `json:"skipped"`
@@ -488,7 +517,10 @@ func (t *Tab) Details(row int) Details {
 			continue
 		}
 		way := r.way(i, false)
-		at, _ := shown(strings.Join(way[min(1, len(way)-1):], "/"))
+		if r.Of < 2 { // else each begins with one of the selected items
+			way = way[min(1, len(way)-1):]
+		}
+		at, _ := shown(strings.Join(way, "/"))
 		if why != "" && len(left[i]) > 0 {
 			why += ". "
 		}
