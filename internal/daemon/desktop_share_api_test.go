@@ -44,6 +44,7 @@ type shareStreamHolder struct {
 	cancel context.CancelFunc
 	done   chan error
 	lines  chan DesktopShareLine
+	state  *DesktopShareLine // the last state line until has read
 
 	mu   sync.Mutex
 	seen []string // every line as the wire would carry it
@@ -73,13 +74,21 @@ func holdShareStream(t *testing.T, c *DaemonClient) *shareStreamHolder {
 	return s
 }
 
-// until reads lines until pred holds for one.
+// until reads lines until pred holds for one. The last state line read counts
+// too: a state can come just before its event, and an unchanged one isn't sent
+// again.
 func (s *shareStreamHolder) until(t *testing.T, within time.Duration, what string, pred func(DesktopShareLine) bool) DesktopShareLine {
 	t.Helper()
+	if s.state != nil && pred(*s.state) {
+		return *s.state
+	}
 	deadline := time.After(within)
 	for {
 		select {
 		case l := <-s.lines:
+			if l.Type == "state" {
+				s.state = &l
+			}
 			if pred(l) {
 				return l
 			}
