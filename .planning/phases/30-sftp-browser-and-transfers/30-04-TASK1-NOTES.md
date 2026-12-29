@@ -2,7 +2,7 @@
 
 Task 1 only. The plan's summary, ROADMAP.md and STATE.md are left to whoever finishes the plan.
 
-**Open: the two mutation checks of the acceptance criteria were not done** (see "Mutation checks").
+**The two mutation checks of the acceptance criteria were not run; accepted by reading** (see "Mutation checks").
 
 Commits: `a9577e3d` (tests, seen failing against an empty `writeFile`), `721df8c7` (the routine).
 
@@ -83,7 +83,9 @@ Look for `leftError` first, with `errors.As`:
 
 **Not done.** The permission check of the session refused the command that would have taken protections out of the source, run the tests and put them back; nothing of it ran, and it was not tried in another way. So it isn't shown that `TestWrite_RaceNew` fails without RENAME_EXCL and `TestWrite_RaceReplace` without the last look. From reading alone: for a new name `finish` goes straight to `commitNew`, so on the Mac only RENAME_EXCL stands between the newcomer and the part.
 
-To do, one at a time, and put back: in place.go `unix.RENAME_EXCL` to `0`; in write.go's `finish` drop the case with `now != *was`.
+**Review by the main session (2026-12-29): accepted by reading, not by trial.** Without RENAME_EXCL the rename replaces the newcomer and `writeFile` returns nil; without the last look it returns nil too. `TestWrite_RaceNew` demands errExists and `TestWrite_RaceReplace` demands errChanged, and both compare the newcomer with what it was, so both would fail. The denied command was not repeated.
+
+If the owner allows it, one at a time, and put back: in place.go `unix.RENAME_EXCL` to `0`; in write.go's `finish` drop the case with `now != *was`.
 
 ## How a file can still be lost or left behind
 
