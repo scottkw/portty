@@ -1,0 +1,674 @@
+// Portty 30 (SFTP-01, SFTP-02, SFTP-11): one pane by mouse, by keyboard and for VoiceOver
+// (30-UI-SPEC sections 2, 3 and 11). The bindings are fakes; drops, speech and the look are M-267's.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+
+import type { SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPWhere } from '../../wailsjs/go/main/App'
+
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn() }))
+vi.mock('../../wailsjs/go/main/App', () => ({ OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy }))
+import { SftpTab } from '../SftpTab'
+import { FilePane } from '../FilePane'
+
+const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
+  ({ id, name, exact: true, kind: 'file', size: 4000, time: 1_700_000_000, mode: 0o644, ...extra })
+const folder = (id: number, path: string, items: SFTPItem[], extra: Partial<SFTPFolder> = {}): SFTPFolder =>
+  ({ id, path, name: path.split('/').pop()!, items, more: false, unusable: 0, select: 0, missing: '', ...extra })
+const ok = (f: SFTPFolder): SFTPFolderResult => ({ folder: f, problem: { code: '', reason: '', name: '' } })
+const no = (code: string, name = '', reason = ''): SFTPFolderResult =>
+  ({ folder: folder(0, '', []), problem: { code, name, reason } as SFTPProblem })
+
+const SITES = item(1, 'Sites', { kind: 'folder' })
+const APPS = item(2, 'apps', { kind: 'folder' })
+const LINK = item(3, 'current', { kind: 'link' })
+const FILE2 = item(4, 'file2')
+const FILE10 = item(5, 'file10', { size: 0 })
+const HIDDEN = item(6, '.zshrc')
+const HOME = folder(100, '~', [FILE10, SITES, HIDDEN, FILE2, LINK, APPS], { name: 'me' })
+// In order: apps, Sites, current, file2, file10
+const EMPTY = folder(200, '~/apps', [])
+
+let root: Root
+let box: HTMLDivElement
+
+beforeEach(() => {
+  api.open.mockReset().mockImplementation(async () => ok(HOME))
+  api.targets.mockReset().mockResolvedValue({})
+  api.copy.mockReset().mockResolvedValue(undefined)
+  box = document.createElement('div')
+  document.body.appendChild(box)
+  root = createRoot(box)
+})
+afterEach(async () => {
+  await act(async () => { root.unmount() })
+  box.remove()
+  vi.useRealTimers()
+})
+
+const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
+async function show() {
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" active />) })
+  await settle()
+}
+const list = () => box.querySelector<HTMLElement>('[role="listbox"]')!
+const rows = () => Array.from(box.querySelectorAll<HTMLElement>('[role="option"]'))
+const names = () => rows().map((r) => r.querySelector('.sftp-row__name')!.textContent)
+const row = (name: string) => rows().find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
+const chosen = () => rows().filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.querySelector('.sftp-row__name')!.textContent)
+const current = () => {
+  const id = list().getAttribute('aria-activedescendant')
+  return id ? document.getElementById(id)?.querySelector('.sftp-row__name')?.textContent : undefined
+}
+const status = () => box.querySelector('.sftp-status')!.textContent
+const message = () => box.querySelector('.banner--warning .banner__message')?.textContent
+const field = () => box.querySelector<HTMLInputElement>('input[aria-label="Folder on This Mac"]')!
+const button = (name: string) => box.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!
+const wheres = () => api.open.mock.calls.map((c) => c[2] as SFTPWhere)
+const lastWhere = () => wheres().pop()
+const where = (w: Partial<SFTPWhere>): SFTPWhere => ({ typed: '', up: false, item: 0, folder: 0, ...w })
+
+/** Presses a key where the focus is; true when the pane took it. */
+async function press(key: string, mods: KeyboardEventInit = {}, target: Element = document.activeElement!): Promise<boolean> {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods })
+  await act(async () => { target.dispatchEvent(e) })
+  await settle()
+  return e.defaultPrevented
+}
+const cmd = { metaKey: true }
+const shift = { shiftKey: true }
+async function click(el: Element, mods: MouseEventInit = {}) {
+  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...mods })) })
+  await settle()
+}
+async function doubleClick(el: Element) {
+  await click(el)
+  await act(async () => { el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })) })
+  await settle()
+}
+const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+/** Label, then the shortcut; "-" where a separator is. */
+const menu = () => Array.from(document.querySelectorAll<HTMLElement>('.context-menu > *'), (n) =>
+  n.getAttribute('role') === 'separator' ? '-' : [n.querySelector('.desktop-menu__text')!.textContent, n.querySelector('.desktop-menu__hint')?.textContent].filter(Boolean).join(' '))
+async function rightClick(el: Element) {
+  await act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) })
+}
+async function choose(label: string) {
+  await click(menuItems().find((i) => i.querySelector('.desktop-menu__text')!.textContent === label)!)
+}
+async function type(text: string) {
+  await act(async () => {
+    field().focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text)
+    field().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+describe('FilePane: what it shows', () => {
+  it('shows the folder with its columns, and the counts', async () => {
+    await show()
+    expect(api.open.mock.calls).toEqual([['sftp-1', 'mac', where({})]])
+    expect(names()).toEqual(['apps', 'Sites', 'current', 'file2', 'file10'])
+    expect(field().value).toBe('~')
+    expect(row('file2').querySelector('.sftp-col--size')!.textContent).toBe('4 KB')
+    expect(row('file10').querySelector('.sftp-col--size')!.textContent).toBe('0 bytes')
+    expect(row('Sites').querySelector('.sftp-col--size')!.textContent).toBe('—')
+    expect(row('current').querySelector('.sftp-col--size')!.textContent).toBe('—')
+    expect(row('file2').querySelector('.sftp-col--modified')!.textContent)
+      .toBe(new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(1_700_000_000_000))
+    expect(status()).toBe('5 items, 1 hidden')
+    await click(row('file2'))
+    expect(status()).toBe('1 of 5 selected')
+    expect(box.querySelector('.sftp-pane')!.textContent).toContain('This Mac')
+  })
+
+  it('counts one item as one', async () => {
+    api.open.mockResolvedValue(ok(folder(1, '~', [FILE2])))
+    await show()
+    expect(status()).toBe('1 item')
+  })
+
+  it('sorts by a column header, and says so', async () => {
+    await show()
+    expect(button('Sort by name, ascending').textContent).toBe('Name')
+    await click(button('Sort by name, ascending'))
+    expect(names()).toEqual(['Sites', 'apps', 'file10', 'file2', 'current'])
+    await click(button('Sort by size'))
+    expect(button('Sort by size, descending')).not.toBeNull()
+    expect(names()).toEqual(['apps', 'Sites', 'file2', 'file10', 'current'])
+    await click(button('Sort by modified'))
+    expect(button('Sort by modified, descending')).not.toBeNull()
+    await click(button('Sort by name'))
+    expect(button('Sort by name, ascending')).not.toBeNull()
+  })
+
+  it('says when a folder is empty, or has only hidden items', async () => {
+    api.open.mockResolvedValue(ok(EMPTY))
+    await show()
+    expect(box.textContent).toContain('This folder is empty.')
+    expect(status()).toBe('0 items')
+
+    api.open.mockResolvedValue(ok(folder(201, '~/dots', [HIDDEN])))
+    await press('r', cmd)
+    expect(box.textContent).toContain('This folder has only hidden items.')
+    await click(Array.from(box.querySelectorAll('button')).find((b) => b.textContent === 'Show Hidden Files')!)
+    expect(names()).toEqual(['.zshrc'])
+  })
+
+  it('shows names as text, never as HTML', async () => {
+    const evil = '<img src=x onerror="window.hacked=1">'
+    api.open.mockResolvedValue(ok(folder(1, `~/${evil}`, [item(9, evil)], { name: evil })))
+    await show()
+    expect(names()).toEqual([evil])
+    expect(box.querySelector('img')).toBeNull()
+    api.open.mockResolvedValue(no('failed', evil, 'you don\'t have permission'))
+    await press('r', cmd)
+    expect(message()).toContain(evil)
+    expect(box.querySelector('img')).toBeNull()
+  })
+
+  it('says that a name can’t be shown, and doesn’t copy its path', async () => {
+    api.open.mockResolvedValue(ok(folder(1, '~', [item(9, 'a\\nb', { exact: false })])))
+    await show()
+    expect(row('a\\nb').title).toBe("This name has characters that can't be shown.")
+    expect(row('a\\nb').getAttribute('aria-label')).toMatch(/^a\\nb, this name has characters that can't be shown, 4 KB, modified /)
+    await rightClick(row('a\\nb'))
+    expect(menuItems()[0].getAttribute('aria-disabled')).toBe('true')
+    expect(menuItems()[0].title).toBe("This name has characters that can't be shown.")
+    await press('Escape')
+    await press('c', cmd, list())
+    expect(api.copy).not.toHaveBeenCalled()
+  })
+
+  it('draws a part of 10,000 rows and counts them all', async () => {
+    const many = Array.from({ length: 10_000 }, (_, i) => item(i + 1, `f${i}`))
+    api.open.mockResolvedValue(ok(folder(20_000, '~', many, { more: true })))
+    await show()
+    expect(rows().length).toBeLessThan(80)
+    expect(status()).toBe(`${(10_000).toLocaleString()} items shown`)
+    expect(message()).toBe('This folder has more than 10,000 items. Only the first 10,000 are shown.')
+    await press('End')
+    expect(current()).toBe('f9999')
+    const last = row('f9999')
+    expect([last.getAttribute('aria-posinset'), last.getAttribute('aria-setsize')]).toEqual(['10000', '10000'])
+  })
+})
+
+describe('FilePane: the mouse', () => {
+  it('selects one, adds and removes with ⌘, takes a range with ⇧, and nothing on free space', async () => {
+    await show()
+    await click(row('Sites'))
+    expect(chosen()).toEqual(['Sites'])
+    expect(document.activeElement).toBe(list())
+    await click(row('file2'), cmd)
+    expect(chosen()).toEqual(['Sites', 'file2'])
+    await click(row('Sites'), cmd)
+    expect(chosen()).toEqual(['file2'])
+    await click(row('apps'))
+    await click(row('current'), shift)
+    expect(chosen()).toEqual(['apps', 'Sites', 'current'])
+    await click(row('Sites'), shift) // still from the last plain click
+    expect(chosen()).toEqual(['apps', 'Sites'])
+    await click(list())
+    expect(chosen()).toEqual([])
+  })
+
+  it('opens a folder with a double-click and only selects a file', async () => {
+    await show()
+    await doubleClick(row('file2'))
+    expect(api.open).toHaveBeenCalledTimes(1)
+    expect(chosen()).toEqual(['file2'])
+    api.open.mockResolvedValue(ok(EMPTY))
+    await doubleClick(row('apps'))
+    expect(lastWhere()).toEqual(where({ item: APPS.id, folder: HOME.id }))
+    expect(field().value).toBe('~/apps')
+    expect(document.activeElement).toBe(list())
+    expect(box.querySelector('[aria-live="polite"]')!.textContent).toBe('apps, 0 items')
+  })
+
+  it('goes up with the button and selects the folder it came from', async () => {
+    api.open.mockResolvedValue(ok(EMPTY))
+    await show()
+    api.open.mockResolvedValue(ok({ ...HOME, select: APPS.id }))
+    expect(button('Enclosing Folder').title).toBe('Enclosing Folder')
+    await click(button('Enclosing Folder'))
+    expect(lastWhere()).toEqual(where({ up: true, folder: EMPTY.id }))
+    expect(chosen()).toEqual(['apps'])
+    expect(document.activeElement).toBe(list())
+
+    api.open.mockResolvedValue(ok(folder(300, '/', [SITES], { name: '/' })))
+    await click(button('Enclosing Folder'))
+    expect(button('Enclosing Folder').getAttribute('aria-disabled')).toBe('true')
+    const calls = api.open.mock.calls.length
+    await click(button('Enclosing Folder'))
+    expect(api.open).toHaveBeenCalledTimes(calls)
+  })
+})
+
+describe('FilePane: keys in the list', () => {
+  it('moves and extends the selection', async () => {
+    await show()
+    expect(document.activeElement).toBe(list())
+    expect(current()).toBeUndefined()
+    expect(await press('ArrowDown')).toBe(true)
+    expect([chosen(), current()]).toEqual([['apps'], 'apps'])
+    await press('ArrowDown', shift)
+    await press('ArrowDown', shift)
+    expect([chosen(), current()]).toEqual([['apps', 'Sites', 'current'], 'current'])
+    await press('ArrowUp', shift)
+    expect(chosen()).toEqual(['apps', 'Sites'])
+    await press('ArrowDown')
+    expect(chosen()).toEqual(['current'])
+    await press('End')
+    expect(chosen()).toEqual(['file10'])
+    await press('Home', shift)
+    expect([chosen(), current()]).toEqual([['apps', 'Sites', 'current', 'file2', 'file10'], 'apps'])
+    await press('Home')
+    expect(chosen()).toEqual(['apps'])
+    await press('PageDown')
+    expect(chosen()).not.toEqual(['apps'])
+    await press('PageUp')
+    expect(chosen()).toEqual(['apps'])
+    await press('PageDown', shift)
+    expect(chosen()[0]).toBe('apps')
+    expect(chosen().length).toBeGreaterThan(1)
+    await press('a', cmd)
+    expect(status()).toBe('5 of 5 selected')
+  })
+
+  it('starts at the last row with ↑', async () => {
+    await show()
+    await press('ArrowUp')
+    expect(chosen()).toEqual(['file10'])
+  })
+
+  it('opens with ⌘↓ and ⌘O, and goes up with ⌘↑', async () => {
+    await show()
+    await click(row('Sites'))
+    await press('ArrowDown', cmd)
+    expect(lastWhere()).toEqual(where({ item: SITES.id, folder: HOME.id }))
+    await click(row('current'))
+    await press('o', cmd)
+    expect(lastWhere()).toEqual(where({ item: LINK.id, folder: HOME.id }))
+    await press('ArrowUp', cmd)
+    expect(lastWhere()).toEqual(where({ up: true, folder: HOME.id }))
+    // On a file, or on several items, there is nothing to open.
+    const calls = api.open.mock.calls.length
+    await click(row('file2'))
+    expect(await press('o', cmd)).toBe(true)
+    await press('ArrowDown', cmd)
+    await click(row('apps'))
+    await click(row('Sites'), cmd)
+    await press('o', cmd)
+    // A held key doesn't walk down the tree.
+    await click(row('apps'))
+    await press('o', { ...cmd, repeat: true })
+    expect(api.open).toHaveBeenCalledTimes(calls)
+  })
+
+  it('reads again with ⌘R, switches hidden files with ⇧⌘. and goes to the path with ⇧⌘G', async () => {
+    await show()
+    expect(await press('r', cmd)).toBe(true)
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    expect(await press('.', { ...cmd, ...shift })).toBe(true)
+    expect(names()).toContain('.zshrc')
+    expect(status()).toBe('6 items')
+    await press('.', { ...cmd, ...shift })
+    expect(names()).not.toContain('.zshrc')
+    expect(await press('g', { ...cmd, ...shift })).toBe(true)
+    expect(document.activeElement).toBe(field())
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 1])
+  })
+
+  it('copies the paths of the selection in the order shown', async () => {
+    await show()
+    await press('c', cmd)
+    expect(api.copy).not.toHaveBeenCalled()
+    await click(row('file10'))
+    await click(row('apps'), cmd)
+    expect(await press('c', cmd)).toBe(true)
+    expect(api.copy).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [APPS.id, FILE10.id])
+    api.copy.mockRejectedValue(new Error('it\'s no longer there'))
+    await press('c', cmd)
+    expect(message()).toBe("Couldn't copy the paths: it's no longer there.")
+  })
+
+  it('finds a name by its first letters within one second', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    await show()
+    await press('f')
+    expect(chosen()).toEqual(['file2'])
+    for (const k of 'ile1') await press(k)
+    expect(chosen()).toEqual(['file10'])
+    await press('z')
+    expect(chosen()).toEqual(['file10']) // no match: nothing moves
+    vi.setSystemTime(Date.now() + 1100)
+    await press('S', shift)
+    expect(chosen()).toEqual(['Sites'])
+  })
+
+  it('takes Space and Esc so that nothing scrolls or leaves full screen, and does nothing with them', async () => {
+    await show()
+    await click(row('file2'))
+    expect(await press(' ')).toBe(true)
+    expect(await press('Escape')).toBe(true)
+    expect(chosen()).toEqual(['file2'])
+  })
+
+  it('leaves every key alone that has no meaning here', async () => {
+    await show()
+    await click(row('file2'))
+    const calls = api.open.mock.calls.length
+    for (const [key, mods] of [
+      ['Enter', {}], ['Tab', {}], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd], ['v', cmd], ['x', cmd], ['z', cmd], ['z', { ...cmd, ...shift }],
+      ['t', cmd], ['w', cmd], [',', cmd], ['h', cmd], ['q', cmd], ['m', cmd], ['s', { ...cmd, ctrlKey: true }], ['f', { ...cmd, ctrlKey: true }],
+      ['v', { ...cmd, ...shift, altKey: true }], ['Backspace', cmd], ['Backspace', {}], ['n', { ...cmd, ...shift }], ['i', cmd], ['a', { ctrlKey: true }],
+      ['c', { ...cmd, ...shift }], ['r', { ...cmd, ...shift }], ['a', { ...cmd, altKey: true }],
+    ] as [string, KeyboardEventInit][]) {
+      expect([key, mods, await press(key, mods)]).toEqual([key, mods, false])
+    }
+    expect(chosen()).toEqual(['file2'])
+    expect(api.open).toHaveBeenCalledTimes(calls)
+    expect(api.copy).not.toHaveBeenCalled()
+  })
+
+  it('leaves the keys of the path field to the field', async () => {
+    await show()
+    field().focus()
+    for (const [key, mods] of [['a', cmd], ['c', cmd], ['ArrowDown', {}], ['f', {}], [' ', {}]] as [string, KeyboardEventInit][]) {
+      expect(await press(key, mods)).toBe(false)
+    }
+    expect(chosen()).toEqual([])
+  })
+})
+
+describe('FilePane: the path', () => {
+  it('goes to a typed path with Return, from the folder shown', async () => {
+    await show()
+    await act(async () => { field().focus() })
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 1])
+    api.open.mockResolvedValue(ok(folder(300, '~/Sites', [FILE2], { select: FILE2.id })))
+    await type('Sites/file2')
+    await press('Enter')
+    expect(lastWhere()).toEqual(where({ typed: 'Sites/file2', folder: HOME.id }))
+    expect(field().value).toBe('~/Sites')
+    expect(field().title).toBe('~/Sites')
+    expect(chosen()).toEqual(['file2'])
+    expect(document.activeElement).toBe(list())
+  })
+
+  it('puts the path back with Esc and when the field is left', async () => {
+    await show()
+    await type('/nope')
+    expect(await press('Escape')).toBe(true)
+    expect(field().value).toBe('~')
+    expect(document.activeElement).toBe(list())
+    await type('/nope')
+    await act(async () => { field().blur() })
+    expect(field().value).toBe('~')
+    // Return on what is there already only goes back to the list.
+    await act(async () => { field().focus() })
+    await press('Enter')
+    expect(document.activeElement).toBe(list())
+    expect(api.open).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps what was typed when there is no such folder', async () => {
+    await show()
+    api.open.mockResolvedValue(no('no_folder', '~/nope'))
+    await type('~/nope')
+    await press('Enter')
+    expect(message()).toBe('There is no folder “~/nope”.')
+    expect(field().value).toBe('~/nope')
+    expect(document.activeElement).toBe(field())
+    expect(names()).toContain('Sites')
+  })
+})
+
+describe('FilePane: messages', () => {
+  it.each([
+    [no('failed', 'Sites', "you don't have permission"), "Couldn't open “Sites”: you don't have permission."],
+    [no('failed', '', "it's no longer there"), "Couldn't open “Sites”: it's no longer there."],
+    [no('private', 'Documents'), "macOS doesn't let Portty see “Documents”. Allow it in System Settings, Privacy & Security, Files and Folders."],
+    [no('broken_link', 'current'), "“current” points to something that isn't there."],
+  ])('says why a folder stays shut (%#)', async (answer, text) => {
+    await show()
+    api.open.mockResolvedValue(answer)
+    await doubleClick(row('Sites'))
+    expect(message()).toBe(text)
+    expect(box.querySelector('.banner--warning')!.getAttribute('role')).toBe('status')
+    expect(field().value).toBe('~')
+    expect(names()).toContain('Sites')
+    expect(document.activeElement).toBe(list())
+    await click(button('Dismiss'))
+    expect(message()).toBeUndefined()
+    expect(document.activeElement).toBe(list())
+  })
+
+  it('goes away with the next thing that works', async () => {
+    await show()
+    api.open.mockResolvedValue(no('failed', 'Sites', 'x'))
+    await doubleClick(row('Sites'))
+    api.open.mockResolvedValue(ok(EMPTY))
+    await doubleClick(row('apps'))
+    expect(message()).toBeUndefined()
+  })
+
+  it('says that the folder shown is gone, and that names were left out', async () => {
+    api.open.mockResolvedValue(ok({ ...HOME, missing: '~/shop' }))
+    await show()
+    expect(message()).toBe('“~/shop” is no longer there, so this shows your home folder.')
+    api.open.mockResolvedValue(ok({ ...HOME, unusable: 2 }))
+    await press('r', cmd)
+    expect(message()).toBe("2 items have names Portty can't use, so they aren't shown.")
+    api.open.mockResolvedValue(ok({ ...HOME, unusable: 1 }))
+    await press('r', cmd)
+    expect(message()).toBe("1 item has a name Portty can't use, so it isn't shown.")
+  })
+
+  it('offers Try Again when not even home opens', async () => {
+    api.open.mockResolvedValue(no('failed', 'me', "you don't have permission"))
+    await show()
+    expect(box.querySelector('h2')!.textContent).toBe("Couldn't Open the Folder")
+    expect(box.textContent).toContain("You don't have permission.")
+    api.open.mockResolvedValue(ok(HOME))
+    await click(Array.from(box.querySelectorAll('button')).find((b) => b.textContent === 'Try Again')!)
+    expect(lastWhere()).toEqual(where({}))
+    expect(names()).toContain('Sites')
+    expect(box.querySelector('h2')).toBeNull()
+    expect(document.activeElement).toBe(list())
+  })
+})
+
+describe('FilePane: a folder that takes its time', () => {
+  /** Makes the next read wait until the returned function is called. */
+  function hold() {
+    let answer!: (r: SFTPFolderResult) => void
+    api.open.mockImplementationOnce(() => new Promise((r) => { answer = r }))
+    return async (r: SFTPFolderResult) => { await act(async () => { answer(r) }); await settle() }
+  }
+  const wait = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms) }) }
+
+  it('dims after 300 ms, shows where it goes and stops responding', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await show()
+    const answer = hold()
+    await doubleClick(row('Sites'))
+    expect(field().value).toBe('~/Sites')
+    await wait(299)
+    expect(status()).toBe('1 of 5 selected')
+    await wait(1)
+    expect(status()).toBe('Loading…')
+    expect(list().getAttribute('aria-busy')).toBe('true')
+    await click(row('file2'))
+    await press('ArrowDown')
+    await press('a', cmd)
+    expect(chosen()).toEqual(['Sites'])
+    await answer(ok(EMPTY))
+    expect(list().getAttribute('aria-busy')).toBeNull()
+    expect(status()).toBe('0 items')
+  })
+
+  it.each([
+    ['Esc', () => press('Escape')],
+    ['⌘↑', () => press('ArrowUp', cmd)],
+    ['Up', () => click(button('Enclosing Folder'))],
+  ])('is cancelled by %s, and a late answer changes nothing', async (_name, cancel) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await show()
+    const answer = hold()
+    await doubleClick(row('Sites'))
+    await wait(300)
+    await cancel()
+    // Reading the folder on show again is what makes the app let go of the other one.
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    expect(status()).toBe('1 of 5 selected')
+    expect(field().value).toBe('~')
+    await answer(ok(EMPTY))
+    expect(field().value).toBe('~')
+    await click(row('file2'))
+    expect(chosen()).toEqual(['file2'])
+  })
+
+  it('goes to another path meanwhile', async () => {
+    await show()
+    const answer = hold()
+    await doubleClick(row('Sites'))
+    api.open.mockResolvedValue(ok(EMPTY))
+    await type('~/apps')
+    await press('Enter')
+    expect(field().value).toBe('~/apps')
+    await answer(ok(folder(300, '~/Sites', [])))
+    expect(field().value).toBe('~/apps')
+  })
+
+  it('leaves the first folder for home with Esc', async () => {
+    const answer = hold()
+    await show()
+    await press('Escape')
+    expect(lastWhere()).toEqual(where({ typed: '~' }))
+    expect(names()).toContain('Sites')
+    await answer(ok(EMPTY))
+    expect(names()).toContain('Sites')
+  })
+
+  it('reads again when the window gets the focus, but never twice at once', async () => {
+    await show()
+    const focus = async () => { await act(async () => { window.dispatchEvent(new Event('focus')) }); await settle() }
+    const answer = hold()
+    await focus()
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    await focus()
+    await press('r', cmd)
+    expect(api.open).toHaveBeenCalledTimes(2)
+    await answer(ok(HOME))
+    await focus()
+    expect(api.open).toHaveBeenCalledTimes(3)
+    // It doesn't cut a folder short that is being opened.
+    const opened = hold()
+    await doubleClick(row('Sites'))
+    await focus()
+    await doubleClick(row('Sites'))
+    expect(api.open).toHaveBeenCalledTimes(4)
+    await opened(ok(EMPTY))
+    expect(field().value).toBe('~/apps')
+  })
+
+  it('keeps the selection and the place over a re-read', async () => {
+    await show()
+    await click(row('file2'))
+    await click(row('Sites'), cmd)
+    const top = list().scrollTop
+    api.open.mockResolvedValue(ok({ ...HOME, items: HOME.items.filter((i) => i.id !== SITES.id) }))
+    await press('r', cmd)
+    expect(chosen()).toEqual(['file2'])
+    expect(list().scrollTop).toBe(top)
+    expect(box.querySelector('[aria-live="polite"]')!.textContent).toBe('me, 5 items') // said once, at the start
+  })
+})
+
+describe('FilePane: menus', () => {
+  it.each([
+    ['apps', ['Open ⌘O', '-', 'Copy Path ⌘C']],
+    ['file2', ['Copy Path ⌘C']],
+    ['current', ['Open ⌘O', '-', 'Copy Path ⌘C']],
+  ])('of %s', async (name, items) => {
+    await show()
+    await rightClick(row(name))
+    expect(menu()).toEqual(items)
+    expect(chosen()).toEqual([name])
+  })
+
+  it('of several items keeps the selection', async () => {
+    await show()
+    await click(row('apps'))
+    await click(row('file2'), cmd)
+    await rightClick(row('file2'))
+    expect(menu()).toEqual(['Copy 2 Paths ⌘C'])
+    await choose('Copy 2 Paths')
+    expect(api.copy).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [APPS.id, FILE2.id])
+    expect(document.activeElement).toBe(list())
+    await rightClick(row('Sites')) // outside the selection
+    expect(chosen()).toEqual(['Sites'])
+  })
+
+  it('of the folder, from free space, the bars and the header', async () => {
+    await show()
+    const own = ['Go to Folder… ⇧⌘G', '-', 'Show Hidden Files ⇧⌘.', 'Refresh ⌘R']
+    for (const sel of ['.sftp-list__rows', '.sftp-path', '.sftp-columns', '.sftp-status']) {
+      await rightClick(box.querySelector(sel)!)
+      expect([sel, menu()]).toEqual([sel, own])
+      await press('Escape')
+    }
+    await rightClick(list())
+    await choose('Show Hidden Files')
+    expect(names()).toContain('.zshrc')
+    await rightClick(list())
+    expect(menu()).toEqual(['Go to Folder… ⇧⌘G', '-', 'Hide Hidden Files ⇧⌘.', 'Refresh ⌘R'])
+    await choose('Go to Folder…')
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('opens from the keyboard for the selection, or for the folder', async () => {
+    await show()
+    expect(await press('F10', shift)).toBe(true)
+    expect(menu()[0]).toBe('Go to Folder… ⇧⌘G')
+    await press('Escape')
+    expect(document.activeElement).toBe(list())
+    await press('ArrowDown')
+    await press('ContextMenu')
+    expect(menu()[0]).toBe('Open ⌘O')
+    api.open.mockResolvedValue(ok(EMPTY))
+    await choose('Open')
+    expect(lastWhere()).toEqual(where({ item: APPS.id, folder: HOME.id }))
+  })
+})
+
+describe('FilePane: for VoiceOver', () => {
+  it('names the pane, the list and every kind of row', async () => {
+    api.targets.mockResolvedValue({ [LINK.id]: 'releases/42' })
+    await show()
+    expect(Array.from(box.querySelectorAll('[role="group"]'), (g) => g.getAttribute('aria-label'))).toEqual(['This Mac', 'www@shop'])
+    expect(list().getAttribute('aria-label')).toBe('Files in ~ on This Mac')
+    expect(list().getAttribute('aria-multiselectable')).toBe('true')
+    expect(row('apps').getAttribute('aria-label')).toBe('apps, folder')
+    const date = row('file2').querySelector('.sftp-col--modified')!.textContent
+    expect(row('file2').getAttribute('aria-label')).toBe(`file2, 4 KB, modified ${date}`)
+    expect(api.targets).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [LINK.id])
+    expect(row('current').getAttribute('aria-label')).toBe('current, link to releases/42')
+    expect(row('current').title).toBe('current, link to releases/42')
+    expect(row('file2').title).toBe('file2')
+  })
+
+  it('uses the server’s name in a pane of the server', async () => {
+    await act(async () => {
+      root.render(<FilePane tab="sftp-1" side="server" title="www@shop" active={false} front={false} onFront={() => {}} showHidden={false} onShowHidden={() => {}} />)
+    })
+    await settle()
+    expect(list().getAttribute('aria-label')).toBe('Files in ~ on www@shop')
+    expect(box.querySelector('input')!.getAttribute('aria-label')).toBe('Folder on www@shop')
+    expect(box.querySelector('.sftp-pane--front')).toBeNull()
+    expect(document.activeElement).not.toBe(list())
+  })
+})

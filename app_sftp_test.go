@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,5 +104,87 @@ func TestSFTP_NotInTheService(t *testing.T) {
 				t.Errorf("%s depends on %s", pkg, banned)
 			}
 		}
+	}
+}
+
+func TestLastFolders(t *testing.T) {
+	app, home := sftpApp(t)
+	if err := os.Mkdir(filepath.Join(home, "Sites"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	start := func(connection, alias string) string {
+		t.Helper()
+		res := app.OpenSFTPFolder(app.OpenSFTPTab(connection, alias).ID, "mac", sftptab.Where{})
+		if res.Problem.Code != "" {
+			t.Fatalf("%+v", res.Problem)
+		}
+		return res.Folder.Path
+	}
+	for _, c := range [][2]string{{id, ""}, {"", "box"}} {
+		tab := app.OpenSFTPTab(c[0], c[1]).ID
+		if res := app.OpenSFTPFolder(tab, "mac", sftptab.Where{Typed: "~/Sites"}); res.Problem.Code != "" {
+			t.Fatalf("%+v", res.Problem)
+		}
+		if got := start(c[0], c[1]); got != "~/Sites" {
+			t.Errorf("%v starts in %q", c, got)
+		}
+	}
+	file := filepath.Join(configDir(), "sftp-folders.json")
+	if reason := app.DeleteConnection(id); reason != "" {
+		t.Fatal(reason)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), id) || !strings.Contains(string(b), "alias:box") {
+		t.Errorf("after the delete: %s", b)
+	}
+}
+
+func TestCopyPaths(t *testing.T) {
+	app, home := sftpApp(t)
+	var copied []string
+	app.setClipboardFunc = func(_ context.Context, text string) error {
+		copied = append(copied, text)
+		return nil
+	}
+	for _, name := range []string{"a", "b\x1b"} {
+		if err := os.WriteFile(filepath.Join(home, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tab := app.OpenSFTPTab("", "box").ID
+	f := app.OpenSFTPFolder(tab, "mac", sftptab.Where{}).Folder
+	byName := map[string]int{}
+	for _, i := range f.Items {
+		byName[i.Name] = i.ID
+	}
+	if err := app.CopySFTPPaths(tab, "mac", f.ID, []int{byName["a"]}); err != nil {
+		t.Error(err)
+	}
+	if err := app.CopySFTPPaths(tab, "mac", f.ID, []int{byName["a"], byName[`b\u001B`]}); err == nil {
+		t.Error("copied a name that isn't exact")
+	}
+	if err := app.CopySFTPPaths("nope", "mac", f.ID, []int{byName["a"]}); err == nil {
+		t.Error("copied from a tab that isn't open")
+	}
+	if len(copied) != 1 || copied[0] != filepath.Join(home, "a") {
+		t.Errorf("clipboard: %q", copied)
+	}
+	if err := os.Symlink("a", filepath.Join(home, "l")); err != nil {
+		t.Fatal(err)
+	}
+	f = app.OpenSFTPFolder(tab, "mac", sftptab.Where{Folder: f.ID}).Folder
+	for _, i := range f.Items {
+		if i.Kind == "link" {
+			if got := app.SFTPLinkTargets(tab, "mac", f.ID, []int{i.ID}); got[i.ID] != "a" {
+				t.Errorf("target %v", got)
+			}
+		}
+	}
+	if got := app.SFTPLinkTargets("nope", "mac", 1, []int{1}); got == nil || len(got) != 0 {
+		t.Errorf("no tab: %v", got)
 	}
 }

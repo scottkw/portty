@@ -176,6 +176,19 @@ describe('App: SFTP tab', () => {
     expect(f.calls.close).toEqual([])
   })
 
+  it('gives its list the focus when it opens and when it comes back', async () => {
+    const f = fake()
+    await mountApp(f.impl)
+    const list = () => document.querySelector('.sftp-panel:not([aria-hidden]) [role="listbox"]')
+    await menu(row(), 'Open SFTP')
+    expect(document.activeElement).toBe(list())
+    await menu(row('box'), 'Open SFTP')
+    expect(document.activeElement).toBe(list())
+    await click(tabs()[0])
+    expect(document.activeElement).toBe(list())
+    expect(list()!.closest('.sftp-panel')!.id).toBe('tabpanel-sftp:sftp-1')
+  })
+
   it('stays mounted but inert behind another tab', async () => {
     const f = fake()
     await mountApp(f.impl)
