@@ -69,12 +69,37 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 
 ## Resume
 
-Go on at the first PENDING line that is not the owner's.
+Everything but the owner's three lines is done (29-06). Go on with owner-iphone, owner-other-mac and owner-sleep when a v3.0 test build is on the owner's Macs; until then SSHT-07 stays open.
 
 ## Unproven
 
-From the proof (29-02):
+- A real sleep and wake, and a Keychain that locked itself on sleep or after a timeout. No guest can sleep (owner-sleep).
+- The real iPhone: the 44-point Reconnect button, and that no keyboard jumps up (owner-iphone).
+- The app on another Mac: the banner that names the Mac running the tab, and a saved sign-in from there. Only its request was sent by hand (owner-other-mac).
+- A server on another machine: every server here was the guest itself, also in cut-interface. The two guests couldn't reach each other.
+- What macOS's Local Network question does to a sign-in to another machine after a reconnect. It never appeared here.
+- ssh's line "ssh_packet_write_poll" for a broken connection was never seen; the unit test covers it.
+- A notarized build: these were Developer ID signed only, and the update's signature answers came from the test rig.
+- On a signed build: the texts "Couldn't check what's saved", "Couldn't remove it" and "Couldn't save to the Keychain", the one for a key Portty can't use, and "It's too late to save this one". macOS never gave a reason for them; the unit tests cover them.
+- The environment of ssh itself: macOS hides it. The ones of Portty's own processes were searched.
+- Safari is the only browser that was used.
 
-- A wake from sleep, and a Keychain that locked itself on sleep or after a timeout (29-06, owner-sleep).
-- Replacing a saved password on a signed build (the Keychain update call). Only the first write, reads and the delete ran there.
-- A notarized build: these two were not.
+## Accepted limits, for the owner
+
+- If you set a longer keepalive yourself in `~/.ssh/config`, your value wins, and "connection lost" can take longer than about a minute.
+- Portty recognises a password question by its text, "Password:" without the spaces at its end. A server that asks in other words gets no saved password; you type it.
+- A program that runs under your own account can call the address of the save question by hand and answer it. It can't read a secret that way.
+- A tab that signs in with a saved key uses no ssh agent and forwards none.
+- Portty saves the key that ssh itself says the server accepted, never one it guessed.
+- A passphrase isn't offered for saving when it was typed at the last question ssh allows and only that try worked. It is offered at a later sign-in where an earlier try works.
+- While your Mac's Keychain is locked, a saved sign-in can still be removed. macOS allows that; reading it, it doesn't.
+- When a banner leaves, a full-screen program such as vim takes the free rows with the next key you press, not at once. All of Portty's banners do this.
+- Right after a Mac starts, or in the moment its screen locks, a sign-in can take some seconds. In the virtual Mac the first one took 8 to 18 s; plain ssh was slow there too.
+- After another viewer presses Reconnect, a Return typed within a quarter of a second is dropped.
+
+## For later phases
+
+- Phase 30 (SFTP): the askpass helper and its messages can be used again. It answers only when it is Portty's own program file and writes to the pipe that this ssh reads, also after the app on disk was replaced. A `Match exec` or `KnownHostsCommand` line gets nothing.
+- Phase 32 (sync): a Keychain item is one per connection and kind (password, passphrase, key), with a readable note of the target it was saved for and, for a key, its file. Listing and deleting work with a locked Keychain, reading and writing don't.
+- Local Network: no question appeared for the guest's own network address or for its gateway, before or after a reconnect. It has to be looked at on the owner's Macs.
+- After a guest start the service came up 45 s after the window program (11:48:01, 11:48:47). See `deferred-items.md`.

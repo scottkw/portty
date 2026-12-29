@@ -24,12 +24,12 @@
 ### Credentials
 
 - [x] **CRED-01**: User can sign in with ssh-agent, key files, a password, a key passphrase, or a one-time code, including when Portty was opened from Finder
-- [ ] **CRED-02**: User can save a connection's password or passphrase in the local Keychain; this is off by default and saves only after a successful sign-in
-- [ ] **CRED-03**: User can choose, per connection, to save passwords and passphrases only, or the private key too
-- [ ] **CRED-04**: User can sign in with a private key saved in the Keychain without Portty writing the key to disk
-- [ ] **CRED-05**: User can remove a saved credential; deleting a connection says what else is removed
-- [ ] **CRED-06**: A saved credential is only ever used for the user, host, port and jump host it was saved for; if any of them changes, Portty asks again
-- [ ] **CRED-07**: Saved secrets never appear in the terminal, session history, process arguments, logs or shared views, and one-time codes are never saved
+- [x] **CRED-02**: User can save a connection's password or passphrase in the local Keychain; this is off by default and saves only after a successful sign-in
+- [x] **CRED-03**: User can choose, per connection, to save passwords and passphrases only, or the private key too
+- [x] **CRED-04**: User can sign in with a private key saved in the Keychain without Portty writing the key to disk
+- [x] **CRED-05**: User can remove a saved credential; deleting a connection says what else is removed
+- [x] **CRED-06**: A saved credential is only ever used for the user, host, port and jump host it was saved for; if any of them changes, Portty asks again
+- [x] **CRED-07**: Saved secrets never appear in the terminal, session history, process arguments, logs or shared views, and one-time codes are never saved
 
 ### SSH Terminal
 
@@ -38,9 +38,9 @@
 - [ ] **SSHT-03**: User can share an SSH tab to another Mac, a browser or an iPhone, and use `portty attach`, exactly as with a shell; the share screen says that viewers get a shell on that server
 - [x] **SSHT-04**: User is shown the fingerprint of a new server and must accept it before connecting
 - [ ] **SSHT-05**: User is stopped with a clear warning when a server's host key has changed, in both SSH and SFTP, even if `~/.ssh/config` turns checking off
-- [ ] **SSHT-06**: User sees "Connection lost" within about a minute of a dropped link, with the tab and its history kept
+- [x] **SSHT-06**: User sees "Connection lost" within about a minute of a dropped link, with the tab and its history kept
 - [ ] **SSHT-07**: User can press Reconnect in the same tab, from any Mac, browser or iPhone viewing it, and gets a new shell below the old history; a normal `exit` ends the session as it does today
-- [ ] **SSHT-08**: A disconnected SSH tab, with its history and share, survives a Portty update
+- [x] **SSHT-08**: A disconnected SSH tab, with its history and share, survives a Portty update
 - [ ] **SSHT-09**: Output from a remote server cannot open files or `localhost` ports on the Mac hosting the tab, or read a viewer's clipboard
 
 ### SFTP Browser
@@ -121,20 +121,20 @@ Each requirement maps to the phase that can verify all of it.
 | CONN-04 | Phase 28 | Complete |
 | CONN-05 | Phase 28 | Complete |
 | CRED-01 | Phase 28 | Complete |
-| CRED-02 | Phase 29 | Pending |
-| CRED-03 | Phase 29 | Pending |
-| CRED-04 | Phase 29 | Pending |
-| CRED-05 | Phase 29 | Pending |
-| CRED-06 | Phase 29 | Pending |
-| CRED-07 | Phase 29 | Pending |
+| CRED-02 | Phase 29 | Complete |
+| CRED-03 | Phase 29 | Complete |
+| CRED-04 | Phase 29 | Complete |
+| CRED-05 | Phase 29 | Complete |
+| CRED-06 | Phase 29 | Complete |
+| CRED-07 | Phase 29 | Complete |
 | SSHT-01 | Phase 28 | Complete |
 | SSHT-02 | Phase 28 | Complete |
 | SSHT-03 | Phase 28 | Pending |
 | SSHT-04 | Phase 28 | Complete |
 | SSHT-05 | Phase 30 | Pending (SSH half proven in Phase 28) |
-| SSHT-06 | Phase 29 | Pending |
+| SSHT-06 | Phase 29 | Complete |
 | SSHT-07 | Phase 29 | Pending |
-| SSHT-08 | Phase 29 | Pending |
+| SSHT-08 | Phase 29 | Complete |
 | SSHT-09 | Phase 28 | Pending |
 | SFTP-01 | Phase 30 | Pending |
 | SFTP-02 | Phase 30 | Pending |
