@@ -34,7 +34,9 @@ type sshFiles struct {
 	above    string   // lines above the includes
 	includes []string // the config files ssh reads
 	below    string   // lines below the includes: defaults
-	agentDir string   // "" keeps the agent; else only a socket in this folder
+	// knownHosts is the file a host gets when its config throws known hosts away.
+	knownHosts string
+	agentDir   string // "" keeps the agent; else only a socket in this folder
 }
 
 // files returns the files ssh may use. ssh finds the home folder in the
@@ -42,17 +44,22 @@ type sshFiles struct {
 // a scratch folder or nothing at all.
 func files() (sshFiles, error) {
 	if !testing.Testing() {
-		return sshFiles{includes: []string{"~/.ssh/config", "/etc/ssh/ssh_config"}}, nil
+		return sshFiles{
+			includes:   []string{"~/.ssh/config", "/etc/ssh/ssh_config"},
+			knownHosts: "~/.ssh/known_hosts",
+		}, nil
 	}
 	dir, err := scratchDir()
 	if err != nil {
 		return sshFiles{}, fmt.Errorf("test binary without a scratch folder (%s): %w", testDirEnv, err)
 	}
+	known := filepath.Join(dir, "known_hosts")
 	return sshFiles{
-		above:    "IdentityFile none\nGlobalKnownHostsFile /dev/null\nUseKeychain no\nAddKeysToAgent no\n",
-		includes: []string{filepath.Join(dir, "config"), filepath.Join(dir, "system_config")},
-		below:    "Host *\nUserKnownHostsFile " + filepath.Join(dir, "known_hosts") + "\n",
-		agentDir: dir,
+		above:      "IdentityFile none\nGlobalKnownHostsFile /dev/null\nUseKeychain no\nAddKeysToAgent no\n",
+		includes:   []string{filepath.Join(dir, "config"), filepath.Join(dir, "system_config")},
+		below:      "Host *\nUserKnownHostsFile " + known + "\n",
+		agentDir:   dir,
+		knownHosts: known,
 	}, nil
 }
 
@@ -124,13 +131,23 @@ func writeWrapper(f sshFiles) (path string, remove func(), err error) {
 		remove()
 		return "", nil, errors.New("the temporary folder's path has a space in it")
 	}
-	text := forced + f.above
-	for _, inc := range f.includes {
-		text += "Include " + inc + "\n"
-	}
-	if err := os.WriteFile(path, []byte(text+f.below), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(configText(f, nil)), 0o600); err != nil {
 		remove()
 		return "", nil, fmt.Errorf("write the ssh config: %w", err)
 	}
 	return path, remove, nil
+}
+
+// configText is the per-tab config. overrides (knownHostsOverrides) go above
+// the includes, because ssh takes the first value it reads; "Host *" then ends
+// their last block, or the includes would apply to that host only.
+func configText(f sshFiles, overrides []string) string {
+	text := forced + f.above
+	if len(overrides) > 0 {
+		text += strings.Join(overrides, "\n") + "\nHost *\n"
+	}
+	for _, inc := range f.includes {
+		text += "Include " + inc + "\n"
+	}
+	return text + f.below
 }

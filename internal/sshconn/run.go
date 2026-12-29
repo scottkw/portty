@@ -1,6 +1,7 @@
 package sshconn
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -150,11 +151,12 @@ func Run(args []string) int {
 		return 2
 	}
 	// Caught and dropped, never ignored: ssh would inherit "ignored".
-	signal.Notify(make(chan os.Signal, 1), syscall.SIGINT, syscall.SIGQUIT)
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, syscall.SIGINT, syscall.SIGQUIT)
 	stop := make(chan os.Signal, 1) // the session is being ended
 	signal.Notify(stop, syscall.SIGHUP, syscall.SIGTERM)
 
-	code, stopped, err := connect(args, stop)
+	code, stopped, err := connect(args, stop, interrupt)
 	switch {
 	case stopped:
 		return 255
@@ -169,7 +171,7 @@ func Run(args []string) int {
 
 // connect runs ssh for args until it ends and returns its exit status, or
 // stopped when a signal ended the session.
-func connect(args []string, stop <-chan os.Signal) (code int, stopped bool, err error) {
+func connect(args []string, stop, interrupt <-chan os.Signal) (code int, stopped bool, err error) {
 	t, err := parseRunArgs(args)
 	if err != nil {
 		return 0, false, err
@@ -185,6 +187,35 @@ func connect(args []string, stop <-chan os.Signal) (code int, stopped bool, err 
 		return 0, false, err
 	}
 	defer remove()
+
+	// Before the connect: what the config would do to host keys. A config ssh
+	// can't evaluate is one Portty can't check, so nothing connects.
+	ctx, unwatch := signal.NotifyContext(context.Background(), syscall.SIGHUP, syscall.SIGTERM)
+	overrides, err := knownHostsOverrides(ctx, t, cmd.Args[2]) // [1] is -F
+	ended := ctx.Err() != nil
+	unwatch()
+	var no rejected
+	switch {
+	case ended:
+		return 0, true, nil
+	case errors.As(err, &no):
+		_, _ = os.Stderr.Write(no.said)
+		return 255, false, nil
+	case err != nil:
+		return 0, false, err
+	case len(interrupt) > 0: // Ctrl-C while ssh -G ran
+		return 255, false, nil
+	}
+	if len(overrides) > 0 {
+		f, err := files()
+		if err != nil {
+			return 0, false, err
+		}
+		if err := os.WriteFile(cmd.Args[2], []byte(configText(f, overrides)), 0o600); err != nil {
+			return 0, false, fmt.Errorf("write the ssh config: %w", err)
+		}
+	}
+
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		return 0, false, fmt.Errorf("can't start ssh: %w", err)
