@@ -30,6 +30,7 @@ type SSHDOptions struct {
 	Password         string          // "" = no password sign-in
 	AuthorizedKeys   []ssh.PublicKey // public keys that are accepted
 	Question, Answer string          // one keyboard-interactive question; "" = none
+	PasswordThenCode bool            // the password alone is not enough: the question follows
 	Greeting         string          // printed when the shell starts
 	Silent           bool            // accept the TCP connection and say nothing until Release
 }
@@ -83,11 +84,23 @@ func ScratchSSH(t testing.TB, config string) string {
 // NewSSHKeyFile writes a fresh private key to path and returns its public half.
 func NewSSHKeyFile(t testing.TB, path string) ssh.PublicKey {
 	t.Helper()
+	return NewSSHKeyFileWithPassphrase(t, path, "")
+}
+
+// NewSSHKeyFileWithPassphrase is NewSSHKeyFile for a key locked with a
+// passphrase; "" = none.
+func NewSSHKeyFileWithPassphrase(t testing.TB, path, passphrase string) ssh.PublicKey {
+	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block, err := ssh.MarshalPrivateKey(priv, "")
+	var block *pem.Block
+	if passphrase == "" {
+		block, err = ssh.MarshalPrivateKey(priv, "")
+	} else {
+		block, err = ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte(passphrase))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,10 +160,26 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 			}
 		},
 	}
+	var code func(ssh.ConnMetadata, ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error)
+	if o.Question != "" {
+		code = func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			a, err := ask("", "", []string{o.Question}, []bool{false})
+			if err != nil || len(a) != 1 || a[0] != o.Answer {
+				return nil, denied
+			}
+			return nil, nil
+		}
+		if !o.PasswordThenCode {
+			cfg.KeyboardInteractiveCallback = code
+		}
+	}
 	if o.Password != "" {
 		cfg.PasswordCallback = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
 			if string(p) != o.Password {
 				return nil, denied
+			}
+			if o.PasswordThenCode {
+				return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: code}}
 			}
 			return nil, nil
 		}
@@ -166,15 +195,6 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 				return nil, nil
 			}
 			return nil, denied
-		}
-	}
-	if o.Question != "" {
-		cfg.KeyboardInteractiveCallback = func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
-			a, err := ask("", "", []string{o.Question}, []bool{false})
-			if err != nil || len(a) != 1 || a[0] != o.Answer {
-				return nil, denied
-			}
-			return nil, nil
 		}
 	}
 	cfg.AddHostKey(hostKey)

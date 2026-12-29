@@ -638,3 +638,70 @@ func TestSSHSession_OneReference(t *testing.T) {
 		t.Error("a session started")
 	}
 }
+
+// What is typed at ssh's questions is in no log and not in the session's
+// history (CRED-01).
+func TestSignIn_NoSecretsAnywhere(t *testing.T) {
+	const password, passphrase, code = "pw-7Qk2-secret", "phrase-9Lm4-secret", "480913"
+	const question = "Verification code: "
+	logs := captureDiag(t)
+	dir := testutil.ScratchSSH(t, "")
+	key := filepath.Join(dir, "locked")
+	pub := testutil.NewSSHKeyFileWithPassphrase(t, key, passphrase)
+	greet := "ready\r\n"
+	servers := map[string]*testutil.SSHD{
+		"pw":   testutil.StartSSHD(t, testutil.SSHDOptions{Greeting: greet, Password: password}),
+		"key":  testutil.StartSSHD(t, testutil.SSHDOptions{Greeting: greet, AuthorizedKeys: []ssh.PublicKey{pub}}),
+		"code": testutil.StartSSHD(t, testutil.SSHDOptions{Greeting: greet, Question: question, Answer: code}),
+	}
+	var config, known strings.Builder
+	for alias, srv := range servers {
+		config.WriteString(srv.Alias(alias))
+		if alias == "key" {
+			config.WriteString("  IdentityFile " + key + "\n")
+		}
+		known.WriteString(srv.KnownHostsLine(srv.HostKey))
+	}
+	writeScratch(t, dir, "config", config.String())
+	writeScratch(t, dir, "known_hosts", known.String())
+	api, client, _ := testDaemon(t)
+
+	for alias, c := range map[string]struct{ prompt, secret string }{
+		"pw":   {"password:", password},
+		"key":  {"Enter passphrase for key", passphrase},
+		"code": {question, code},
+	} {
+		id, err := client.CreateSSHSession(SSHSessionRequest{Alias: alias, Cols: 200, Rows: 24})
+		if err != nil {
+			t.Fatalf("%s: %v", alias, err)
+		}
+		waitOutput(t, client, id, c.prompt)
+		typeInto(t, api, id, c.secret+"\r")
+		waitOutput(t, client, id, "ready") // so the secret was typed and accepted
+
+		hub, ok := api.engine.manager.Get(id)
+		if !ok {
+			t.Fatal("no hub")
+		}
+		sub := &relay.Subscriber{Msgs: make(chan []byte, 256), CloseSlow: func() {}}
+		replay := hub.Join(sub, 0, false)
+		hub.Unsubscribe(sub)
+		var history []byte
+		for _, chunk := range replay.Chunks {
+			history = append(history, chunk...)
+		}
+		if !strings.Contains(string(history), "ready") {
+			t.Fatalf("%s: the replay is not the session's output: %q", alias, history)
+		}
+		for _, secret := range []string{password, passphrase, code} {
+			if strings.Contains(string(history), secret) {
+				t.Errorf("%s: the history holds %q", alias, secret)
+			}
+		}
+	}
+	for _, secret := range []string{password, passphrase, code} {
+		if strings.Contains(string(logs.bytes()), secret) {
+			t.Errorf("the log holds %q", secret)
+		}
+	}
+}

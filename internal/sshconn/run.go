@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"strconv"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -125,26 +124,8 @@ func command(t Target) (cmd *exec.Cmd, remove func(), err error) {
 		args = append(args, "-o", "PubkeyAuthentication=no", "-o", "PreferredAuthentications=keyboard-interactive,password")
 	}
 	cmd = exec.Command(sshPath, append(args, "--", t.Host)...)
-	cmd.Env = childEnv(os.Environ(), f.agentDir)
+	cmd.Env = sshEnv(os.Environ(), f.agentDir)
 	return cmd, remove, nil
-}
-
-// childEnv is env for ssh: every question stays in the tab, never in a window.
-func childEnv(env []string, agentDir string) []string {
-	out := make([]string, 0, len(env)+1)
-	for _, e := range env {
-		name, value, _ := strings.Cut(e, "=")
-		switch name {
-		case "SSH_ASKPASS", "DISPLAY", "SSH_ASKPASS_REQUIRE":
-			continue
-		case "SSH_AUTH_SOCK":
-			if agentDir != "" && !within(value, agentDir) {
-				continue
-			}
-		}
-		out = append(out, e)
-	}
-	return append(out, "SSH_ASKPASS_REQUIRE=never")
 }
 
 // modeReset undoes what a full-screen program on the server can leave behind:
