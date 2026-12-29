@@ -36,23 +36,23 @@ Portty 2.9.5 and 2.9.6, Developer ID signed (not notarized), both first from com
 - check=deleted item=M-259 result=PASS evidence=evidence/vm-viewers.log note=line, banner without button, End Session text
 - check=localnet-reconnect item=M-259 result=PARTIAL evidence=evidence/vm-viewers.log note=no macOS question after a reconnect, also with a gateway address; no sign-in to another machine was possible
 - check=update-lost item=M-260 result=PASS evidence=evidence/vm-viewers.log note=name, history and share stayed, still lost in the app and in Safari after the update; Reconnect ran the new build
-- check=save-password item=M-261 result=PENDING evidence=- note=-
-- check=save-passphrase item=M-261 result=PENDING evidence=- note=-
-- check=save-key item=M-261 result=PENDING evidence=- note=-
-- check=save-replace item=M-261 result=PENDING evidence=- note=-
-- check=save-choices item=M-261 result=PENDING evidence=- note=-
-- check=save-locked item=M-261 result=PENDING evidence=- note=-
-- check=browser-no-question item=M-261 result=PENDING evidence=- note=-
-- check=browser-refused item=M-261 result=PENDING evidence=- note=-
-- check=peer-save item=M-261 result=PENDING evidence=- note=-
-- check=details-changed item=M-262 result=PENDING evidence=- note=-
-- check=rejected-once item=M-262 result=PENDING evidence=- note=-
-- check=jump-typed item=M-262 result=PENDING evidence=- note=-
-- check=code-after-password item=M-262 result=PENDING evidence=- note=-
-- check=saved-line item=M-263 result=PENDING evidence=- note=-
-- check=remove item=M-263 result=PENDING evidence=- note=-
-- check=remove-locked item=M-263 result=PENDING evidence=- note=-
-- check=delete-saved item=M-263 result=PENDING evidence=- note=-
+- check=save-password item=M-261 result=PASS evidence=evidence/vm-signin.log note=asked once, saved, the next tab signed in with nothing typed
+- check=save-passphrase item=M-261 result=PASS evidence=evidence/vm-signin.log note=the next tab signed in with the saved passphrase
+- check=save-key item=M-261 result=PASS evidence=evidence/vm-signin.log note=also with the key file moved away; under Automatic another default key still signs in, and with none taken the tab says how to go on
+- check=save-replace item=M-261 result=PASS evidence=evidence/vm-signin.log note=one refused try, then Replace Password; the next tab used the new one
+- check=save-choices item=M-261 result=PASS evidence=evidence/vm-signin.log note=x asks again in the next new tab, Never doesn't; both can be changed in the sheet
+- check=save-locked item=M-261 result=PASS evidence=evidence/vm-signin.log note=the banner says so and keeps the button; new tabs say so and let it be typed; no dialog from Portty
+- check=browser-no-question item=M-261 result=PASS evidence=evidence/vm-signin.log note=1100 and 390 points wide, no banner and no such word in the page
+- check=browser-refused item=M-261 result=PASS evidence=evidence/vm-signin.log note=403 for the page's own script and for any request with browser headers
+- check=peer-save item=M-261 result=PARTIAL evidence=evidence/vm-signin.log note=no second Mac: the share route was called as another Mac's service calls it, it saved and the next tab signed in; owner-other-mac remains
+- check=details-changed item=M-262 result=PASS evidence=evidence/vm-signin.log note=after a changed port and after a ProxyJump added in the config; not used, asked, and used again with the old details
+- check=rejected-once item=M-262 result=PASS evidence=evidence/vm-signin.log note=one failed try in the server's log
+- check=jump-typed item=M-262 result=PASS evidence=evidence/vm-signin.log note=the jump host's password is always typed and never offered
+- check=code-after-password item=M-262 result=PASS evidence=evidence/vm-signin.log note=the code is typed and never offered; also with a password change forced in the same sign-in, nothing is offered
+- check=saved-line item=M-263 result=PASS evidence=evidence/vm-signin.log note=each kind, nothing saved, after an edit, and on the second build
+- check=remove item=M-263 result=PASS evidence=evidence/vm-signin.log note=all three items gone, the key file untouched
+- check=remove-locked item=M-263 result=PASS evidence=evidence/vm-signin.log note=macOS lets Portty list and delete its items while the Keychain is locked, so Remove and Delete work; the two "Couldn't" texts did not appear
+- check=delete-saved item=M-263 result=PASS evidence=evidence/vm-signin.log note=with a session running and with a key whose file is gone; items gone
 - check=secrets-nowhere item=M-264 result=PENDING evidence=- note=-
 - check=no-key-on-disk item=M-264 result=PENDING evidence=- note=-
 - check=unattended-password item=M-265 result=PENDING evidence=- note=-

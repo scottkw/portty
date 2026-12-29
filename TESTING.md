@@ -3263,7 +3263,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Open the same session in a browser at normal and at iPhone size while the question is up.
   4. View the session from the owner's other Mac and answer there.
   PASS when: each question names the session and the Mac in the words of 29-UI-SPEC section 2, a saved secret is used with nothing typed, Not Now and Never are kept, the locked Keychain says so and keeps Save, the browser shows nothing at either size, and the other Mac's save lands in the Keychain of the Mac running the tab only.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS for the password, the passphrase, the key, Replace, Not Now and Never, a locked Keychain and the browser; the other Mac's answer PARTIAL (its request sent by hand); the owner's other Mac not run yet (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the tests use a stand-in Keychain and two daemons in one process; the real Keychain, a real browser and a second Mac are needed.
 
 - **M-262** Saved items are only used where they belong (CRED-06, CRED-07; Claude runs it in the portty-test VM).
@@ -3271,7 +3271,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Change the password on the server. Connect.
   3. Use a jump host that asks for its own password. Use a server that asks for a one-time code after the password.
   PASS when: every changed or refused case is typed by hand with the matching line in the tab, the jump host's password is always typed and never offered, and the one-time code is typed after the saved password and never offered.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS, also a password change forced during the sign-in (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ no test connects through a jump host on the development Mac.
 
 - **M-263** What is saved, Remove and Delete on a signed build (CRED-03, CRED-04, CRED-05; Claude runs it in the portty-test VM).
@@ -3280,7 +3280,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Move the key file away, then connect.
   4. Use Remove Saved Sign-In on one connection and Delete Connection on another.
   PASS when: the line names what is saved and for which target without any macOS dialog, the locked Keychain says it couldn't check, the saved key signs in with the file gone, Remove and Delete leave no item of that connection in Keychain Access and touch no key file, and the delete keeps the record when the Keychain is locked.
-  - _Last run:_ not run yet (29-06).
+  - _Last run:_ 2026-12-29 in portty-test: PASS; with a locked Keychain Remove and Delete still work, because macOS allows both (`.planning/phases/29-reconnect-and-saved-credentials/29-RESULTS.md`).
   - _Why not automatable:_ the tests use a stand-in Keychain; how macOS answers for an item's note and delete, locked or after an update, is only seen on a signed build.
 
 - **M-264** No saved secret on a running Mac (CRED-07; Claude runs it in the portty-test VM).

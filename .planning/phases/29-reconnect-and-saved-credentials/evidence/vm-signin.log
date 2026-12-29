@@ -1,0 +1,107 @@
+Phase 29, plan 06, task 3, steps 1 to 3. portty-test, 2026-12-29, times are guest UTC. The sign-in's account shown as
+sshcheck@server, the guest home as ~. The passwords, passphrase and code are invented and are in no file here.
+Servers: "server" (22, password or key), "hop" (2222), "code" (2223), 2224 (password, then a code), 2225 (password,
+then a password change), 2226 (key and password). Build 2.9.5 of 3c6dddf7 (CDHash 25e7fc73) unless a line says else.
+"final" is 2.9.5 of 6b3121b2 (CDHash 855076f8). Between the two only style.css changed.
+Whenever a saved sign-in is used, nothing was typed.
+
+== save-password ==
+Tab "pw", password typed at ssh's question. Banner: "Save the password for “pw” in the Keychain on this Mac?"
+[Save Password] [Never for This Connection] [x]. Pressed: "Saved in the Keychain on this Mac."
+New tab "pw 2": "Portty: signing in with the saved password." and the shell. Again on "final" (11:25).
+
+== save-passphrase ==
+"Save the key passphrase for “p1” in the Keychain on this Mac?" [Save Passphrase].
+New tab: "Portty: signing in with the saved key passphrase."
+
+== save-key ==
+Connection with a key file, Offer to save: Passwords and Key. "Save the private key and its passphrase for “k1” in the
+Keychain on this Mac?" [Save Key]. New tab: "Portty: signing in with the saved private key." The key file moved away:
+the same, still signs in.
+Automatic: a default key without a passphrase is not offered; a default key with one is offered and saved. Then the
+server took only another default key file: signed in with that one. Then it took none of them: ssh asked for the
+password, and after the last refused one the tab said "Portty: the server didn't accept the saved private key. Remove
+it in Edit Connection to use other keys." The line comes only when the whole sign-in has failed. Keys put back.
+
+== save-replace ==
+Password changed on the server. New tab: the saved one refused once, the new one typed: "Replace the saved password for
+“...” in the Keychain on this Mac?" [Replace Password]. Next tab signs in with the new one.
+
+== save-choices ==
+x (not now): no question after a Reconnect in the same tab; the next new tab asks again.
+Never for This Connection: no question in the next tab; the sheet shows Never, "Portty won't ask. Anything already
+saved is still used until you remove it." Set back to Passwords in the sheet.
+
+== browser-no-question ==
+While the question was open in the app: share page in Safari at 1100x700 and at 390x640, no banner, the word Keychain
+nowhere in the page.
+
+== browser-refused ==
+Six requests from the page's own script to /api/peer/sessions/ID/ssh-question (with and without the JSON type, empty,
+{} and save): 403 each. curl with the link's capability and an Origin header: 403. The same without any browser header:
+200 with the open question's id and kinds, no secret. Without the capability: 403.
+
+== peer-save (final, 11:31) ==
+No second Mac. The share route was called as another Mac's service calls it (the link's capability, no browser
+header): {} gives the question; its id with "save" gives {"outcome":"saved"}; then {} gives null, the service's own
+question is gone, a password item was written. A new tab: "Portty: signing in with the saved password."
+"save" without the question's id: 403.
+
+== details-changed ==
+Port of the connection changed to 2222: "Portty: this connection's details changed since the sign-in was saved, so the
+saved one isn't used." and ssh asks. The same after a ProxyJump was added for the host in ~/.ssh/config. Back to the
+old details: signs in by itself again.
+
+== rejected-once ==
+Server log on 2222: one "Failed keyboard-interactive/pam" for the saved password, no second. In the tab: "Portty:
+signing in with the saved password." then "Portty: the server didn't accept the saved password. Type it here."
+
+== jump-typed ==
+"behind" reached through "hop". hop's question is ssh's own, typed; no question to save while it was open. Only
+behind's password was offered and saved. Second tab: hop's question stayed open (8 s watched), typed, then the saved
+password answered "behind".
+Also: hop's server process killed: "Connection to hop closed by remote host." (twice), "client_loop: send disconnect:
+Broken pipe", lost at once; Return asks hop's password again, the saved one answers "behind". The target's process
+killed: lost at once.
+
+== code-after-password ==
+2224: "Password:" answered by the saved one, then "Verification code:" waits and is typed; the code is never offered.
+2225, the server makes the user change the password in the same sign-in ("New password:", "Retype new password:"):
+the sign-in works, nothing is offered, so the old password isn't either.
+
+== saved-line ==
+"Saved on this Mac: password, for sshcheck@server." (second build, 2.9.6)
+"Saved on this Mac: key passphrase and private key, for sshcheck@server."
+"Saved on this Mac: password, key passphrase and private key, for sshcheck@server:2226."
+"Nothing is saved for this connection."
+After the port was changed (final, 11:26): "... for sshcheck@server:2226. Those details have changed, so Portty asks again."
+
+== remove (final, 11:25) ==
+"Remove what's saved for “all”? The saved password, key passphrase and private key are removed from the Keychain on
+this Mac. Portty asks again at the next sign-in. Your key files aren't touched. If a key file is gone, this removes
+Portty's only copy." [Cancel] [Remove Saved Sign-In]. Pressed: the three items are gone, the sheet says nothing is saved,
+the key file is there; the next tab asks for the passphrase and the password.
+
+== delete-saved (final, 11:27) ==
+With one session running: "Delete “all”? This removes the saved connection from Portty. Your ~/.ssh/config and known
+hosts stay as they are. The saved password, key passphrase and private key in this Mac's Keychain are also removed. If a
+key file is gone, this removes Portty's only copy." and "1 session to this server is running. It stays open until it ends. If one
+loses its connection, it can't reconnect." After Delete Connection: the three items gone, the session goes on (a
+command ran), the row says "deleted".
+With a key saved whose file is gone (a tab still signed in with the saved one): the same text for passphrase and key;
+after it both items are gone.
+Keychain items were listed by connection and kind only, never their contents.
+
+== save-locked (2.9.6 of the final pair, 11:54) ==
+`security lock-keychain` typed in a local Portty tab. Its own check (`security show-keychain-info`) made macOS ask for the
+Keychain password in the name of "security"; cancelled, nothing typed.
+Save Password: "Couldn't save: the Keychain on this Mac is locked. Unlock it, then try again.", the button stays, a second
+press says the same, no item was written, no dialog in Portty's name.
+New tabs of all three kinds: "Portty: the Keychain on the Mac running this tab is locked or didn't answer. Type it
+here." and ssh's own question.
+
+== remove-locked (11:54-11:56) ==
+macOS lets an app list and delete its own items while the login Keychain is locked. So the sheet still shows what is
+saved, Remove Saved Sign-In removes it ("Nothing is saved for this connection.", item gone), and Delete Connection
+removes the connection and its item. No dialog. The texts "Couldn't check what's saved..." and "Couldn't remove it..."
+did not appear. After a restart of the guest the other items were used again.
