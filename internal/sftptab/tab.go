@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,8 +82,10 @@ type side interface {
 
 // Tabs are the open SFTP tabs. The zero value works, and remembers no folder.
 type Tabs struct {
-	File string      // where the last folders are kept; set before the first use
-	Emit func(State) // told every change of a tab; set before the first use, must not call back
+	File string // where the last folders are kept; set before the first use
+	// Connections is the folder of the saved connections, read at every attempt.
+	Connections string
+	Emit        func(State) // told every change of a tab; set before the first use, must not call back
 	// Service is who a tab asks whether to save a sign-in; nil for nobody.
 	Service func(tab string) sshconn.Service
 
@@ -107,7 +110,7 @@ type Tab struct {
 
 	mu     sync.Mutex
 	state  State
-	server *pane              // nil until the server's files can be read
+	server *pane              // nil until the server's files could be read; it outlives the link
 	giveUp context.CancelFunc // ends the attempt
 	asked  int                // the last question's ID
 	answer chan<- reply       // for the open question
@@ -120,7 +123,7 @@ func (t *Tabs) Open(target sshconn.Target, key string, home string) *Tab {
 	defer t.mu.Unlock()
 	t.next++
 	tab := &Tab{ID: "sftp-" + strconv.Itoa(t.next), Target: target, tabs: t, key: key, mac: &pane{side: local{home}, tilde: home}}
-	tab.state.Tab = tab.ID
+	tab.state = State{Tab: tab.ID, Server: target.Server(), Port: target.Port}
 	tab.ctx, tab.close = context.WithCancel(context.Background())
 	if t.open == nil {
 		t.open = map[string]*Tab{}
@@ -165,10 +168,13 @@ func (t *Tabs) CloseAll() {
 
 // The states of a tab's connection; "" before the first attempt.
 const (
-	LinkConnecting = "connecting"
-	LinkUp         = "up"
-	LinkCancelled  = "cancelled"
-	LinkFailed     = "failed"
+	LinkConnecting   = "connecting"
+	LinkUp           = "up"
+	LinkCancelled    = "cancelled"
+	LinkFailed       = "failed"
+	LinkLost         = "lost" // it was up; only Reconnect goes on from here
+	LinkReconnecting = "reconnecting"
+	LinkGone         = "gone" // lost, and the connection isn't saved or configured any more
 )
 
 // State is everything of a tab but its lists.
@@ -177,6 +183,9 @@ type State struct {
 	Link     string    `json:"link"`
 	Error    string    `json:"error"`  // failed: an sshconn.SFTP* kind
 	Said     string    `json:"said"`   // failed: ssh's own text
+	Reason   string    `json:"reason"` // lost: why a reconnect failed, as the end of a sentence; ssh's own last line
+	Server   string    `json:"server"` // user@host, the host, or the alias, as of the newest attempt
+	Port     int       `json:"port"`   // 0 when the connection sets none
 	Notice   string    `json:"notice"` // connecting: which saved sign-in is used, or a notice of ssh
 	Question *Question `json:"question"`
 }
@@ -212,37 +221,77 @@ func (t *Tab) set(change func(*State)) {
 	}
 }
 
-// Connect starts ssh for the server's side, unless it runs already.
-func (t *Tab) Connect() {
+// to is the same tab with another state of its link, and nothing left of the one before.
+func (s State) to(link string) State {
+	return State{Tab: s.Tab, Server: s.Server, Port: s.Port, Link: link}
+}
+
+// Connect starts ssh for the server's side, unless it runs already or was lost.
+func (t *Tab) Connect() { t.attempt(LinkConnecting, "", LinkCancelled, LinkFailed) }
+
+// Reconnect brings the server's side back after a lost link. The folders keep
+// their IDs; reading the one on show again is up to the page.
+func (t *Tab) Reconnect() { t.attempt(LinkReconnecting, LinkLost) }
+
+// attempt starts ssh when the link is in one of the states from.
+func (t *Tab) attempt(link string, from ...string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.ctx.Err() != nil || t.state.Link == LinkConnecting || t.state.Link == LinkUp {
+	if t.ctx.Err() != nil || !slices.Contains(from, t.state.Link) {
 		return
 	}
 	ctx, cancel := context.WithCancel(t.ctx)
 	t.giveUp = cancel
-	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkConnecting} })
+	t.set(func(s *State) { *s = s.to(link) })
 	t.link.Go(func() {
 		defer cancel()
-		why := t.run(ctx)
+		err := t.run(ctx)
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		t.server = nil
-		t.set(func(s *State) {
-			*s = State{Tab: t.ID, Link: LinkFailed, Error: why.Kind, Said: why.Said}
-			if why.Kind == sshconn.SFTPCancelled {
-				*s = State{Tab: t.ID, Link: LinkCancelled}
-			}
-		})
+		if t.state.Link == LinkUp {
+			t.server.letGo()
+		}
+		t.set(func(s *State) { *s = s.ended(link == LinkReconnecting, err) })
 	})
 }
 
-// run connects, stays for as long as the connection does, and says why it ended.
-func (t *Tab) run(ctx context.Context) (why sshconn.SFTPError) {
-	conn, err := sshconn.StartSFTP(ctx, t.Target, t)
+// ended is the state after the connection, or the attempt at it, ended with err.
+// again: the attempt was a reconnect.
+func (s State) ended(again bool, err error) State {
+	why := sshconn.SFTPError{Kind: sshconn.SFTPFailed, Said: err.Error()}
+	errors.As(err, &why)
+	switch {
+	case s.Link == LinkUp, again && why.Kind == sshconn.SFTPCancelled:
+		return s.to(LinkLost)
+	case why.Kind == sshconn.SFTPCancelled:
+		return s.to(LinkCancelled)
+	case again && errors.Is(err, sshconn.ErrNotFound):
+		return s.to(LinkGone)
+	case again && why.Kind != sshconn.SFTPHostKey:
+		s = s.to(LinkLost)
+		if s.Reason = lastLine(why.Said); s.Reason == "" {
+			s.Reason = "ssh didn't say why"
+		}
+		return s
+	}
+	s = s.to(LinkFailed)
+	s.Error, s.Said = why.Kind, why.Said
+	return s
+}
+
+// run connects to what is saved or configured now, stays for as long as the
+// connection does, and says why it ended.
+func (t *Tab) run(ctx context.Context) error {
+	target, err := sshconn.Again(t.Target, t.tabs.Connections, t.mac.tilde)
 	if err != nil {
-		errors.As(err, &why)
-		return why
+		return err
+	}
+	t.mu.Lock()
+	t.set(func(s *State) { s.Server, s.Port = target.Server(), target.Port })
+	t.mu.Unlock()
+	conn, err := sshconn.StartSFTP(ctx, target, t)
+	if err != nil {
+		return err
 	}
 	server, err := newRemote(conn)
 	if err == nil {
@@ -257,19 +306,26 @@ func (t *Tab) run(ctx context.Context) (why sshconn.SFTPError) {
 	return conn.Err()
 }
 
-// up makes server the server's side; opened is called once it has shown a folder.
+// up makes server the server's side, with the folders of the one before; opened
+// is called once it has shown a folder.
 func (t *Tab) up(server remote, opened func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.server = &pane{side: server, opened: opened}
-	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkUp} })
+	next := &pane{side: server, opened: opened}
+	if t.server != nil {
+		t.server.mu.Lock()
+		next.lastID, next.kept = t.server.lastID, t.server.kept
+		t.server.mu.Unlock()
+	}
+	t.server = next
+	t.set(func(s *State) { *s = s.to(LinkUp) })
 }
 
 // CancelConnect gives a running attempt up.
 func (t *Tab) CancelConnect() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.state.Link == LinkConnecting {
+	if t.state.Link == LinkConnecting || t.state.Link == LinkReconnecting {
 		t.giveUp()
 	}
 }
@@ -353,6 +409,16 @@ type reading struct {
 
 var errGone = errors.New("it's no longer there")
 
+// letGo ends the wait for the running read.
+func (p *pane) letGo() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stop != nil {
+		p.stop()
+	}
+}
+
+// pane is the side, nil for a server without a link.
 func (t *Tab) pane(side string) *pane {
 	switch side {
 	case Mac:
@@ -360,7 +426,9 @@ func (t *Tab) pane(side string) *pane {
 	case Server:
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		return t.server
+		if t.state.Link == LinkUp {
+			return t.server
+		}
 	}
 	return nil
 }

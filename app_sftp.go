@@ -32,6 +32,7 @@ var sftpHome = func() (string, error) {
 func (a *App) sftpTabs() *sftptab.Tabs {
 	a.sftpOnce.Do(func() {
 		a.sftp.File = filepath.Join(configDir(), "sftp-folders.json")
+		a.sftp.Connections = configDir()
 		a.sftp.Emit = func(s sftptab.State) { a.emitEvent("sftp:state", s) }
 		a.sftp.Service = func(tab string) sshconn.Service { return sftpService{a, tab} }
 	})
@@ -96,6 +97,13 @@ func (a *App) SFTPState(tab string) sftptab.State {
 func (a *App) ConnectSFTP(tab string) {
 	if t := a.sftpTabs().Get(tab); t != nil {
 		t.Connect()
+	}
+}
+
+// ReconnectSFTP brings a lost connection back, as it is saved now.
+func (a *App) ReconnectSFTP(tab string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.Reconnect()
 	}
 }
 

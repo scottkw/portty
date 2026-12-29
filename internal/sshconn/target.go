@@ -11,8 +11,17 @@ import (
 	"strconv"
 )
 
-// errAliasGone: the ssh config was read in full and no longer lists the host.
-var errAliasGone = errors.New("the ssh config no longer lists this host")
+// errAliasGone: the ssh config was read in full and no longer lists the host. It
+// is an ErrNotFound too.
+var errAliasGone error = aliasGone{}
+
+type aliasGone struct{}
+
+func (aliasGone) Error() string        { return "the ssh config no longer lists this host" }
+func (aliasGone) Is(target error) bool { return target == ErrNotFound }
+
+// Again is again for the app. ErrNotFound: t can't be connected to any more.
+func Again(t Target, dir, home string) (Target, error) { return t.again(dir, home) }
 
 // again reads t's connection as it is now, for the next attempt. dir holds the
 // saved connections, home the ssh config.
@@ -35,10 +44,10 @@ func (t Target) again(dir, home string) (Target, error) {
 func refusal(err error, host string) (line, state string) {
 	var noKey KeyMissingError
 	switch {
-	case errors.Is(err, ErrNotFound):
-		return "Portty: this connection was deleted, so this tab can't reconnect.", LinkGone
 	case errors.Is(err, errAliasGone):
 		return "Portty: " + host + " is no longer in ~/.ssh/config, so this tab can't reconnect.", LinkGone
+	case errors.Is(err, ErrNotFound):
+		return "Portty: this connection was deleted, so this tab can't reconnect.", LinkGone
 	case errors.Is(err, ErrCatalogUnreadable):
 		return "Portty: couldn't read your saved connections. Press Return to try again.", LinkLost
 	case errors.Is(err, ErrInvalidRecord):

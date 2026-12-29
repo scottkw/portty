@@ -86,6 +86,11 @@ func said(err error) error {
 			}
 		}
 	}
+	return errors.New("the server said “" + plain(text) + "”")
+}
+
+// plain is another's words for one line of Portty's own.
+func plain(text string) string {
 	text = strings.Map(func(r rune) rune {
 		if unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
 			return -1
@@ -95,5 +100,11 @@ func said(err error) error {
 	if words := []rune(text); len(words) > maxSaid {
 		text = string(words[:maxSaid])
 	}
-	return errors.New("the server said “" + text + "”")
+	return text
+}
+
+// lastLine is the last thing ssh said, as the end of a sentence.
+func lastLine(said string) string {
+	said = strings.TrimSpace(said)
+	return strings.TrimRight(plain(said[strings.LastIndexByte(said, '\n')+1:]), ". ")
 }
