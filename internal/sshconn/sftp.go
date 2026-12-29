@@ -65,6 +65,7 @@ type SFTP struct {
 	head      []byte // the first bytes of the stream, up to a packet's type
 	closed    bool   // Close was called
 	cancelled bool   // the user gave up
+	over      bool   // ssh has ended, and what was typed is being forgotten
 	err       SFTPError
 }
 
@@ -161,6 +162,9 @@ func (s *SFTP) wait(errR *os.File, cleanup func()) {
 	_ = errR.Close()
 
 	refused := s.said.denied && s.ask.savedKeyRefused()
+	s.mu.Lock()
+	s.over = true
+	s.mu.Unlock()
 	cleanup()
 	s.mu.Lock()
 	s.err = s.reason(s.cmd.ProcessState.ExitCode(), refused)
@@ -212,7 +216,12 @@ func (s *SFTP) Read(p []byte) (int, error) {
 	s.mu.Unlock()
 	if first {
 		_ = s.ask.l.Close()
-		s.ask.signedIn(nil, acceptedKey{}) // forgets what was typed
+		if s.ask.stopKey != nil {
+			s.ask.stopKey()
+		}
+		if s.ask.id == "" { // nothing is ever saved for a host of the ssh config
+			s.ask.signedIn(nil, acceptedKey{}) // forgets what was typed
+		}
 	}
 	if err == io.EOF {
 		select {
@@ -221,6 +230,22 @@ func (s *SFTP) Read(p []byte) (int, error) {
 		}
 	}
 	return n, err
+}
+
+// SignedIn says, once, that the sign-in was good for something: service is asked
+// whether to save what was typed for it, unless notNow is set, and Not Now sets
+// it. What was typed is kept until then, or until ssh ends. It doesn't block.
+func (s *SFTP) SignedIn(service Service, notNow *atomic.Bool) {
+	go func() {
+		key := s.said.acceptedBy(s.cmd.Process.Pid)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.over {
+			return
+		}
+		s.ask.notNow = notNow
+		s.ask.signedIn(service, key)
+	}()
 }
 
 // Write writes to the subsystem. Close ends one that hangs.

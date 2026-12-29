@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/scottkw/portty/internal/sshconn"
@@ -82,6 +83,8 @@ type side interface {
 type Tabs struct {
 	File string      // where the last folders are kept; set before the first use
 	Emit func(State) // told every change of a tab; set before the first use, must not call back
+	// Service is who a tab asks whether to save a sign-in; nil for nobody.
+	Service func(tab string) sshconn.Service
 
 	mu     sync.Mutex
 	next   int
@@ -99,7 +102,8 @@ type Tab struct {
 	close  context.CancelFunc
 	mac    *pane
 
-	link sync.WaitGroup // the running attempt or connection
+	link   sync.WaitGroup // the running attempt or connection
+	notNow atomic.Bool    // Not Now was answered to the question to save
 
 	mu     sync.Mutex
 	state  State
@@ -242,18 +246,22 @@ func (t *Tab) run(ctx context.Context) (why sshconn.SFTPError) {
 	}
 	server, err := newRemote(conn)
 	if err == nil {
-		t.up(server)
+		t.up(server, func() {
+			if t.tabs.Service != nil {
+				conn.SignedIn(t.tabs.Service(t.ID), &t.notNow)
+			}
+		})
 		_ = server.client.Wait()
 	}
 	_ = conn.Close()
 	return conn.Err()
 }
 
-// up makes server the server's side.
-func (t *Tab) up(server remote) {
+// up makes server the server's side; opened is called once it has shown a folder.
+func (t *Tab) up(server remote, opened func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.server = &pane{side: server}
+	t.server = &pane{side: server, opened: opened}
 	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkUp} })
 }
 
@@ -318,6 +326,7 @@ type pane struct {
 	tilde string // the folder shown as ~; "" for none
 
 	mu     sync.Mutex
+	opened func()             // called after the first folder; nil once it was
 	stop   context.CancelFunc // ends the wait for the read before
 	lastID int
 	kept   []*folder // the folder on show, and the one it was opened from
@@ -402,7 +411,12 @@ func (t *Tab) Go(side string, w Where) (Folder, Problem) {
 		return Folder{}, a.problem
 	}
 	shown := p.show(a.found, base)
+	opened := p.opened
+	p.opened = nil
 	p.mu.Unlock()
+	if opened != nil {
+		opened()
+	}
 	t.remember(side, a.found.path)
 	return shown, Problem{}
 }

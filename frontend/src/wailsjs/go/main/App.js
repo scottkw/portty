@@ -22,6 +22,8 @@ export const SFTPState               = (tab) => Call('main.App.SFTPState', [tab]
 export const ConnectSFTP             = (tab) => Call('main.App.ConnectSFTP', [tab])
 export const CancelSFTPConnect       = (tab) => Call('main.App.CancelSFTPConnect', [tab])
 export const AnswerSFTPQuestion      = (tab, id, ok, answer) => Call('main.App.AnswerSFTPQuestion', [tab, id, ok, answer])
+export const SFTPSaveQuestion        = (tab) => Call('main.App.SFTPSaveQuestion', [tab])
+export const AnswerSFTPSave          = (tab, id, action) => Call('main.App.AnswerSFTPSave', [tab, id, action])
 export const CloseSFTPTab            = (tab) => Call('main.App.CloseSFTPTab', [tab])
 export const OpenSFTPFolder          = (tab, side, where) => Call('main.App.OpenSFTPFolder', [tab, side, where])
 export const SFTPLinkTargets         = (tab, side, folder, items) => Call('main.App.SFTPLinkTargets', [tab, side, folder, items])

@@ -82,6 +82,8 @@ type App struct {
 	cliInstalling    atomic.Bool           // one Install Command-Line Tool… run at a time (11-REVIEW IN-01)
 	sftp             sftptab.Tabs          // the open SFTP tabs (app_sftp.go), through sftpTabs(); they live and end with the app
 	sftpOnce         sync.Once
+	sftpAskMu        sync.Mutex
+	sftpAsks         map[string]*sftpAsk // the questions to save, by SFTP tab
 	// setClipboardFunc is the text clipboard seam; nil means runtime.ClipboardSetText.
 	setClipboardFunc func(ctx context.Context, text string) error
 	// updates is the update state machine (app_update.go); set in NewApp.

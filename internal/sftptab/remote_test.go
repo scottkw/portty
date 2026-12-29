@@ -56,7 +56,7 @@ func connected(t *testing.T, tab *Tab, serve func(io.ReadWriteCloser)) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.client.Close() })
-	tab.up(server)
+	tab.up(server, nil)
 }
 
 func goServer(t *testing.T, tab *Tab, w Where) Folder {

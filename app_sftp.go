@@ -4,10 +4,12 @@ package main
 // through the background service, so no browser and no other Mac can ask for them.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -31,6 +33,7 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 	a.sftpOnce.Do(func() {
 		a.sftp.File = filepath.Join(configDir(), "sftp-folders.json")
 		a.sftp.Emit = func(s sftptab.State) { a.emitEvent("sftp:state", s) }
+		a.sftp.Service = func(tab string) sshconn.Service { return sftpService{a, tab} }
 	})
 	return &a.sftp
 }
@@ -109,6 +112,118 @@ func (a *App) AnswerSFTPQuestion(tab string, id int, ok bool, answer string) {
 	if t := a.sftpTabs().Get(tab); t != nil {
 		t.Answer(id, ok, answer)
 	}
+}
+
+// saveAnswerLimit bounds how long an answer waits for what became of it.
+const saveAnswerLimit = 15 * time.Second
+
+// sftpAsk is a tab's question to save. It never leaves the app, and the secret
+// stays with the sign-in: the page sees kinds and sends an ID and an action.
+type sftpAsk struct {
+	q       sshconn.SaveQuestion
+	action  chan string
+	outcome chan string // to the one who answered; nil until then
+}
+
+// sftpService is the sshconn.Service of an SFTP tab.
+type sftpService struct {
+	app *App
+	tab string
+}
+
+func (sftpService) ReportLink(context.Context, sshconn.LinkReport) error { return nil }
+
+// AskToSave shows q until it is answered or ctx ends. With an outcome it first
+// tells the one who answered before; only a save that can be tried again leaves
+// the question open.
+func (s sftpService) AskToSave(ctx context.Context, q sshconn.SaveQuestion) (string, error) {
+	a := s.app
+	outcome := q.Outcome
+	q.Outcome = ""
+	ask := &sftpAsk{q: q, action: make(chan string, 1)}
+	a.sftpAskMu.Lock()
+	if prev := a.sftpAsks[s.tab]; prev != nil && prev.outcome != nil && prev.q.ID == q.ID {
+		prev.outcome <- outcome
+	}
+	if outcome != "" && outcome != sshconn.OutcomeLocked && outcome != sshconn.OutcomeFailed {
+		delete(a.sftpAsks, s.tab)
+		a.sftpAskMu.Unlock()
+		return "", nil
+	}
+	if a.sftpAsks == nil {
+		a.sftpAsks = map[string]*sftpAsk{}
+	}
+	a.sftpAsks[s.tab] = ask
+	a.sftpAskMu.Unlock()
+	a.emitEvent("sftp:save", s.tab)
+
+	select {
+	case action := <-ask.action:
+		if ctx.Err() == nil {
+			return action, nil
+		}
+	case <-ctx.Done():
+	}
+	a.sftpAskMu.Lock()
+	if a.sftpAsks[s.tab] == ask {
+		delete(a.sftpAsks, s.tab)
+		if ask.outcome != nil { // answered at the same moment
+			ask.outcome <- sshconn.OutcomeExpired
+		}
+	}
+	a.sftpAskMu.Unlock()
+	a.emitEvent("sftp:save", s.tab)
+	return "", ctx.Err()
+}
+
+// SFTPSaveQuestion is a tab's open question to save, empty without one. The
+// event sftp:save says that it came or went.
+func (a *App) SFTPSaveQuestion(tab string) SSHQuestion {
+	a.sftpAskMu.Lock()
+	defer a.sftpAskMu.Unlock()
+	ask := a.sftpAsks[tab]
+	if ask == nil || ask.outcome != nil {
+		return SSHQuestion{}
+	}
+	return SSHQuestion{ID: ask.q.ID, Kinds: ask.q.Kinds, Replace: ask.q.Replace}
+}
+
+// AnswerSFTPSave answers it as AnswerSSHSave does: the first answer counts.
+func (a *App) AnswerSFTPSave(tab, id, action string) (outcome string) {
+	switch action {
+	case sshconn.ActionSave, sshconn.ActionNever, sshconn.ActionNotNow:
+	default:
+		return sshconn.OutcomeFailed
+	}
+	t := a.sftpTabs().Get(tab)
+	a.sftpAskMu.Lock()
+	ask := a.sftpAsks[tab]
+	if t == nil || ask == nil || ask.q.ID != id || ask.outcome != nil {
+		a.sftpAskMu.Unlock()
+		return sshconn.OutcomeExpired
+	}
+	// Written before the sign-in hears of it: a file that can't be written leaves
+	// the question as it was.
+	if action == sshconn.ActionNever && catalog().SetOffer(t.Target.ConnectionID, sshconn.OfferNever) != nil {
+		a.sftpAskMu.Unlock()
+		return sshconn.OutcomeFailed
+	}
+	became := make(chan string, 1)
+	ask.outcome = became
+	ask.action <- action
+	a.sftpAskMu.Unlock()
+
+	select {
+	case outcome = <-became:
+		return outcome
+	case <-time.After(saveAnswerLimit):
+	}
+	a.sftpAskMu.Lock()
+	defer a.sftpAskMu.Unlock()
+	if a.sftpAsks[tab] == ask {
+		delete(a.sftpAsks, tab)
+	}
+	return sshconn.OutcomeFailed
 }
 
 // CloseSFTPTab ends a tab and what it is doing.

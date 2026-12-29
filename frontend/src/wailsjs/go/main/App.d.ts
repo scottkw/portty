@@ -168,6 +168,10 @@ export function ConnectSFTP(tab: string): Promise<void>
 export function CancelSFTPConnect(tab: string): Promise<void>
 /** ok false gives the sign-in up; a yes-or-no question takes "yes" or "no". */
 export function AnswerSFTPQuestion(tab: string, id: number, ok: boolean, answer: string): Promise<void>
+/** Portty 29's question to save, for an SFTP tab; its id is empty without one. The event sftp:save says it came or went. */
+export function SFTPSaveQuestion(tab: string): Promise<SSHQuestion>
+/** Resolves to what AnswerSSHSave does. */
+export function AnswerSFTPSave(tab: string, id: string, action: 'save' | 'never' | 'not_now'): Promise<string>
 export function CloseSFTPTab(tab: string): Promise<void>
 export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */

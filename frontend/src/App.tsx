@@ -24,6 +24,8 @@ import {
   CloseSFTPTab,
   SFTPState,
   AnswerSFTPQuestion,
+  SFTPSaveQuestion,
+  AnswerSFTPSave,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -114,14 +116,17 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
 /** An SFTP tab isn't a session: when the daemon's sessions are read anew it stays, and stays in front. */
 const isSFTP = (t: Tab) => t.type === 'sftp'
 
-/** Gives the keyboard to a tab's terminal. */
+/** Gives the keyboard to a tab's terminal, or to the active pane of an SFTP tab. */
 function focusTerminal(tabId: string): void {
-  document.getElementById(`tabpanel-${tabId}`)?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()
+  document.getElementById(`tabpanel-${tabId}`)
+    ?.querySelector<HTMLElement>('.xterm-helper-textarea, .sftp-pane--front [role="listbox"]')?.focus()
 }
 
 /** Phase 29: one tab's question to save, and what became of the answer. */
 interface TabSaveAsk {
   sessionId: string
+  /** The tab's ID in Go when it is an SFTP tab: the app answers then, not the service. */
+  sftp?: string
   /** The session runs on another Mac; mac is that Mac's name. */
   remote: boolean
   mac: string | null
@@ -129,6 +134,8 @@ interface TabSaveAsk {
   outcome?: string
   busy?: boolean
 }
+const sendSaveAnswer = (a: TabSaveAsk, action: 'save' | 'never' | 'not_now') =>
+  (a.sftp ? AnswerSFTPSave(a.sftp, a.q.id, action) : AnswerSSHSave(a.sessionId, a.remote, a.q.id, action))
 /** Results that stay after their question is gone. */
 const RESULTS = ['saved', 'expired', 'unreachable', 'unusable']
 const without = <T,>(all: Record<string, T>, key: string): Record<string, T> => {
@@ -1079,16 +1086,18 @@ function App(): React.ReactElement {
   const readSaveAsk = useCallback(async (tabId: string, sessionId: string, remote: boolean, mac: string | null) => {
     const mine = (saveReadRef.current[tabId] ?? 0) + 1
     saveReadRef.current[tabId] = mine
+    const sftp = tabsRef.current.find((t) => t.id === tabId)?.sftp?.id
     let q: SSHQuestion | null = null
     try {
-      q = await SSHSaveQuestion(sessionId, remote)
+      q = sftp ? await SFTPSaveQuestion(sftp) : await SSHSaveQuestion(sessionId, remote)
+      if (!q?.id) q = null
     } catch (err) {
-      console.warn('[App] SSHSaveQuestion failed:', err)
+      console.warn('[App] reading the question to save failed:', err)
     }
     if (saveReadRef.current[tabId] !== mine) return
     setSaveAsks((prev) => {
       const cur = prev[tabId]
-      if (q) return { ...prev, [tabId]: cur?.q.id === q.id ? { ...cur, q } : { sessionId, remote, mac, q } }
+      if (q) return { ...prev, [tabId]: cur?.q.id === q.id ? { ...cur, q } : { sessionId, sftp, remote, mac, q } }
       // A result stays on screen; a question that is gone doesn't.
       if (!cur || cur.busy || (cur.outcome !== undefined && RESULTS.includes(cur.outcome))) return prev
       return without(prev, tabId)
@@ -1101,9 +1110,9 @@ function App(): React.ReactElement {
     setSaveAsks((prev) => ({ ...prev, [tabId]: { ...cur, busy: true } }))
     let outcome = 'failed'
     try {
-      outcome = await AnswerSSHSave(cur.sessionId, cur.remote, cur.q.id, action)
+      outcome = await sendSaveAnswer(cur, action)
     } catch (err) {
-      console.warn('[App] AnswerSSHSave failed:', err)
+      console.warn('[App] answering the question to save failed:', err)
     }
     saveReadRef.current[tabId] = (saveReadRef.current[tabId] ?? 0) + 1
     // The sheet must show the new choice, not save the old one back.
@@ -1123,7 +1132,7 @@ function App(): React.ReactElement {
     saveReadRef.current[tabId] = (saveReadRef.current[tabId] ?? 0) + 1
     setSaveAsks((prev) => without(prev, tabId))
     if (cur.outcome === undefined || cur.outcome === 'locked' || cur.outcome === 'failed') {
-      void AnswerSSHSave(cur.sessionId, cur.remote, cur.q.id, 'not_now').catch((err) => console.warn('[App] AnswerSSHSave failed:', err))
+      void sendSaveAnswer(cur, 'not_now').catch((err) => console.warn('[App] answering the question to save failed:', err))
     }
   }, [])
   useEffect(() => {
@@ -1188,6 +1197,13 @@ function App(): React.ReactElement {
     if (mode === 'web') return
     return EventsOn('sftp:state', (s: SFTPState) => setSftpStates((prev) => ({ ...prev, [s.tab]: s })))
   }, [])
+  useEffect(() => {
+    if (mode === 'web') return
+    return EventsOn('sftp:save', (id: string) => {
+      const tab = tabsRef.current.find((t) => t.sftp?.id === id)
+      if (tab) void readSaveAsk(tab.id, tab.sessionId, false, null)
+    })
+  }, [readSaveAsk])
 
   // Phase 30 (CONN-02): goes to the row's most recently used SFTP tab, else opens one; fresh always opens one.
   const openSFTP = useCallback(async (row: ConnectionRow, fresh: boolean) => {
