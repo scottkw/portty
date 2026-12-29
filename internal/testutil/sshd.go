@@ -1,0 +1,293 @@
+package testutil
+
+// An SSH server on 127.0.0.1 for tests (Phase 28). Tests that connect to it
+// use ScratchSSH, so ssh sees none of the developer's files.
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// SSHDOptions says how the server lets a client in. The zero value lets nobody
+// in.
+type SSHDOptions struct {
+	Password         string          // "" = no password sign-in
+	AuthorizedKeys   []ssh.PublicKey // public keys that are accepted
+	Question, Answer string          // one keyboard-interactive question; "" = none
+	Greeting         string          // printed when the shell starts
+	Silent           bool            // accept the TCP connection and say nothing until Release
+}
+
+// SSHD is a running test server. Its shell echoes what is typed; a line
+// "exit N" ends it with status N and a line "drop" cuts the connection.
+type SSHD struct {
+	Port    int
+	HostKey ssh.PublicKey
+
+	release chan struct{}
+	once    sync.Once
+
+	mu     sync.Mutex
+	conns  []net.Conn
+	shells []ssh.Channel
+	sizes  [][2]int
+	typed  bytes.Buffer
+	auths  int
+}
+
+// NewSSHSigner returns a fresh ed25519 key.
+func NewSSHSigner(t testing.TB) ssh.Signer {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// ScratchSSH makes the one folder sshconn may use under test, holding config,
+// and points the seam at it. known_hosts is that folder's "known_hosts".
+func ScratchSSH(t testing.TB, config string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PORTTY_TEST_SSH_DIR", dir) // sshconn reads it in test binaries only
+	return dir
+}
+
+// StartSSHD serves until the test ends.
+func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
+	t.Helper()
+	hostKey := NewSSHSigner(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &SSHD{Port: l.Addr().(*net.TCPAddr).Port, HostKey: hostKey.PublicKey(), release: make(chan struct{})}
+
+	denied := errors.New("denied")
+	cfg := &ssh.ServerConfig{
+		AuthLogCallback: func(_ ssh.ConnMetadata, method string, _ error) {
+			if method != "none" { // the client's probe for the method list
+				s.mu.Lock()
+				s.auths++
+				s.mu.Unlock()
+			}
+		},
+	}
+	if o.Password != "" {
+		cfg.PasswordCallback = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+			if string(p) != o.Password {
+				return nil, denied
+			}
+			return nil, nil
+		}
+	}
+	if len(o.AuthorizedKeys) > 0 {
+		cfg.PublicKeyCallback = func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if slices.ContainsFunc(o.AuthorizedKeys, func(k ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), key.Marshal()) }) {
+				return nil, nil
+			}
+			return nil, denied
+		}
+	}
+	if o.Question != "" {
+		cfg.KeyboardInteractiveCallback = func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			a, err := ask("", "", []string{o.Question}, []bool{false})
+			if err != nil || len(a) != 1 || a[0] != o.Answer {
+				return nil, denied
+			}
+			return nil, nil
+		}
+	}
+	cfg.AddHostKey(hostKey)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer c.Close()
+				if o.Silent {
+					<-s.release
+					return
+				}
+				s.serve(c, cfg, o.Greeting)
+			}()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = l.Close()
+		s.Release()
+		s.mu.Lock()
+		for _, c := range s.conns {
+			_ = c.Close()
+		}
+		s.mu.Unlock()
+		wg.Wait()
+	})
+	return s
+}
+
+// Release closes the connections a Silent server holds.
+func (s *SSHD) Release() { s.once.Do(func() { close(s.release) }) }
+
+func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, greeting string) {
+	conn, chans, reqs, err := ssh.NewServerConn(c, cfg)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	go ssh.DiscardRequests(reqs)
+	for nc := range chans {
+		if nc.ChannelType() != "session" {
+			_ = nc.Reject(ssh.UnknownChannelType, "sessions only")
+			continue
+		}
+		ch, requests, err := nc.Accept()
+		if err != nil {
+			return
+		}
+		go s.session(c, ch, requests, greeting)
+	}
+}
+
+// session answers one session channel.
+func (s *SSHD) session(c net.Conn, ch ssh.Channel, requests <-chan *ssh.Request, greeting string) {
+	for req := range requests {
+		ok := true
+		switch req.Type {
+		case "pty-req":
+			var p struct {
+				Term             string
+				Cols, Rows, W, H uint32
+				Modes            string
+			}
+			if ssh.Unmarshal(req.Payload, &p) == nil {
+				s.size(p.Cols, p.Rows)
+			}
+		case "window-change":
+			var p struct{ Cols, Rows, W, H uint32 }
+			if ssh.Unmarshal(req.Payload, &p) == nil {
+				s.size(p.Cols, p.Rows)
+			}
+		case "env":
+		case "shell":
+			s.mu.Lock()
+			s.shells = append(s.shells, ch)
+			s.mu.Unlock()
+			_, _ = io.WriteString(ch, greeting)
+			go s.shell(c, ch)
+		default:
+			ok = false
+		}
+		if req.WantReply {
+			_ = req.Reply(ok, nil)
+		}
+	}
+}
+
+func (s *SSHD) shell(c net.Conn, ch ssh.Channel) {
+	var line []byte
+	b := make([]byte, 1)
+	for {
+		if _, err := ch.Read(b); err != nil {
+			return
+		}
+		s.mu.Lock()
+		s.typed.Write(b)
+		s.mu.Unlock()
+		if b[0] != '\r' {
+			line = append(line, b[0])
+			_, _ = ch.Write(b)
+			continue
+		}
+		_, _ = io.WriteString(ch, "\r\n")
+		cmd := string(line)
+		line = line[:0]
+		if cmd == "drop" {
+			_ = c.Close()
+			return
+		}
+		if rest, found := strings.CutPrefix(cmd, "exit "); found {
+			n, err := strconv.Atoi(rest)
+			if err != nil {
+				continue
+			}
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(n)}))
+			_ = ch.Close()
+			return
+		}
+	}
+}
+
+func (s *SSHD) size(cols, rows uint32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sizes = append(s.sizes, [2]int{int(cols), int(rows)})
+}
+
+// Print writes b to every shell, as a program on the server would.
+func (s *SSHD) Print(b string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, ch := range s.shells {
+		_, _ = io.WriteString(ch, b)
+	}
+}
+
+// Typed returns everything that reached a shell.
+func (s *SSHD) Typed() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.typed.String()
+}
+
+// Sizes returns the window sizes the client reported, oldest first.
+func (s *SSHD) Sizes() [][2]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sizes)
+}
+
+// AuthAttempts counts the sign-in attempts the server saw.
+func (s *SSHD) AuthAttempts() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.auths
+}
+
+// Alias is a config block that names this server.
+func (s *SSHD) Alias(name string) string {
+	return fmt.Sprintf("Host %s\n  HostName 127.0.0.1\n  Port %d\n  User tester\n", name, s.Port)
+}
