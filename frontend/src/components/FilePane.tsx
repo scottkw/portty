@@ -162,8 +162,11 @@ export interface MoveRequest {
   count: number
   /** The folder they are in. */
   path: string
-  /** Moves them to the folder with this path. Resolves to what is wrong with the path; the pane says all else. */
-  move: (path: string) => Promise<string | null>
+  /**
+   * Moves them to the folder with this path. Resolves to what is wrong with the path; the pane says all else.
+   * left: the dialog was closed meanwhile. The move went on, so the pane says how it ended.
+   */
+  move: (path: string, left: () => boolean) => Promise<string | null>
 }
 
 /** Permissions… was chosen, on the server. */
@@ -173,8 +176,8 @@ export interface PermissionsRequest {
   items: SFTPItem[]
   /** How many links are left out. */
   links: number
-  /** Switches these bits on and off. Resolves to what went wrong. */
-  change: (set: number, clear: number) => Promise<string | null>
+  /** Switches these bits on and off. Resolves to what went wrong. left: as for a move. */
+  change: (set: number, clear: number, left: () => boolean) => Promise<string | null>
 }
 
 /** What a pane needs a dialog of the app for. */
@@ -528,7 +531,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   }
 
   // Moves items of the folder on show. Resolves to what is wrong with the target; all else is a message here.
-  const moveTo = async (items: SFTPItem[], to: SFTPTarget): Promise<string | null> => {
+  // done is what to say when all of them were moved.
+  const moveTo = async (items: SFTPItem[], to: SFTPTarget, done: () => string | null = () => null): Promise<string | null> => {
     if (!folder || down || items.length === 0) return null
     const c = await MoveSFTPItems(tab, side, folder.id, items.map((i) => i.id), to).catch(failure)
     const { code } = c.problem
@@ -536,28 +540,38 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     if (code === 'no_folder') return problemText(c.problem, c.problem.name)
     if (code === 'into_itself') return "A folder can't be moved into itself."
     const failed = c.failed || (code ? items.length : 0)
-    if (!downRef.current) setMessage(code ? moveProblem({ ...c, failed }, items.length, items[0].name) : null)
+    if (!downRef.current) setMessage(code ? moveProblem({ ...c, failed }, items.length, items[0].name) : done())
     if (failed < items.length) await goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: 0 })
     return null
   }
   const askMove = (items: SFTPItem[]) => {
     if (!folder) return
-    onAsk({ side, name: items[0].name, count: items.length, path: folder.path, move: (typed) => moveTo(items, { folder: folder.id, item: 0, typed }) })
+    const move: MoveRequest['move'] = async (typed, left) => {
+      const what = items.length === 1 ? `“${items[0].name}” was` : `${items.length.toLocaleString()} items were`
+      const wrong = await moveTo(items, { folder: folder.id, item: 0, typed }, () => (left() ? `${what} moved to “${typed}”.` : null))
+      if (wrong === null || !left()) return wrong
+      if (!downRef.current) setMessage(wrong)
+      return null
+    }
+    onAsk({ side, name: items[0].name, count: items.length, path: folder.path, move })
   }
 
   const askPermissions = () => {
     const items = chosen.filter((i) => i.kind !== 'link')
     if (still || !folder || items.length === 0) return
     const n = items.length
-    const change = async (set: number, clear: number) => {
+    const change: PermissionsRequest['change'] = async (set, clear, left) => {
       const c = await SetSFTPPermissions(tab, folder.id, items.map((i) => i.id), set, clear).catch(failure)
       const { code, reason } = c.problem
       if (code === 'cancelled') return null
       const failed = c.failed || (code ? n : 0)
       if (failed < n) void goRef.current({ folder: folder.id }, { quiet: true, name: folder.name, changed: 0 })
-      if (!code) return null
-      if (n === 1) return `Couldn't change “${items[0].name}”: ${reason}.`
-      return `${failed.toLocaleString()} of ${n.toLocaleString()} items ${failed === 1 ? "wasn't" : "weren't"} changed: ${reason}.`
+      let wrong: string | null = null
+      if (code && n === 1) wrong = `Couldn't change “${items[0].name}”: ${reason}.`
+      else if (code) wrong = `${failed.toLocaleString()} of ${n.toLocaleString()} items ${failed === 1 ? "wasn't" : "weren't"} changed: ${reason}.`
+      if (!left()) return wrong
+      if (!downRef.current) setMessage(wrong ?? `The permissions of ${n === 1 ? `“${items[0].name}”` : `${n.toLocaleString()} items`} were changed.`)
+      return null
     }
     onAsk({ side: 'server', items, links: chosen.length - n, change })
   }

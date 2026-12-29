@@ -10,8 +10,8 @@ interface MoveDialogProps {
   count: number
   /** The folder they are in. */
   path: string
-  /** Resolves to what is wrong with the path; null closes the dialog. */
-  move: (path: string) => Promise<string | null>
+  /** Resolves to what is wrong with the path; null closes the dialog. left: it is closed already, and only the pane can say it. */
+  move: (path: string, left: () => boolean) => Promise<string | null>
   onClose: () => void
 }
 
@@ -21,7 +21,10 @@ export function MoveDialog({ isOpen, name, count, path, move, onClose }: MoveDia
   const [text, setText] = useState(path)
   const [error, setError] = useState<string | null>(null)
   const [moving, setMoving] = useState(false)
-  useDialogFocus(dialogRef, { onCancel: () => { if (!moving) onClose() }, active: isOpen })
+  const leftRef = useRef(false)
+  useEffect(() => { leftRef.current = false; return () => { leftRef.current = true } }, [])
+  // Also while it moves: a disk that no longer answers must not hold the whole window.
+  useDialogFocus(dialogRef, { onCancel: onClose, active: isOpen })
   useEffect(() => { fieldRef.current?.select() }, [isOpen])
   if (!isOpen) return null
 
@@ -30,7 +33,8 @@ export function MoveDialog({ isOpen, name, count, path, move, onClose }: MoveDia
     if (moving) return
     if (text === '' || text === path) { onClose(); return }
     setMoving(true)
-    const wrong = await move(text)
+    const wrong = await move(text, () => leftRef.current)
+    if (leftRef.current) return // onClose could close another dialog by now
     if (wrong === null) { onClose(); return }
     setError(wrong)
     setMoving(false)
@@ -70,7 +74,7 @@ export function MoveDialog({ isOpen, name, count, path, move, onClose }: MoveDia
           {error !== null && <p className="dialog__error" id="sftp-move-error" role="alert">{error}</p>}
         </div>
         <div className="dialog__buttons">
-          <button type="button" className="button button--secondary" data-dialog-cancel="" disabled={moving} onClick={onClose}>Cancel</button>
+          <button type="button" className="button button--secondary" data-dialog-cancel="" onClick={onClose}>Cancel</button>
           <button type="submit" className="button button--primary" data-dialog-primary="" disabled={moving}>{count === 1 ? 'Move Item' : `Move ${items}`}</button>
         </div>
       </form>

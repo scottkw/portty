@@ -8,7 +8,7 @@ import { MoveDialog } from '../MoveDialog'
 
 let root: Root
 let box: HTMLDivElement
-const move = vi.fn<(path: string) => Promise<string | null>>()
+const move = vi.fn<(path: string, left: () => boolean) => Promise<string | null>>()
 const close = vi.fn()
 
 beforeEach(() => {
@@ -61,13 +61,31 @@ describe('MoveDialog', () => {
     await type('~/new place')
     await submit()
     await submit()
-    expect(move).toHaveBeenCalledExactlyOnceWith('~/new place')
+    expect(move).toHaveBeenCalledExactlyOnceWith('~/new place', expect.any(Function))
     expect(field().readOnly).toBe(true)
-    expect(buttons().map((b) => b.disabled)).toEqual([true, true])
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+    expect(buttons().map((b) => b.disabled)).toEqual([false, true])
     expect(close).not.toHaveBeenCalled()
+    expect(move.mock.lastCall![1]()).toBe(false)
     await act(async () => { done(null) })
     expect(close).toHaveBeenCalledOnce()
+  })
+
+  // A disk that no longer answers must not hold the window.
+  it.each([
+    ['Cancel', () => buttons()[0].click()],
+    ['Esc', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+  ])('closes while it moves, and leaves the rest to the pane: %s', async (_how, leave) => {
+    let done!: (said: string | null) => void
+    move.mockReturnValue(new Promise((r) => { done = r }))
+    close.mockImplementation(() => root.render(null))
+    await show()
+    await type('~/x')
+    await submit()
+    await act(async () => { leave() })
+    expect(dialog()).toBeNull()
+    expect(move.mock.lastCall![1]()).toBe(true)
+    await act(async () => { done('There is no folder “~/x”.') })
+    expect(close).toHaveBeenCalledOnce() // by now it could be another dialog's
   })
 
   it.each(['There is no folder “~/nope”.', "A folder can't be moved into itself."])('stays with what is wrong under the field: %s', async (text) => {

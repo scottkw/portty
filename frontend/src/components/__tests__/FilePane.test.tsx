@@ -1587,6 +1587,8 @@ describe('FilePane: new folder and rename', () => {
 })
 
 describe('FilePane: Move…', () => {
+  let left = false // the dialog was closed while it moved
+  beforeEach(() => { left = false })
   /** Opens Move… for items and gives what the dialog calls with the typed path. */
   const ask = async (...which: string[]) => {
     await click(row(which[0]))
@@ -1594,7 +1596,7 @@ describe('FilePane: Move…', () => {
     await rightClick(row(which[0]))
     await choose(which.length === 1 ? 'Move…' : `Move ${which.length} Items…`)
     const m = onAsk.mock.lastCall![0] as MoveRequest
-    return { m, move: async (path: string) => { let said: string | null = null; await act(async () => { said = await m.move(path) }); await settle(); return said } }
+    return { m, move: async (path: string) => { let said: string | null = null; await act(async () => { said = await m.move(path, () => left) }); await settle(); return said } }
   }
   const THREE = ['apps', 'Sites', 'file2']
 
@@ -1650,6 +1652,26 @@ describe('FilePane: Move…', () => {
     api.open.mockResolvedValue(no('failed', 'me', "it's no longer there"))
     expect(await move('/x')).toBeNull()
     expect(message()).toBe("Couldn't open “me”: it's no longer there.")
+  })
+
+  it('says how it ended when the dialog was closed before that', async () => {
+    left = true
+    await show()
+    let { move } = await ask('file2')
+    expect(await move('~/apps')).toBeNull()
+    expect(message()).toBe('“file2” was moved to “~/apps”.')
+    ;({ move } = await ask(...THREE))
+    expect(await move('/x')).toBeNull()
+    expect(message()).toBe('3 items were moved to “/x”.')
+    for (const [answer, text] of [
+      [refused('no_folder', 'nope', '', 3), 'There is no folder “nope”.'],
+      [refused('into_itself', 'apps', '', 3), "A folder can't be moved into itself."],
+      [refused('failed', '', "it's no longer there", 3), "3 of 3 items weren't moved: it's no longer there."],
+    ] as [SFTPChanged, string][]) {
+      api.move.mockResolvedValue(answer)
+      expect(await move('nope')).toBeNull()
+      expect(message()).toBe(text)
+    }
   })
 
   it('says it when the move doesn’t answer', async () => {
@@ -1733,6 +1755,8 @@ describe('FilePane: Permissions…', () => {
   const right = () => box.querySelectorAll<HTMLElement>('.sftp-pane')[1]
   const there = (name: string) => Array.from(right().querySelectorAll<HTMLElement>('[role="option"]')).find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
   const asked = () => onAsk.mock.lastCall![0] as PermissionsRequest
+  let left = false // the dialog was closed while it saved
+  beforeEach(() => { left = false })
   const both = async () => {
     api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : WWW))
     await show({ link: 'up' })
@@ -1770,7 +1794,7 @@ describe('FilePane: Permissions…', () => {
     await press('i', cmd)
     api.open.mockResolvedValue(ok({ ...WWW, items: [LOGS, { ...INDEX, mode: 0o600 }, NOW] }))
     let said: string | null = ''
-    await act(async () => { said = await asked().change(0, 0o044) })
+    await act(async () => { said = await asked().change(0, 0o044, () => left) })
     await settle()
     expect(said).toBeNull()
     expect(api.permit).toHaveBeenCalledExactlyOnceWith('sftp-1', WWW.id, [INDEX.id], 0, 0o044)
@@ -1779,17 +1803,40 @@ describe('FilePane: Permissions…', () => {
 
     const reads = api.open.mock.calls.length
     api.permit.mockResolvedValue(refused('failed', 'index.html', "you don't have permission", 1))
-    expect(await asked().change(0, 0o044)).toBe("Couldn't change “index.html”: you don't have permission.")
+    expect(await asked().change(0, 0o044, () => left)).toBe("Couldn't change “index.html”: you don't have permission.")
     expect(api.open.mock.calls).toHaveLength(reads)
     await click(there('logs'), cmd)
     await press('i', cmd)
-    expect(await asked().change(0, 0o044)).toBe("1 of 2 items wasn't changed: you don't have permission.")
+    expect(await asked().change(0, 0o044, () => left)).toBe("1 of 2 items wasn't changed: you don't have permission.")
     await settle()
     expect(api.open.mock.calls).toHaveLength(reads + 1)
     api.permit.mockResolvedValue(refused('failed', 'index.html', "you don't have permission", 2))
-    expect(await asked().change(0, 0o044)).toBe("2 of 2 items weren't changed: you don't have permission.")
+    expect(await asked().change(0, 0o044, () => left)).toBe("2 of 2 items weren't changed: you don't have permission.")
     api.permit.mockResolvedValue(refused('cancelled'))
-    expect(await asked().change(0, 0o044)).toBeNull()
+    expect(await asked().change(0, 0o044, () => left)).toBeNull()
+  })
+
+  it('says how it ended when the dialog was closed before that', async () => {
+    left = true
+    const change = async () => { let said: string | null = ''; await act(async () => { said = await asked().change(0, 0o044, () => left) }); await settle(); return said }
+    await both()
+    await click(there('index.html'))
+    await press('i', cmd)
+    expect(await change()).toBeNull()
+    expect(message()).toBe('The permissions of “index.html” were changed.')
+    api.permit.mockResolvedValue(refused('failed', 'index.html', "you don't have permission", 1))
+    expect(await change()).toBeNull()
+    expect(message()).toBe("Couldn't change “index.html”: you don't have permission.")
+    api.permit.mockResolvedValue(DONE)
+    await click(there('logs'), cmd)
+    await press('i', cmd)
+    expect(await change()).toBeNull()
+    expect(message()).toBe('The permissions of 2 items were changed.')
+    // Without a link the strip says what there is to say.
+    const { change: late } = asked()
+    await show({ link: 'lost' })
+    await act(async () => { await late(0, 0o044, () => true) })
+    expect(message()).toBeUndefined()
   })
 
   it('takes the question back when the link is lost', async () => {

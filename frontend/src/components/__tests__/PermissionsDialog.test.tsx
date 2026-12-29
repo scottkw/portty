@@ -9,7 +9,8 @@ import { PermissionsDialog } from '../PermissionsDialog'
 
 let root: Root
 let box: HTMLDivElement
-const change = vi.fn<(set: number, clear: number) => Promise<string | null>>()
+const change = vi.fn<(set: number, clear: number, left: () => boolean) => Promise<string | null>>()
+const changes = () => change.mock.calls.map((c) => c.slice(0, 2))
 const close = vi.fn()
 
 beforeEach(() => {
@@ -81,13 +82,30 @@ describe('PermissionsDialog', () => {
     await toggle('Everyone, read')
     await submit()
     await submit()
-    expect(change.mock.calls).toEqual([[0o100, 0o004]])
-    expect(buttons().map((b) => b.disabled)).toEqual([true, true])
+    expect(changes()).toEqual([[0o100, 0o004]])
+    expect(buttons().map((b) => b.disabled)).toEqual([false, true])
     await toggle('Owner, read')
     expect(shown()).toBe('rwxr-----')
-    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     expect(close).not.toHaveBeenCalled()
+    expect(change.mock.lastCall![2]()).toBe(false)
     await act(async () => { done(null) })
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['Cancel', () => buttons()[0].click()],
+    ['Esc', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+  ])('closes while it saves, and leaves the rest to the pane: %s', async (_how, leave) => {
+    let done!: (said: string | null) => void
+    change.mockReturnValue(new Promise((r) => { done = r }))
+    close.mockImplementation(() => root.render(null))
+    await show([item(0o644)])
+    await toggle('Owner, execute')
+    await submit()
+    await act(async () => { leave() })
+    expect(dialog()).toBeNull()
+    expect(change.mock.lastCall![2]()).toBe(true)
+    await act(async () => { done('no') })
     expect(close).toHaveBeenCalledOnce()
   })
 
@@ -95,7 +113,7 @@ describe('PermissionsDialog', () => {
     await show([item(0o640)])
     await type('600')
     await submit()
-    expect(change.mock.calls).toEqual([[0o600, 0o177]])
+    expect(changes()).toEqual([[0o600, 0o177]])
   })
 
   it('shows a dash where they differ, and leaves it alone unless it is touched', async () => {
@@ -108,7 +126,7 @@ describe('PermissionsDialog', () => {
     await toggle('Owner, execute')
     expect(shown()).toBe('rwxrw?r-?')
     await submit()
-    expect(change.mock.calls).toEqual([[0o120, 0]])
+    expect(changes()).toEqual([[0o120, 0]])
   })
 
   it('takes a number for all of them', async () => {
@@ -119,7 +137,7 @@ describe('PermissionsDialog', () => {
     await type('755')
     expect(shown()).toBe('rwxr-xr-x')
     await submit()
-    expect(change.mock.calls).toEqual([[0o755, 0o022]])
+    expect(changes()).toEqual([[0o755, 0o022]])
   })
 
   it('is off again when nothing differs any more', async () => {
@@ -175,7 +193,7 @@ describe('PermissionsDialog', () => {
     expect(field().value).toBe('755')
     await type('700')
     await submit()
-    expect(change.mock.calls).toEqual([[0o700, 0o077]])
+    expect(changes()).toEqual([[0o700, 0o077]])
   })
 
   it('stays with what went wrong, and can try again', async () => {
@@ -187,7 +205,7 @@ describe('PermissionsDialog', () => {
     expect([close.mock.calls.length, shown(), buttons()[1].disabled]).toEqual([0, 'rwxr--r--', false])
     change.mockResolvedValue(null)
     await submit()
-    expect(change.mock.calls).toEqual([[0o100, 0], [0o100, 0]])
+    expect(changes()).toEqual([[0o100, 0], [0o100, 0]])
     expect(close).toHaveBeenCalledOnce()
   })
 

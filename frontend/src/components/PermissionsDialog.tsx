@@ -1,5 +1,5 @@
 // Portty 30 (SFTP-08): the permissions of items on the server (30-UI-SPEC section 7).
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { SFTPItem } from '../wailsjs/go/main/App'
 import { useDialogFocus } from '../lib/useDialogFocus'
 
@@ -14,8 +14,8 @@ interface PermissionsDialogProps {
   /** Without the links, which have no permissions of their own. */
   items: SFTPItem[]
   links: number
-  /** Changes these bits and no others. Resolves to what went wrong; null closes the dialog. */
-  change: (set: number, clear: number) => Promise<string | null>
+  /** Changes these bits and no others. Resolves to what went wrong; null closes the dialog. left: as in MoveDialog. */
+  change: (set: number, clear: number, left: () => boolean) => Promise<string | null>
   onClose: () => void
 }
 
@@ -28,7 +28,9 @@ export function PermissionsDialog({ isOpen, items, links, change, onClose }: Per
   const [refused, setRefused] = useState(false) // an unfinished number was sent
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  useDialogFocus(dialogRef, { onCancel: () => { if (!saving) onClose() }, active: isOpen })
+  const leftRef = useRef(false)
+  useEffect(() => { leftRef.current = false; return () => { leftRef.current = true } }, [])
+  useDialogFocus(dialogRef, { onCancel: onClose, active: isOpen })
   if (!isOpen) return null
 
   // null: the items differ.
@@ -65,7 +67,8 @@ export function PermissionsDialog({ isOpen, items, links, change, onClose }: Per
       return
     }
     setSaving(true)
-    const said = await change(touched.set, touched.clear)
+    const said = await change(touched.set, touched.clear, () => leftRef.current)
+    if (leftRef.current) return
     if (said === null) { onClose(); return }
     setError(said)
     setSaving(false)
@@ -137,7 +140,7 @@ export function PermissionsDialog({ isOpen, items, links, change, onClose }: Per
           {wrong !== null && <p className="dialog__error" id="sftp-permissions-error" role="alert">{wrong}</p>}
         </div>
         <div className="dialog__buttons">
-          <button type="button" className="button button--secondary" data-dialog-cancel="" disabled={saving} onClick={onClose}>Cancel</button>
+          <button type="button" className="button button--secondary" data-dialog-cancel="" onClick={onClose}>Cancel</button>
           <button type="submit" className="button button--primary" data-dialog-primary="" disabled={saving || !(unfinished || bits.some((b) => now(b) !== was(b)))}>Change Permissions</button>
         </div>
       </form>

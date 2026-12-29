@@ -441,6 +441,7 @@ Changing only capitals (`readme` to `README`) is allowed.
 By dragging onto a folder or Up, or with **Move…** (default: a text field, no folder tree). Dialog:
 
 - Title **Move “{name}”** / **Move {n} Items**. Field **To folder**, filled with the current folder and selected, same rules as the path field. Buttons **Cancel**, **Move Item** / **Move {n} Items** (primary).
+- While it moves, Esc and **Cancel** close the dialog, since a disk that no longer answers would hold the whole window. The move goes on, and the pane says how it ended: **“{name}” was moved to “{typed}”.** / **{n} items were moved to “{typed}”.**, or what the dialog would have said.
 - Errors under the field: **There is no folder “{path}”.** · **A folder can't be moved into itself.**
 - A name that exists in the target is not replaced and not asked about (default): **Couldn't move “{name}”: “{folder}” already has an item with that name.** Several: **{k} of {n} items weren't moved. “{folder}” already has items with their names.**
 - Another disk: **Couldn't move “{name}”: “{folder}” is on another disk. Use Finder for that.** On the server its own reason shows.
@@ -498,7 +499,7 @@ Title **Permissions for “{name}”** / **Permissions for {n} Items**.
 - Captions, when they apply: **For a folder, Execute means opening it.** · **Items inside the folders aren't changed.** · **{n} links are left out.** · **Special bits stay as they are.** (when setuid, setgid or sticky is set)
 - A link alone has no **Permissions…** item. No owner or group change, no changing of contents (default).
 - Number not three digits 0 to 7: **Enter three digits from 0 to 7.**
-- Buttons **Cancel**, **Change Permissions** (primary, disabled until something changed). Refused: the dialog stays, **Couldn't change “{name}”: {reason}.** / **{k} of {n} items weren't changed: {reason}.**
+- Buttons **Cancel**, **Change Permissions** (primary, disabled until something changed). Refused: the dialog stays, **Couldn't change “{name}”: {reason}.** / **{k} of {n} items weren't changed: {reason}.** While it saves, Esc and **Cancel** close the dialog and the change goes on; the pane then says that, or **The permissions of “{name}” were changed.** / **The permissions of {n} items were changed.**
 
 ---
 
