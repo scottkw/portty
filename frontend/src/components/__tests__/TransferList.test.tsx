@@ -17,10 +17,10 @@ const PART = '.big.iso.a1b2c3.portty-part'
 const transfer = (r: Partial<SFTPTransfer>): SFTPTransfer => ({
   id: 1, kind: 'upload', name: 'big.iso', from: '~/Sites/big.iso', state: 'waiting', bytes: 0, size: 0, speed: 0,
   reason: '', part: '', whole: false, unsure: false, retry: false,
-  folder: false, reading: false, files: 0, filesDone: 0, failed: 0, links: 0, skipped: 0, partOf: '', ...r,
+  folder: false, reading: false, files: 0, filesDone: 0, failed: 0, links: 0, skipped: 0, partOf: '', of: 0, ...r,
 })
 const sums = (t: Partial<SFTPTotals>): SFTPTotals =>
-  ({ rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
+  ({ rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
 const folder = (r: Partial<SFTPTransfer>) => transfer({ name: 'docs', from: '~/docs', folder: true, ...r })
 const RUNNING = { rows: 1, unfinished: 1 }
 
@@ -29,11 +29,13 @@ let box: HTMLDivElement
 let all: SFTPTransfer[]
 const gone = vi.fn()
 const details = vi.fn()
+const again = vi.fn()
 
 beforeEach(() => {
   all = []
   gone.mockReset()
   details.mockReset()
+  again.mockReset()
   api.rows.mockReset().mockImplementation(async (_tab: string, first: number, count: number) => all.slice(first, first + count))
   for (const f of [api.cancel, api.retry, api.clear]) f.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
@@ -48,7 +50,7 @@ afterEach(async () => {
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(rows: SFTPTransfer[], totals: Partial<SFTPTotals>, connected = true) {
   all = rows
-  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} onDetails={details} />) })
+  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} onDetails={details} onDeleteAgain={again} />) })
   await settle()
 }
 const section = () => box.querySelector('section')
@@ -124,7 +126,7 @@ describe('TransferList: a row', () => {
     await show([folder({ id: 7, state: 'partly', files: 2, filesDone: 1, failed: 1, retry: true })], { failed: 1, retry: 1 })
     expect(button('Details docs').textContent).toBe('Details…')
     await press('Details docs')
-    expect(details.mock.calls).toEqual([[7, 'docs']])
+    expect(details.mock.calls).toEqual([[7, 'docs', 0]])
   })
 
   it('has its kind in words, the full source path and the filled part of the bar', async () => {
@@ -138,12 +140,67 @@ describe('TransferList: a row', () => {
   })
 })
 
+describe('TransferList: a delete', () => {
+  const erase = (r: Partial<SFTPTransfer>) => folder({ kind: 'delete', from: '/var/www/docs', of: 1, ...r })
+
+  it.each<[string, Partial<SFTPTransfer>, string, boolean, string[]]>([
+    ['waiting', { state: 'waiting', reading: true }, 'Waiting', false, ['Cancel docs']],
+    ['reading', { state: 'running', reading: true, files: 1200 }, 'Deleting, 0 of 1,200 items', true, ['Cancel docs']],
+    ['running', { state: 'running', files: 1200, filesDone: 1012, failed: 1 }, 'Deleting, 1,012 of 1,200 items', true, ['Cancel docs']],
+    ['running, one item', { state: 'running', files: 1 }, 'Deleting, 0 of 1 item', true, ['Cancel docs']],
+    ['stalled', { state: 'stalled', files: 9, filesDone: 2 }, 'Deleting, 2 of 9 items, Waiting for the server', true, ['Cancel docs']],
+    ['cancelling', { state: 'cancelling', files: 9 }, 'Cancelling…', false, []],
+    ['done', { state: 'done', files: 1200, filesDone: 1200 }, 'Deleted, 1,200 items', false, []],
+    ['done, one item', { state: 'done', files: 1, filesDone: 1 }, 'Deleted, 1 item', false, []],
+    ['cancelled', { state: 'cancelled', files: 9, filesDone: 3, failed: 1 }, 'Cancelled after 3 items', false, []],
+    ['cancelled after one', { state: 'cancelled', files: 9, filesDone: 1 }, 'Cancelled after 1 item', false, []],
+    ['partly failed', { state: 'partly', files: 1200, filesDone: 1197, failed: 3 }, '1,197 of 1,200 items deleted, 3 failed', false, ['Delete Again docs', 'Details docs']],
+    ['failed', { state: 'failed', files: 9, failed: 9, reason: "you don't have permission" }, "Failed: you don't have permission", false, ['Delete Again docs']],
+  ])('%s', async (_state, r, text, bar, names) => {
+    await show([erase(r)], RUNNING)
+    const [item] = items()
+    expect(item.querySelector('.sftp-transfers__state')!.textContent).toBe(text)
+    expect(item.querySelector('progress') !== null).toBe(bar)
+    expect(buttons(item)).toEqual(names)
+  })
+
+  it('has its own icon, the number of several items for a name, and a bar of items', async () => {
+    await show([erase({ name: '', of: 3, from: '/var/www', state: 'running', files: 8, filesDone: 2 }), erase({ id: 2, state: 'running', reading: true, files: 4 })], { unfinished: 2 })
+    const [several, reading] = items()
+    expect(several.querySelector('svg')!.getAttribute('aria-label')).toBe('Delete')
+    expect(several.querySelector('.sftp-row__name')!.textContent).toBe('3 items')
+    expect(several.querySelector('.sftp-row__name')!.getAttribute('title')).toBe('/var/www')
+    expect(buttons(several)).toEqual(['Cancel 3 items'])
+    const bar = several.querySelector('progress')!
+    expect([bar.value, bar.max]).toEqual([2, 8])
+    expect(reading.querySelector('progress')!.hasAttribute('value')).toBe(false)
+  })
+
+  it('asks again only with a connection, and never through Retry Failed', async () => {
+    const left = [erase({ id: 7, state: 'partly', files: 3, filesDone: 1, failed: 2 })]
+    await show(left, { failed: 1 })
+    expect(button('Delete Again docs').textContent).toBe('Delete Again…')
+    expect(buttons(box.querySelector('.sftp-transfers__header')!)).toEqual(['Clear List'])
+    expect(header()).toBe('0 of 1 done, 1 failed')
+    await press('Delete Again docs')
+    expect(again.mock.calls).toEqual([[7, 'docs']])
+    await press('Details docs')
+    expect(details.mock.calls).toEqual([[7, 'docs', 1]])
+    await show(left, { failed: 1 }, false)
+    expect(button('Delete Again docs').getAttribute('aria-disabled')).toBe('true')
+    await press('Delete Again docs')
+    expect(again).toHaveBeenCalledOnce()
+    expect(api.retry).not.toHaveBeenCalled()
+  })
+})
+
 describe('TransferList: the header', () => {
   it.each<[string, Partial<SFTPTotals>, string, string[]]>([
     ['running', { rows: 12, done: 3, unfinished: 9, bytes: 40_000_000, size: 100_000_000, speed: 8_100_000 }, '3 of 12 done, 40.0 MB of 100.0 MB, 8.1 MB/s', ['Cancel All']],
     ['running with no size', { rows: 1, unfinished: 1 }, '0 of 1 done', ['Cancel All']],
     ['some failed', { rows: 12, done: 11, failed: 1, retry: 1 }, '11 of 12 done, 1 failed', ['Retry Failed', 'Clear List']],
     ['only cancelled', { rows: 2, done: 1, retry: 1 }, '1 of 2 done', ['Retry Failed', 'Clear List']],
+    ['only a cancelled delete', { rows: 2, done: 1, stopped: 1 }, '1 of 2 done', ['Clear List']],
     ['nothing to retry', { rows: 2, done: 2 }, 'Done', ['Clear List']],
   ])('%s', async (_name, totals, text, names) => {
     await show([], totals)

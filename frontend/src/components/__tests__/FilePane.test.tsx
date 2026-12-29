@@ -7,10 +7,10 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPChanged, SFTPFolder, SFTPFolderResult, SFTPItem, SFTPProblem, SFTPState, SFTPWhere } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn(), make: vi.fn(), rename: vi.fn(), move: vi.fn() }))
+const api = vi.hoisted(() => ({ open: vi.fn(), targets: vi.fn(), copy: vi.fn(), connect: vi.fn(), cancel: vi.fn(), reconnect: vi.fn(), start: vi.fn(), make: vi.fn(), rename: vi.fn(), move: vi.fn(), trash: vi.fn(), count: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
   OpenSFTPFolder: api.open, SFTPLinkTargets: api.targets, CopySFTPPaths: api.copy, ConnectSFTP: api.connect, CancelSFTPConnect: api.cancel, ReconnectSFTP: api.reconnect,
-  StartSFTPTransfers: api.start, SFTPTransfers: async () => [], NewSFTPFolder: api.make, RenameSFTPItem: api.rename, MoveSFTPItems: api.move,
+  StartSFTPTransfers: api.start, SFTPTransfers: async () => [], NewSFTPFolder: api.make, RenameSFTPItem: api.rename, MoveSFTPItems: api.move, TrashSFTPItems: api.trash, CountSFTPDelete: api.count,
 }))
 import type { MoveRequest } from '../FilePane'
 import { SftpTab } from '../SftpTab'
@@ -35,12 +35,12 @@ const EMPTY = folder(200, '~/apps', [])
 const LOGS = item(1, 'logs', { kind: 'folder', mode: 0o1777 })
 const INDEX = item(2, 'index.html')
 const SITE = folder(100, '/var/www', [LOGS, INDEX])
-const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, macGot: 0, serverGot: 0 }
+const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, macGot: 0, serverGot: 0 }
 
 let root: Root
 let box: HTMLDivElement
 /** What Move… asked for; null when that was taken back. */
-const onMove = vi.fn<(m: MoveRequest | null) => void>()
+const onAsk = vi.fn<(m: MoveRequest | null) => void>()
 const DONE: SFTPChanged = { problem: { code: '', reason: '', name: '' }, select: 0, failed: 0 }
 const refused = (code: string, name = '', reason = '', failed = 0): SFTPChanged => ({ problem: { code, name, reason }, select: 0, failed })
 
@@ -55,7 +55,9 @@ beforeEach(() => {
   api.make.mockReset().mockResolvedValue(DONE)
   api.rename.mockReset().mockResolvedValue(DONE)
   api.move.mockReset().mockResolvedValue(DONE)
-  onMove.mockReset()
+  api.trash.mockReset().mockResolvedValue(DONE)
+  api.count.mockReset().mockResolvedValue({ problem: DONE.problem })
+  onAsk.mockReset()
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -68,7 +70,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, more: { port?: number; active?: boolean } = {}) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} onMove={onMove} {...more} />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} onAsk={onAsk} asks {...more} />) })
   await settle()
 }
 const list = () => box.querySelector<HTMLElement>('[role="listbox"]')!
@@ -143,7 +145,7 @@ describe('FilePane: what it shows', () => {
   })
 
   it('shows the folder when React mounts it twice, as it does in development', async () => {
-    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} onMove={onMove} /></StrictMode>) })
+    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} onAsk={onAsk} asks /></StrictMode>) })
     await settle()
     expect(names()).toContain('Sites')
   })
@@ -628,9 +630,9 @@ describe('FilePane: a folder that takes its time', () => {
 
 describe('FilePane: menus', () => {
   it.each([
-    ['apps', ['Open ⌘O', '-', 'Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
-    ['file2', ['Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
-    ['current', ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C']],
+    ['apps', ['Open ⌘O', '-', 'Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
+    ['file2', ['Upload', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
+    ['current', ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Move to Trash ⌘⌫']],
   ])('of %s', async (name, items) => {
     await show()
     await rightClick(row(name))
@@ -643,7 +645,7 @@ describe('FilePane: menus', () => {
     await click(row('apps'))
     await click(row('file2'), cmd)
     await rightClick(row('file2'))
-    expect(menu()).toEqual(['Upload 2 Items', '-', 'Move 2 Items…', 'Copy 2 Paths ⌘C'])
+    expect(menu()).toEqual(['Upload 2 Items', '-', 'Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Move 2 Items to Trash ⌘⌫'])
     await choose('Copy 2 Paths')
     expect(api.copy).toHaveBeenCalledExactlyOnceWith('sftp-1', 'mac', HOME.id, [APPS.id, FILE2.id])
     expect(document.activeElement).toBe(list())
@@ -1499,7 +1501,7 @@ describe('FilePane: Move…', () => {
     for (const n of which.slice(1)) await click(row(n), cmd)
     await rightClick(row(which[0]))
     await choose(which.length === 1 ? 'Move…' : `Move ${which.length} Items…`)
-    const m = onMove.mock.lastCall![0]!
+    const m = onAsk.mock.lastCall![0]!
     return { m, move: async (path: string) => { let said: string | null = null; await act(async () => { said = await m.move(path) }); await settle(); return said } }
   }
   const THREE = ['apps', 'Sites', 'file2']
@@ -1570,6 +1572,65 @@ describe('FilePane: Move…', () => {
     api.open.mockImplementation(async (_tab: string, side: string) => ok(side === 'mac' ? HOME : SITE))
     await show({ link: 'up' })
     await show({ link: 'lost' })
-    expect(onMove.mock.calls).toEqual([[null]])
+    expect(onAsk.mock.calls).toEqual([[null]])
+  })
+})
+
+describe('FilePane: Move to Trash', () => {
+  const THREE = ['apps', 'Sites', 'file2']
+  const pick = async (which: string[]) => {
+    await click(row(which[0]))
+    for (const n of which.slice(1)) await click(row(n), cmd)
+  }
+
+  it('takes the selected items with ⌘⌫ and from the menu, without a question', async () => {
+    await show()
+    await pick(['file2'])
+    api.open.mockResolvedValue(ok({ ...HOME, items: HOME.items.filter((i) => i.id !== FILE2.id) }))
+    expect(await press('Backspace', cmd)).toBe(true)
+    expect(api.trash).toHaveBeenCalledExactlyOnceWith('sftp-1', HOME.id, [FILE2.id])
+    expect(lastWhere()).toEqual(where({ folder: HOME.id }))
+    expect(names()).not.toContain('file2')
+    expect([chosen(), message(), document.querySelector('[role="dialog"]')]).toEqual([[], undefined, null])
+
+    await pick(['apps', 'Sites'])
+    await rightClick(row('Sites'))
+    await choose('Move 2 Items to Trash')
+    expect(api.trash).toHaveBeenLastCalledWith('sftp-1', HOME.id, [APPS.id, SITES.id])
+    expect(api.count).not.toHaveBeenCalled()
+  })
+
+  it('does it once for a held key or a second press, and nothing without a selection', async () => {
+    await show()
+    expect(await press('Backspace', cmd)).toBe(true)
+    await press('Backspace')
+    expect(api.trash).not.toHaveBeenCalled()
+    await pick(['file2'])
+    await press('Backspace', { ...cmd, repeat: true })
+    await press('Backspace', { ...cmd, shiftKey: true })
+    expect(api.trash).not.toHaveBeenCalled()
+    let done!: (c: SFTPChanged) => void
+    api.trash.mockReturnValue(new Promise((r) => { done = r }))
+    await press('Backspace', cmd)
+    await press('Backspace', cmd)
+    expect(api.trash).toHaveBeenCalledOnce()
+    await act(async () => { done(DONE) })
+  })
+
+  it.each([
+    [['file2'], refused('failed', 'file2', "you don't have permission", 1), "Couldn't move “file2” to the Trash: you don't have permission. It wasn't deleted."],
+    [THREE, refused('failed', 'Sites', "you don't have permission", 2), "2 of 3 items weren't moved to the Trash: you don't have permission. They weren't deleted."],
+    [THREE, refused('failed', 'Sites', "you don't have permission", 1), "1 of 3 items wasn't moved to the Trash: you don't have permission. It wasn't deleted."],
+    [['file2'], refused('no_trash', 'file2', 'this disk has no Trash', 1), "This disk has no Trash, so “file2” wasn't deleted."],
+    [THREE, refused('no_trash', 'apps', 'this disk has no Trash', 3), "This disk has no Trash, so 3 of 3 items weren't deleted."],
+    [['file2'], refused('private', 'Documents', '', 1), "macOS doesn't let Portty see “Documents”. Allow it in System Settings, Privacy & Security, Files and Folders."],
+  ] as [string[], SFTPChanged, string][])('says in the pane what is still there: %j', async (which, answer, text) => {
+    api.trash.mockResolvedValue(answer)
+    await show()
+    await pick(which)
+    const reads = api.open.mock.calls.length
+    await press('Backspace', cmd)
+    expect(message()).toBe(text)
+    expect(api.open.mock.calls.length - reads).toBe(answer.failed < which.length ? 1 : 0)
   })
 })

@@ -29,7 +29,7 @@ afterEach(async () => {
 
 async function show(d: Partial<SFTPDetails>) {
   api.details.mockResolvedValue({ failed: [], skipped: [], moreFailed: 0, moreSkipped: 0, ...d })
-  await act(async () => { root.render(<TransferDetailsDialog tab="sftp-1" row={7} name="docs" onClose={close} />) })
+  await act(async () => { root.render(<TransferDetailsDialog tab="sftp-1" row={7} name="docs" deleted={0} onClose={close} />) })
 }
 const dialog = () => box.querySelector<HTMLElement>('[role="dialog"]')!
 const groups = () => Array.from(dialog().querySelectorAll('section'), (s) => [
@@ -50,6 +50,13 @@ describe('TransferDetailsDialog', () => {
     ])
     expect(Array.from(dialog().querySelectorAll('button'), (b) => b.textContent)).toEqual(['Close'])
     expect(document.activeElement!.textContent).toBe('Close')
+  })
+
+  it.each([['docs', 1, "“docs”: What Wasn't Deleted"], ['', 3, "3 items: What Wasn't Deleted"]])('says so of a delete: %j', async (name, of, title) => {
+    api.details.mockResolvedValue({ failed: [{ path: 'sub', reason: "it isn't empty" }], skipped: [], moreFailed: 0, moreSkipped: 0 })
+    await act(async () => { root.render(<TransferDetailsDialog tab="sftp-1" row={7} name={name} deleted={of} onClose={close} />) })
+    expect(document.getElementById(dialog().getAttribute('aria-labelledby')!)!.textContent).toBe(title)
+    expect(groups()).toEqual([['Failed', [['sub', "it isn't empty"]], undefined]])
   })
 
   it('leaves out a group with nothing in it, and says how many more there are', async () => {
@@ -74,7 +81,7 @@ describe('TransferDetailsDialog', () => {
 
   it('says so when the list can\'t be read', async () => {
     api.details.mockRejectedValue(new Error('gone'))
-    await act(async () => { root.render(<TransferDetailsDialog tab="sftp-1" row={7} name="docs" onClose={close} />) })
+    await act(async () => { root.render(<TransferDetailsDialog tab="sftp-1" row={7} name="docs" deleted={0} onClose={close} />) })
     expect(dialog().textContent).toContain("Couldn't read the list: gone.")
   })
 })

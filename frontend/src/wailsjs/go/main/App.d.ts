@@ -173,6 +173,8 @@ export interface SFTPState {
   transfers: SFTPTotals
   /** The open question of a transfer: what to do about a name that exists. */
   conflict: SFTPConflict | null
+  /** The open question of a delete. Its number and the conflict's come from one count: the lower one was first. */
+  count: SFTPCount | null
   /** These change when a transfer put files into the folder on show, at most once a second: read it again. */
   macGot: number
   serverGot: number
@@ -184,6 +186,8 @@ export interface SFTPTotals {
   failed: number
   /** Failed and cancelled rows that can be tried again. */
   retry: number
+  /** Cancelled deletes, which nothing tries again. */
+  stopped: number
   unfinished: number
   bytes: number
   size: number
@@ -192,7 +196,8 @@ export interface SFTPTotals {
 }
 export interface SFTPTransfer {
   id: number
-  kind: string // upload, download
+  kind: string // upload, download, delete
+  /** Empty for a delete of several items. */
   name: string
   /** The source's full path, as shown. */
   from: string
@@ -222,6 +227,8 @@ export interface SFTPTransfer {
   skipped: number
   /** The file in it that part is a copy of. */
   partOf: string
+  /** A delete: how many items were selected; files, filesDone and failed count everything, folders and links too. Else 0. */
+  of: number
 }
 export interface SFTPDetail {
   /** Inside the folder. */
@@ -234,6 +241,32 @@ export interface SFTPDetails {
   /** Beyond those in the lists. */
   moreFailed: number
   moreSkipped: number
+}
+/** What a delete on the server is about, and what was found inside so far. */
+export interface SFTPCount {
+  id: number
+  /** Everything inside; the selected items aren't in it. */
+  items: number
+  /** Links are among them. */
+  links: boolean
+  done: boolean
+  /** Why a folder couldn't be read, as the end of a sentence: there may be more. */
+  reason: string
+  /** How many items are selected. */
+  of: number
+  /** Of the one item, as SFTPItem's; empty for several. */
+  kind: string
+  /** Folders are selected. */
+  folders: boolean
+  /** Of the one item, or of the folder that several are in. */
+  path: string
+  /** The first five. */
+  names: string[]
+}
+export interface SFTPCountResult {
+  count: SFTPCount
+  /** home_folder: the home folder on the server, or one that contains it. */
+  problem: SFTPProblem
 }
 /** A file's size, and its time in Unix seconds. */
 export interface SFTPStamp { size: number; time: number }
@@ -273,13 +306,23 @@ export interface SFTPChanged {
   problem: SFTPProblem
   /** The new or renamed item: it has this ID when the folder is read again. */
   select: number
-  /** How many items weren't moved. */
+  /** How many items weren't moved, or weren't put into the Trash. */
   failed: number
 }
 /** None of these three ever takes the place of something. A name is one that the user typed. */
 export function NewSFTPFolder(tab: string, side: string, folder: number, name: string): Promise<SFTPChanged>
 export function RenameSFTPItem(tab: string, side: string, folder: number, item: number, name: string): Promise<SFTPChanged>
 export function MoveSFTPItems(tab: string, side: string, folder: number, items: number[], to: SFTPTarget): Promise<SFTPChanged>
+/** no_trash: the disk has none. What isn't in the Trash is where it was. */
+export function TrashSFTPItems(tab: string, folder: number, items: number[]): Promise<SFTPChanged>
+/** Opens the question whether to delete items on the server; it is in the tab's state, with the count as it goes on. */
+export function CountSFTPDelete(tab: string, folder: number, items: number[]): Promise<SFTPCountResult>
+/** The same about what a failed delete left. */
+export function CountSFTPDeleteAgain(tab: string, row: number): Promise<SFTPCountResult>
+/** No. count is the question's id. */
+export function StopSFTPDelete(tab: string, count: number): Promise<void>
+/** Yes: takes the question once, and only when it is counted. cancelled: it wasn't open any more. */
+export function DeleteSFTPItems(tab: string, count: number): Promise<SFTPProblem>
 /** The rows that are drawn. sftp:state says when they changed. */
 export function SFTPTransfers(tab: string, first: number, count: number): Promise<SFTPTransfer[]>
 /** action: replace, skip, keep_both, merge, or cancel, which ends all that was started together. */
@@ -288,7 +331,7 @@ export function AnswerSFTPConflict(tab: string, id: number, action: string, all:
 export function CancelSFTPTransfers(tab: string, rows: number[]): Promise<void>
 /** No rows: all that failed or were cancelled. */
 export function RetrySFTPTransfers(tab: string, rows: number[]): Promise<void>
-/** What of a folder's row wasn't copied. */
+/** What of a folder's row wasn't copied, or wasn't deleted. */
 export function SFTPTransferDetails(tab: string, row: number): Promise<SFTPDetails>
 export function ClearSFTPTransfers(tab: string): Promise<void>
 /** How many of a tab's transfers aren't over; '' for all tabs. */

@@ -25,7 +25,7 @@ const folder = (id: number, path: string, up: string, items: SFTPItem[]): SFTPFo
 const MAC = folder(100, '~/Sites', 'me', [item(1, 'old', 'folder'), item(2, 'photos', 'folder'), item(3, 'a.txt'), item(4, 'b.txt'), item(5, 'current', 'link')])
 const WWW = folder(200, '/var/www', 'var', [item(1, 'logs', 'folder'), item(2, 'index.html'), item(3, 'shop', 'folder')])
 const NOTHING = { code: '', reason: '', name: '' }
-const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, macGot: 0, serverGot: 0 }
+const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, macGot: 0, serverGot: 0 }
 
 let root: Root
 let box: HTMLDivElement
@@ -64,7 +64,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, active = true) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active={active} onDetails={() => {}} onMove={() => {}} />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active={active} onDetails={() => {}} onAsk={() => {}} asks />) })
   await settle()
 }
 const pane = (side: 'mac' | 'server') => box.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]

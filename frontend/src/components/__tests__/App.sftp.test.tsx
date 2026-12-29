@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, runtimeCalls, wailsEvents } from './appHarness'
-import type { SavedConnection, SessionInfo, SFTPConflict, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SessionInfo, SFTPConflict, SFTPCount, SFTPFolder, SFTPItem, SFTPQuestion, SFTPState, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({
   TerminalPanel: (p: { sessionId: string }) =>
@@ -32,10 +32,10 @@ const saved: SavedConnection = {
 }
 
 const totals = (t: Partial<SFTPTotals>): SFTPTotals =>
-  ({ rows: 0, done: 0, failed: 0, retry: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
+  ({ rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
 const state = (s: Partial<SFTPState>): SFTPState => ({
   tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null,
-  transfers: totals({}), conflict: null, macGot: 0, serverGot: 0, ...s,
+  transfers: totals({}), conflict: null, count: null, macGot: 0, serverGot: 0, ...s,
 })
 const PASSWORD: SFTPQuestion = { id: 7, kind: 'password', text: "www@shop.example's password: ", line: '', key: '', other: false }
 
@@ -371,7 +371,7 @@ describe('App: the transfers of an SFTP tab', () => {
       AnswerSFTPConflict: (...args: unknown[]) => { answers.push(args) },
       StartSFTPTransfers: (...args: unknown[]) => { starts.push(args); return { code: '', reason: '', name: '' } },
       SFTPTransfers: () => [{ id: 1, kind: 'upload', name: 'notes.txt', from: '~/notes.txt', state: 'running', bytes: 30, size: 100, speed: 9, reason: '', part: '', whole: false, unsure: false, retry: false,
-        folder: true, reading: false, files: 3, filesDone: 1, failed: 0, links: 0, skipped: 0, partOf: '', ...f2 }],
+        folder: true, reading: false, files: 3, filesDone: 1, failed: 0, links: 0, skipped: 0, partOf: '', of: 0, ...f2 }],
       SFTPTransferDetails: (...args: unknown[]) => { asked.push(args); return { failed: [{ path: 'sub/a', reason: 'the disk is full' }], skipped: [], moreFailed: 0, moreSkipped: 0 } },
     })
     return { ...f, answers, starts, asked }
@@ -427,6 +427,30 @@ describe('App: the transfers of an SFTP tab', () => {
     expect(tabs()[0].textContent).toBe('shop')
     expect(dialog()!.textContent).toContain('“a.txt” already exists')
     expect(f.answers).toEqual([])
+  })
+
+  it('shows the question that was first, a delete or a name that exists, and never swaps them', async () => {
+    const f = withAnswers()
+    const erase = (id: number): SFTPCount => ({ id, items: 0, links: false, done: true, reason: '', of: 1, kind: 'folder', folders: true, path: '/docs', names: ['docs'] })
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    await menu(row('box'), 'Open SFTP')
+    await tell({ count: erase(3) })
+    expect(dialog()).toBeNull()
+    expect(tabs()[0].textContent).toBe('shop · waiting')
+    await click(tabs()[0])
+    expect(dialog()!.textContent).toContain('Delete “docs”?')
+    await tell({ count: erase(3), conflict: conflict(4, 'a.txt') })
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(dialog()!.textContent).toContain('Delete “docs”?')
+    await tell({ count: erase(5), conflict: conflict(4, 'a.txt') })
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(dialog()!.textContent).toContain('“a.txt” already exists')
+    await tell({ count: erase(5) })
+    expect(dialog()!.textContent).toContain('Delete “docs”?')
+    await menu(row(), 'Edit…')
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(dialog()!.textContent).toContain('Edit Connection')
   })
 
   it('passes Apply to all on', async () => {

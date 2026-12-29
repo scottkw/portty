@@ -169,3 +169,21 @@ describe('RegenerateKeyModal: sheet shell and focus (Portty 02-09)', () => {
     expect(container.querySelector('[role="dialog"]')).not.toBeNull()
   })
 })
+
+describe('RegenerateKeyModal: confirmDisabled', () => {
+  const [cancel, confirm] = [0, 1].map((i) => () => container.querySelectorAll('button')[i])
+
+  it('turns only the confirm button off, and leaves the focus on Cancel when it goes on', () => {
+    const onConfirm = vi.fn(noop)
+    const modal = (off?: boolean) => <RegenerateKeyModal isOpen confirmDisabled={off} onConfirm={onConfirm} onCancel={() => {}} />
+    mount(modal(true))
+    expect([cancel().disabled, confirm().disabled]).toEqual([false, true])
+    act(() => { confirm().click() })
+    expect(onConfirm).not.toHaveBeenCalled()
+    act(() => { root.render(modal(false)) })
+    expect([cancel().disabled, confirm().disabled]).toEqual([false, false])
+    expect(document.activeElement).toBe(cancel())
+    act(() => { root.render(modal()) }) // its other users
+    expect(confirm().disabled).toBe(false)
+  })
+})
