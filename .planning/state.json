@@ -16,7 +16,7 @@
     {
       "number": "29",
       "name": "Reconnect and Saved Credentials",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "30",
@@ -37,7 +37,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 2 of 6 · 0% · executing"
+    "reason": "Phase 3 of 6 · 0% · executing"
   },
-  "updated_at": "2026-12-29T01:56:49.196Z"
+  "updated_at": "2026-12-29T05:32:32.696Z"
 }
