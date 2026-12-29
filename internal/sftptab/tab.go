@@ -97,7 +97,10 @@ type Tabs struct {
 	mu     sync.Mutex
 	next   int
 	open   map[string]*Tab
+	ending []*Tab          // closed ones that still clear up
 	forgot map[string]bool // deleted connections, whose open tabs must not bring them back
+
+	installing bool // an update has begun: no transfer starts any more
 }
 
 // Tab is one SFTP tab.
@@ -145,49 +148,58 @@ func (t *Tabs) Get(id string) *Tab {
 	return t.open[id]
 }
 
-// EndWithin is the longest that Close and CloseAll take.
+// EndWithin is the longest that Close and CloseAll take. Who tells the app to quit can be
+// an installer that kills it after 5 seconds (updater.StopWait), and the rest of the quit
+// has to fit in, too.
 const EndWithin = 4 * time.Second
 
 // Close ends a tab, its transfers and its connection; one that isn't open is fine.
-// It takes at most 5 seconds: the transfers get 2 to remove their unfinished
-// copies, ssh gets 2 to end, and then nothing holds back what is left on the Mac.
 func (t *Tabs) Close(id string) {
 	t.mu.Lock()
 	tab := t.open[id]
 	delete(t.open, id)
+	if tab != nil {
+		t.ending = append(t.ending, tab)
+	}
 	t.mu.Unlock()
 	if tab != nil {
-		closeTabs(tab)
+		t.end(tab)
 	}
 }
 
-// CloseAll ends every tab.
+// CloseAll ends every tab, and waits for those that are being closed already.
 func (t *Tabs) CloseAll() {
 	t.mu.Lock()
-	open := t.open
+	t.ending = slices.AppendSeq(t.ending, maps.Values(t.open))
 	t.open = nil
+	all := slices.Clone(t.ending)
 	t.mu.Unlock()
-	closeTabs(slices.Collect(maps.Values(open))...)
+	t.end(all...)
 }
 
-func closeTabs(tabs ...*Tab) {
+// end ends tabs; doing it twice, or twice at once, does no harm. The transfers get 2
+// seconds to remove their unfinished copies, or to finish a replacement that is in its last
+// step. Then ssh is told to end, which takes at most 2, and with it goes whatever still
+// waits for an answer of the server and holds a copy on the Mac.
+func (t *Tabs) end(tabs ...*Tab) {
+	last := time.Now().Add(EndWithin)
 	for _, tab := range tabs {
 		tab.stopTransfers()
 	}
-	end := time.Now().Add(closeWait)
+	first := time.Now().Add(closeWait)
 	for _, tab := range tabs {
-		tab.settle(end)
+		waitUntil(first, tab.queue.working.Wait)
 	}
 	for _, tab := range tabs {
 		tab.end()
 	}
 	for _, tab := range tabs {
-		tab.link.Wait()
+		waitUntil(last, tab.link.Wait)
+		waitUntil(last, tab.queue.working.Wait)
 	}
-	end = time.Now().Add(time.Second)
-	for _, tab := range tabs {
-		tab.settle(end)
-	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ending = slices.DeleteFunc(t.ending, func(tab *Tab) bool { return slices.Contains(tabs, tab) })
 }
 
 // The states of a tab's connection; "" before the first attempt.

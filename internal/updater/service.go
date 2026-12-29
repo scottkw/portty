@@ -269,6 +269,12 @@ func (s *Service) Download() (Status, error) {
 		return fail("verify", "The download didn't pass the signature check, so Portty deleted it.")
 	}
 	if s.Bundle != "" && s.StartInstaller != nil {
+		if s.MayInstall != nil && !s.MayInstall(rel.Version) {
+			log.Printf("update: not now")
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.set(Status{State: "available", Latest: rel.Version}), nil
+		}
 		return s.install(rel, path, now(), fail)
 	}
 	if err := Reveal(vctx, s.Run, path); err != nil {

@@ -15,7 +15,7 @@ interface QuitConfirmModalProps {
   onCancel: () => void
 }
 
-function QuitConfirmModal({ isOpen, sessions, sharing = false, onQuitGUI, onQuitAll, onCancel }: QuitConfirmModalProps): React.ReactElement | null {
+function QuitConfirmModal({ isOpen, sessions, sharing = false, transfers = 0, onQuitGUI, onQuitAll, onCancel }: QuitConfirmModalProps): React.ReactElement | null {
   const [acting, setActing] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   // "Keep Running" first: both other choices end the GUI.
@@ -40,6 +40,8 @@ function QuitConfirmModal({ isOpen, sessions, sharing = false, onQuitGUI, onQuit
         ? 'You have 1 active session running.'
         : `You have ${sessions.length} active sessions running.`
 
+  const none = sessions?.length === 0 && transfers === 0
+
   return (
     <div className="dialog-scrim">
       <div
@@ -51,7 +53,14 @@ function QuitConfirmModal({ isOpen, sessions, sharing = false, onQuitGUI, onQuit
       >
         <h2 className="dialog__title" id="quit-modal-title">Quit Portty?</h2>
         <div className="dialog__body">
-          <p>{subtitleText}</p>
+          {(sessions?.length !== 0 || none) && <p>{subtitleText}</p>}
+          {transfers > 0 && (
+            <p>
+              {transfers === 1
+                ? "1 SFTP transfer isn't finished. Quit Everything cancels it. Quit GUI Only lets it go on."
+                : `${transfers.toLocaleString()} SFTP transfers aren't finished. Quit Everything cancels them. Quit GUI Only lets them go on.`}
+            </p>
+          )}
           {sharing && <p className="dialog__secondary">{QUIT_WARNING}</p>}
           {visible.length > 0 && (
             <div className="quit-modal__session-list">
@@ -65,7 +74,7 @@ function QuitConfirmModal({ isOpen, sessions, sharing = false, onQuitGUI, onQuit
               )}
             </div>
           )}
-          {sessions?.length === 0 && (
+          {none && (
             <p className="quit-modal__no-sessions dialog__secondary">No active sessions.</p>
           )}
         </div>

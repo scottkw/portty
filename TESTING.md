@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files �
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 30 (SFTP), plan 30-05, Task 3 (closing, quitting and updating ask first): Go **319**, vitest **173**, Playwright **10**, build-script **3**, total **505** (recounted from `git ls-files`, leaving out spike/ and .claire/; no new file). Edited in place: internal/updater/selfinstall_test.go (the app may say not now after the check), internal/sftptab/transfer_test.go (no start once an install has begun, and the end of all tabs has a limit), app_update_test.go (the alert, word for word), app_sftp_test.go (each way the app ends clears up faster than an installer kills it), App.sftp.test.tsx (the question before a tab closes, and answers that never come), QuitConfirmModal.test.tsx (the line about transfers) and FilePane.test.tsx (why nothing starts during an update).
+
 > Note: Portty Phase 30 (SFTP), plan 30-05, Task 2 (Apply to all, Retry of what is missing, Details): Go **319**, vitest **173** (adds 1), Playwright **10**, build-script **3**, total **505** (recounted from `git ls-files`, leaving out spike/ and .claire/). New vitest: TransferDetailsDialog.test.tsx (what of a folder wasn't copied). Edited in place: internal/sftptab/transfer_test.go (what an answer for all covers and what it never does, a folder tried again, the details), app_sftp_test.go (a folder over /usr/bin/ssh), TransferList.test.tsx (every text of a folder's row), ConflictDialog.test.tsx (the checkbox, and the words about a pipe), FilePane.test.tsx (folders can be copied) and App.sftp.test.tsx (the checkbox reaches the app, one dialog at a time).
 
 > Note: Portty Phase 30 (SFTP), plan 30-05, Task 1 (whole folders): Go **319** (adds 1), vitest **172**, Playwright **10**, build-script **3**, total **504** (recounted from `git ls-files`, leaving out spike/ and .claire/). New Go: internal/sftptab/folder_test.go (a folder with all that is in it, up and down over macOS's own sftp-server: permissions, the mark of a download before anything is in it, Merge, one failure among many, Cancel; and made-up servers for names that differ only in capitals, names this Mac can't use and folders without end). Edited in place: internal/sftptab/transfer_test.go (a selection with a folder is no longer refused) and internal/sftptab/write_test.go (part files are looked for in folders too).
@@ -1402,6 +1404,14 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-05 | internal/sftptab/transfer_test.go | Go | Portty 30-05: `TestTransfers_ApplyToAll`, `_ApplyToAllNever` |
 | SFTP-05 | frontend/src/components/__tests__/ConflictDialog.test.tsx | vitest | Portty 30-05: Apply to all is off each time and only there when offered |
 | SFTP-09 | internal/sftptab/transfer_test.go | Go | Portty 30-05: `TestTransfers_Details` (every whole new file that is left in a folder is named, also after Retry) |
+| SFTP-03 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-05: ⌘W, the button and the menu ask before they close a tab with unfinished transfers; on a signed build M-273 |
+| SFTP-03 | frontend/src/components/__tests__/QuitConfirmModal.test.tsx | vitest | Portty 30-05: what each way to quit does to unfinished transfers; on a signed build M-273 |
+| SFTP-04 | app_update_test.go | Go | Portty 30-05: `TestUpdate_TransfersAsk`, `_NoNewTransfers`; on a signed build M-273 |
+| SFTP-05 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-05: a question about a name steps aside for the close or quit question and comes back |
+| SFTP-09 | app_sftp_test.go | Go | Portty 30-05: `TestQuit_EndsTabs` (no ssh and no half file is left, within the time an installer gives) |
+| SFTP-09 | internal/sftptab/transfer_test.go | Go | Portty 30-05: `TestTransfers_Install`, `_CloseAll` |
+| SFTP-09 | internal/updater/selfinstall_test.go | Go | Portty 30-05: `TestDownload_MayInstall` |
+| SFTP-10 | app_sftp_test.go | Go | Portty 30-05: `TestQuit_EndsTabs` (a download that the app's end cuts leaves nothing on the Mac) |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---
@@ -3479,6 +3489,17 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: nothing that existed is changed without Replace, Return skips, the texts are those of 30-UI-SPEC section 6, the kept new file is on the server with its whole content under the name that the row says, also after Reconnect, a full disk leaves the old file whole and no copy, and a file that changed meanwhile fails with **it changed while it was copied**.
   - _Last run:_ not run yet (30-08).
   - _Why not automatable:_ another disk has to be mounted and filled, and a file of another user on the server needs a second account; the tests do neither on the Mac they run on, and use macOS's own sftp-server without a network.
+
+- **M-273** Folders of many files, and what ends a transfer (SFTP-03, SFTP-04, SFTP-05, SFTP-09, SFTP-10; Claude runs it in the portty-test VM on two signed builds against a real sshd).
+  1. Upload and download a folder of a few thousand files with links in it, and compare both sides.
+  2. Cut the packets as in M-258 in the middle, press Reconnect and then Retry.
+  3. During a transfer close the tab, once with each answer. Then press ⌘Q: Keep Running, Quit GUI Only (look at the list again after opening the window), and Quit Everything.
+  4. During a transfer install the update from the banner, and from the menu bar icon with the window hidden, each once with **Not Now** and once with **Cancel Transfers and Install**. Press Return in the alert, and in another one Esc.
+  5. During a transfer choose Log Out.
+  After steps 3 to 5 list both folders with their hidden files, and look for ssh that still runs.
+  PASS when: both sides are the same but for the links, which the row names; Retry copies only what is missing; nothing ends a transfer without its question but Log Out; the alert comes to the front with the window; Return means Not Now; after Not Now the transfer goes on and the update can be installed later; no half file has a real name; a hidden copy is at most left on the server, where its row named it or the app had ended; and the update and the logout go through. Write down what Esc does in the alert: it should mean Not Now, and Wails gives a button one key only.
+  - _Last run:_ not run yet (30-09).
+  - _Why not automatable:_ a real installer replaces the running app, a real logout ends the session, and the alert is macOS's own; the tests use a fake installer, a fake alert and no window.
 
 ---
 

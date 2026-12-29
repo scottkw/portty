@@ -22,6 +22,7 @@ import {
   CreateSSHSession,
   OpenSFTPTab,
   CloseSFTPTab,
+  UnfinishedSFTPTransfers,
   SFTPState,
   AnswerSFTPQuestion,
   SFTPSaveQuestion,
@@ -118,6 +119,10 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
 
 /** An SFTP tab isn't a session: when the daemon's sessions are read anew it stays, and stays in front. */
 const isSFTP = (t: Tab) => t.type === 'sftp'
+
+/** What p says, or otherwise when it fails or takes longer than ms: a lost answer holds no dialog up. */
+const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
+  Promise.race([p.catch(() => otherwise), new Promise<T>((r) => { setTimeout(() => r(otherwise), ms) })])
 
 /** Gives the keyboard to a tab's terminal, or to the active pane of an SFTP tab. */
 function focusTerminal(tabId: string): void {
@@ -272,7 +277,15 @@ function App(): React.ReactElement {
   const sftpOpeningRef = useRef(new Set<string>())
   // Phase 30: the connection of each SFTP tab, by its ID in Go.
   const [sftpStates, setSftpStates] = useState<Record<string, SFTPState>>({})
+  const sftpStatesRef = useRef(sftpStates)
+  sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string } | null>(null)
+  // The SFTP tab whose close waits for a yes, with its unfinished transfers.
+  const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number } | null>(null)
+  const sftpCloseRef = useRef(sftpClose)
+  sftpCloseRef.current = sftpClose
+  const sftpClosingRef = useRef(new Set<string>()) // tabs whose count is on its way
+  const otherDialogRef = useRef(false) // a dialog that isn't an SFTP tab's is open
   // When each session's tab last became active, as a rising number: a row click goes to the highest.
   const lastActiveRef = useRef<Record<string, number>>({})
   const activeSeqRef = useRef(0)
@@ -324,6 +337,7 @@ function App(): React.ReactElement {
   // NAV-03: Settings is a sheet over the window (menu Settings… ⌘,), never a tab.
   const [showSettings, setShowSettings] = useState(false)
   const [quitSessions, setQuitSessions] = useState<Array<{ id: string; name: string }> | null>([])
+  const [quitTransfers, setQuitTransfers] = useState(0)
   // Ref to removeTabState so the session:exit event handler (with [] deps) can call
   // the latest version without a stale closure
   const removeTabStateRef = useRef<((id: string) => void) | undefined>(undefined)
@@ -615,23 +629,16 @@ function App(): React.ReactElement {
       setShowQuitModal(prev => {
         if (prev) return prev  // Ignore if modal already showing (double-fire guard)
         // V-05b: a hung daemon must not hold the dialog; after 2 s it opens with an unknown (null) count.
-        let opened = false
-        const open = (sessions: Array<{ id: string; name: string }> | null) => {
-          if (opened) return
-          opened = true
-          setQuitSessions(sessions)
-          setShowQuitModal(true)
-        }
-        const timer = setTimeout(() => open(null), 2000)
         // WR-04: the checked binding rejects on a failed read; the plain one resolves [] ("No active sessions.").
-        ListSessionsChecked().then(sessions => {
-          clearTimeout(timer)
-          open(sessions
+        void Promise.all([
+          within(2000, ListSessionsChecked().then((all) => all
             .filter((s: SessionInfo) => s.state !== 'stopped')
-            .map((s: SessionInfo) => ({ id: s.id, name: s.name || 'shell' })))
-        }).catch(() => {
-          clearTimeout(timer)
-          open(null)
+            .map((s: SessionInfo) => ({ id: s.id, name: s.name || 'shell' }))), null),
+          within(2000, UnfinishedSFTPTransfers(''), 0),
+        ]).then(([sessions, transfers]) => {
+          setQuitSessions(sessions)
+          setQuitTransfers(transfers)
+          setShowQuitModal(true)
         })
         return prev
       })
@@ -756,15 +763,29 @@ function App(): React.ReactElement {
   // Keep the ref in sync so the session:exit event handler ([] deps) always calls the latest version
   removeTabStateRef.current = removeTabState
 
-  // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
-  // running in the daemon and stays in the sidebar. An SFTP tab ends with it.
-  const closeTab = useCallback((id: string) => {
-    const sftp = tabsRef.current.find((t) => t.id === id)?.sftp
+  // Takes an SFTP tab that Go closes off the page.
+  const removeSFTPTab = useCallback((id: string, sftp: string) => {
     removeTabState(id)
-    if (!sftp) return
-    void CloseSFTPTab(sftp.id)
-    setSftpStates((prev) => { const n = { ...prev }; delete n[sftp.id]; return n })
+    setSftpStates((prev) => without(prev, sftp))
+    setSftpDetails((prev) => (prev?.tab === sftp ? null : prev))
   }, [removeTabState])
+
+  // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
+  // running in the daemon and stays in the sidebar. An SFTP tab ends with it,
+  // so with unfinished transfers it asks first.
+  const closeTab = useCallback((id: string) => {
+    const tab = tabsRef.current.find((t) => t.id === id)
+    if (!tab?.sftp) { removeTabState(id); return }
+    const sftp = tab.sftp.id
+    if (sftpClosingRef.current.has(id) || sftpCloseRef.current) return
+    sftpClosingRef.current.add(id)
+    void within(2000, UnfinishedSFTPTransfers(sftp), sftpStatesRef.current[sftp]?.transfers.unfinished ?? 0).then((unfinished) => {
+      if (!(unfinished > 0)) {
+        removeSFTPTab(id, sftp)
+        void CloseSFTPTab(sftp)
+      } else if (!otherDialogRef.current) setSftpClose({ id, sftp, name: tab.name, unfinished })
+    }).finally(() => sftpClosingRef.current.delete(id))
+  }, [removeTabState, removeSFTPTab])
   closeTabRef.current = closeTab
 
   // Phase 11: a session view's preview events. A new preview opens its tab beside the session's tab.
@@ -1533,8 +1554,10 @@ function App(): React.ReactElement {
     return s?.server ? { ...sftp, server: s.server, port: s.port } : sftp
   }
   const asking = saveTab?.sftp && { ...sftpNow(saveTab.sftp), question: sftpStates[saveTab.sftp.id]?.question, conflict: sftpStates[saveTab.sftp.id]?.conflict }
-  const dialogOpen = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
-    sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0 || sftpDetails !== null
+  const otherDialog = showSettings || share.sheetOpen || share.state.pending.length > 0 || sessions.some((s) => s.id === endSessionTarget) ||
+    sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
+  otherDialogRef.current = otherDialog
+  const dialogOpen = otherDialog || sftpDetails !== null || sftpClose !== null
   const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
     const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
     return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
@@ -2027,7 +2050,26 @@ function App(): React.ReactElement {
           onAnswer={(action, all) => void AnswerSFTPConflict(asking.id, asking.conflict!.id, action, all)}
         />
       )}
-      {sftpDetails && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
+      {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
+      <RegenerateKeyModal
+        isOpen={sftpClose !== null && !showQuitModal && restartPrompt === 0}
+        titleId="close-sftp-title"
+        title={`Close “${sftpClose?.name}”?`}
+        body={`${sftpClose?.unfinished === 1
+          ? "1 transfer isn't finished. Closing the tab cancels it."
+          : `${sftpClose?.unfinished.toLocaleString()} transfers aren't finished. Closing the tab cancels them.`} Files already copied stay.`}
+        confirmLabel="Cancel Transfers and Close"
+        actingLabel="Closing…"
+        cancelLabel="Keep Open"
+        destructive
+        onConfirm={async () => {
+          const { id, sftp } = sftpClose!
+          await within(6000, CloseSFTPTab(sftp), undefined) // Go takes at most 4 s
+          removeSFTPTab(id, sftp)
+          setSftpClose(null)
+        }}
+        onCancel={() => setSftpClose(null)}
+      />
 
       {/* Portty 28: connections exist only in the Mac app. A cancelled delete leaves focus on its row. */}
       {mode !== 'web' && sheet && (
@@ -2111,6 +2153,7 @@ function App(): React.ReactElement {
           isOpen={showQuitModal}
           sessions={quitSessions}
           sharing={share.state.active}
+          transfers={quitTransfers}
           onQuitGUI={() => { setShowQuitModal(false); void QuitGUIOnly() }}
           onQuitAll={() => { setShowQuitModal(false); void QuitAll() }}
           onCancel={() => setShowQuitModal(false)}

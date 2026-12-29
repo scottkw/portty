@@ -301,7 +301,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     starting.current = true
     try {
       const problem = await StartSFTPTransfers(tab, side, folder.id, chosen.map((i) => i.id), { folder: into.id, item: 0 })
-      if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
+      if (problem.code === 'installing') setMessage(`${problem.reason}.`)
+      else if (problem.code !== 'cancelled') setMessage(problem.code ? `Couldn't start the ${copyWord.toLowerCase()}: ${problem.reason}.` : null)
     } catch (err) {
       setMessage(`Couldn't start the ${copyWord.toLowerCase()}: ${err instanceof Error ? err.message : String(err)}.`)
     } finally {

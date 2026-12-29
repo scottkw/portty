@@ -988,9 +988,11 @@ func (a *App) onTerminate() {
 
 // onSystemPowerOff runs when macOS terminates the app for a logout, restart
 // or shutdown (terminate_darwin.m): the quit goes ahead with no dialog. The
-// daemon is left alone; the logout ends it anyway.
+// daemon is left alone; the logout ends it anyway. Nothing of the app runs after
+// this, not even shutdown.
 func (a *App) onSystemPowerOff() {
 	a.quitting.Store(true)
+	a.closeSFTP()
 }
 
 // beforeClose intercepts the window close button and emits a Wails event so

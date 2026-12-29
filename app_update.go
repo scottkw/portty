@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/url"
 	"os"
@@ -41,7 +42,31 @@ func (a *App) newUpdateService() *updater.Service {
 		Run:            updateRunner,
 		Bundle:         bundleForUpdates(),
 		StartInstaller: a.startInstaller,
+		MayInstall:     a.mayInstall,
 	}
+}
+
+// mayInstall lets an install of version begin, which ends every SFTP transfer: with unfinished
+// ones only after the user says so. No answer, or an alert that can't be shown, is a no.
+func (a *App) mayInstall(version string) bool {
+	n, begun := a.sftpTabs().BeginInstall(false)
+	if begun {
+		return true
+	}
+	text := fmt.Sprintf("%d SFTP transfers aren't finished. Installing restarts Portty and cancels them.", n)
+	if n == 1 {
+		text = "1 SFTP transfer isn't finished. Installing restarts Portty and cancels it."
+	}
+	const notNow, install = "Not Now", "Cancel Transfers and Install"
+	a.showWindow()
+	if a.dialog(runtime.MessageDialogOptions{
+		Type: runtime.QuestionDialog, Title: "Install Portty " + version + " now?", Message: text + " Files already copied stay.",
+		Buttons: []string{notNow, install}, DefaultButton: notNow, CancelButton: notNow,
+	}) != install {
+		return false
+	}
+	a.sftpTabs().BeginInstall(true)
+	return true
 }
 
 // updateCacheDir is ~/Library/Caches/app.portty.Portty/updates, or "" (Download then fails;
@@ -119,6 +144,9 @@ func (a *App) autoCheck(ctx context.Context) bool {
 // or rolled-back install: the banner shows it, and the tray stops offering that version.
 func (a *App) onUpdateStatus(st updater.Status) {
 	a.emitEvent("update:status", st)
+	if st.State != "installing" && st.State != "relaunching" {
+		a.sftpTabs().EndInstall()
+	}
 	switch {
 	case st.State == "checking":
 	case st.State == "revealed" && st.Error != "":

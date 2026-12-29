@@ -964,6 +964,9 @@ func TestUpdate_NoNewTransfers(t *testing.T) {
 		if st := h.app.GetUpdateStatus(); updater.Busy(st.State) {
 			t.Fatalf("%+v", st)
 		}
+		if err := os.RemoveAll(h.app.updates.Dir); err != nil { // else the next one only shows it again
+			t.Fatal(err)
+		}
 	}
 	if d := h.dialogList(); len(d) != 0 {
 		t.Errorf("asked %q with nothing unfinished", d)

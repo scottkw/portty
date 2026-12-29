@@ -21,7 +21,7 @@ const (
 	speedOver  = 5 * time.Second        // the time a speed is the average of
 	stallAfter = 10 * time.Second       // without bytes
 	readAgain  = time.Second            // at least between two reads of a folder that receives files
-	closeWait  = 2 * time.Second        // for the unfinished copies of a tab that closes
+	closeWait  = 2 * time.Second        // for the unfinished copies of what is cancelled for good
 )
 
 // The kinds and states of a row.
@@ -237,6 +237,8 @@ type queue struct {
 	working   sync.WaitGroup // rows that hold a place, and clean-ups
 }
 
+var errInstalling = errors.New("Portty is about to restart for an update. Start this again afterwards")
+
 // Transfer copies items of a folder on the side from into a folder on the other one.
 func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem {
 	kind, other := RowUpload, Server
@@ -278,6 +280,9 @@ func (t *Tab) Transfer(from string, folder int, items []int, to Target) Problem 
 	// Under this lock Unfinished counts, too: a count and a start can't cross.
 	t.tabs.mu.Lock()
 	defer t.tabs.mu.Unlock()
+	if t.tabs.installing {
+		return Problem{Code: "installing", Reason: errInstalling.Error()}
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	q := &t.queue
@@ -346,9 +351,14 @@ func (t *Tab) Transfers(first, count int) []Row {
 }
 
 // Unfinished counts the transfers of all tabs that aren't over.
-func (t *Tabs) Unfinished() (n int) {
+func (t *Tabs) Unfinished() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.unfinished()
+}
+
+// unfinished is Unfinished; t.mu is held.
+func (t *Tabs) unfinished() (n int) {
 	for _, tab := range t.open {
 		n += tab.State().Transfers.Unfinished
 	}
@@ -356,11 +366,33 @@ func (t *Tabs) Unfinished() (n int) {
 }
 
 // BeginInstall refuses new transfers from now on, unless some are unfinished and cancel
-// is false.
-func (t *Tabs) BeginInstall(cancel bool) (unfinished int, begun bool) { return 0, false }
+// is false. With cancel it ends them, and gives them 2 seconds to clear up; what a server
+// holds back longer is cleared up when the app ends.
+func (t *Tabs) BeginInstall(cancel bool) (unfinished int, begun bool) {
+	t.mu.Lock()
+	unfinished = t.unfinished()
+	if unfinished > 0 && !cancel {
+		t.mu.Unlock()
+		return unfinished, false
+	}
+	t.installing = true
+	if unfinished > 0 {
+		for _, tab := range t.open {
+			tab.CancelTransfers(nil)
+		}
+	}
+	t.mu.Unlock()
+	for end := time.Now().Add(closeWait); t.Unfinished() > 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	}
+	return unfinished, true
+}
 
 // EndInstall allows transfers again: the install failed.
-func (t *Tabs) EndInstall() {}
+func (t *Tabs) EndInstall() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.installing = false
+}
 
 // changed tells the page about the rows; t.mu is held.
 func (t *Tab) changed() { t.set(t.tell) }
@@ -958,6 +990,8 @@ func (t *Tab) RetryTransfers(ids []int) {
 	for _, r := range slices.Clone(q.rows) {
 		switch {
 		case !r.Retry || len(ids) > 0 && !slices.Contains(ids, r.ID):
+		case t.tabs.installing:
+			r.end(RowFailed, errInstalling)
 		case r.Whole && !r.Folder: // it goes on naming its file, until Clear List
 			r.Retry = false
 			again := &transfer{from: r.from, to: r.to, all: []piece{{name: r.all[0].name, kind: r.all[0].kind, in: -1}}}
@@ -1079,13 +1113,10 @@ func (t *Tab) stopTransfers() {
 	t.queue.cancel(func(*transfer) bool { return true })
 }
 
-// settle waits until the rows have cleared up, but not beyond end.
-func (t *Tab) settle(end time.Time) {
+// waitUntil waits until wait returns, but not beyond end.
+func waitUntil(end time.Time, wait func()) {
 	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		t.queue.working.Wait()
-	}()
+	go func() { defer close(done); wait() }()
 	select {
 	case <-done:
 	case <-time.After(time.Until(end)):

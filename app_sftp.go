@@ -312,7 +312,12 @@ func (a *App) ClearSFTPTransfers(tab string) {
 }
 
 // UnfinishedSFTPTransfers counts the transfers of a tab that aren't over; "" for all tabs.
-func (a *App) UnfinishedSFTPTransfers(tab string) int { return -1 }
+func (a *App) UnfinishedSFTPTransfers(tab string) int {
+	if tab == "" {
+		return a.sftpTabs().Unfinished()
+	}
+	return a.SFTPState(tab).Transfers.Unfinished
+}
 
 // SFTPLinkTargets reads where links point to, for the rows that are drawn.
 func (a *App) SFTPLinkTargets(tab, side string, folder int, items []int) map[int]string {
