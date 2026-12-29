@@ -450,6 +450,8 @@ type realm struct {
 	tree    map[string]string // by full path: "folder" with anything after it for another one, "file", or ">" and the target
 	folds   bool              // other capitals are the same name, and it answers with those it was asked with
 	mute    bool              // it can't give a real path
+	okay    string            // it answers this LSTAT or STAT, method and path, with OK and nothing else
+	stuck   string            // it can't remove this
 	removed []string
 }
 
@@ -517,6 +519,9 @@ func (r *realm) look(q *sftp.Request, follow bool) (sftp.ListerAt, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, is, err := r.find(q.Filepath, follow)
+	if r.okay == q.Method+" "+q.Filepath {
+		err = sftp.ErrSSHFxOk
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -546,7 +551,13 @@ func (r *realm) Filecmd(q *sftp.Request) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.removed = append(r.removed, q.Method+" "+q.Filepath)
-	return nil
+	switch {
+	case r.stuck != q.Filepath:
+		return nil
+	case q.Method == "Remove":
+		return os.ErrPermission
+	}
+	return errors.New("not a folder")
 }
 
 func (r *realm) serve(c io.ReadWriteCloser) {
@@ -700,6 +711,48 @@ func TestDelete_Refused(t *testing.T) {
 			t.Errorf("told %q", got)
 		}
 	})
+
+	// OK instead of what was asked for is no answer: the library makes nil of it.
+	for name, c := range map[string]struct {
+		okay, stuck, show string
+		items             []string
+		asks              bool // the question is refused already
+		want              []string
+	}{
+		"OK for the item":         {okay: "Lstat /file", show: "/", items: []string{"file", "other"}, want: []string{"Rmdir /other/me", "Rmdir /other/Users", "Rmdir /other"}},
+		"OK for a name like home": {okay: "Lstat /other/me", show: "/other", items: []string{"me"}, asks: true},
+		"OK after a refusal":      {okay: "Stat /file", stuck: "/file", show: "/", items: []string{"file", "other"}, want: []string{"Rmdir /other/me", "Rmdir /other/Users", "Rmdir /other", "Remove /file", "Rmdir /file"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := &realm{home: "/Users/me", tree: tree, stuck: c.stuck}
+			d := fakeDesk(t, true, r.serve)
+			f := goServer(t, d.tab, Where{Typed: c.show})
+			var ids []int
+			for _, item := range c.items {
+				ids = append(ids, find(t, f, item).ID)
+			}
+			r.mu.Lock()
+			r.okay = c.okay
+			r.mu.Unlock()
+			_, p := d.tab.CountDelete(f.ID, ids)
+			if c.asks {
+				if p.Code != "failed" || p.Reason != errAnswer.Error() {
+					t.Errorf("%+v", p)
+				}
+			} else {
+				d.press(t)
+				d.over(t)
+				row := d.erased(t)
+				if failed := d.tab.Details(row.ID).Failed; row.State != RowPartly || row.Failed != 1 || len(failed) != 1 || failed[0].Reason != errAnswer.Error() {
+					t.Errorf("%+v, %+v", row, failed)
+				}
+			}
+			if got := r.told(); !slices.Equal(got, c.want) {
+				t.Errorf("told %q, want %q", got, c.want)
+			}
+		})
+	}
 
 	// Names that lead out of a folder: /, . and .. are never deleted, and what has them stays.
 	t.Run("names that lead away", func(t *testing.T) {
