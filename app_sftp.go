@@ -25,9 +25,13 @@ var sftpHome = func() (string, error) {
 	return os.UserHomeDir()
 }
 
-// sftpTabs are the open tabs, with the file of the last folders set.
+// sftpTabs are the open tabs, with the file of the last folders and the way to
+// the page set.
 func (a *App) sftpTabs() *sftptab.Tabs {
-	a.sftpOnce.Do(func() { a.sftp.File = filepath.Join(configDir(), "sftp-folders.json") })
+	a.sftpOnce.Do(func() {
+		a.sftp.File = filepath.Join(configDir(), "sftp-folders.json")
+		a.sftp.Emit = func(s sftptab.State) { a.emitEvent("sftp:state", s) }
+	})
 	return &a.sftp
 }
 
@@ -35,12 +39,14 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 type SFTPTabResult struct {
 	ID     string `json:"id"`
 	Server string `json:"server"` // user@host, the host, or the alias
+	Port   int    `json:"port"`   // 0 when the connection sets none
 	Error  string `json:"error"`
 	Detail string `json:"detail"`
 }
 
 // OpenSFTPTab opens an SFTP tab for a saved connection or a host of the ssh
-// config. It refuses with the codes of CreateSSHSession.
+// config, and connects it in the background. It refuses with the codes of
+// CreateSSHSession.
 func (a *App) OpenSFTPTab(connectionID, alias string) SFTPTabResult {
 	refuse := func(code, detail string) SFTPTabResult { return SFTPTabResult{Error: code, Detail: detail} }
 	if (alias == "") == (connectionID == "") {
@@ -69,7 +75,40 @@ func (a *App) OpenSFTPTab(connectionID, alias string) SFTPTabResult {
 	if err != nil {
 		return refuse(daemon.SSHErrFailed, err.Error())
 	}
-	return SFTPTabResult{ID: a.sftpTabs().Open(target, key, home).ID, Server: target.Server()}
+	tab := a.sftpTabs().Open(target, key, home)
+	tab.Connect()
+	return SFTPTabResult{ID: tab.ID, Server: target.Server(), Port: target.Port}
+}
+
+// SFTPState is a tab's connection, for a page that has just mounted; the event
+// sftp:state carries every change after that.
+func (a *App) SFTPState(tab string) sftptab.State {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.State()
+	}
+	return sftptab.State{Tab: tab}
+}
+
+// ConnectSFTP connects a tab again, after it was cancelled or failed.
+func (a *App) ConnectSFTP(tab string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.Connect()
+	}
+}
+
+// CancelSFTPConnect gives a sign-in up.
+func (a *App) CancelSFTPConnect(tab string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.CancelConnect()
+	}
+}
+
+// AnswerSFTPQuestion answers the open question id of a sign-in; ok false gives
+// it up. The answer is never logged or kept.
+func (a *App) AnswerSFTPQuestion(tab string, id int, ok bool, answer string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.Answer(id, ok, answer)
+	}
 }
 
 // CloseSFTPTab ends a tab and what it is doing.

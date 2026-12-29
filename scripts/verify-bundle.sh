@@ -5,7 +5,8 @@
 # Mach-O under APP (find + file, never a path list) and requires exactly one arm64 slice and
 # a minos of MIN_MACOS or later in each. --signed adds the signature gates (every Mach-O: team,
 # hardened runtime, secure timestamp; the bundle: identifier, designated requirement pinned to
-# v1.2.0's, entitlements equal to build/entitlements.plist, overridable with ENTITLEMENTS).
+# v1.2.0's, entitlements equal to build/entitlements.plist, overridable with ENTITLEMENTS; the
+# licence notices in Contents/Resources).
 # --notarized adds the stapled ticket and Gatekeeper check. Run by build.sh, build.yml and
 # release.yml. Needs plutil, file, lipo, vtool; --signed and --notarized also need codesign and
 # jq (a missing jq fails the gate), --notarized xcrun stapler and spctl.
@@ -97,6 +98,7 @@ if [[ -n "$MODE" ]]; then
   codesign --verify --deep --strict --verbose=2 "$APP" >/dev/null 2>&1 || fail "unsigned bundle (codesign --verify --deep --strict)"
   info="$(codesign -dvv "$APP" 2>&1)"
   grep -qxF "Identifier=$BUNDLE_ID" <<<"$info" || fail "identifier of the bundle is not $BUNDLE_ID"
+  [[ -s "$APP/Contents/Resources/THIRD_PARTY_NOTICES.txt" ]] || fail "notices Contents/Resources/THIRD_PARTY_NOTICES.txt is missing"
   dr="$(codesign -d -r- "$APP" 2>&1 | grep '^designated => ')"
   [[ "$dr" == "$DESIGNATED_REQUIREMENT" ]] || fail "designated requirement differs from v1.2's: $dr"
   # Fail closed: without jq both sides would be the same error text and compare equal.

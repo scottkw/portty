@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/pkg/sftp"
+
 	"github.com/scottkw/portty/internal/sshconn"
 )
 
@@ -80,7 +82,8 @@ type side interface {
 
 // Tabs are the open SFTP tabs. The zero value works, and remembers no folder.
 type Tabs struct {
-	File string // where the last folders are kept; set before the first use
+	File string      // where the last folders are kept; set before the first use
+	Emit func(State) // told every change of a tab; set before the first use, must not call back
 
 	mu     sync.Mutex
 	next   int
@@ -97,6 +100,15 @@ type Tab struct {
 	ctx    context.Context
 	close  context.CancelFunc
 	mac    *pane
+
+	link sync.WaitGroup // the running attempt or connection
+
+	mu     sync.Mutex
+	state  State
+	server *pane              // nil until the server's files can be read
+	giveUp context.CancelFunc // ends the attempt
+	asked  int                // the last question's ID
+	answer chan<- reply       // for the open question
 }
 
 // Open makes a tab for target. key names the connection, home is this Mac's
@@ -106,6 +118,7 @@ func (t *Tabs) Open(target sshconn.Target, key string, home string) *Tab {
 	defer t.mu.Unlock()
 	t.next++
 	tab := &Tab{ID: "sftp-" + strconv.Itoa(t.next), Target: target, tabs: t, key: key, mac: &pane{side: local{home}, tilde: home}}
+	tab.state.Tab = tab.ID
 	tab.ctx, tab.close = context.WithCancel(context.Background())
 	if t.open == nil {
 		t.open = map[string]*Tab{}
@@ -121,24 +134,184 @@ func (t *Tabs) Get(id string) *Tab {
 	return t.open[id]
 }
 
-// Close ends a tab; one that isn't open is fine.
+// Close ends a tab and its connection, within 2 seconds; one that isn't open is
+// fine.
 func (t *Tabs) Close(id string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	if tab := t.open[id]; tab != nil {
-		tab.close()
-		delete(t.open, id)
+	tab := t.open[id]
+	delete(t.open, id)
+	t.mu.Unlock()
+	if tab != nil {
+		tab.end()
+		tab.link.Wait()
 	}
 }
 
 // CloseAll ends every tab.
 func (t *Tabs) CloseAll() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	for id, tab := range t.open {
-		tab.close()
-		delete(t.open, id)
+	open := t.open
+	t.open = nil
+	t.mu.Unlock()
+	for _, tab := range open {
+		tab.end()
 	}
+	for _, tab := range open {
+		tab.link.Wait()
+	}
+}
+
+// The states of a tab's connection; "" before the first attempt.
+const (
+	LinkConnecting = "connecting"
+	LinkUp         = "up"
+	LinkCancelled  = "cancelled"
+	LinkFailed     = "failed"
+)
+
+// State is everything of a tab but its lists.
+type State struct {
+	Tab      string    `json:"tab"`
+	Link     string    `json:"link"`
+	Error    string    `json:"error"`  // failed: an sshconn.SFTP* kind
+	Said     string    `json:"said"`   // failed: ssh's own text
+	Notice   string    `json:"notice"` // connecting: which saved sign-in is used, or a notice of ssh
+	Question *Question `json:"question"`
+}
+
+// Question is the open question of a sign-in, an sshconn.Question with an ID.
+type Question struct {
+	ID    int    `json:"id"`
+	Kind  string `json:"kind"`
+	Text  string `json:"text"`
+	Line  string `json:"line"`
+	Key   string `json:"key"`
+	Other bool   `json:"other"`
+}
+
+type reply struct {
+	ok   bool
+	text []byte
+}
+
+// State is the tab as it is now.
+func (t *Tab) State() State {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.state
+}
+
+// set changes the state and tells the page. t.mu is held, so that the page gets
+// the changes in their order.
+func (t *Tab) set(change func(*State)) {
+	change(&t.state)
+	if t.tabs.Emit != nil && t.ctx.Err() == nil {
+		t.tabs.Emit(t.state)
+	}
+}
+
+// Connect starts ssh for the server's side, unless it runs already.
+func (t *Tab) Connect() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.ctx.Err() != nil || t.state.Link == LinkConnecting || t.state.Link == LinkUp {
+		return
+	}
+	ctx, cancel := context.WithCancel(t.ctx)
+	t.giveUp = cancel
+	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkConnecting} })
+	t.link.Go(func() {
+		defer cancel()
+		why := t.run(ctx)
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.server = nil
+		t.set(func(s *State) {
+			*s = State{Tab: t.ID, Link: LinkFailed, Error: why.Kind, Said: why.Said}
+			if why.Kind == sshconn.SFTPCancelled {
+				*s = State{Tab: t.ID, Link: LinkCancelled}
+			}
+		})
+	})
+}
+
+// run connects, stays for as long as the connection does, and says why it ended.
+func (t *Tab) run(ctx context.Context) (why sshconn.SFTPError) {
+	conn, err := sshconn.StartSFTP(ctx, t.Target, t)
+	if err != nil {
+		errors.As(err, &why)
+		return why
+	}
+	client, err := sftp.NewClientPipe(conn, conn)
+	if err == nil {
+		t.up(client)
+		_ = client.Wait()
+	}
+	_ = conn.Close()
+	return conn.Err()
+}
+
+// up makes client the server's side.
+func (t *Tab) up(client *sftp.Client) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.server = &pane{side: remote{client}}
+	t.set(func(s *State) { *s = State{Tab: t.ID, Link: LinkUp} })
+}
+
+// CancelConnect gives a running attempt up.
+func (t *Tab) CancelConnect() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state.Link == LinkConnecting {
+		t.giveUp()
+	}
+}
+
+// end ends the connection for good; t.link has it.
+func (t *Tab) end() {
+	t.mu.Lock() // no Connect after this
+	defer t.mu.Unlock()
+	t.close()
+}
+
+// Ask puts a question of the sign-in to the page and waits for its answer.
+func (t *Tab) Ask(ctx context.Context, q sshconn.Question) ([]byte, bool) {
+	answer := make(chan reply, 1)
+	t.mu.Lock()
+	t.asked++
+	id := t.asked
+	t.answer = answer
+	t.set(func(s *State) {
+		s.Question = &Question{ID: id, Kind: q.Kind, Text: q.Text, Line: q.Line, Key: q.Key, Other: q.Other}
+	})
+	t.mu.Unlock()
+	select {
+	case r := <-answer:
+		return r.text, r.ok
+	case <-ctx.Done():
+		t.Answer(id, false, "") // closes the dialog
+		return nil, false
+	}
+}
+
+// Answer answers the question id, once; ok false gives the attempt up. A late
+// answer does nothing.
+func (t *Tab) Answer(id int, ok bool, text string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.state.Question == nil || t.state.Question.ID != id {
+		return
+	}
+	t.answer <- reply{ok, []byte(text)}
+	t.set(func(s *State) { s.Question = nil })
+}
+
+// Say shows a line while the tab connects.
+func (t *Tab) Say(line string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.set(func(s *State) { s.Notice = line })
 }
 
 // pane is one side of a tab.
@@ -174,8 +347,13 @@ type reading struct {
 var errGone = errors.New("it's no longer there")
 
 func (t *Tab) pane(side string) *pane {
-	if side == Mac {
+	switch side {
+	case Mac:
 		return t.mac
+	case Server:
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		return t.server
 	}
 	return nil
 }
@@ -186,7 +364,7 @@ func (t *Tab) pane(side string) *pane {
 func (t *Tab) Go(side string, w Where) (Folder, Problem) {
 	p := t.pane(side)
 	if p == nil {
-		return Folder{}, Problem{Code: "failed", Reason: "the connection was lost"}
+		return Folder{}, failed(errLost, "")
 	}
 	ctx, cancel := context.WithCancel(t.ctx)
 	defer cancel()
@@ -445,7 +623,7 @@ func (p *pane) show(found reading, base *folder) Folder {
 	out.Name, _ = shown(path.Base(f.path))
 	for _, info := range found.items {
 		name := info.Name()
-		if !usable(name) {
+		if _, twice := f.ids[name]; twice || !usable(name) {
 			out.Unusable++
 			continue
 		}
@@ -456,7 +634,7 @@ func (p *pane) show(found reading, base *folder) Folder {
 		if id == 0 {
 			id = p.newID()
 		}
-		item := Item{ID: id, Kind: kind(info.Mode()), Size: info.Size(), Mode: bits(info.Mode())}
+		item := Item{ID: id, Kind: kind(info.Mode()), Size: max(0, info.Size()), Mode: bits(info.Mode())}
 		item.Name, item.Exact = shown(name)
 		if at := info.ModTime(); !at.IsZero() {
 			item.Time = at.Unix()

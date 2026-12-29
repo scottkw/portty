@@ -1,0 +1,92 @@
+package sftptab
+
+import (
+	"errors"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/pkg/sftp"
+)
+
+// remote is the server's side, over one SFTP connection. A call can hang for as
+// long as the server likes, also in its write; the pane leaves it, and the end
+// of the connection ends it.
+type remote struct{ client *sftp.Client }
+
+// home is where the server puts a new connection, as a full path whatever it says.
+func (r remote) home() (string, error) {
+	home, err := r.client.RealPath(".")
+	return path.Clean("/" + home), said(err)
+}
+
+func (remote) join(dir, name string) string { return path.Join(dir, name) }
+func (remote) parent(dir string) string     { return path.Dir(dir) }
+
+func (r remote) stat(path string) (fs.FileInfo, error) {
+	info, err := r.client.Stat(path)
+	return info, said(err)
+}
+
+func (r remote) lstat(path string) (fs.FileInfo, error) {
+	info, err := r.client.Lstat(path)
+	return info, said(err)
+}
+
+func (r remote) readlink(path string) (string, error) {
+	target, err := r.client.ReadLink(path)
+	return target, said(err)
+}
+
+// list reads the whole folder, which is all the library offers.
+//
+// shortcut: about half a KB of memory per item, read in pieces if folders of a
+// million items turn up.
+func (r remote) list(dir string) (items []fs.FileInfo, more bool, err error) {
+	items, err = r.client.ReadDir(dir)
+	if err != nil {
+		return nil, false, said(err)
+	}
+	if more = len(items) > maxItems; more {
+		items = items[:maxItems:maxItems]
+	}
+	return items, more, nil
+}
+
+var errLost = errors.New("the connection was lost")
+
+// maxSaid is how many characters of a server's own words are shown.
+const maxSaid = 200
+
+// said is err as the panes know errors: missing and forbidden as on the Mac, a
+// lost link, or the server's own words.
+func said(err error) error {
+	switch {
+	case err == nil, errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
+		return err
+	case errors.Is(err, sftp.ErrSSHFxConnectionLost):
+		return errLost
+	}
+	text := err.Error()
+	var status *sftp.StatusError
+	if errors.As(err, &status) {
+		// The library keeps the words to itself: `sftp: "words" (code)`.
+		if quoted, qerr := strconv.QuotedPrefix(strings.TrimPrefix(text, "sftp: ")); qerr == nil {
+			if words, _ := strconv.Unquote(quoted); words != "" {
+				text = words
+			}
+		}
+	}
+	text = strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
+			return -1
+		}
+		return r
+	}, text)
+	if words := []rune(text); len(words) > maxSaid {
+		text = string(words[:maxSaid])
+	}
+	return errors.New("the server said “" + text + "”")
+}

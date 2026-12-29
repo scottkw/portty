@@ -30,6 +30,11 @@ if [[ -n "${PROFILE:-}" && ! -f "$PROFILE" ]]; then
   echo "ERROR: provisioning profile not found: $PROFILE" >&2
   exit 1
 fi
+NOTICES="$ROOT/THIRD_PARTY_NOTICES.txt" # the licences of what is linked in ask to come along
+if [[ ! -f "$NOTICES" ]]; then
+  echo "ERROR: licence notices not found: $NOTICES" >&2
+  exit 1
+fi
 
 PLIST="$APP/Contents/Info.plist"
 # Non-fatal under set -e: a missing key reads as empty so the explicit errors below fire.
@@ -79,6 +84,8 @@ sign() { # sign PATH [extra codesign args...]
 if [[ -n "${PROFILE:-}" ]]; then
   cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 fi
+mkdir -p "$APP/Contents/Resources"
+cp "$NOTICES" "$APP/Contents/Resources/"
 for rel in ${NESTED[@]+"${NESTED[@]}"}; do
   sign "$APP/$rel"
 done
