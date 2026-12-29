@@ -20,7 +20,7 @@ Not in this phase: preview and editing of remote files (31), iCloud sync (32), r
 - A new tab starts in the last folders used for that server, on both sides; home the first time or when a folder is gone (owner, 2026-12-28).
 - Default, not asked: SFTP again for the same server jumps to its open tab; "New Tab" is in the menu.
 - Default, not asked: a double-click opens a folder and only selects a file, until Phase 31 gives files a meaning.
-- An SFTP tab belongs to the Mac's window. It is not shared, not restored after a restart, and ends with the app. "Keep running in menu bar" keeps it.
+- An SFTP tab belongs to the Mac's window. It is not shared, not restored after a restart, and ends with the app. "Quit GUI Only" only hides the window and keeps it.
 
 ### Files
 - Permissions can be edited (owner).
