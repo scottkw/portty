@@ -35,6 +35,14 @@ Not in this phase: iCloud sync (32), editing local files, comparing or merging v
 - Working copies live in a private folder, survive a crash, and are deleted only after a confirmed upload or an explicit discard.
 - Every write to the server goes through Phase 30's one routine.
 
+### Accepted with the design (owner, 2026-12-29: "All six are fine")
+- Built-in editor: plain text with find and undo, up to 1 MB; no line numbers, no replace, no package.
+- Files the user may not change open for reading only.
+- Saves made while the link was down upload by themselves after Reconnect, after the changed-on-server check.
+- A Mac notification for a failed upload or an open question, nothing else.
+- "Get Server's Version" puts the user's version in Downloads; copies made for a Mac app stay until **Remove Copies…** in Settings.
+- Closing an editor tab with changes: Return means Cancel.
+
 ### Settle at planning
 - Which way of saving each editor uses (TextEdit, VS Code, vim): two saves in each must upload.
 - Editors that save without being asked upload unfinished files; the visible state is the minimum.

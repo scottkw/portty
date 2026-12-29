@@ -587,11 +587,11 @@ Applicable state considerations resolved: 17 covered, 5 backstop, 1 unresolved.
 - [x] Dimension 6 Registry Safety
 - [x] Dimension 7 Inventory Provenance
 
-**Approval:** the seven dimensions passed on 2026-12-29 (copywriting with flags, taken). Two rounds on safety: six blockers closed and confirmed; the second round's one blocker and five flags were corrected by the main session and not checked again. The owner's choices below are open.
+**Approval:** the seven dimensions passed on 2026-12-29 (copywriting with flags, taken). Two rounds on safety: six blockers closed and confirmed; the second round's one blocker and five flags were corrected by the main session and not checked again. The owner accepted all six choices below on 2026-12-29.
 
 ---
 
-## Choices the owner should see
+## Choices the owner accepted (2026-12-29)
 
 | # | Choice | My pick | What you would notice |
 |---|--------|---------|------------------------|
