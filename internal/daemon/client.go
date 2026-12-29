@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
+	"os"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -835,7 +837,55 @@ func (c *DaemonClient) doJSON(method, path string, body, result any) error {
 	return nil
 }
 
-// AskToSave is sshconn.Service for the supervisor inside a session.
-func (c *DaemonClient) AskToSave(context.Context, sshconn.SaveQuestion) (string, error) {
-	return "", errors.New("not yet")
+// AskToSave is sshconn.Service, for the supervisor inside a session: it puts the
+// question to its daemon and waits for the answer.
+func (c *DaemonClient) AskToSave(ctx context.Context, q sshconn.SaveQuestion) (string, error) {
+	id := os.Getenv("PORTTY_SESSION_ID")
+	if id == "" {
+		return "", errors.New("not in a Portty session")
+	}
+	var reply SSHQuestionAction
+	err := c.supervisorRequest(ctx, http.MethodPost, "/sessions/"+url.PathEscape(id)+"/ssh-question", q, &reply)
+	return reply.Action, err
+}
+
+// supervisorRequest is a supervisor's call to its daemon. It has no time limit
+// of its own and ends with ctx. An update replaces the daemon, which breaks off
+// a waiting request: one that ends without any answer is sent again, until
+// frozenRetryBudget has passed since the daemon was last reached. Any answer
+// ends it, a 404 from a daemon without the route too.
+func (c *DaemonClient) supervisorRequest(ctx context.Context, method, path string, body, result any) error {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	hc := *c.http
+	hc.Timeout = 0
+	reached := time.Now()
+	for {
+		connected := false
+		traced := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected = true }})
+		resp, err := c.doRetrying(&hc, time.Now().Add(frozenRetryBudget), func() (*http.Request, error) {
+			return http.NewRequestWithContext(traced, method, c.base+path, bytes.NewReader(b))
+		})
+		if err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode >= 400 {
+				return fmt.Errorf("daemon API %s %s: status %d", method, path, resp.StatusCode)
+			}
+			return json.NewDecoder(resp.Body).Decode(result)
+		}
+		if connected { // it was there until now
+			reached = time.Now()
+		}
+		if ctx.Err() != nil || time.Since(reached) >= frozenRetryBudget {
+			return err
+		}
+		c.http.CloseIdleConnections()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }

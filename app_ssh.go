@@ -77,9 +77,15 @@ func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
 	return SaveConnectionResult{ID: id}
 }
 
-// DeleteConnection deletes a saved connection; "" or the reason it couldn't.
-// Sessions to it keep running.
+// DeleteConnection deletes a saved connection and what is saved for it in the
+// Keychain; "" or the reason it couldn't. Sessions to it keep running.
 func (a *App) DeleteConnection(id string) string {
+	// The secret first: a record without one is better than a secret nothing
+	// names. This is the only Keychain call in the app's own process.
+	if err := sshconn.RemoveSaved(id); err != nil {
+		log.Printf("delete connection: %v", err)
+		return "its saved sign-in couldn't be removed from the Keychain"
+	}
 	if err := catalog().Delete(id); err != nil {
 		return err.Error()
 	}

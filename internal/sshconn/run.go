@@ -164,7 +164,7 @@ const modeReset = "\x1b7\x1b[?1049l" +
 // A failure is held on screen until Return: the app removes a stopped session,
 // and its message would go with it. After a lost link Return starts the next
 // attempt instead (link.go).
-func Run(args []string, _ Service) int {
+func Run(args []string, service Service) int {
 	saved, err := unix.IoctlGetTermios(0, unix.TIOCGETA)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Portty: "+RunCommand+" needs a terminal.")
@@ -183,10 +183,10 @@ func Run(args []string, _ Service) int {
 
 	said := &errOut{out: os.Stderr}
 	var code int
-	var stopped bool
+	var in, stopped bool
 	t, err := parseRunArgs(args)
 	if err == nil {
-		code, stopped, err = connect(t, said, stop, interrupt)
+		code, in, stopped, err = connect(t, said, service, stop, interrupt, signedIn)
 	}
 	switch {
 	case stopped:
@@ -199,7 +199,7 @@ func Run(args []string, _ Service) int {
 		}
 		return code
 	}
-	switch in := len(signedIn) > 0; {
+	switch {
 	case in && code == 255 && said.lost:
 		reconnect(saved, stop, t, said.held, lostLine)
 	case t.Reconnect && !in:
@@ -210,9 +210,9 @@ func Run(args []string, _ Service) int {
 	return 255
 }
 
-// connect runs ssh for t until it ends and returns its exit status, or stopped
-// when a signal ended the session.
-func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int, stopped bool, err error) {
+// connect runs ssh for t until it ends and returns its exit status and whether
+// the sign-in worked, or stopped when a signal ended the session.
+func connect(t Target, said *errOut, service Service, stop, interrupt, signedIn <-chan os.Signal) (code int, in, stopped bool, err error) {
 	line := "Connecting to " + t.Server()
 	if t.Port != 0 && t.Port != 22 {
 		line += " port " + strconv.Itoa(t.Port)
@@ -221,7 +221,7 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 
 	cmd, remove, err := command(t)
 	if err != nil {
-		return 0, false, err
+		return 0, false, false, err
 	}
 	defer remove()
 
@@ -234,22 +234,22 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 	var no rejected
 	switch {
 	case ended:
-		return 0, true, nil
+		return 0, false, true, nil
 	case errors.As(err, &no):
 		_, _ = os.Stderr.Write(no.said)
-		return 255, false, nil
+		return 255, false, false, nil
 	case err != nil:
-		return 0, false, err
+		return 0, false, false, err
 	case len(interrupt) > 0: // Ctrl-C while ssh -G ran
-		return 255, false, nil
+		return 255, false, false, nil
 	}
 	if len(overrides) > 0 {
 		f, err := files()
 		if err != nil {
-			return 0, false, err
+			return 0, false, false, err
 		}
 		if err := os.WriteFile(cmd.Args[2], []byte(configText(f, overrides)), 0o600); err != nil {
-			return 0, false, fmt.Errorf("write the ssh config: %w", err)
+			return 0, false, false, fmt.Errorf("write the ssh config: %w", err)
 		}
 	}
 
@@ -267,7 +267,7 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 		discardInput() // nothing typed for the lost shell reaches this one
 	}
 	if err := cmd.Start(); err != nil {
-		return 0, false, fmt.Errorf("can't start ssh: %w", err)
+		return 0, false, false, fmt.Errorf("can't start ssh: %w", err)
 	}
 	if ask != nil {
 		ask.running(cmd.Process.Pid)
@@ -284,14 +284,19 @@ func connect(t Target, said *errOut, stop, interrupt <-chan os.Signal) (code int
 			// is passed on, so ssh never outlives its tab.
 			_ = cmd.Process.Signal(sig)
 			<-done
-			return 0, true, nil
+			return 0, false, true, nil
 		case <-interrupt:
 			// Ctrl-C at a question of Portty's ends ssh, as at one of ssh's own.
 			if ask != nil && ask.isAsking() {
 				_ = cmd.Process.Signal(syscall.SIGTERM)
 			}
+		case <-signedIn:
+			in = true
+			if ask != nil {
+				ask.signedIn(service)
+			}
 		case <-done:
-			return cmd.ProcessState.ExitCode(), false, nil
+			return cmd.ProcessState.ExitCode(), in || len(signedIn) > 0, false, nil
 		}
 	}
 }

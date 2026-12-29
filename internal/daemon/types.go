@@ -98,11 +98,29 @@ type StyledTailLinesResponse struct {
 // send no "api" field and count as 1. 3 adds the preview route (PreviewAPI);
 // 4 adds path clicks (viewers gate them on the replay meta's pathClick bit);
 // 5 adds remote localhost forwards (PortProxyAPI); 6 adds SSH sessions
-// (SSHAPI).
-const APIVersion = 6
+// (SSHAPI); 7 adds the question to save a sign-in (SignInAPI).
+const APIVersion = 7
 
 // SignInAPI is the lowest daemon API with the ssh-question routes.
 const SignInAPI = 7
+
+// The bodies of /sessions/{id}/ssh-question (ssh_question.go). The question
+// itself is sshconn.SaveQuestion. None of them holds a secret.
+type (
+	// SSHQuestionAnswer is the body of PUT.
+	SSHQuestionAnswer struct {
+		ID     string `json:"id"`
+		Action string `json:"action"`
+	}
+	// SSHQuestionAction is what the waiting POST returns.
+	SSHQuestionAction struct {
+		Action string `json:"action"`
+	}
+	// SSHQuestionOutcome is what PUT returns.
+	SSHQuestionOutcome struct {
+		Outcome string `json:"outcome"`
+	}
+)
 
 // SSHAPI is the lowest daemon API that serves POST /ssh-sessions. The app
 // checks it first, like PreviewAPI and PortProxyAPI; a service without the route

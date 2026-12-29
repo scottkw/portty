@@ -116,6 +116,10 @@ type API struct {
 	probePeers    func(context.Context) []tailnet.Peer
 	peerBaseURL   func(tailnet.Peer) string
 
+	// The questions to save a sign-in, by session (ssh_question.go).
+	askMu sync.Mutex
+	asks  map[string]*saveAsk
+
 	// --- Phase 9 handoff (handoff.go) ------------------------------------
 	// lock is the open daemon.lock; a handoff sends it to the takeover, so
 	// the lock never drops while sessions move (flock follows the open file).
@@ -150,6 +154,7 @@ func NewAPI(engine *SessionEngine) *API {
 		desktopCaps:  NewDesktopCapStore(),
 		portForwards: newPortForwards(),
 
+		asks:           map[string]*saveAsk{},
 		shares:         map[string]shareRecord{},
 		shareHealth:    defaultShareHealth,
 		newShareServer: defaultNewShareServer,
@@ -187,11 +192,13 @@ func NewAPI(engine *SessionEngine) *API {
 // WR-01 (it2): the drain is short, so no slow route may hold the gate.
 // /peers/connect and /peers/desktop only cache a peer's token, which no handoff
 // moves; PUT share, PUT /desktop and POST /desktop/share take the gate themselves after their slow health check and
-// cert warm-up.
+// cert warm-up. POST ssh-question waits for a person and PUT for that POST:
+// neither touches what a handoff moves, and a question that breaks off is asked
+// again (ssh_question.go).
 func (a *API) freezeGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.URL.Path == "/handoff" ||
-			r.URL.Path == "/peers/connect" || r.URL.Path == "/peers/desktop" || r.Method == http.MethodPost && r.URL.Path == "/desktop/share" || r.Method == http.MethodPut && (strings.HasSuffix(r.URL.Path, "/share") || r.URL.Path == "/desktop") {
+			r.URL.Path == "/peers/connect" || r.URL.Path == "/peers/desktop" || r.Method == http.MethodPost && r.URL.Path == "/desktop/share" || r.Method == http.MethodPut && (strings.HasSuffix(r.URL.Path, "/share") || r.URL.Path == "/desktop") || strings.HasSuffix(r.URL.Path, "/ssh-question") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -235,6 +242,10 @@ func (a *API) registerRoutes() {
 	a.mux.HandleFunc("POST /sessions", a.handleCreateSession)
 	// SSH tabs (ssh.go). It starts processes: this socket only.
 	a.mux.HandleFunc("POST /ssh-sessions", a.handleCreateSSHSession)
+	// The question to save a sign-in (ssh_question.go): this socket only.
+	a.mux.HandleFunc("POST /sessions/{id}/ssh-question", a.handleAskSSHQuestion)
+	a.mux.HandleFunc("GET /sessions/{id}/ssh-question", a.handleGetSSHQuestion)
+	a.mux.HandleFunc("PUT /sessions/{id}/ssh-question", a.handleAnswerSSHQuestion)
 	a.mux.HandleFunc("GET /sessions/{id}", a.handleGetSession)
 	a.mux.HandleFunc("DELETE /sessions/{id}", a.handleDeleteSession)
 	a.mux.HandleFunc("PATCH /sessions/{id}/name", a.handleRenameSession)
