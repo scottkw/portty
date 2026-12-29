@@ -202,6 +202,7 @@ func TestKnownHosts_FollowsHops(t *testing.T) {
 		"IPv6":          {"Host box\n  ProxyJump [::1]:22\nHost ::1\n" + gone, []string{"::1"}},
 		"a URI":         {"Host box\n  ProxyJump ssh://someone@hop:22\nHost hop\n" + gone, []string{"hop"}},
 		"no jump":       {"Host box\n  ProxyJump none\n" + gone, []string{"box"}},
+		"a token":       {"Host box\n  ProxyJump %r@hop\n", []string{"*"}},
 		"unsafe name":   {"Host box\n  ProxyJump ho*p\n", []string{"*"}},
 		"16 hops":       {chain(maxHops), nil}, // every one by name, checked below
 		"17 hops":       {chain(maxHops + 1), []string{"*"}},

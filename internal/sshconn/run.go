@@ -131,12 +131,15 @@ func command(t Target) (cmd *exec.Cmd, remove func(), err error) {
 
 // modeReset undoes what a full-screen program on the server can leave behind:
 // the alternate screen, the scroll region, colours, a hidden cursor, mouse and
-// focus reporting, bracketed paste and the application keys. The cursor is
-// saved first because ?1049l restores the saved cursor even on the normal
-// screen, and again around ESC[r, which homes it. Nothing is cleared.
+// focus reporting, bracketed paste, the application keys, line-drawing
+// characters, insert mode and no wrap. The cursor is saved first because ?1049l
+// restores the saved cursor even on the normal screen, and again around ESC[r,
+// which homes it. The character set comes last: restoring the cursor brings the
+// saved one back. Nothing is cleared.
 const modeReset = "\x1b7\x1b[?1049l" +
 	"\x1b7\x1b[r\x1b8" +
-	"\x1b[0m\x1b[?25h\x1b[?1000;1002;1003;1006;1004;2004l\x1b[?1l\x1b>"
+	"\x1b[0m\x1b[?25h\x1b[?1000;1002;1003;1006;1004;2004l\x1b[?1l\x1b>" +
+	"\x0f\x1b(B\x1b[4l\x1b[?7h"
 
 // Run supervises one ssh for the arguments after "ssh-run" and returns the
 // exit status. ssh shares the terminal and the process group, so its prompts,

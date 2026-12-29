@@ -44,6 +44,8 @@ type sshFiles struct {
 // a scratch folder or nothing at all.
 func files() (sshFiles, error) {
 	if !testing.Testing() {
+		// shortcut: ssh looks up a relative Include of the system file in ~/.ssh,
+		// because it comes in through -F; macOS's own file uses absolute ones.
 		return sshFiles{
 			includes:   []string{"~/.ssh/config", "/etc/ssh/ssh_config"},
 			knownHosts: "~/.ssh/known_hosts",

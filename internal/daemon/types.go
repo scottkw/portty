@@ -102,8 +102,8 @@ type StyledTailLinesResponse struct {
 const APIVersion = 6
 
 // SSHAPI is the lowest daemon API that serves POST /ssh-sessions. The app
-// checks it first, so an older service is never asked and never answers with a
-// local shell.
+// checks it first, like PreviewAPI and PortProxyAPI; a service without the route
+// would answer 404, which the client reports the same way.
 const SSHAPI = 6
 
 // PreviewAPI is the lowest daemon API that serves POST /sessions/{id}/preview;

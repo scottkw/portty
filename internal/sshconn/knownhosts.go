@@ -56,8 +56,9 @@ func knownHostsOverrides(ctx context.Context, t Target, wrapper string) (lines [
 		}
 		for _, jump := range jumps {
 			hop := parseHop(jump)
-			// A name a Host line can't hold, or that ssh would read otherwise.
-			if !ValidAlias(hop.Host) {
+			// A name a Host line can't hold, or that ssh would read otherwise: it
+			// prints tokens such as %r unexpanded.
+			if !ValidAlias(hop.Host) || strings.Contains(jump, "%") {
 				return everywhere, nil
 			}
 			if seen[hop] {

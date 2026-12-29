@@ -20,6 +20,8 @@ function hostOf(uri: string): string | null {
 
 /** Also true for an address that can't be parsed: macOS might still repair it into a localhost one. */
 export function opensLoopback(uri: string): boolean {
+  // The browser's parser reads "\" as "/" and macOS's doesn't, so they can see different hosts.
+  if (uri.includes('\\')) return true
   // The untrimmed text second: trimming takes the "]" off a bare IPv6 address.
   const host = hostOf(trimLinkTail(uri)) ?? hostOf(uri)
   return host === null || LOOPBACK.test(host)

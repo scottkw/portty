@@ -23,6 +23,10 @@ describe('opensLoopback (SSHT-09)', () => {
     }
   })
 
+  it('counts a backslash: macOS opens localhost where the browser parser sees evil.com', () => {
+    expect(opensLoopback('http://evil.com\\@localhost:8080/x')).toBe(true)
+  })
+
   it.each([
     'http://example.com', 'https://example.com:8443/localhost', 'http://128.0.0.1/', 'http://localhost.example.com/',
     'http://notlocalhost/', 'http://127.0.0.1.example.com/', 'http://localhost@example.com/', 'mailto:someone@example.com',
