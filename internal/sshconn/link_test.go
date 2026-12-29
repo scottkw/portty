@@ -393,7 +393,7 @@ func TestRun_EndsBeforeSignIn(t *testing.T) {
 // The refusal of macOS's Local Network setting can't be made here, so a
 // ProxyCommand says what ssh says then. Nothing is connected to or looked up.
 func TestRun_LocalNetworkHint(t *testing.T) {
-	const hint = "Portty: if this server is on your local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
+	const hint = "Portty: if this server is on the same local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
 	for _, c := range []struct {
 		host, reason string
 		want         bool

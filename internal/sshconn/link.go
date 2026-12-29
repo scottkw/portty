@@ -125,7 +125,7 @@ var deniedLine = regexp.MustCompile(`: Permission denied \(|: Too many authentic
 // among other causes. A jump host's ssh writes it too, for the jump host.
 var noRouteLine = regexp.MustCompile(`^ssh: connect to host (\S+) port \d+: No route to host$`)
 
-const localNetworkLine = "Portty: if this server is on your local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
+const localNetworkLine = "Portty: if this server is on the same local network, check System Settings, Privacy & Security, Local Network on the Mac running this tab."
 
 // maybeLocal is false only for an address that is not on a private network. A
 // name can't be judged without looking it up, so it counts; the line says "if".
