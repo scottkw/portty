@@ -33,6 +33,12 @@ Not in this phase: saved credentials, the Reconnect button and link state (29), 
 - A running session whose connection was deleted, or whose alias left the config file, must stay visible and reachable in the Connections group until it ends.
 - Wording, icons and states: UI-SPEC.
 
+### Accepted limits (owner, 2026-12-28, during the build)
+The owner was shown these three with the suggestion to leave them, and answered "Whatever you think.":
+- A public DNS name that resolves to 127.0.0.1 still opens when clicked in an SSH tab.
+- kitty's own clipboard protocol (OSC 5522) isn't filtered behind `portty attach`; kitty asks its user first.
+- A Mac on an older Portty that views an SSH tab still opens some localhost links until it is updated.
+
 </decisions>
 
 <code_context>
