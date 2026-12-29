@@ -23,7 +23,7 @@ const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem
   ({ id, name, exact: true, kind: 'file', size: 4000, time: 1_700_000_000, mode: 0o644, ...extra })
 
 const HOME: SFTPFolder = {
-  id: 1, path: '~', name: 'me', more: false, unusable: 0, select: 0, missing: '',
+  id: 1, path: '~', name: 'me', up: 'Users', more: false, unusable: 0, select: 0, missing: '',
   items: [item(2, 'notes.txt'), item(3, 'Sites', { kind: 'folder' })],
 }
 

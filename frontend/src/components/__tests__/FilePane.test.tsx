@@ -18,7 +18,7 @@ import { SftpTab } from '../SftpTab'
 const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem =>
   ({ id, name, exact: true, kind: 'file', size: 4000, time: 1_700_000_000, mode: 0o644, ...extra })
 const folder = (id: number, path: string, items: SFTPItem[], extra: Partial<SFTPFolder> = {}): SFTPFolder =>
-  ({ id, path, name: path.split('/').pop()!, items, more: false, unusable: 0, select: 0, missing: '', ...extra })
+  ({ id, path, name: path.split('/').pop()!, up: 'Users', items, more: false, unusable: 0, select: 0, missing: '', ...extra })
 const ok = (f: SFTPFolder): SFTPFolderResult => ({ folder: f, problem: { code: '', reason: '', name: '' } })
 const no = (code: string, name = '', reason = ''): SFTPFolderResult =>
   ({ folder: folder(0, '', []), problem: { code, name, reason } as SFTPProblem })

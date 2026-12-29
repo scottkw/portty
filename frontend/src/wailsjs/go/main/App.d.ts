@@ -107,6 +107,8 @@ export interface SFTPFolder {
   id: number
   path: string
   name: string
+  /** The enclosing folder's name; empty at the top. */
+  up: string
   items: SFTPItem[]
   more: boolean
   unusable: number

@@ -241,7 +241,7 @@ describe('App: the question to save on the other Mac', () => {
 
 // Phase 30 (SFTP-12): the app itself asks for an SFTP tab; the service never hears of it.
 describe('App: the question to save of an SFTP tab', () => {
-  const folder = { id: 1, path: '~', name: 'me', more: false, unusable: 0, select: 0, missing: '', items: [] }
+  const folder = { id: 1, path: '~', name: 'me', up: 'Users', more: false, unusable: 0, select: 0, missing: '', items: [] }
   let question: Question | null = null
   const list = (side: string) => document.querySelector<HTMLElement>(`[role="listbox"][aria-label$="on ${side}"]`)!
   const tell = async (event: string, data: unknown) => {

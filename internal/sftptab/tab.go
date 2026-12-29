@@ -47,6 +47,7 @@ type Folder struct {
 	ID       int    `json:"id"`
 	Path     string `json:"path"` // as shown; home is ~ on the Mac
 	Name     string `json:"name"` // its own name, for messages
+	Up       string `json:"up"`   // the enclosing folder's; "" when there is none
 	Items    []Item `json:"items"`
 	More     bool   `json:"more"`     // it has more than 10,000 items
 	Unusable int    `json:"unusable"` // items left out for their names

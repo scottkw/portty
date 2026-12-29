@@ -222,6 +222,9 @@ func TestFolder_Where(t *testing.T) {
 	if up.Path != "~" || up.Select != find(t, up, "Sites").ID {
 		t.Errorf("up = %+v", up)
 	}
+	if root, usr := goTo(t, tab, Where{Typed: "/"}), goTo(t, tab, Where{Typed: "/usr"}); root.Up != "" || usr.Up != "/" || sites.Up != up.Name || up.Name == "" {
+		t.Errorf("above / is %q, above /usr %q, above Sites %q", root.Up, usr.Up, sites.Up)
+	}
 
 	for typed, want := range map[string]struct{ path, sel string }{
 		filepath.Join(home, "Sites"): {"~/Sites", ""},
