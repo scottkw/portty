@@ -390,3 +390,6 @@ func (t *Tabs) tick(tab *Tab) (more bool) {
 	}
 	return more
 }
+
+// lookWait is how long a question waits for the last look at the copies in Mac apps. A test sets it.
+var lookWait = 400 * time.Millisecond

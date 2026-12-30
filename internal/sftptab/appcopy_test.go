@@ -6,11 +6,14 @@ package sftptab
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -108,7 +111,7 @@ func (d *appDesk) opened(t *testing.T, name string) (e Edit, copy string) {
 	return *o.Edit, all[len(all)-1]
 }
 
-// look lets the watcher look n times.
+// look lets the watcher look n times, a second apart. The last look is over once the next one begins.
 func (d *appDesk) look(t *testing.T, n int) {
 	t.Helper()
 	for range n {
@@ -569,5 +572,554 @@ func TestAppCopy_NotBoth(t *testing.T) {
 	}
 	if now := tree(t, d.tabs.EditsDir); !slices.Equal(now, was) || len(d.asked()) != 2 {
 		t.Errorf("before %q, after %q", was, now)
+	}
+}
+
+// Every way an app can save (31-RESULTS.md, fact app-saves), each twice.
+
+// watched is a file of the server that is open in the app.
+type watched struct {
+	*appDesk
+	id, copy, target string
+	last             int64        // when the server got it last
+	writes           atomic.Int32 // of the server; a small upload is one
+}
+
+func watching(t *testing.T, text string) *watched {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	w := &watched{target: filepath.Join(dir, "a.conf")}
+	write(t, w.target, text)
+	w.appDesk = newAppDesk(t, dir)
+	var e Edit
+	e, w.copy = w.opened(t, "a.conf")
+	w.id = e.ID
+	w.counts()
+	w.states()
+	return w
+}
+
+func (w *watched) counts() {
+	w.hook(func(kind byte) verdict {
+		if kind == reqWrite {
+			w.writes.Add(1)
+		}
+		return pass
+	})
+}
+
+// arrived waits until the server has text, which took one upload and no more.
+func (w *watched) arrived(t *testing.T, text string) {
+	t.Helper()
+	e := w.saved(t, w.id, w.last)
+	w.last = e.Saved
+	if got := content(t, w.target); got != text || e.Size != int64(len(text)) {
+		t.Errorf("the server has %q, want %q: %+v", got, text, e)
+	}
+	if got, n := w.states(), w.writes.Swap(0); !slices.Equal(got, []string{"uploading", "open"}) || n != 1 {
+		t.Errorf("%q, %d uploads", got, n)
+	}
+	time.Sleep(2 * time.Millisecond) // so that the next one is later
+}
+
+// quiet reports an upload, or a change of the row, up to now.
+func (w *watched) quiet(t *testing.T, when string) {
+	t.Helper()
+	w.look(t, 1)
+	if got, n := w.states(), w.writes.Load(); len(got) != 0 || n != 0 {
+		t.Errorf("%s: %q, %d uploads", when, got, n)
+	}
+}
+
+// failed waits until its row says why.
+func (w *watched) failed(t *testing.T, want string) {
+	t.Helper()
+	w.look(t, 1)
+	if e := idle(t, w.tabs, w.id); e.State != EditFailed || e.Reason != want {
+		t.Errorf("want %q: %+v", want, e)
+	}
+}
+
+func replaced(t *testing.T, copy, text string) {
+	t.Helper()
+	write(t, copy+".new", text)
+	must(t, os.Rename(copy+".new", copy))
+}
+
+var twoSaves = []string{"two\n", "three, and longer\n"}
+
+func TestWatch_WrittenInto(t *testing.T) { // VS Code
+	t.Parallel()
+	w := watching(t, "one\n")
+	for _, text := range twoSaves {
+		w.look(t, 3)
+		w.quiet(t, "before")
+		write(t, w.copy, text)
+		w.look(t, 1)
+		w.arrivesAt(t, 1, text)
+	}
+}
+
+// arrivesAt lets the watcher look n times more, after which the save has to be on its way, and not before.
+func (w *watched) arrivesAt(t *testing.T, n int, text string) {
+	t.Helper()
+	w.look(t, n-1)
+	time.Sleep(20 * time.Millisecond) // the last of them isn't over yet, but would be
+	if got := w.states(); len(got) != 0 {
+		t.Errorf("too early: %q", got)
+	}
+	w.look(t, 1)
+	w.arrived(t, text)
+}
+
+func TestWatch_Replaced(t *testing.T) { // TextEdit
+	t.Parallel()
+	w := watching(t, "one\n")
+	for _, text := range twoSaves {
+		replaced(t, w.copy, text)
+		w.look(t, 1)
+		w.arrivesAt(t, 1, text)
+	}
+}
+
+func TestWatch_EmptiedFirst(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	for _, text := range twoSaves {
+		must(t, os.Truncate(w.copy, 0))
+		w.look(t, 4)
+		w.quiet(t, "while it is empty")
+		write(t, w.copy, text)
+		w.look(t, 1)
+		w.arrivesAt(t, 1, text)
+	}
+}
+
+func TestWatch_MissingInBetween(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	for _, text := range twoSaves {
+		must(t, os.Rename(w.copy, w.copy+"~"))
+		w.look(t, 30)
+		w.quiet(t, "while it is missing")
+		write(t, w.copy, text)
+		w.look(t, 1)
+		w.arrivesAt(t, 1, text)
+	}
+}
+
+// The one editor that a test runs, without a window and without the settings of whoever runs it.
+func TestWatch_Vim(t *testing.T) {
+	t.Parallel()
+	for _, way := range []string{"yes", "no"} { // it writes into the file, or makes a new one
+		t.Run(way, func(t *testing.T) {
+			w := watching(t, "one\n")
+			in := filepath.Dir(w.copy)
+			write(t, filepath.Join(in, ".a.conf.swp"), "a swap file\n")
+			for _, text := range twoSaves {
+				vim := exec.Command("/usr/bin/vim", "-u", "NONE", "-i", "NONE", "-n", "-es",
+					"-c", "set backup backupskip= backupdir=. backupcopy="+way, "-c", "%s/.*/"+strings.TrimSpace(text)+"/", "-c", "wq", w.copy)
+				vim.Dir, vim.Env = in, []string{"HOME=" + in, "PATH=/usr/bin:/bin"}
+				if out, err := vim.CombinedOutput(); err != nil {
+					t.Fatalf("%v: %q", err, out)
+				}
+				if got := content(t, w.copy); got != text {
+					t.Fatalf("vim wrote %q", got)
+				}
+				w.look(t, 1)
+				w.arrivesAt(t, 1, text)
+				w.look(t, 2)
+				w.quiet(t, "afterwards")
+			}
+			if all := inside(t, in); !slices.Contains(all, "a.conf~") {
+				t.Errorf("no backup: %q", all)
+			}
+		})
+	}
+}
+
+func TestWatch_SameContent(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	was := editOf(t, w.tabs, w.id)
+	write(t, w.copy, "one\n")
+	w.look(t, 2)
+	replaced(t, w.copy, "one\n")
+	w.look(t, 2)
+	w.quiet(t, "the same content")
+	if e := editOf(t, w.tabs, w.id); e != was {
+		t.Errorf("%+v, and before %+v", e, was)
+	}
+
+	// After a failure it is a try like any other, but only when the app saved: a mark that macOS sets is no save.
+	must(t, os.Chmod(w.target, 0o400))
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.failed(t, "you don't have permission")
+	must(t, os.Chmod(w.target, 0o600))
+	w.states()
+	must(t, unix.Setxattr(w.copy, "user.test", []byte("x"), 0))
+	w.look(t, 2)
+	w.quiet(t, "a mark")
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.arrived(t, "two\n")
+}
+
+func TestWatch_SlowWriter(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	for range 2 {
+		f, err := os.OpenFile(w.copy, os.O_WRONLY|os.O_TRUNC, 0)
+		must(t, err)
+		for range 5 {
+			_, err = f.WriteString("a second of it\n")
+			must(t, err)
+			w.look(t, 1)
+		}
+		_, err = f.WriteString("the end\n")
+		must(t, errors.Join(err, f.Close()))
+		w.look(t, 1)
+		w.arrivesAt(t, 1, strings.Repeat("a second of it\n", 5)+"the end\n")
+		write(t, w.copy, "short\n")
+		w.look(t, 2)
+		w.arrived(t, "short\n")
+	}
+}
+
+func TestWatch_DuringUpload(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	w.hold(reqWrite, "")
+	write(t, w.copy, "first\n")
+	w.look(t, 2)
+	w.waiting(t, 1)
+	for _, text := range []string{"second\n", "third\n", "last\n"} {
+		write(t, w.copy, text)
+		w.look(t, 2)
+	}
+	w.look(t, 1)
+	w.hold(0xFF, "")
+	w.release(t, "first")
+	w.arrived(t, "last\n") // it counts what wasn't held: one more
+}
+
+func TestWatch_Emptied(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	for range 2 {
+		write(t, w.copy, "")
+		w.look(t, 1) // from here on it is empty
+		w.arrivesAt(t, 5, "")
+		w.look(t, 9)
+		w.quiet(t, "still empty")
+		write(t, w.copy, "one\n")
+		w.look(t, 2)
+		w.arrived(t, "one\n")
+	}
+}
+
+func TestWatch_NotAFile(t *testing.T) {
+	t.Parallel()
+	secret := filepath.Join(t.TempDir(), "secret")
+	write(t, secret, "secret\n")
+	const odd = "the copy on this Mac isn't a file any more"
+	for name, put := range map[string]func(copy string) error{
+		"a link":           func(copy string) error { return os.Symlink(secret, copy) },
+		"a link to itself": func(copy string) error { return os.Symlink(copy, copy) },
+		"a pipe":           func(copy string) error { return unix.Mkfifo(copy, 0o600) },
+		"a folder":         func(copy string) error { return os.Mkdir(copy, 0o700) },
+		"a linked folder": func(copy string) error {
+			return errors.Join(os.Rename(filepath.Dir(copy), filepath.Dir(copy)+"2"), os.Symlink(filepath.Dir(copy)+"2", filepath.Dir(copy)))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := watching(t, "one\n")
+			for _, text := range twoSaves {
+				if name == "a linked folder" {
+					write(t, w.copy, "elsewhere\n")
+				} else {
+					must(t, os.Remove(w.copy))
+				}
+				must(t, put(w.copy))
+				w.look(t, 2)
+				w.failed(t, odd)
+				w.look(t, 3)
+				w.look(t, 1)
+				if got := w.states(); !slices.Equal(got, []string{"failed"}) || w.writes.Load() != 0 {
+					t.Errorf("%q, %d", got, w.writes.Load())
+				}
+				if name == "a linked folder" {
+					must(t, os.Remove(filepath.Dir(w.copy)))
+					must(t, os.Rename(filepath.Dir(w.copy)+"2", filepath.Dir(w.copy)))
+				} else {
+					must(t, os.Remove(w.copy))
+				}
+				write(t, w.copy, text)
+				w.look(t, 2)
+				w.arrived(t, text)
+			}
+			// The same file again: nothing to upload, and the row is as it was.
+			must(t, os.Rename(w.copy, w.copy+"~"))
+			must(t, os.Symlink(secret, w.copy))
+			w.look(t, 2)
+			w.failed(t, odd)
+			must(t, os.Rename(w.copy+"~", w.copy))
+			w.look(t, 2)
+			w.look(t, 1)
+			if e := editOf(t, w.tabs, w.id); e.State != EditOpen || e.Reason != "" || e.Saved != w.last || w.writes.Load() != 0 {
+				t.Errorf("%+v, %d", e, w.writes.Load())
+			}
+		})
+	}
+}
+
+// What Portty can't read or send isn't passed over in silence either.
+func TestWatch_CantRead(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	must(t, os.Truncate(w.copy, maxOpen+1))
+	w.look(t, 1)
+	w.failed(t, "the file is now larger than 20 MB")
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.states()
+	w.saved(t, w.id, 0)
+	w.last, _ = editOf(t, w.tabs, w.id).Saved, w.writes.Swap(0)
+	w.states()
+	replaced(t, w.copy, "three\n")
+	must(t, os.Chmod(w.copy, 0))
+	w.look(t, 2)
+	w.failed(t, "you don't have permission")
+	must(t, os.Chmod(w.copy, 0o600))
+	w.states()
+	w.look(t, 2)
+	w.arrived(t, "three\n")
+}
+
+func TestWatch_SameSizeSameTime(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	for _, text := range []string{"two\n", "six\n"} {
+		was, err := os.Stat(w.copy)
+		must(t, err)
+		write(t, w.copy+".new", text)
+		must(t, os.Chtimes(w.copy+".new", was.ModTime(), was.ModTime()))
+		must(t, os.Rename(w.copy+".new", w.copy))
+		if is, err := os.Stat(w.copy); err != nil || is.Size() != was.Size() || !is.ModTime().Equal(was.ModTime()) || os.SameFile(is, was) {
+			t.Fatalf("%v, %v", is, err)
+		}
+		w.look(t, 1)
+		w.arrivesAt(t, 1, text)
+	}
+}
+
+// lose ends the link.
+func (w *watched) lose() {
+	w.kill()
+	w.over(false, errLost)
+}
+
+// again is a new connection to the same server.
+func (w *watched) again(t *testing.T) {
+	t.Helper()
+	w.server = startServer(t)
+	w.server.remote.identity = "me@one:22"
+	w.counts()
+	w.up(w.server.remote, nil)
+}
+
+func TestWatch_LinkDown(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	w.lose()
+	w.quiet(t, "nothing is unsent")
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.failed(t, "the connection was lost")
+	w.states()
+	w.again(t)
+	w.arrived(t, "two\n")
+
+	w.lose()
+	for _, text := range []string{"three\n", "four\n", "five\n"} {
+		write(t, w.copy, text)
+		w.look(t, 2)
+		w.failed(t, "the connection was lost")
+	}
+	w.states()
+	w.again(t)
+	w.arrived(t, "five\n")
+
+	w.lose()
+	write(t, w.copy, "mine\n")
+	w.look(t, 2)
+	w.failed(t, "the connection was lost")
+	write(t, w.target, "theirs\n") // meanwhile
+	w.again(t)
+	ofKind(t, idle(t, w.tabs, w.id), "changed")
+	if got := content(t, w.target); got != "theirs\n" {
+		t.Errorf("%q", got)
+	}
+}
+
+// What was saved right before an end is counted and kept, although no look has seen it twice yet. Nothing is
+// uploaded for that; a tab that stays open uploads it with its next looks.
+func TestWatch_LastLook(t *testing.T) { // it sets lookWait
+	defer func(was time.Duration) { lookWait = was }(lookWait)
+	lookWait = 10 * time.Second // a busy Mac
+	unsent := func(w *watched) []int {
+		_, install, _ := w.tabs.BeginInstall(false)
+		return []int{w.tabs.CountEdits("", "", nil).Unsent, w.tabs.CountEdits(w.ID, "", nil).Unsent, w.tabs.CountEdits("", "id:c1", nil).Unsent, install.Unsent}
+	}
+	ends := map[string]func(w *watched){
+		"its tab closes": func(w *watched) { w.tabs.Close(w.ID) },
+		"Portty quits":   func(w *watched) { w.tabs.CloseAll() },
+		"an update":      func(w *watched) { w.tabs.BeginInstall(true); w.tabs.CloseAll() },
+	}
+	saves := map[string]func(t *testing.T, copy string){
+		"written into":  func(t *testing.T, copy string) { write(t, copy, "mine\n") },
+		"replaced":      func(t *testing.T, copy string) { replaced(t, copy, "mine\n") },
+		"emptied first": func(t *testing.T, copy string) { must(t, os.Truncate(copy, 0)) },
+		"missing now":   func(t *testing.T, copy string) { must(t, os.Rename(copy, copy+"~")) },
+	}
+	for end, over := range ends {
+		for way, save := range saves {
+			for looks := range 2 { // that have seen it
+				t.Run(end+", "+way, func(t *testing.T) {
+					w := watching(t, "one\n")
+					w.look(t, 2)
+					w.look(t, 1)
+					if n := unsent(w); !slices.Equal(n, []int{0, 0, 0, 0}) {
+						t.Errorf("before: %v", n)
+					}
+					w.tabs.EndInstall() // an update that was let through
+					save(t, w.copy)
+					before := time.Now().Add(-time.Minute).UnixMilli()
+					w.look(t, looks)
+					w.states()
+					if n := unsent(w); !slices.Equal(n, []int{1, 1, 1, 1}) {
+						t.Errorf("counted %v", n)
+					}
+					if got := editOf(t, w.tabs, w.id); got.State != EditOpen || w.writes.Load() != 0 {
+						t.Errorf("%+v, %d uploads", got, w.writes.Load())
+					}
+					over(w)
+					e := editOf(t, w.tabs, w.id)
+					if e.State != EditKept || e.Tab != "" || e.Edited < before || w.writes.Load() != 0 {
+						t.Errorf("%+v, %d uploads", e, w.writes.Load())
+					}
+					if way == "missing now" { // vim puts the new one there a moment later
+						write(t, w.copy, "mine\n")
+					}
+					want := content(t, w.copy)
+					w.tabs.EndInstall()
+					signIn(t, w.tabs, "id:c1", "me@one:22", nil)
+					if conn := w.tabs.UploadEdit(w.id); conn != "id:c1" {
+						t.Fatalf("%q", conn)
+					}
+					testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(w.tabs, w.id) }, "still a row")
+					if got := content(t, w.target); got != want {
+						t.Errorf("%q, want %q", got, want)
+					}
+				})
+			}
+		}
+	}
+
+	t.Run("the tab stays", func(t *testing.T) {
+		w := watching(t, "one\n")
+		write(t, w.copy, "mine\n")
+		if n := unsent(w); !slices.Equal(n, []int{1, 1, 1, 1}) {
+			t.Errorf("%v", n)
+		}
+		w.quiet(t, "nothing goes up from that")
+		w.look(t, 1)
+		w.arrived(t, "mine\n")
+		if n := unsent(w)[:3]; !slices.Equal(n, []int{0, 0, 0}) {
+			t.Errorf("%v", n)
+		}
+	})
+	t.Run("the same content", func(t *testing.T) {
+		w := watching(t, "one\n")
+		replaced(t, w.copy, "one\n")
+		if n := w.tabs.CountEdits("", "", nil).Unsent; n != 0 {
+			t.Errorf("%d", n)
+		}
+		w.tabs.Close(w.ID)
+		if all := w.tabs.Edits(); len(all) != 0 || content(t, w.copy) != "one\n" {
+			t.Errorf("%+v", all)
+		}
+	})
+	t.Run("moved away long ago", func(t *testing.T) {
+		w := watching(t, "one\n")
+		must(t, os.Rename(w.copy, filepath.Join(t.TempDir(), "mine")))
+		w.look(t, 3)
+		w.look(t, 1)
+		if n := w.tabs.CountEdits("", "", nil).Unsent; n != 0 {
+			t.Errorf("%d", n)
+		}
+		w.tabs.Close(w.ID)
+		if all := w.tabs.Edits(); len(all) != 0 {
+			t.Errorf("%+v", all)
+		}
+	})
+	t.Run("the last upload ends after its tab", func(t *testing.T) {
+		w := watching(t, "one\n")
+		w.hold(reqWrite, "")
+		write(t, w.copy, "two\n")
+		w.look(t, 2)
+		w.waiting(t, 1)
+		closed := make(chan bool)
+		go func() { w.tabs.Close(w.ID); close(closed) }()
+		testutil.WaitFor(t, 5*time.Second, func() bool { return editOf(t, w.tabs, w.id).Tab == "" }, "not closing")
+		write(t, w.copy, "three\n")
+		w.hold(0xFF, "")
+		w.release(t, "two")
+		<-closed
+		if e := editOf(t, w.tabs, w.id); e.State != EditKept || content(t, w.target) != "two\n" {
+			t.Errorf("%+v, %q", e, content(t, w.target))
+		}
+	})
+	t.Run("the disk hangs", func(t *testing.T) {
+		w := watching(t, "one\n")
+		write(t, w.copy, "mine\n")
+		e := w.tabs.edit(w.id)
+		e.disk.Lock() // as whoever waits for that disk
+		lookWait = 100 * time.Millisecond
+		quick := func(what string, limit time.Duration, f func()) {
+			t.Helper()
+			began, done := time.Now(), make(chan bool)
+			go func() { f(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(limit + time.Second/2):
+				t.Errorf("%s waits for the disk: %v", what, time.Since(began))
+				<-done
+			}
+		}
+		quick("the count", time.Second, func() { w.tabs.CountEdits("", "", nil) })
+		quick("the install", time.Second, func() { w.tabs.BeginInstall(false) })
+		quick("the end", EndWithin, func() { w.tabs.Close(w.ID) })
+		e.disk.Unlock()
+		testutil.WaitFor(t, 5*time.Second, func() bool { return listed(w.tabs, w.id) && editOf(t, w.tabs, w.id).State == EditKept }, "not kept")
+	})
+}
+
+// After a new start a copy that was saved unseen has the date of its file.
+func TestWatch_FoundLater(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	w.tabs.Close(w.ID)
+	write(t, w.copy, "mine\n")
+	at := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	must(t, os.Chtimes(w.copy, at, at))
+	tabs := started(t, w.tabs.EditsDir)
+	if e := editOf(t, tabs, w.id); e.State != EditKept || e.Edited != at.UnixMilli() {
+		t.Errorf("%+v, want %d", e, at.UnixMilli())
+	}
+	if info, err := os.Lstat(w.copy); err != nil || info.Mode() != fs.FileMode(0o600) {
+		t.Errorf("%v, %v", info, err)
 	}
 }
