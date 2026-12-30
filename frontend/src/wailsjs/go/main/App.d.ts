@@ -371,10 +371,20 @@ export interface SFTPOpened {
   text: string
   /** The edits of this text that aren't on the server and have no editor, else null: then nothing was opened. */
   kept: SFTPEdit[] | null
-  problem: SFTPProblem // failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, cancelled
+  /** how app: what the app is called. */
+  app: string
+  /** What has the file already, with open_here, edit_here and open_there. */
+  other: SFTPEdit | null
+  /** failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, open_there, cancelled;
+   * how app: failed, too_large, not_a_file, not_text, read_only, bad_name, would_rewrite, no_app, app_gone, app_failed, open_here, edit_here, open_there, cancelled. */
+  problem: SFTPProblem
 }
-/** how: edit gives the text of a file that open shows as something else. */
-export function OpenSFTPFile(tab: string, folder: number, item: number, how: 'open' | 'edit'): Promise<SFTPOpened>
+/** how: edit gives the text of a file that open shows as something else; app opens a text in the Mac's app for that, and edit is its row. */
+export function OpenSFTPFile(tab: string, folder: number, item: number, how: 'open' | 'edit' | 'app'): Promise<SFTPOpened>
+/** What the Mac's app for text files is called, '' for none. */
+export function SFTPTextApp(): Promise<string>
+/** Ends the opening of an edit in its Mac app. */
+export function StopSFTPEdit(id: string): Promise<void>
 /** Ends the OpenSFTPFile of a tab that is under way, with "cancelled". */
 export function StopOpeningSFTPFile(tab: string): Promise<void>
 /** A text file of a server that is being edited. The event edits:state brings all of them with every change. */
@@ -383,7 +393,7 @@ export interface SFTPEdit {
   /** As SFTPOpened.key. */
   key: string
   conn: string
-  /** The SFTP tab its editor belongs to; '' without an editor: then it is a row and in the list of kept edits. */
+  /** The SFTP tab its editor belongs to, or that watches an app's copy; '' for neither: then it is in the list of kept edits. */
   tab: string
   name: string
   path: string

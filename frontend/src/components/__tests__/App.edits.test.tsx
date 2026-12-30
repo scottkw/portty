@@ -255,7 +255,7 @@ describe('App: the question of an edit without an editor', () => {
 
 describe('App: opening a file that has an edit', () => {
   const asks = (...list: Partial<SFTPEdit>[]): SFTPOpened =>
-    ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 0, data: null, edit: null, text: '', kept: list.map(edit), problem: OK })
+    ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 0, data: null, edit: null, text: '', kept: list.map(edit), app: '', other: null, problem: OK })
   const mine = edit({ tab: 'sftp-1', state: 'edited' })
   const open = async () => {
     const row = document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
@@ -470,5 +470,40 @@ describe('App: what ends while edits are not on their server', () => {
     expect(Array.from(dialog()!.querySelectorAll('.end-session__note'), (l) => l.textContent)).toEqual([expect.stringContaining('An SFTP tab to this server is open.'), ...lines])
     await press('Delete Connection')
     expect([dialog(), tabs().length, of(calls, 'CloseSFTPEdit')]).toEqual([null, 2, []])
+  })
+})
+
+describe('App: a file in a Mac app', () => {
+  const inApp = { tab: 'sftp-1', app: 'Nova', state: 'open' }
+  const rows = () => Array.from(document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-transfers [role="listitem"]'), (r) => r.textContent)
+  const press = async (init: KeyboardEventInit) => {
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })) })
+    await flush()
+  }
+
+  it('opens by ⌘E in the app that Go names, and is a row of its own tab alone', async () => {
+    let app = 'TextEdit'
+    const calls = await start([], { SFTPTextApp: () => app, OpenSFTPFile: () => ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 4, data: null, edit: edit(inApp), text: '', kept: null, app: 'Nova', other: null, problem: OK }) })
+    await openTab('sftp-1')
+    app = 'Nova' // the user chose another one in Finder
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await flush()
+    const item = document.querySelectorAll('.sftp-panel .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
+    await click(item)
+    await act(async () => { item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    expect(Array.from(document.querySelectorAll('[role="menuitem"] .desktop-menu__text'), (i) => i.textContent)).toContain('Open in Nova')
+    await press({ key: 'Escape' })
+    await press({ key: 'e', metaKey: true })
+    expect(calls.filter(([name]) => name === 'OpenSFTPFile')).toEqual([['OpenSFTPFile', 'sftp-1', 2, 5, 'app']])
+    expect(document.querySelector('.editor, textarea.editor__text')).toBeNull()
+
+    await edits(inApp)
+    expect(rows()).toEqual(['nginx.confOpen in Nova'])
+    await openTab('sftp-2')
+    expect(rows()).toEqual([])
+    expect(document.body.textContent).not.toContain('not uploaded')
+    await edits({ ...inApp, state: 'failed', reason: 'x', edited: AT })
+    expect(document.querySelector('[role="tablist"]')!.textContent).toContain('not uploaded')
+    expect(document.body.textContent).not.toContain('Edits Not on the Server') // neither the banner's nor the list's
   })
 })

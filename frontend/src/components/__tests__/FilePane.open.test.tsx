@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import type { SFTPFolder, SFTPItem, SFTPState } from '../../wailsjs/go/main/App'
+import type { SFTPEdit, SFTPFolder, SFTPItem, SFTPState } from '../../wailsjs/go/main/App'
 import type { SFTPFileProblem } from '../FilePane'
 
 const api = vi.hoisted(() => ({ folder: vi.fn(), stop: vi.fn() }))
@@ -23,7 +23,7 @@ const folder = (select = 0): SFTPFolder => ({ id: 20, path: '/srv', name: 'srv',
 const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null,
   transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 }
 
-const openFile = vi.fn<(folder: number, item: number) => Promise<SFTPFileProblem | null>>()
+const openFile = vi.fn<(folder: number, item: number, how: string) => Promise<SFTPFileProblem | null>>()
 let box: HTMLDivElement
 let root: Root
 beforeEach(() => {
@@ -42,8 +42,8 @@ afterEach(async () => {
 })
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
-async function show(state: Partial<SFTPState> = {}) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onOpenFile={openFile} onAsk={() => {}} asks />) })
+async function show(state: Partial<SFTPState> = {}, app = 'TextEdit') {
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onOpenFile={openFile} app={app} onAsk={() => {}} asks />) })
   await settle()
 }
 const pane = (side: 'mac' | 'server' = 'server') => box.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]
@@ -240,6 +240,97 @@ describe('FilePane: why a file didn’t open', () => {
     await show()
     await doubleClick(row('cat.png'))
     expect(message()).toBe("Couldn't open “cat.png”: no answer.")
+  })
+})
+
+describe('FilePane: Open in the Mac’s editor', () => {
+  // By name alone, as far as that tells: what a file is, only its content says.
+  const HAS = ['latest', 'README.md', 'more.markdown', 'drawing.svg', 'notes.txt', 'png']
+
+  it('is in the menu of what can be text, with its key, after Open and Edit', async () => {
+    await show()
+    for (const { name } of ITEMS) {
+      const menu = await menuOf(row(name))
+      const at = menu.findIndex((i) => label(i).startsWith('Open in'))
+      expect([name, at >= 0]).toEqual([name, HAS.includes(name)])
+      if (at >= 0) {
+        expect([label(menu[at]), menu[at].querySelector('.desktop-menu__hint')!.textContent]).toEqual(['Open in TextEdit', '⌘E'])
+        expect(menu.slice(0, at).map(label)).toEqual(/\.(md|markdown)$/.test(name) ? ['Open', 'Edit'] : ['Open'])
+      }
+      await press('Escape')
+    }
+    for (const name of ['notes.txt', 'photos.png']) {
+      expect((await menuOf(row(name, 'mac'))).map(label).filter((l) => l.startsWith('Open in'))).toEqual([])
+      await press('Escape')
+    }
+    await click(row('README.md'))
+    await click(row('notes.txt'), cmd)
+    expect((await menuOf(row('notes.txt'))).map(label).filter((l) => l.startsWith('Open in'))).toEqual([])
+  })
+
+  it('opens with the menu and with ⌘E, once, and tells of no app by its general name', async () => {
+    await show({}, '')
+    await click((await menuOf(row('notes.txt'))).find((i) => label(i) === 'Open in Mac Editor')!)
+    expect(asked()).toEqual([[20, 13, 'app']])
+    for (const { id, name } of ITEMS) {
+      await click(row(name))
+      expect([name, await press('e', cmd)]).toEqual([name, true])
+      expect([name, asked()]).toEqual([name, HAS.includes(name) ? [[20, id, 'app']] : []])
+    }
+    await click(row('notes.txt'))
+    await press('e', { ...cmd, repeat: true })
+    await click(row('README.md'), cmd)
+    await press('e', cmd)
+    await click(row('notes.txt', 'mac'))
+    await press('e', cmd)
+    await click(row('notes.txt'))
+    await show({ link: 'lost' })
+    list().focus()
+    await press('e', cmd)
+    expect(asked()).toEqual([])
+  })
+
+  const no = (code: string, more: Partial<SFTPFileProblem> = {}): SFTPFileProblem => ({ code, reason: '', name: 'notes.txt', size: 0, ...more })
+  const action = () => pane().querySelector<HTMLButtonElement>('.banner--warning .banner__action')
+
+  it.each(['text_too_large', 'not_utf8', 'mixed_lines', 'long_line'])('is offered when Portty’s editor can’t have the file: %s', async (code) => {
+    openFile.mockResolvedValueOnce(no(code))
+    await show()
+    await doubleClick(row('notes.txt'))
+    expect(action()!.textContent).toBe('Open in TextEdit')
+    await click(row('cat.png')) // it is about the file of the message
+    asked()
+    await click(action()!)
+    expect(asked()).toEqual([[20, 13, 'app']])
+    expect([message(), document.activeElement]).toEqual([null, list()])
+  })
+
+  const other = (state: string, app = 'TextEdit') => ({ other: { app, state } as SFTPEdit })
+  it.each<[SFTPFileProblem, string]>([
+    [no('app_gone', { app: 'Nova' }), "Nova isn't on this Mac any more. Choose another app in Settings."],
+    [no('no_app'), 'This Mac has no app for text files. Choose one in Settings.'],
+    [no('app_failed', { app: 'Nova', reason: 'the application can’t be opened' }), "Couldn't open “notes.txt” in Nova: the application can’t be opened."],
+    [no('not_text'), "“notes.txt” isn't a text file. Download it to open it on this Mac."],
+    [no('would_rewrite', { app: 'TextEdit' }), 'TextEdit shows “notes.txt” as a web page and would rewrite it. Edit it in Portty, or choose another app in Settings.'],
+    [no('read_only'), "The server doesn't let you change “notes.txt”. Double-click opens it for reading."],
+    [no('read_only', { name: 'README.md' }), "The server doesn't let you change “README.md”. Choose Edit to read it as text."],
+    [no('bad_name'), "This Mac can't use the name “notes.txt”. Rename it on the server first."],
+    [no('open_here', other('edited', '')), '“notes.txt” is open in Portty with changes. Save or close it first.'],
+    [no('edit_here', other('kept', '')), "“notes.txt” has an edit from Portty's editor that isn't uploaded. Upload or discard it first."],
+    [no('open_there', other('open')), '“notes.txt” is open in TextEdit. Choose Stop Uploading in its row first.'],
+    [no('open_there', other('opening')), 'Portty is still working on “notes.txt” for TextEdit. Try again in a moment.'],
+    [no('open_there', other('uploading')), 'Portty is still working on “notes.txt” for TextEdit. Try again in a moment.'],
+    [no('open_there', other('waiting')), 'Answer the question about “notes.txt” first.'],
+    [no('open_there', other('failed')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
+    [no('open_there', other('kept')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
+    [no('too_large', { size: 21_300_000 }), '“notes.txt” is 21.3 MB. Portty opens files up to 20 MB. Download it instead.'],
+  ])('says why it didn’t for %o, and offers no other app', async (problem, text) => {
+    openFile.mockResolvedValue(problem)
+    await show()
+    await click(row('notes.txt'))
+    await press('e', cmd)
+    expect(message()).toBe(text)
+    expect(action()).toBeNull()
   })
 })
 

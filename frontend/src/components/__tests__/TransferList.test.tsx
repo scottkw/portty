@@ -7,11 +7,11 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPEdit, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(), upload: vi.fn() }))
+const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(), upload: vi.fn(), stop: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
-  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear, UploadSFTPEdit: api.upload,
+  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear, UploadSFTPEdit: api.upload, StopSFTPEdit: api.stop,
 }))
-import { shownDate } from '../../lib/fileList'
+import { shownDate, shownTime } from '../../lib/fileList'
 import { TransferList } from '../TransferList'
 
 const PART = '.big.iso.a1b2c3.portty-part'
@@ -42,7 +42,7 @@ beforeEach(() => {
   again.mockReset()
   shownEdits.mockReset()
   api.rows.mockReset().mockImplementation(async (_tab: string, first: number, count: number) => all.slice(first, first + count))
-  for (const f of [api.cancel, api.retry, api.clear, api.upload]) f.mockReset().mockResolvedValue(undefined)
+  for (const f of [api.cancel, api.retry, api.clear, api.upload, api.stop]) f.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -399,5 +399,67 @@ describe('TransferList: edits without an editor', () => {
     edits = []
     await show([], {})
     expect(gone).toHaveBeenCalled()
+  })
+})
+
+describe('TransferList: files that are open in a Mac app', () => {
+  const AT = 1_760_000_000_000
+  const edit = (e: Partial<SFTPEdit>): SFTPEdit => ({
+    id: 'e1', key: 'k1', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop', app: 'TextEdit',
+    state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4_000_000, got: 0, edited: 0, saved: 0, question: null, ...e,
+  })
+  const bar = () => items()[0].querySelector('progress')
+  afterEach(() => { vi.useRealTimers() })
+
+  it.each<[Partial<SFTPEdit>, string, string[], number | null]>([
+    [{ state: 'opening', got: 1_000_000 }, 'Opening in TextEdit, 1 MB of 4 MB', ['Cancel nginx.conf'], 1_000_000],
+    [{ state: 'opening', got: 4_000_000 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null], // only macOS is left
+    [{ state: 'opening', size: 0 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null],
+    [{}, 'Open in TextEdit', [], null],
+    [{ edited: AT, saved: AT }, `Saved on the server at ${shownTime(AT)}`, [], null],
+    [{ state: 'waiting', edited: AT }, 'Waiting for your answer', [], null],
+    [{ state: 'failed', edited: AT, reason: 'the connection was lost' }, 'Not uploaded: the connection was lost', [], null],
+  ])('says how it is: %o', async (e, words, has, value) => {
+    edits = [edit(e)]
+    await show([], {})
+    const [row] = items()
+    expect([row.querySelector('.sftp-row__detail')!.textContent, buttons(row), bar()?.value ?? null]).toEqual([words, has, value])
+    expect(row.querySelector('svg')!.getAttribute('aria-label')).toBe('Open in TextEdit')
+    expect([row.querySelector('.sftp-row__name')!.textContent, row.querySelector('.sftp-row__name')!.getAttribute('title')]).toEqual(['nginx.conf', '/etc/nginx/nginx.conf'])
+    expect([section()!.querySelector('h2')!.textContent, header()]).toEqual(['Editing', '1 file'])
+    expect(buttons(box.querySelector('.sftp-transfers__header')!)).toEqual([])
+  })
+
+  it('shows an upload’s bar only when that takes a while', async () => {
+    vi.useFakeTimers()
+    const wait = (ms: number) => act(async () => { vi.advanceTimersByTime(ms) })
+    edits = [edit({ state: 'uploading', got: 1_000_000 })]
+    await show([], {})
+    await wait(299)
+    expect([items()[0].querySelector('.sftp-row__detail')!.textContent, bar()]).toEqual(['Uploading…', null])
+    await wait(1)
+    expect([bar()!.value, bar()!.max]).toEqual([1_000_000, 4_000_000])
+    edits = [edit({ edited: AT, saved: AT })]
+    await show([], {})
+    expect(bar()).toBeNull()
+    edits = [edit({ state: 'uploading' })]
+    await show([], {})
+    expect(bar()).toBeNull()
+  })
+
+  it('ends the opening of the one file, whether there is a link or not', async () => {
+    edits = [edit({ state: 'opening' }), edit({ id: 'e2', key: 'k2', name: 'b', path: '/b' })]
+    await show([], {}, false)
+    await press('Cancel nginx.conf')
+    expect(api.stop.mock.calls).toEqual([['e1']])
+  })
+
+  it('tells two edits of one file apart by their dates', async () => {
+    edits = [edit({ edited: AT, saved: AT }), edit({ id: 'e2', tab: '', state: 'kept', edited: AT + 60_000 }), edit({ id: 'e3', key: 'k3', name: 'b', path: '/b' })]
+    await show([transfer({ state: 'waiting' })], RUNNING)
+    expect(items().map((r) => r.querySelector('.sftp-row__name')!.getAttribute('title'))).toEqual([
+      `/etc/nginx/nginx.conf, edited ${shownDate(AT / 1000)}`, `/etc/nginx/nginx.conf, edited ${shownDate(AT / 1000 + 60)}`, '/b', '~/Sites/big.iso'])
+    expect(section()!.querySelector('h2')!.textContent).toBe('Transfers')
+    expect(buttons(items()[1])).toEqual(['Upload nginx.conf', 'Details nginx.conf'])
   })
 })
