@@ -4,6 +4,7 @@ package sftptab
 // server is macOS's own sftp-server over a pipe.
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -614,8 +615,8 @@ func TestEdits_CrashAnywhere(t *testing.T) {
 					again, _ := restart(t, tab.tabs.EditsDir)
 					onServer := content(t, file)
 					all := again.tabs.Edits()
-					if len(all) == 0 { // the text never got to the disk, and the page was told
-						if saved.Code == "" || onServer != old {
+					if len(all) == 0 { // all was over, or the text never got to the disk and the page was told
+						if onServer != mine && (saved.Code == "" || onServer != old) {
 							t.Errorf("the edit is gone: %+v, %q", saved, onServer)
 						}
 						return
@@ -884,6 +885,9 @@ func TestEdits_BadRecord(t *testing.T) {
 	if e := editOf(t, again.tabs, bad["newer"]); e.Unreadable != "it was made by a newer version of Portty" {
 		t.Errorf("%+v", e)
 	}
+	if e := editOf(t, again.tabs, bad["foreign"]); e.Name != "" || e.Path != "" {
+		t.Errorf("%+v", e)
+	}
 	if e := editOf(t, again.tabs, good); e.State != EditKept || e.Unreadable != "" || e.Size != 5 || e.Key == "" || e.Conn != "id:c1" || e.Server != "h" {
 		t.Errorf("%+v", e)
 	}
@@ -898,6 +902,15 @@ func TestEdits_BadRecord(t *testing.T) {
 	again.tabs.CloseEdit(good, true)
 	if s := snap(t, filepath.Join(edits, good)); s != "nothing" {
 		t.Errorf("the edit is on the server, and still there: %s", s)
+	}
+
+	// A folder that can't be read now is read later, and isn't taken for an empty one.
+	locked, _ := restart(t, edits)
+	must(t, os.Chmod(edits, 0))
+	n := len(locked.tabs.Edits())
+	must(t, os.Chmod(edits, 0o700))
+	if m := len(locked.tabs.Edits()); n != 0 || m != len(bad) {
+		t.Errorf("%d edits, then %d; want 0, then %d", n, m, len(bad))
 	}
 
 	// Nothing typed: these go without a word.
@@ -964,7 +977,7 @@ func TestEdits_TabCloses(t *testing.T) {
 			srv.hold(0xFF, "")
 			srv.release(t, "")
 		}, false, 0},
-		"it never answers": {func(_ *testing.T, tab *Tab, srv *server) { <-tab.ctx.Done(); srv.kill() }, false, 1}, // as the end of ssh
+		"it never answers": {func(*testing.T, *Tab, *server) {}, false, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -978,6 +991,7 @@ func TestEdits_TabCloses(t *testing.T) {
 				t.Fatalf("%+v", p)
 			}
 			srv.waiting(t, 1)
+			context.AfterFunc(tab.ctx, srv.kill) // as ssh ends
 			go c.during(t, tab, srv)
 			start := time.Now()
 			tab.tabs.Close(tab.ID)

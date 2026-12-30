@@ -288,7 +288,7 @@ type question struct {
 type leftover struct {
 	server    string // remote.identity
 	dir, part string
-	row       *transfer
+	row       *transfer // nil for an edit's
 }
 
 // queue is a tab's transfers. Tab.mu guards it.
@@ -1036,6 +1036,9 @@ func (t *Tab) sweep() {
 			}
 			if err != nil && !gone(err) {
 				still = append(still, l)
+				continue
+			}
+			if l.row == nil {
 				continue
 			}
 			t.mu.Lock()

@@ -196,8 +196,9 @@ func (t *Tabs) CloseAll() {
 
 // end ends tabs; doing it twice, or twice at once, does no harm. The transfers get 2
 // seconds to remove their unfinished copies, or to finish a replacement that is in its last
-// step. Then ssh is told to end, which takes at most 2, and with it goes whatever still
-// waits for an answer of the server and holds a copy on the Mac.
+// step. An upload of an edit goes on for the first of them, and has the second for that. Then
+// ssh is told to end, which takes at most 2, and with it goes whatever still waits for an
+// answer of the server and holds a copy on the Mac.
 func (t *Tabs) end(tabs ...*Tab) {
 	last := time.Now().Add(EndWithin)
 	for _, tab := range tabs {
@@ -205,6 +206,9 @@ func (t *Tabs) end(tabs ...*Tab) {
 		t.closeEdits(tab)
 	}
 	first := time.Now().Add(closeWait)
+	for _, tab := range tabs {
+		time.AfterFunc(closeWait/2, tab.stopSaving)
+	}
 	for _, tab := range tabs {
 		waitUntil(first, tab.queue.working.Wait)
 	}

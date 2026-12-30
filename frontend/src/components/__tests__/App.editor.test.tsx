@@ -25,7 +25,7 @@ const OK = { code: '', reason: '', name: '' }
 const TEXT = 'server {\n    listen 80;\n}\n'
 const edit = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'a'.repeat(32), conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'open', reason: '', unsafe: '', readOnly: false, cut: false, size: TEXT.length, got: 0, edited: 0, saved: 0, ...e,
+  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: TEXT.length, got: 0, edited: 0, saved: 0, ...e,
 })
 const opened = (e: Partial<SFTPEdit> = {}, text = TEXT): SFTPOpened => {
   const one = edit(e)

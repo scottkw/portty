@@ -172,8 +172,7 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 	if err != nil {
 		return no(failed(err, name))
 	}
-	sum := sha256.Sum256([]byte(server.identity + "\x00" + real))
-	key := hex.EncodeToString(sum[:16])
+	key := fileKey(server.identity, real)
 	if asText || !markdownName(real) { // Markdown has a preview too
 		t.tabs.edits.mu.Lock()
 		opened, ok := t.tabs.opened(key)
@@ -237,6 +236,12 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 	opened := Opened{Kind: kind, MIME: mime, Key: key, Size: int64(len(data)), Data: data}
 	opened.Name, _ = shown(name)
 	return opened, nil
+}
+
+// fileKey is Opened.Key for the file with this real path on the server with this identity.
+func fileKey(identity, real string) string {
+	sum := sha256.Sum256([]byte(identity + "\x00" + real))
+	return hex.EncodeToString(sum[:16])
 }
 
 // realOf is the full path of the file that name is or leads to, without links: a folder above it can

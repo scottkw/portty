@@ -393,6 +393,8 @@ export interface SFTPEdit {
   reason: string
   /** Why the newest text couldn't be kept on this Mac; '' when it was. */
   unsafe: string
+  /** kept: why Portty can't read it, as the end of a sentence; '' when it can. */
+  unreadable: string
   readOnly: boolean
   cut: boolean
   size: number

@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path"
 	"path/filepath"
@@ -57,6 +59,8 @@ var (
 	errNotAsBefore = errors.New("it changed on the server")
 	errNoPlace     = errors.New("this Mac has no place to keep your edit safe")
 	errGrown       = errors.New("the file is now larger than 20 MB")
+	errNewer       = errors.New("it was made by a newer version of Portty")
+	errDamaged     = errors.New("what Portty noted about it is damaged")
 )
 
 // What this Mac's disk can refuse, for tests.
@@ -93,11 +97,15 @@ type sending struct {
 type edits struct {
 	mu  sync.Mutex // the last lock of all, and never held while a server or the disk is asked
 	all []*edit
+
+	reading sync.Mutex // the first lock of all, for load
+	read    bool       // what earlier runs left is in all
 }
 
 type edit struct {
 	dir  string
 	form textForm
+	bad  error // it was read from the disk and can't be understood: it is never changed, uploaded or removed
 
 	disk sync.Mutex // whoever writes to dir holds it; it comes before edits.mu
 	rec  record     // as edit.json
@@ -133,14 +141,127 @@ func (t *Tabs) list() []Edit {
 	return all
 }
 
+// load takes over the edits that an earlier run left on this Mac, at the first use of any and not
+// before. They belong to no tab, so nothing uploads them by itself. No lock is held.
+func (t *Tabs) load() {
+	t.edits.reading.Lock()
+	defer t.edits.reading.Unlock()
+	if t.edits.read || t.EditsDir == "" {
+		return
+	}
+	items, err := os.ReadDir(t.EditsDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("sftp: the edits kept on this Mac can't be read: %s", reason(err))
+		return // the next use tries again
+	}
+	var found []*edit
+	for _, item := range items {
+		if id, err := hex.DecodeString(item.Name()); err == nil && len(id) == 16 {
+			found = append(found, readEdit(filepath.Join(t.EditsDir, item.Name())))
+		}
+	}
+	slices.SortStableFunc(found, func(a, b *edit) int { return cmp.Compare(a.rec.Opened, b.rec.Opened) })
+	t.edits.mu.Lock()
+	found = slices.DeleteFunc(found, func(e *edit) bool { // opened since, after a try that failed
+		return slices.ContainsFunc(t.edits.all, func(other *edit) bool { return other.dir == e.dir })
+	})
+	var clean []*edit // nothing was typed, or all of it was uploaded
+	for _, e := range found {
+		if e.onServer() {
+			clean = append(clean, e)
+		}
+	}
+	t.edits.all = slices.Concat(found, t.edits.all)
+	t.edits.mu.Unlock()
+	t.edits.read = true
+	for _, e := range clean {
+		t.settle(e)
+	}
+}
+
+// readEdit is what dir has of an edit. What an interrupted write left beside its files is no part of
+// it: the last whole text counts. It goes with the folder.
+func readEdit(dir string) *edit {
+	e := &edit{dir: dir, keep: true}
+	e.bad = func() error {
+		b, err := readRegular(dir, "edit.json")
+		if err != nil {
+			return err
+		}
+		if json.Unmarshal(b, &e.rec) != nil {
+			e.rec = record{}
+			return errDamaged
+		}
+		if err := e.rec.usable(); err != nil {
+			return err
+		}
+		e.form = textForm{crlf: e.rec.CRLF, bom: e.rec.BOM}
+		e.content, err = readRegular(dir, "text")
+		if e.hash = hashOf(e.content); errors.Is(err, fs.ErrNotExist) && e.rec.Edited == 0 {
+			e.hash, err = e.rec.Quiet, nil // the app ended while it was opened
+		}
+		return err
+	}()
+	r := e.rec
+	e.page = Edit{ID: filepath.Base(dir), Conn: r.Conn, App: r.App, State: EditKept, Size: int64(len(e.content)), Edited: r.Edited}
+	if len(r.Path) > 0 {
+		e.page.Name, _ = shown(path.Base(string(r.Path)))
+	}
+	e.page.Path, _ = shown(string(r.Path))
+	e.page.Server, _ = shown(r.ServerName)
+	e.page.Key = fileKey(r.Server, string(r.Real))
+	if e.bad != nil {
+		e.page.Unreadable = reason(e.bad)
+	}
+	return e
+}
+
+// readRegular reads a file of an edit's folder, and nothing else that has its name.
+func readRegular(dir, name string) ([]byte, error) {
+	for _, full := range []string{dir, filepath.Join(dir, name)} {
+		info, err := os.Lstat(full)
+		if err != nil {
+			return nil, err
+		}
+		if full == dir && !info.IsDir() || full != dir && !info.Mode().IsRegular() {
+			return nil, errDamaged
+		}
+	}
+	return os.ReadFile(filepath.Join(dir, name))
+}
+
+// usable says why an upload can't go by r.
+func (r record) usable() error {
+	isHash := func(s string) bool {
+		b, err := hex.DecodeString(s)
+		return err == nil && len(b) == sha256.Size
+	}
+	switch {
+	case r.Version > recordVersion:
+		return errNewer
+	case r.Version != recordVersion, r.Conn == "", r.Server == "", !path.IsAbs(string(r.Path)), !path.IsAbs(string(r.Real)),
+		!isHash(r.Baseline), !isHash(r.Quiet), r.Sending != nil && !isHash(r.Sending.Hash):
+		return errDamaged
+	}
+	return nil
+}
+
+// onServer reports whether the server has the newest text for certain. Whoever asks holds e.disk and
+// edits.mu, or is the only one that has e.
+func (e *edit) onServer() bool {
+	return e.bad == nil && e.hash == e.rec.Quiet && e.rec.Sending == nil // else the server may have what was sent
+}
+
 // Edits are all edits, in the order they were opened.
 func (t *Tabs) Edits() []Edit {
+	t.load()
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	return t.list()
 }
 
 func (t *Tabs) edit(id string) *edit {
+	t.load()
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	if i := slices.IndexFunc(t.edits.all, func(e *edit) bool { return e.page.ID == id }); i >= 0 {
@@ -185,6 +306,7 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	if tabs.EditsDir == "" {
 		return Opened{}, errNoPlace
 	}
+	tabs.load() // or it would take this one for one of an earlier run
 	id := make([]byte, 16)
 	_, _ = rand.Read(id) // it can't fail
 	now := time.Now().UnixMilli()
@@ -205,7 +327,7 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 		}
 	})
 	if err == nil {
-		err = replaceFile(e.file("text"), f.data)
+		err = e.write("text", f.data)
 	}
 	if err != nil {
 		_ = os.RemoveAll(e.dir) // nothing was typed yet
@@ -241,13 +363,21 @@ func (t *Tab) register(e *edit) (o Opened, mine bool) {
 
 func (e *edit) file(name string) string { return filepath.Join(e.dir, name) }
 
+// write replaces one of e's files. e.disk is held.
+func (e *edit) write(name string, b []byte) error {
+	if err := os.MkdirAll(e.dir, 0o700); err != nil { // somebody can have removed it under an open editor
+		return err
+	}
+	return replaceFile(e.file(name), b)
+}
+
 // note changes the record, on the disk first. e.disk is held.
 func (e *edit) note(change func(*record)) error {
 	next := e.rec
 	change(&next)
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err == nil {
-		err = replaceFile(e.file("edit.json"), b)
+		err = e.write("edit.json", b)
 	}
 	if err == nil {
 		e.rec = next
@@ -261,6 +391,9 @@ func (t *Tabs) put(e *edit, text string) error {
 	if e.over {
 		return errGone
 	}
+	if e.bad != nil {
+		return e.bad
+	}
 	content := e.form.bytes(text)
 	hash := hashOf(content)
 	var err error
@@ -269,10 +402,9 @@ func (t *Tabs) put(e *edit, text string) error {
 	t.edits.mu.Unlock()
 	if !same {
 		if err = e.note(func(r *record) { r.Edited = time.Now().UnixMilli() }); err == nil {
-			err = replaceFile(e.file("text"), content)
+			err = e.write("text", content)
 		}
 	}
-	quiet := e.rec.Quiet
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	was := e.page
@@ -283,7 +415,7 @@ func (t *Tabs) put(e *edit, text string) error {
 		e.page.Size, e.page.Edited = int64(len(content)), e.rec.Edited
 	}
 	if e.page.State == EditOpen || e.page.State == EditEdited {
-		e.page.State = stateOf(e.hash == quiet)
+		e.page.State = stateOf(e.onServer())
 	}
 	if e.page != was {
 		t.tell()
@@ -325,9 +457,8 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	if err := t.put(e, text); err != nil {
 		return failed(err, "")
 	}
-	settled := e.rec.Sending == nil // no try before left it open what the server has
 	t.edits.mu.Lock()
-	tab, done := e.tab, settled && !e.busy && e.hash == e.rec.Quiet
+	tab, done := e.tab, !e.busy && e.onServer()
 	if done && e.page.State != EditOpen {
 		e.page.State, e.page.Reason = EditOpen, ""
 		t.tell()
@@ -371,6 +502,9 @@ func (t *Tab) uploads(e *edit) {
 		tabs.edits.mu.Unlock()
 
 		err := t.send(e, content, hash)
+		if errors.Is(err, context.Canceled) { // the tab closes
+			err = errLost
+		}
 
 		tabs.edits.mu.Lock()
 		if err == nil {
@@ -395,6 +529,9 @@ func (t *Tab) uploads(e *edit) {
 // send puts content on the server, in place of what the edit began with and nothing else. An error
 // means that Portty can't say the server has it; e.rec.Sending then tells the next try what may be there.
 func (t *Tab) send(e *edit, content []byte, hash string) error {
+	if e.bad != nil {
+		return e.bad
+	}
 	if len(content) > maxOpen {
 		return errGrown
 	}
@@ -435,7 +572,7 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 	if err = dst.mayWrite(name); err != nil {
 		return err
 	}
-	data, _, err := readAll(t.ctx, dst, name, maxOpen)
+	data, _, err := readAll(t.saving, dst, name, maxOpen)
 	if errors.Is(err, errMoved) { // nothing that large was opened here, or sent
 		return errNotAsBefore
 	}
@@ -445,14 +582,15 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 	now := hashOf(data)
 	switch {
 	case now == hash: // an earlier try got through after all
-		return t.confirm(e, hash)
+		e.confirm(hash)
+		return nil
 	case now == rec.Baseline, rec.Sending != nil && now == rec.Sending.Hash:
 	default:
 		return errNotAsBefore
 	}
 
 	e.disk.Lock()
-	if err = replaceFile(e.file("sent"), content); err == nil {
+	if err = e.write("sent", content); err == nil {
 		err = e.note(func(r *record) { r.Baseline, r.Sending = now, &sending{Hash: hash} })
 	}
 	e.disk.Unlock()
@@ -465,29 +603,33 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 	}
 	defer src.Close()
 	defer t.give(dst.dir, name)() // no answer or question from before the save covers it
-	switch err = writeEdit(t.ctx, src, dst, name, &was, edited{known: now}, nil); {
-	case errors.Is(err, errChanged):
+	err = writeEdit(t.saving, src, dst, name, &was, edited{known: now}, nil)
+	var left leftError
+	if errors.As(err, &left) {
+		t.mu.Lock()
+		t.leave(server, leftover{server: server.identity, dir: dst.dir, part: left.part})
+		t.mu.Unlock()
+	}
+	if errors.Is(err, errChanged) {
 		return errNotAsBefore
-	case errors.Is(err, context.Canceled):
-		return errLost
-	case err != nil:
-		return err
 	}
-	return t.confirm(e, hash)
-}
-
-// confirm notes that the server has the content of this hash.
-func (t *Tab) confirm(e *edit, hash string) error {
-	e.disk.Lock()
-	defer e.disk.Unlock()
-	err := e.note(func(r *record) { r.Baseline, r.Quiet, r.Sending = hash, hash, nil })
 	if err == nil {
-		err = os.Remove(e.file("sent"))
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+		e.confirm(hash)
 	}
 	return err
+}
+
+// confirm notes that the server has the content of this hash. That is so whatever this Mac's disk
+// says to the note: the record on it still has sending then, by which a later run finds it out.
+func (e *edit) confirm(hash string) {
+	e.disk.Lock()
+	defer e.disk.Unlock()
+	confirmed := func(r *record) { r.Baseline, r.Quiet, r.Sending = hash, hash, nil }
+	if e.note(confirmed) != nil {
+		confirmed(&e.rec)
+		return
+	}
+	_ = os.Remove(e.file("sent")) // nobody reads it any more
 }
 
 // CloseEdit closes the editor of an edit. With keep, what the server hasn't got stays on this
@@ -524,12 +666,12 @@ func (t *Tabs) closeEdits(tab *Tab) {
 }
 
 // settle is what becomes of an edit whose editor is closed and that isn't being uploaded. It is the
-// only one that removes an edit.
+// only one that removes an edit, and never one that couldn't be read.
 func (t *Tabs) settle(e *edit) {
 	e.disk.Lock()
 	defer e.disk.Unlock()
 	t.edits.mu.Lock()
-	kept := e.keep && e.hash != e.rec.Quiet
+	kept := e.bad != nil || e.keep && !e.onServer()
 	if kept {
 		e.page.State = EditKept
 	} else {

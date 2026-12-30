@@ -111,6 +111,23 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 	}); err != nil || seen != 4 { // the folder, the edit's, edit.json and text
 		t.Errorf("%d files and folders, %v", seen, err)
 	}
+
+	// Another start finds what isn't on the server; it is asked for nothing.
+	if p := app.DraftSFTPEdit(o.Edit.ID, "port 9090\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	next := &App{}
+	t.Cleanup(next.closeSFTP)
+	if all := next.SFTPEdits(); len(all) != 1 || all[0].ID != o.Edit.ID || all[0].State != sftptab.EditKept || all[0].Name != "app.conf" || all[0].Unreadable != "" {
+		t.Errorf("after a new start: %+v", all)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != "port 8080\n" {
+		t.Errorf("%q, %v", got, err)
+	}
+	if p := app.DraftSFTPEdit(o.Edit.ID, "port 8080\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+
 	app.CloseSFTPEdit(o.Edit.ID, true)
 	if left, err := os.ReadDir(edits); err != nil || len(left) != 0 || len(app.SFTPEdits()) != 0 {
 		t.Errorf("closed: %v, %v", left, err)
