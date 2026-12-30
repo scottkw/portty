@@ -91,31 +91,65 @@ func (a *API) handlePutLink(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid link state", http.StatusBadRequest)
 		return
 	}
-	if !a.engine.setLink(r.PathValue("id"), report) {
+	if len(report.Identity) > maxSSHText {
+		http.Error(w, "the server's name is too long", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	a.mu.Lock() // no share can be made between the new server and the end of the old share
+	ok, moved := a.engine.setLink(id, report)
+	if _, shared := a.shares[id]; moved && shared {
+		a.unshareLocked(id)
+		a.engine.setShareStopped(id, true)
+	}
+	a.mu.Unlock()
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// setLink records a report; false without the session.
-func (e *SessionEngine) setLink(id string, report sshconn.LinkReport) bool {
+// setLink records a report; ok is false without the session. moved says that a
+// reconnect leads, or may lead, to another server than the last one: an older
+// build's supervisor, or the service that handed the session over, may not have
+// said which one that was, or which one it is now.
+func (e *SessionEngine) setLink(id string, report sshconn.LinkReport) (ok, moved bool) {
 	hub, ok := e.manager.Get(id)
 	if !ok {
-		return false
+		return false, false
 	}
-	if report.State == sshconn.LinkConnecting && report.Server != "" {
-		// A changed copy: a list or a handoff may hold the old one.
-		e.mu.Lock()
-		if old := e.sshInfos[id]; old != nil {
-			info := *old
+	reconnecting := report.State == sshconn.LinkConnecting || hub.Link() == sshconn.LinkConnecting
+	e.changeSSHInfo(id, func(info *SSHInfo) {
+		if report.State == sshconn.LinkConnecting && report.Server != "" {
 			info.Server = report.Server
-			e.sshInfos[id] = &info
 		}
-		e.mu.Unlock()
-	}
+		// A reconnect's first word comes before ssh has evaluated its config, and
+		// says nothing yet; nothing is started until the second one is answered.
+		if report.Identity != "" || report.State == sshconn.LinkUp {
+			moved = (report.Identity == "" || report.Identity != info.Identity) && (reconnecting || info.Identity != "")
+			info.Identity = report.Identity
+		}
+	})
 	hub.SetLink(report.State)
-	return true
+	return true, moved
+}
+
+// setShareStopped notes, or forgets, that sharing ended with a change of server.
+func (e *SessionEngine) setShareStopped(id string, stopped bool) {
+	e.changeSSHInfo(id, func(info *SSHInfo) { info.ShareStopped = stopped })
+}
+
+// changeSSHInfo changes a copy: a list or a handoff may hold the old one. It does
+// nothing for a session that isn't SSH.
+func (e *SessionEngine) changeSSHInfo(id string, change func(*SSHInfo)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if old := e.sshInfos[id]; old != nil {
+		info := *old
+		change(&info)
+		e.sshInfos[id] = &info
+	}
 }
 
 // wakeOnReconnect lets an accepted Reconnect reach the session's supervisor.

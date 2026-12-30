@@ -16,6 +16,9 @@ export function shareServerLine(server: string): string {
   return `Viewers get a shell on ${server}.`
 }
 
+/** Its share ended when a reconnect led to another server (its address or user was edited). */
+export const SHARE_STOPPED_SERVER = 'Sharing stopped because this tab now connects to another server.'
+
 export function shareCtLine(domain: string): string {
   return `The first share gets an HTTPS certificate for ${domain}. That name is published in public Certificate Transparency logs.`
 }

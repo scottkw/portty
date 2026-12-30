@@ -677,13 +677,47 @@ func TestDeleteConnection_AllKinds(t *testing.T) {
 		t.Errorf("the other connection: %d items, record %v", n, there)
 	}
 
-	// The items go first: a record that can't be deleted keeps no secret.
-	readOnly(t)
-	if reason := app.DeleteConnection(keep); reason == "" {
-		t.Fatal("deleted from a read-only folder")
+	// A connection that stays keeps what is saved for it, whatever refused.
+	stays := func(what string) {
+		t.Helper()
+		if reason := app.DeleteConnection(keep); reason == "" || reason == "keychain" {
+			t.Errorf("%s: reason %q", what, reason)
+		}
+		if n := itemsOf(t, keep); n != 3 {
+			t.Errorf("%s: %d items left, want 3", what, n)
+		}
 	}
-	if n, there := itemsOf(t, keep), record(keep); n != 0 || !there {
-		t.Errorf("after a failed record delete: %d items, record %v; want the record alone", n, there)
+	file := catalog().Path()
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, content := range map[string]string{
+		"unreadable": "{",
+		"newer":      strings.Replace(string(good), `"schemaVersion": 1`, `"schemaVersion": 2`, 1),
+	} {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stays(what)
+	}
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(configDir(), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	stays("read only")
+	if err := os.Chmod(configDir(), 0o700); err != nil || !record(keep) {
+		t.Fatalf("the record is gone, or %v", err)
+	}
+
+	// One that is gone already, with a secret saved at the same moment.
+	if err := catalog().Delete(keep); err != nil {
+		t.Fatal(err)
+	}
+	if reason := app.DeleteConnection(keep); reason != "" || itemsOf(t, keep) != 0 {
+		t.Errorf("already deleted: reason %q, %d items", reason, itemsOf(t, keep))
 	}
 }
 

@@ -553,6 +553,75 @@ func TestSaveQuestion_Handoff(t *testing.T) {
 	}
 }
 
+// ssh's end ends the question, also while the link state, which goes first when
+// the question is asked again, is still on its way to a service that says nothing.
+func TestSaveQuestion_EndsBehindAReport(t *testing.T) {
+	t.Setenv("PORTTY_SESSION_ID", "s1")
+	reported, asked, cut, over := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	front := newLinkFront(t, "", func(w http.ResponseWriter, r *http.Request, _ []string) bool {
+		if strings.HasSuffix(r.URL.Path, "/link") {
+			close(reported)
+			<-over
+			w.WriteHeader(http.StatusNoContent)
+			return true
+		}
+		close(asked)
+		<-cut
+		hangUp(t, w)
+		return true
+	})
+	client := NewDaemonClient(front.path)
+	sent := make(chan error, 1)
+	go func() { sent <- client.ReportLink(context.Background(), sshconn.LinkReport{State: up}) }()
+	<-reported
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := client.AskToSave(ctx, sshconn.SaveQuestion{ID: "q"})
+		ended <- err
+	}()
+	<-asked
+	close(cut)
+	time.Sleep(time.Second) // it is on its way to asking again
+	end()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("ended with %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("still waits for the report")
+	}
+	close(over)
+	if err := <-sent; err != nil {
+		t.Errorf("the report: %v", err)
+	}
+	if got, want := front.seen(), []string{"PUT up", "POST /sessions/s1/ssh-question"}; !slices.Equal(got, want) {
+		t.Errorf("requests %q, want %q", got, want)
+	}
+}
+
+// A service that is handing its sessions over is waited for, and no longer than
+// the question lives.
+func TestSaveQuestion_EndsInAFreeze(t *testing.T) {
+	t.Setenv("PORTTY_SESSION_ID", "s1")
+	asked := make(chan struct{}, 9)
+	front := newLinkFront(t, "", func(w http.ResponseWriter, _ *http.Request, _ []string) bool {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		asked <- struct{}{}
+		return true
+	})
+	ctx, end := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, end)
+	began := time.Now()
+	_, err := NewDaemonClient(front.path).AskToSave(ctx, sshconn.SaveQuestion{ID: "q"})
+	if took := time.Since(began); len(asked) != 1 || !errors.Is(err, context.Canceled) || took > time.Second {
+		t.Errorf("ended after %v and %d requests with %v", took, len(asked), err)
+	}
+}
+
 func TestSaveQuestion_ConnectionCut(t *testing.T) {
 	asked := func(t *testing.T, budget string) (*askScene, string, sshconn.SaveQuestion) {
 		t.Helper()
@@ -1028,6 +1097,68 @@ func TestSaveQuestion_Partial(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A question can stay open while another tab saves a sign-in: its Save must not
+// put the older one back.
+func TestSaveQuestion_NewerSaved(t *testing.T) {
+	const newer = "newer-Q7x"
+	for _, c := range []struct {
+		name      string
+		before    string // saved when the tab signs in
+		meanwhile func(t *testing.T, s *askScene)
+		outcome   string
+		after     string
+	}{
+		{"nothing before", "", func(_ *testing.T, s *askScene) { s.plant("password", "", newer) }, "expired", newer},
+		{"another one before", "out of date", func(_ *testing.T, s *askScene) { s.plant("password", "", newer) }, "expired", newer},
+		{"the same one", "", func(_ *testing.T, s *askScene) { s.plant("password", "", askSecret) }, "saved", askSecret},
+		{"removed", "out of date", func(t *testing.T, s *askScene) {
+			if err := sshconn.RemoveSaved(s.conn); err != nil {
+				t.Fatal(err)
+			}
+		}, "saved", askSecret},
+		{"by a newer Portty", "", func(t *testing.T, s *askScene) {
+			item := `{"version":2,"secret":"` + base64.StdEncoding.EncodeToString([]byte(newer)) + `"}`
+			if err := keychain.Write(s.conn+":password", "", []byte(item)); err != nil {
+				t.Fatal(err)
+			}
+		}, "expired", newer},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newAskScene(t, testutil.SSHDOptions{})
+			if c.before != "" {
+				s.plant("password", "", c.before)
+			}
+			id := s.open()
+			s.signIn(id)
+			q := waitQuestion(t, s.client, id)
+			c.meanwhile(t, s)
+			if got := answer(t, s.client, id, q.ID, "save"); got != c.outcome {
+				t.Errorf("outcome %q, want %q", got, c.outcome)
+			}
+			if got := storedKind(t, s.conn, "password"); got != c.after {
+				t.Errorf("saved now: %q, want %q", got, c.after)
+			}
+			waitNoQuestion(t, s.client, id)
+		})
+	}
+	t.Run("one of two", func(t *testing.T) {
+		s, _ := keyScene(t, true)
+		id := s.open()
+		s.unlock(id, phrase)
+		waitOutput(t, s.direct, id, "password:")
+		typeInto(t, s.api, id, askSecret+"\r")
+		waitOutput(t, s.direct, id, "ready")
+		q := waitQuestion(t, s.client, id)
+		s.plant("passphrase", "another key", newer)
+		if got := answer(t, s.client, id, q.ID, "save"); got != "expired" {
+			t.Errorf("outcome %q", got)
+		}
+		if password, passphrase := storedKind(t, s.conn, "password"), storedKind(t, s.conn, "passphrase"); password != "" || passphrase != newer {
+			t.Errorf("saved now: %q and %q, want only the newer passphrase", password, passphrase)
+		}
+	})
 }
 
 // Not Now silences this tab, also after Reconnect.

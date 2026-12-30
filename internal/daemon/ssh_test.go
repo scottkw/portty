@@ -283,6 +283,9 @@ func TestSSHSession_HandoffKeepsLockAndServer(t *testing.T) {
 	s.extraPids = append(s.extraPids, sess.Pid())
 	s.mu.Unlock()
 	waitOutput(t, s.client, id, "ready")
+	if ok, _ := s.old.engine.setLink(id, sshconn.LinkReport{State: up, Identity: "me@host:22"}); !ok {
+		t.Fatal("no session")
+	}
 	before := listByID(t, s.client)[id]
 
 	n, code := s.takeover(BuildVersion)
@@ -295,6 +298,13 @@ func TestSSHSession_HandoffKeepsLockAndServer(t *testing.T) {
 	got := list[id]
 	if got.State != "running" || got.Name != before.Name || got.SSH == nil || before.SSH == nil || *got.SSH != *before.SSH {
 		t.Errorf("after = %+v (%+v), before %+v (%+v)", got, got.SSH, before, before.SSH)
+	}
+	// The new service still knows the server a share was made for.
+	for identity, want := range map[string]bool{"me@host:22": false, "me@host:2222": true} {
+		if _, moved := n.engine.setLink(id, sshconn.LinkReport{State: connecting, Identity: identity}); moved != want {
+			t.Errorf("reconnect to %s: moved = %v", identity, moved)
+		}
+		n.engine.setLink(id, sshconn.LinkReport{State: up, Identity: "me@host:22"})
 	}
 	if list[s.ids[0]].SSH != nil {
 		t.Errorf("the shell session got ssh data: %+v", list[s.ids[0]].SSH)
@@ -779,6 +789,7 @@ type linkViewer struct {
 	mu    sync.Mutex
 	links []string
 	pongs int
+	ended error // why the socket closed
 }
 
 func dialLink(t *testing.T, url string, opts *websocket.DialOptions) *linkViewer {
@@ -794,6 +805,9 @@ func dialLink(t *testing.T, url string, opts *websocket.DialOptions) *linkViewer
 		for {
 			_, msg, err := conn.Read(context.Background())
 			if err != nil {
+				v.mu.Lock()
+				v.ended = err
+				v.mu.Unlock()
 				return
 			}
 			typ, payload, err := relay.ParseFrame(msg)
@@ -1011,6 +1025,126 @@ func TestSSHLink_ListFollows(t *testing.T) {
 	}
 }
 
+// Sharing goes no further than the server it was turned on for. Here only the
+// port changes, so the name the tab shows stays the same.
+func TestSSHLink_ShareEndsAtAnotherServer(t *testing.T) {
+	first, dir, pub := scratchServer(t, testutil.SSHDOptions{Greeting: "ready\r\n"}, nil)
+	other := testutil.StartSSHD(t, testutil.SSHDOptions{Greeting: "ready\r\n", AuthorizedKeys: []ssh.PublicKey{pub}})
+	writeScratch(t, dir, "known_hosts", first.KnownHostsLine(first.HostKey)+other.KnownHostsLine(other.HostKey))
+	api, client, sock := linkDaemon(t)
+
+	// Holds back the second word of a reconnect, the one with the evaluated server.
+	held, release := make(chan struct{}), make(chan struct{})
+	front := newLinkFront(t, sock, func(_ http.ResponseWriter, _ *http.Request, seen []string) bool {
+		if n := len(seen); n >= 2 && seen[n-1] == "PUT connecting" && seen[n-2] == "PUT connecting" {
+			close(held)
+			<-release
+		}
+		return false
+	})
+	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", front.path)
+
+	record := sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(first.Port)}
+	record.ID = saveConnection(t, record)
+	id := createSaved(t, client, record.ID, "edited")
+	waitLink(t, client, id, up)
+	share := mustShare(t, client, id)
+	local, remote, second := localViewer(t, api, id), shareViewer(t, share.URL, id), shareViewer(t, share.URL, id)
+	for _, v := range []*linkViewer{local, remote, second} {
+		v.expect(up)
+	}
+	typeInto(t, api, id, "drop\r")
+	remote.expect(up, lost)
+
+	record.Port = strconv.Itoa(other.Port)
+	saveConnection(t, record)
+	remote.press()
+	<-held
+	time.Sleep(300 * time.Millisecond)
+	if n := other.Accepted(); n != 0 {
+		t.Errorf("%d connections before the service heard of the server", n)
+	}
+	close(release)
+
+	for _, v := range []*linkViewer{remote, second} {
+		testutil.WaitFor(t, 5*time.Second, func() bool { v.mu.Lock(); defer v.mu.Unlock(); return v.ended != nil }, "a viewer of the share stayed")
+		var ce websocket.CloseError
+		if !errors.As(v.ended, &ce) || ce.Reason != relay.CloseReasonShareStopped {
+			t.Errorf("viewer ended with %v", v.ended)
+		}
+		if slices.Contains(v.states()[1:], up) {
+			t.Errorf("a viewer was told %q", v)
+		}
+	}
+	local.expect(up, lost, connecting, up)
+	if other.Shells() != 1 {
+		t.Errorf("%d shells on the other server, want 1", other.Shells())
+	}
+	got := listByID(t, client)[id]
+	if got.WebEnabled || got.State != "running" || !got.SSH.ShareStopped {
+		t.Errorf("after: %+v, ssh %+v; want it running, not shared, with the reason", got, got.SSH)
+	}
+
+	if again := mustShare(t, client, id); again.URL == share.URL {
+		t.Error("the old link works again")
+	}
+	if got := listByID(t, client)[id]; !got.WebEnabled || got.SSH.ShareStopped {
+		t.Errorf("shared again: %+v, ssh %+v", got, got.SSH)
+	}
+}
+
+// What a report means for the share, as the service has decided it by the time
+// it answers: ssh starts after that. An empty identity is an older build's.
+func TestSSHLink_ShareByReports(t *testing.T) {
+	testutil.ScratchSSH(t, "Host box\n  HostName 127.0.0.1\n  Port 1\n")
+	api, client, _ := linkDaemon(t)
+	const a, b = "me@host:22", "me@host:2222"
+	type report = sshconn.LinkReport
+	for _, c := range []struct {
+		name    string
+		reports []report
+		shared  bool
+	}{
+		{"shared before the first sign-in", []report{{State: up, Identity: a}}, true},
+		{"the same server", []report{{State: up, Identity: a}, {State: lost}, {State: connecting, Server: "me@host"}, {State: connecting, Identity: a}, {State: up, Identity: a}}, true},
+		{"the same server under another name", []report{{State: up, Identity: a}, {State: lost}, {State: connecting, Server: "alias"}, {State: connecting, Server: "alias", Identity: a}}, true},
+		{"another port", []report{{State: up, Identity: a}, {State: lost}, {State: connecting, Server: "me@host"}, {State: connecting, Server: "me@host", Identity: b}}, false},
+		{"the word before ssh got lost", []report{{State: up, Identity: a}, {State: lost}, {State: up, Identity: b}}, false},
+		{"signed in with an older build", []report{{State: up}, {State: lost}, {State: connecting, Server: "me@host"}, {State: connecting, Identity: a}}, false},
+		{"reconnected with an older build", []report{{State: up}, {State: lost}, {State: connecting}, {State: connecting}, {State: up}}, false},
+		{"reported again after an update", []report{{State: up}, {State: up}}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			id := createSSH(t, client)
+			waitOutput(t, client, id, "Press Return") // no sign-in, so it reports nothing itself
+			mustShare(t, client, id)
+			for i, r := range c.reports {
+				body, _ := json.Marshal(r)
+				rec := httptest.NewRecorder()
+				api.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/sessions/"+id+"/link", bytes.NewReader(body)))
+				if rec.Code != http.StatusNoContent {
+					t.Fatalf("report %d: %d", i, rec.Code)
+				}
+				want := c.shared || i < len(c.reports)-1
+				if got := listByID(t, client)[id]; got.WebEnabled != want || got.SSH.ShareStopped == want {
+					t.Fatalf("after report %d: shared %v, reason %v; want shared %v", i, got.WebEnabled, got.SSH.ShareStopped, want)
+				}
+			}
+		})
+	}
+	t.Run("not shared", func(t *testing.T) {
+		id := createSSH(t, client)
+		for _, r := range []report{{State: up, Identity: a}, {State: connecting, Identity: b}} {
+			if ok, _ := api.engine.setLink(id, r); !ok {
+				t.Fatal("no session")
+			}
+		}
+		if listByID(t, client)[id].SSH.ShareStopped {
+			t.Error("a tab nobody shared says that sharing ended")
+		}
+	})
+}
+
 // The route changes what every viewer sees: this socket only, and only the four
 // states.
 func TestSSHLink_Route(t *testing.T) {
@@ -1034,6 +1168,7 @@ func TestSSHLink_Route(t *testing.T) {
 		{id, `{"state":""}`, http.StatusBadRequest},
 		{id, `{`, http.StatusBadRequest},
 		{id, `{"state":"lost","server":"` + strings.Repeat("a", maxSSHQuestion) + `"}`, http.StatusBadRequest},
+		{id, `{"state":"up","identity":"` + strings.Repeat("a", maxSSHText+1) + `"}`, http.StatusBadRequest},
 	} {
 		if got := put(api.Handler(), c.sid, c.body); got != c.want {
 			t.Errorf("socket %.40s: %d, want %d", c.body, got, c.want)

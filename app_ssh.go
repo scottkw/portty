@@ -83,12 +83,22 @@ func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
 // be removed. Sessions to it keep running.
 func (a *App) DeleteConnection(id string) string {
 	// The secrets first: a record without them is better than a secret nothing
-	// names. In its own process the app only reads notes and deletes.
-	if err := sshconn.RemoveSaved(id); err != nil {
-		log.Printf("delete connection: %v", err)
+	// names. But only once the new list is written beside the old one, so that a
+	// connection that can't be deleted keeps them. In its own process the app only
+	// reads notes and deletes.
+	var kept error
+	err := catalog().Delete(id, func() error {
+		kept = sshconn.RemoveSaved(id)
+		return kept
+	})
+	if err == nil { // once more: a tab may have saved one in between
+		kept = sshconn.RemoveSaved(id)
+	}
+	if kept != nil {
+		log.Printf("delete connection: %v", kept)
 		return "keychain"
 	}
-	if err := catalog().Delete(id); err != nil {
+	if err != nil {
 		return err.Error()
 	}
 	a.sftpTabs().Forget("id:" + id)

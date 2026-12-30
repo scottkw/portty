@@ -87,7 +87,7 @@ func StartSFTP(ctx context.Context, t Target, ui Asker) (*SFTP, error) {
 		a.cleanup()
 		return nil, SFTPError{SFTPFailed, "Portty couldn't get ready to pass on ssh's questions."}
 	}
-	s := &SFTP{cmd: a.cmd, ask: a.ask, user: a.own.user, identity: a.own.user + "@" + a.own.hostName + ":" + a.own.port, tail: &tail{}, done: make(chan struct{})}
+	s := &SFTP{cmd: a.cmd, ask: a.ask, user: a.own.user, identity: a.own.identity(), tail: &tail{}, done: make(chan struct{})}
 	s.said = &errOut{out: s.tail, names: a.names, marked: make(chan struct{})}
 	s.ask.refused = s.cancel
 

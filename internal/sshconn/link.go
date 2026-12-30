@@ -35,6 +35,10 @@ const (
 type LinkReport struct {
 	State  string `json:"state"`
 	Server string `json:"server,omitempty"` // with connecting: what is being connected to now
+	// Identity is user@host:port as ssh evaluates them, once it has: with up, and
+	// with the connecting that is confirmed right before ssh starts. A share ends
+	// when it changes.
+	Identity string `json:"identity,omitempty"`
 }
 
 // reporter tells the daemon the link state. One goroutine sends, always the

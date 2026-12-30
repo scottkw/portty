@@ -187,6 +187,32 @@ describe('App: SFTP tab', () => {
     expect(f.calls.close).toEqual([])
   })
 
+  // An SFTP tab needs no service, so it says nothing about one.
+  it('hides neither a failed start of the service nor the sessions when it is back', async () => {
+    let up = false
+    const session: SessionInfo = {
+      id: 's1', name: 'zsh', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '', webEnabled: false, viewerCount: 0, workDir: '',
+    }
+    const f = fake({
+      GetDaemonError: () => (up ? '' : 'down'),
+      ListSessions: () => (up ? [session] : []),
+      RetryDaemon: () => null,
+    })
+    await mountApp(f.impl)
+    await menu(row(), 'Open SFTP')
+    const alert = () => document.querySelector('[role="alert"]')
+    expect(alert()?.textContent).toContain('Unable to connect to session daemon')
+    expect(alert()!.closest('.terminal-container')).toBeNull() // the tab's panel covers all of that
+
+    up = true
+    await act(async () => { wailsEvents.get('daemon:recovered')!() })
+    await flush()
+    expect(alert()).toBeNull()
+    expect(tabs().map((t) => t.textContent)).toEqual(['zsh', 'shop'])
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true')
+    expect(f.calls.close).toEqual([])
+  })
+
   it('gives its list the focus when it opens and when it comes back', async () => {
     const f = fake()
     await mountApp(f.impl)

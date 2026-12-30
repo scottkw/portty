@@ -1304,6 +1304,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SSHT-06 | frontend/src/lib/__tests__/connections.test.ts | vitest | Portty 29-03: `isDisconnected` |
 | SSHT-06 | frontend/src/components/__tests__/App.connections.test.tsx | vitest | Portty 29-03: End Session on a lost or gone tab |
 | SSHT-07 | internal/daemon/ssh_test.go | Go | Portty 29-03: `TestSSHLink_TwoPressesAndReturn`, `_LatePress`, `_Route`, `_ProgramMissing` |
+| SSHT-07 | internal/daemon/ssh_test.go | Go | After 30-08: `TestSSHLink_ShareEndsAtAnotherServer`, `_ShareByReports`; `TestSSHSession_HandoffKeepsLockAndServer`: a share ends before ssh starts when a reconnect leads to another user, host or port, also when an older build can't say which, and an update doesn't forget the server |
+| SSHT-07 | frontend/src/components/__tests__/SharePopover.test.tsx | vitest | After 30-08: the popover says why sharing ended; `App.connections.test.tsx` has it in the real App |
 | SSHT-07 | internal/relay/link_test.go | Go | Portty 29-03: `TestHubLink_OnePress`, `TestRelay_ReconnectFrame` |
 | SSHT-07 | internal/webserver/ssh_link_test.go | Go | Portty 29-03: `TestWebShare_ReconnectFrame` |
 | SSHT-07 | internal/attach/loop_test.go | Go | Portty 29-06: `TestRun_BarKeepsScrollRegion` (the prompt after a lost link is not under the status bar of `portty attach`) |
@@ -1324,6 +1326,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | CRED-07 | internal/keychain/keychain_test.go | Go | Portty 29-02: `TestKeychain_TestBinary` (no test reads or writes this Mac's Keychain) |
 | CRED-02 | internal/sshconn/signin_test.go | Go | Portty 29-04, the passphrase: `TestSignIn_SavedPassphrase`; the real Keychain and a signed build are M-261 |
 | CRED-02 | internal/daemon/ssh_question_test.go | Go | Portty 29-04: `TestSaveQuestion_Kinds`, `_PassphraseCertain`, `_LastAnswerWins`, `_Partial`, `_ViewersHear` |
+| CRED-02 | internal/daemon/ssh_question_test.go | Go | After 30-08: `TestSaveQuestion_NewerSaved`: an old question to save never replaces a sign-in that was saved after its tab had looked |
+| CRED-02 | internal/daemon/ssh_question_test.go | Go | After 30-08: `TestSaveQuestion_EndsBehindAReport`, `_EndsInAFreeze`: a session's end is not held back by a link report that is still under way, or by a service that hands over |
 | CRED-02 | internal/daemon/ssh_question_peer_test.go | Go | Portty 29-04, from the other Mac: `TestPeerQuestion_TwoMacs`, `_FirstWins`, `_OldHost`, `_HostGone` |
 | CRED-02 | app_ssh_test.go | Go | Portty 29-04: `TestSSHSaveQuestion_Binding` |
 | CRED-02 | internal/relay/link_test.go | Go | Portty 29-04: `TestHubLink_Repeat` |
@@ -1340,7 +1344,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | CRED-03 | internal/sshconn/key_test.go | Go | Portty 29-05: `TestKey_SSHNamesIt`, `TestKey_Offer` (the key ssh says the server accepted, and no other); the real Keychain is M-263 |
 | CRED-04 | internal/sshconn/key_test.go | Go | Portty 29-05: `TestKey_SignInWithoutFile`, `_CantOpen`, `_NeverOnDisk`, `_NoForwarding`, `_AgentOnlyForOurSSH`, `_Rejected`, `_Unusable`, `_FileChanged`, `_OtherDetails` |
 | CRED-05 | internal/sshconn/signin_test.go | Go | Portty 29-05: `TestSavedFor` (what is saved, from the notes alone) |
-| CRED-05 | app_ssh_test.go | Go | Portty 29-05: `TestSavedSignIn_OutdatedService`, `TestRemoveSavedSignIn`, `TestDeleteConnection_AllKinds`; a signed build is M-263 |
+| CRED-05 | app_ssh_test.go | Go | Portty 29-05: `TestSavedSignIn_OutdatedService`, `TestRemoveSavedSignIn`, `TestDeleteConnection_AllKinds` (after 30-08: a connection that can't be deleted keeps what is saved for it); a signed build is M-263 |
 | CRED-05 | internal/daemon/ssh_question_test.go | Go | Portty 29-05: `TestSaveQuestion_ConnectionDeleted`, `_Unusable` |
 | CRED-05 | frontend/src/components/__tests__/ConnectionSheet.test.tsx | vitest | Portty 29-05: what is saved, and Remove |
 | CRED-05 | frontend/src/components/__tests__/App.connections.test.tsx | vitest | Portty 29-05: what the delete confirm adds, and its refusal |
@@ -1462,6 +1466,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-08 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | Portty 30-07: the dialog steps aside for the close question, and closes with the link |
 | SFTP-10 | internal/sftptab/remote_test.go | Go | Portty 30, review CR-04: `TestRemote_OKForEverything` (a server that answers one kind of request after the other with a bare OK, through everything a tab can do: no crash, a reason, nothing lost) |
 | SFTP-01 | frontend/src/components/__tests__/FilePane.test.tsx | vitest | Portty 30-08: a typed path stays in its field while the folder opens |
+| SFTP-01 | frontend/src/components/__tests__/App.sftp.test.tsx | vitest | After 30-08: an open SFTP tab hides neither the notice of a failed service start nor, once the service is back, the sessions |
 | SFTP-03 | frontend/src/components/__tests__/FilePane.test.tsx | vitest | Portty 30, review CR-01: Upload and Download are off while the other pane opens another folder, by a row, a link, a typed path or Up, and on again when that ends |
 | SFTP-06 | frontend/src/components/__tests__/MoveDialog.test.tsx | vitest | Portty 30, review WR-02: Esc and Cancel close it while it moves; FilePane.test.tsx has what the pane says then |
 | SFTP-08 | frontend/src/components/__tests__/PermissionsDialog.test.tsx | vitest | Portty 30, review WR-02: the same while it saves |
@@ -1478,6 +1483,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-03 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes, several files of a folder at once: `TestFolder_SeveralAtOnce` (how many files and requests, and a large file alone), `_SeveralProgress`; the time over a slow link is for 30-09 |
 | SFTP-04 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes: `TestFolder_SeveralEnd` (Cancel, a lost link, an update and closing the tab end all files under way without a copy left; Retry opens only what is missing) |
 | SFTP-05 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes: `TestFolder_SeveralAsk` (one question at a time, each answer for its own file), `_SeveralSameName` (two files never race for one name) |
+
+| SFTP-09 | app_test.go | Go | After 30-08: `TestDomReady_ReloadEndsSFTPTabs`: a page that loads anew ends the old page's SFTP tabs, their transfers and part copies, without holding the message loop |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---

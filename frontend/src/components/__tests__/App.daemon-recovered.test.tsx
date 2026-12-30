@@ -78,7 +78,7 @@ describe('App — daemon:recovered (review IN-01)', () => {
     expect(relayPort.mock.calls.length).toBe(portCalls + 1)
   })
 
-  // INPT-04: both Retry entry points need zero tabs, so a peer tab exists only if it
+  // INPT-04: both Retry entry points need zero tabs (or only SFTP tabs), so a peer tab exists only if it
   // opened while retryInit awaited. Retry's restored tabs replace it; its snapshot goes too.
   it('Retry that replaces a peer tab opened while it awaited drops that tab\'s snapshot (takePeerSnapshot is undefined)', async () => {
     let resolveRetry!: (v: unknown) => void
