@@ -29,6 +29,7 @@ let root: Root
 beforeEach(() => {
   openFile.mockReset().mockResolvedValue(null)
   showEdit.mockReset()
+  settings.mockReset()
   api.stop.mockReset().mockResolvedValue(undefined)
   api.folder.mockReset().mockImplementation(async (_tab: string, _side: string, to: { item: number }) =>
     ({ folder: folder(ITEMS.find((i) => i.id === to.item)?.kind === 'link' ? to.item : 0), problem: { code: '', reason: '', name: '' } }))
@@ -44,8 +45,9 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 const showEdit = vi.fn()
-const view = (state: Partial<SFTPState>, app: string, says?: { text: string }) =>
-  <SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onShowEdit={showEdit} says={says} onOpenFile={openFile} app={app} onAsk={() => {}} asks />
+const settings = vi.fn()
+const view = (state: Partial<SFTPState>, app: string, says?: { text: string; settings?: boolean }) =>
+  <SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onShowEdit={showEdit} onSettings={settings} says={says} onOpenFile={openFile} app={app} onAsk={() => {}} asks />
 async function show(state: Partial<SFTPState> = {}, app = 'TextEdit') {
   await act(async () => { root.render(view(state, app)) })
   await settle()
@@ -334,10 +336,12 @@ describe('FilePane: Open in the Mac’s editor', () => {
     await click(row('notes.txt'))
     await press('e', cmd)
     expect(message()).toBe(text)
-    expect(action()?.textContent).toBe(problem.other ? 'Show' : undefined)
-    if (!problem.other) return
+    const toSettings = ['app_gone', 'no_app', 'would_rewrite'].includes(problem.code)
+    expect(action()?.textContent).toBe(problem.other ? 'Show' : toSettings ? 'Settings…' : undefined)
+    if (!action()) return
     await click(action()!)
-    expect(showEdit.mock.calls).toEqual([[problem.other]])
+    expect([showEdit.mock.calls, settings.mock.calls.length]).toEqual([problem.other ? [[problem.other]] : [], toSettings ? 1 : 0])
+    expect([message(), document.activeElement]).toEqual([null, list()])
   })
 
   it('says what the app tells it', async () => {
@@ -349,7 +353,15 @@ describe('FilePane: Open in the Mac’s editor', () => {
     await show()
     expect(message()).toBeNull()
     await act(async () => { root.render(view({}, 'TextEdit', { text: 'Your version is in Downloads.' })) }) // the same words, of another answer
-    expect(message()).toBe('Your version is in Downloads.')
+    expect([message(), action()]).toEqual(['Your version is in Downloads.', null])
+  })
+
+  it('leads from there to Settings too, and keeps the name of the copy', async () => {
+    await show()
+    await act(async () => { root.render(view({}, '', { text: 'This Mac has no app. Your version is in Downloads.', settings: true })) })
+    expect(action()!.textContent).toBe('Settings…')
+    await click(action()!)
+    expect([settings.mock.calls.length, message()]).toEqual([1, 'This Mac has no app. Your version is in Downloads.'])
   })
 })
 

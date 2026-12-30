@@ -385,6 +385,25 @@ export interface SFTPOpened {
 export function OpenSFTPFile(tab: string, folder: number, item: number, how: 'open' | 'edit' | 'app'): Promise<SFTPOpened>
 /** What the Mac's app for text files is called, '' for none. */
 export function SFTPTextApp(): Promise<string>
+/** The app for texts of servers, as Settings shows it. */
+export interface SFTPEditorAppInfo {
+  /** '' for none. */
+  name: string
+  /** The user chose it; else it is the Mac's default. */
+  chosen: boolean
+  /** The chosen one isn't there any more. */
+  missing: boolean
+  /** Unchanged copies of server files that no tab watches, and their bytes. */
+  copies: number
+  bytes: number
+  /** Why what was asked for wasn't done, as whole sentences; '' when it was. */
+  error: string
+}
+export function SFTPEditorApp(): Promise<SFTPEditorAppInfo>
+/** Shows the Mac's own panel; the page never names an app. */
+export function ChooseSFTPEditorApp(): Promise<SFTPEditorAppInfo>
+/** Back to the Mac's default. */
+export function ResetSFTPEditorApp(): Promise<SFTPEditorAppInfo>
 /** Ends the opening of an edit in its Mac app, or, once it is open there, the uploading of later saves. */
 export function StopSFTPEdit(id: string): Promise<void>
 /** Uploads what a Mac app saved once more, after a failure. */

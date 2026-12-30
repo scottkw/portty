@@ -517,6 +517,20 @@ describe('App: a file in a Mac app', () => {
   const panel = () => document.querySelector('.sftp-panel:not(.sftp-panel--hidden)')!
   const nginx = { name: 'nginx.conf', reason: '' }
 
+  it('leads to Settings, and names the app that is chosen there', async () => {
+    let now = ''
+    await start([], { SFTPTextApp: () => now, SFTPEditorApp: () => ({ name: now, chosen: true, missing: false, copies: 0, bytes: 0, error: '' }), OpenSFTPFile: () => opened({ app: '', problem: { ...nginx, code: 'no_app' } }) })
+    await openTab('sftp-1')
+    await inTheApp()
+    await click(named(panel(), 'Settings…'))
+    expect(title()).toBe('General')
+    now = 'Nova'
+    await click(named(dialog()!, 'Done'))
+    expect([dialog(), message()]).toEqual([null, undefined])
+    await act(async () => { file().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    expect(Array.from(document.querySelectorAll('[role="menuitem"] .desktop-menu__text'), (i) => i.textContent)).toContain('Open in Nova')
+  })
+
   /** An editor of the file, and the SFTP tab in front again. now is what Go answers to the next opening. */
   async function beside(now: { next: Partial<SFTPOpened>; draft: unknown }) {
     const calls = await start([], {
@@ -643,6 +657,7 @@ describe('App: a file in a Mac app', () => {
     await edits(answer.edit ? { ...inApp, id: 'e9' } : { ...inApp, state: 'failed', reason: 'it changed on the server' })
     await act(async () => { reply({ edit: null, text: '', copy: '', app: 'Nova', problem: OK, ...answer }) })
     await flush()
+    expect(!!named(panel(), 'Settings…')).toBe(answer.problem?.code === 'no_app')
     expect([message(), names(), dialog(), rows().length]).toEqual([text, [answer.edit ? 'shop' : 'shop · not uploaded'], null, 1])
     expect(calls.filter(([name]) => name === 'CloseSFTPEdit')).toEqual([])
   })
