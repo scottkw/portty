@@ -1483,7 +1483,6 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-03 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes, several files of a folder at once: `TestFolder_SeveralAtOnce` (how many files and requests, and a large file alone), `_SeveralProgress`; the time over a slow link is for 30-09 |
 | SFTP-04 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes: `TestFolder_SeveralEnd` (Cancel, a lost link, an update and closing the tab end all files under way without a copy left; Retry opens only what is missing) |
 | SFTP-05 | internal/sftptab/folder_test.go | Go | Portty 30-08 fixes: `TestFolder_SeveralAsk` (one question at a time, each answer for its own file), `_SeveralSameName` (two files never race for one name) |
-
 | SFTP-09 | app_test.go | Go | After 30-08: `TestDomReady_ReloadEndsSFTPTabs`: a page that loads anew ends the old page's SFTP tabs, their transfers and part copies, without holding the message loop |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
