@@ -9,12 +9,16 @@ package main
 // Implemented in openwith_darwin.m.
 int porttyTextApp(char *path, int len);
 int porttyAppInfo(const char *app, char *name, int nameLen, char *bundle, int bundleLen);
+int porttyEditsText(const char *app, char *bundle, int bundleLen);
 int porttyOpenInApp(const char *app, const char *file, char *errbuf, int errlen);
 */
 import "C"
 
 import (
 	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"unsafe"
 )
@@ -52,6 +56,33 @@ func appInfo(app string) (name, bundle string, err error) {
 		return "", "", errNoSuchApp
 	}
 	return C.GoString(&cname[0]), C.GoString(&cbundle[0]), nil
+}
+
+// terminals are the apps that never get a server's file: they could run it. The list stands beside what an app says of
+// itself because Warp, for one, says that it edits plain text. By bundle ID, and with what follows it after a dot or a
+// hyphen: a Warp-Stable, a Ghostty of its developers.
+var terminals = []string{
+	"com.apple.Terminal", "com.googlecode.iterm2", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "com.github.wez.wezterm",
+	"org.alacritty", "io.alacritty", "dev.warp.Warp", "co.zeit.hyper", "org.tabby",
+	"app.portty.Portty",
+}
+
+// editsText reports whether an app may get texts of servers, and its bundle ID: whether it says in its own bundle that
+// it edits plain text, and is no terminal. It starts nothing and asks nobody, so it works in a test too.
+func editsText(app string) (id string, ok bool) {
+	if !strings.EqualFold(filepath.Ext(app), ".app") {
+		return "", false
+	}
+	capp := C.CString(app)
+	defer C.free(unsafe.Pointer(capp))
+	var bundle [512]C.char
+	if C.porttyEditsText(capp, &bundle[0], C.int(len(bundle))) != 0 {
+		return "", false
+	}
+	id = C.GoString(&bundle[0])
+	return id, id != "" && !slices.ContainsFunc(terminals, func(t string) bool {
+		return len(id) >= len(t) && strings.EqualFold(id[:len(t)], t) && (len(id) == len(t) || strings.ContainsRune(".-", rune(id[len(t)])))
+	})
 }
 
 // openInApp opens file in the app at this path and in no other, and returns once macOS says how that went. The

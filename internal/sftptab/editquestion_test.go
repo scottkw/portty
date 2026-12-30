@@ -1367,6 +1367,15 @@ func TestAppQuestion_Server(t *testing.T) {
 		asBefore(t, b)
 	})
 
+	t.Run("the app is gone", func(t *testing.T) {
+		b := setUp(t)
+		b.open = func(string) error { return ErrAppGone }
+		if got := answer(b); got != (EditAnswer{Copy: "a (your version).conf", App: "Editor", Problem: Problem{Code: "app_gone", Name: "a.conf"}}) {
+			t.Errorf("%+v", got)
+		}
+		asBefore(t, b)
+	})
+
 	t.Run("Downloads fails", func(t *testing.T) {
 		b := setUp(t)
 		b.tabs.Downloads = func() (string, error) { return "", errors.New("macOS said no") }

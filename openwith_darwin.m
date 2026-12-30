@@ -34,6 +34,61 @@ int porttyAppInfo(const char *app, char *name, int nameLen, char *bundle, int bu
 	}
 }
 
+// nearness is how narrowly one entry of CFBundleDocumentTypes is about plain text: 1 for that alone, 2 for all text, 3
+// for everything, 0 for something else. As for macOS, endings and old type codes count only where no kinds are named.
+static int nearness(NSDictionary *type) {
+	NSDictionary *kinds = @{@"public.plain-text" : @1, @"public.text" : @2, @"public.data" : @3, @"public.content" : @3, @"public.item" : @3};
+	NSArray *named = type[@"LSItemContentTypes"];
+	BOOL only = [named isKindOfClass:[NSArray class]] && named.count > 0;
+	NSDictionary *lists = only ? @{@"LSItemContentTypes" : kinds}
+	                           : @{@"CFBundleTypeExtensions" : @{@"txt" : @1, @"*" : @3}, @"CFBundleTypeOSTypes" : @{@"text" : @1, @"****" : @3}};
+	int best = 0;
+	for (NSString *key in lists) {
+		NSArray *has = type[key];
+		if (![has isKindOfClass:[NSArray class]]) {
+			continue;
+		}
+		for (NSString *one in has) {
+			int n = [one isKindOfClass:[NSString class]] ? [lists[key][one.lowercaseString] intValue] : 0;
+			if (n > 0 && (best == 0 || n < best)) {
+				best = n;
+			}
+		}
+	}
+	return best;
+}
+
+// porttyEditsText reads the app's own property list, and nothing else of it. 0: it says that it edits plain text; the
+// entry that is most narrowly about that decides, as macOS does (31-RESULTS.md, fact app-kinds). Else 1.
+int porttyEditsText(const char *app, char *bundle, int bundleLen) {
+	@autoreleasepool {
+		NSString *path = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:app length:strlen(app)];
+		NSData *data = [NSData dataWithContentsOfFile:[path stringByAppendingPathComponent:@"Contents/Info.plist"]];
+		NSDictionary *says = data == nil ? nil : [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:NULL error:NULL];
+		if (![says isKindOfClass:[NSDictionary class]]) {
+			return 1;
+		}
+		NSString *is = says[@"CFBundleIdentifier"];
+		NSArray *types = says[@"CFBundleDocumentTypes"];
+		if (![is isKindOfClass:[NSString class]] || ![types isKindOfClass:[NSArray class]]) {
+			return 1;
+		}
+		int best = 0;
+		BOOL edits = NO;
+		for (NSDictionary *type in types) {
+			int n = [type isKindOfClass:[NSDictionary class]] ? nearness(type) : 0;
+			if (n == 0 || (best != 0 && n > best)) {
+				continue;
+			}
+			BOOL editor = [type[@"CFBundleTypeRole"] isEqual:@"Editor"];
+			edits = n == best ? edits || editor : editor;
+			best = n;
+		}
+		const char *b = is.UTF8String;
+		return edits && b != NULL && strlcpy(bundle, b, (size_t)bundleLen) < (size_t)bundleLen ? 0 : 1;
+	}
+}
+
 // porttyOpenInApp waits for macOS's answer, so it isn't for the main thread. 0 on success, else 1 with the
 // description in errbuf.
 int porttyOpenInApp(const char *app, const char *file, char *errbuf, int errlen) {

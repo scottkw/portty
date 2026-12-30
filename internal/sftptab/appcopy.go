@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -37,16 +38,23 @@ const (
 
 var errInApp = errors.New("it was opened in an app of this Mac")
 
+// ErrAppGone is OpenIn's answer when the app isn't there any more, or is none for texts: then no other one is used.
+var ErrAppGone = errors.New("the app isn't on this Mac any more")
+
+// AppName is what an app is called for the page: without control characters, and short.
+func AppName(name string) string {
+	short := []rune(strings.TrimSpace(plain(name)))
+	return cmp.Or(string(short[:min(len(short), maxAppName)]), noAppName)
+}
+
 // textApp is the app for texts, with a name for the page.
 func (t *Tabs) textApp() (MacApp, Problem) {
 	if t.App == nil || t.OpenIn == nil {
 		return MacApp{}, Problem{Code: "no_app"}
 	}
 	app, p := t.App()
-	name := []rune(strings.TrimSpace(plain(app.Name)))
-	app.Name = string(name[:min(len(name), maxAppName)])
-	if app.Name == "" && p.Code == "" {
-		app.Name = noAppName
+	if p.Code != "no_app" {
+		app.Name = AppName(app.Name)
 	}
 	return app, p
 }
@@ -54,7 +62,7 @@ func (t *Tabs) textApp() (MacApp, Problem) {
 // TextApp is what the app for texts is called, "" when there is none.
 func (t *Tabs) TextApp() string {
 	app, p := t.textApp()
-	if p.Code != "" {
+	if p.Code == "no_app" { // one that is gone is still the user's choice
 		return ""
 	}
 	return app.Name
@@ -171,6 +179,9 @@ func (t *Tabs) launch(ctx context.Context, app MacApp, e *edit) Problem {
 	case <-ctx.Done():
 		return Problem{Code: "cancelled", Name: e.page.Name}
 	case err := <-asked:
+		if errors.Is(err, ErrAppGone) {
+			return Problem{Code: "app_gone", Name: e.page.Name}
+		}
 		if err != nil {
 			return Problem{Code: "app_failed", Reason: strings.TrimRight(plain(reason(err)), ". "), Name: e.page.Name}
 		}

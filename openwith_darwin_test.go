@@ -10,6 +10,7 @@ import (
 // Phase 31 (FILE-02): no test asks macOS for an app, and none opens anything in one. Whether macOS really opens a
 // copy in the named app alone is checked in the VM (TESTING.md, M-283).
 func TestOpenWith_RefusesInTests(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // where no app is chosen
 	file := filepath.Join(t.TempDir(), "a.txt")
 	if err := os.WriteFile(file, []byte("a\n"), 0o600); err != nil {
 		t.Fatal(err)

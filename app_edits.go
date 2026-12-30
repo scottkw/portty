@@ -39,25 +39,6 @@ var downloadsDir = func() (string, error) {
 	return filepath.Join(home, "Downloads"), err
 }
 
-// The Mac's app for text files, and what opens a file in it. A test sets its own.
-var textAppFunc, openInAppFunc = findTextApp, openInApp
-
-func findTextApp() (app sftptab.MacApp, err error) {
-	if app.Path, err = defaultTextApp(); err == nil {
-		app.Name, app.Bundle, err = appInfo(app.Path)
-	}
-	return app, err
-}
-
-// textApp is the app for texts of servers. The page has no say in it: it could be led to run something.
-func textApp() (sftptab.MacApp, sftptab.Problem) {
-	app, err := textAppFunc()
-	if err != nil {
-		return sftptab.MacApp{}, sftptab.Problem{Code: "no_app"}
-	}
-	return app, sftptab.Problem{}
-}
-
 // SFTPTextApp is what the app for texts of servers is called, "" for none.
 func (a *App) SFTPTextApp() string { return a.sftpTabs().TextApp() }
 

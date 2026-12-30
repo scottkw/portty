@@ -40,7 +40,7 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 		a.sftp.EditsDir = editsDir()
 		a.sftp.Downloads = downloadsDir
 		a.sftp.App = textApp
-		a.sftp.OpenIn = func(app sftptab.MacApp, file string) error { return openInAppFunc(app.Path, file) }
+		a.sftp.OpenIn = openIn
 		a.sftp.EmitEdits = func(all []sftptab.Edit) { a.emitEvent("edits:state", all) }
 	})
 	return &a.sftp

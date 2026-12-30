@@ -921,6 +921,9 @@ func gone(err error) bool {
 	return errors.Is(err, errGone) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
+// Reason is err as the end of a sentence, without a path.
+func Reason(err error) string { return reason(err) }
+
 // reason is err as the end of a sentence, in the words of UI-SPEC section 11 and
 // without a path.
 func reason(err error) string {
