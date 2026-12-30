@@ -1,0 +1,47 @@
+Phase 30, M-274 and M-275: drags, drops from Finder, names, the Trash, deleting, permissions. portty-test, macOS 27.3, 2026-12-30, signed 2.9.15.
+Times are this Mac's clock. The mouse is the guest's own, held down and moved in 14 to 24 steps, with a picture before letting go.
+
+M-274  Guest on 01:13:26, off 01:58:22.
+
+drag          Four rounds: light and dark, each in a normal window and in full screen. For every row the pointer's words, the ring (pixels that changed)
+              and the files on both disks before and after. The same in all four:
+                Mac file on the server's list            ring around the list     Upload to "crate"      copied there, once
+                Mac file on a server folder              ring around the row      Upload to "shelf"      copied into it
+                server file on this Mac's list           ring around the list     Download to "box"      copied
+                server file on a Mac folder              ring around the row      Download to "tray"     copied into it
+                Mac file on a Mac folder                 ring around the row      Move to "tray"         moved
+                server file on a server folder           ring around the row      Move to "shelf"        moved
+                either on its pane's Up button           ring around the button   Move to "DR" / "dr"    moved up
+                Mac folder on a server folder            ring around the row      Upload to "shelf"      copied with its 3 files
+                two items                                ring around the list     "2 items", Upload to   both copied
+                Mac file on the other pane's path field  ring around the list     Upload to "crate"      copied into the open folder
+                own list, itself, sidebar, tabs, outside no ring                  the file's name alone  nothing
+              Ends: Esc (full screen stays), cmd Tab: nothing copied, no ring or words left. An unselected row is selected first. No text got selected.
+              Normal window only: the link cut during the drag: words and ring go, nothing copied; then the lost pane shows no ring and takes nothing.
+edges         A server folder of 10,000: 5,000 folders, 5,000 files. The pointer held at the bottom edge for 3 s and at the top for 1.5 s, then moved to a
+              row and let go, after a look and at once; twice also with cmd R during the drag. Six of six landed in the folder that the row shows, and where
+              there was a look, in the one the words named.
+finder-drop   A Finder window in front of the left pane. The status line says where to.
+                a file on the list                       Upload to "drops"        there
+                a file on a folder's row                 Upload to "inner"        in it
+                a folder                                 Upload to "drops"        there with both files in it
+                three, one with a line break in its name                          the other two arrive; "Portty couldn't read the name of a dropped item.
+                                                                                  Upload it from the left pane instead."
+                on the server's path field or Up         Upload to "drops"        into the open folder; the path is as before
+                a name that exists                                                the usual question
+                left list, sidebar, tabs, under an open question, a lost pane     no words, nothing
+              The files in Finder stay. The accented name (one accent written apart, one as one letter): the bytes on the server are the same by drop, by
+              upload from the left pane, and at the source.
+              From a web page in Safari (served in the guest): a web link, a mailto link and a picture, on the list and on the path field: no ring, no words,
+              nothing taken, path as before, the app the same process. (From a page opened as a file of this Mac the picture counts as a file: ring, then the
+              message above, nothing uploaded; after it links of that page show the ring too. Nothing uploaded either.)
+terminal-drop One file, two files, a folder, a web link, a mailto link and a picture on a terminal tab.
+              2.9.15, with an SFTP tab open behind it: nothing happens, the terminal's text and the tabs are as before, the app runs on.
+              2.1.0, the last release, built from its tag: nothing happens, just the same.
+              (A first round on 2.9.15 was void: another Finder window lay over the terminal. Repeated.)
+names-and-moves  On this Mac, on the server, on the exFAT disk of this Mac, and on the exFAT disk through the server; the same in all four:
+              New Folder "made here". A taken name, "a/b" and "..": refused with their message, nothing made. readme to README and the folder fold to FOLD:
+              done, contents whole. Rename to a taken name: refused, both files as before. Move... a file and a folder to dst: moved. Move a file to dst that
+              has one of that name: "Couldn't move "taken.txt": "dst" already has an item with that name.", both as before.
+              A folder to another disk of this Mac: "Couldn't move "dst": "P30EXFAT" is on another disk. Use Finder for ...", still in place.
+Seen besides  Return in the path field on the path it already shows doesn't read the folder again; cmd R does.

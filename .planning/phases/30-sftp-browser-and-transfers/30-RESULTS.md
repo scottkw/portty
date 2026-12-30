@@ -62,11 +62,11 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=quit item=M-273 result=PASS evidence=evidence/vm-folders.log note=all three answers; Quit GUI Only goes on and the row is there again
 - check=update-ask item=M-273 result=PASS evidence=evidence/vm-folders.log note=from the menu bar icon with the window hidden and from the banner; the question had no keyboard on 2.9.13, fixed and seen on 2.9.15; Esc does nothing in it, see deferred-items.md
 - check=logout item=M-273 result=PASS evidence=evidence/vm-folders.log note=no half file and no part after logging out, nor after the next login
-- check=drag item=M-274 result=PENDING evidence=- note=
-- check=drag-fullscreen item=M-274 result=PENDING evidence=- note=
-- check=finder-drop item=M-274 result=PENDING evidence=- note=
-- check=terminal-drop item=M-274 result=PENDING evidence=- note=
-- check=names-and-moves item=M-274 result=PENDING evidence=- note=
+- check=drag item=M-274 result=PASS evidence=evidence/vm-manage.log note=every row in light and dark; the edges of a folder of 10,000, also with cmd R; Esc, cmd Tab and a cut link
+- check=drag-fullscreen item=M-274 result=PASS evidence=evidence/vm-manage.log note=every row in light and dark but the cut link, which was tried in a normal window; Esc doesn't leave full screen
+- check=finder-drop item=M-274 result=PASS evidence=evidence/vm-manage.log note=files, folder, line break, accents equal byte for byte; items of a web page are taken nowhere
+- check=terminal-drop item=M-274 result=PASS evidence=evidence/vm-manage.log note=nothing happens, on 2.9.15 and on 2.1.0 alike
+- check=names-and-moves item=M-274 result=PASS evidence=evidence/vm-manage.log note=both sides, and both sides on exFAT; readme to README, a folder too
 - check=trash item=M-275 result=PENDING evidence=- note=
 - check=trash-none item=M-275 result=PENDING evidence=- note=
 - check=delete item=M-275 result=PENDING evidence=- note=

@@ -3580,7 +3580,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   4. Drop files, a web link, a mailto link and a picture from a web page on the right pane, on the path field and on a terminal tab, in this build and in the last release.
   5. Make a folder, rename and move on both sides.
   PASS when: what happens is what the ring and the words said, exactly once; every other place takes nothing and leaves no ring or label; a drag selects no text and starts no drag of macOS; the name with the line break brings its message and the other items arrive; both accented names are the same; files on a terminal do what they do in the last release; links and pictures of a web page are taken nowhere and the app goes on running; and nothing that exists is replaced.
-  - _Last run:_ not run yet (30-09).
+  - _Last run:_ 2026-12-30 (30-09), signed 2.9.15 in portty-test: PASS. Dropped on a terminal, files do nothing in 2.9.15 and nothing in 2.1.0, the last release. The cut link was tried in a normal window only.
   - _Why not automatable:_ a drag from Finder needs Finder, a person's mouse and WebKit's own window; the tests use the page's events, a pasteboard of their own and jsdom.
 
 - **M-275** The Trash, a delete on a server, and permissions (SFTP-02, SFTP-04, SFTP-07, SFTP-08; Claude runs it in the portty-test VM on a signed build against a real sshd).
