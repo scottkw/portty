@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
-Plan: 6 of 10 next, 31-01 to 31-05 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Plan: 6 of 10 in work (31-06: Tasks 1 and 2 done, Task 3 next, see 31-06-TASKS12-NOTES.md), 31-01 to 31-05 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
 Last activity: 2026-12-30 — 31-05 done: a save asks before it overwrites, makes again or writes into a server's file, what was saved without a link goes up after Reconnect, and an editor with changes asks before it closes; the page shows kept edits only from 31-06; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
 
