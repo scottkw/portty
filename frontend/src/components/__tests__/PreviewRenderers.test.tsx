@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { ImagePreview } from '../ImagePreview'
 import { PdfPreview } from '../PdfPreview'
+import { devPage } from '../../../vite.config'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const fixtureDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../lib/__tests__/fixtures/preview')
@@ -190,11 +191,25 @@ describe('PdfPreview (PREV-02, PREV-04)', () => {
 
   // 11-REVIEW CR-01: the desktop page has no CSP header, so index.html's meta is the only thing stopping a
   // PDF link from navigating this iframe to a page that can post to Wails' IPC handler.
-  it('desktop: index.html restricts frames to blob: and nothing else (no default-src or script-src)', () => {
-    const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../index.html'), 'utf8')
-    const metas = [...html.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/g)]
-    expect(metas).toHaveLength(1)
-    expect(metas[0][1]).toBe("frame-src blob:; child-src blob:; worker-src 'self'")
+  // 31-01: this page can call every function of the app, so only Portty's own scripts run in it.
+  const page = () => readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../index.html'), 'utf8')
+  const policies = (html: string) => [...html.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/g)].map((m) => m[1])
+  const OTHERS = "object-src 'none'; base-uri 'none'; form-action 'none'; frame-src blob:; child-src blob:; worker-src 'self'"
+
+  it('desktop: index.html has one policy: own scripts only, frames only blob:, and nothing else', () => {
+    expect(policies(page())).toEqual([`script-src 'self' 'wasm-unsafe-eval'; ${OTHERS}`])
+  })
+
+  it('desktop: index.html has no inline script and no on… attribute, which the policy would stop', () => {
+    const doc = new DOMParser().parseFromString(page(), 'text/html')
+    const scripts = [...doc.querySelectorAll('script')]
+    expect(scripts.map((s) => [s.getAttribute('src'), s.textContent])).toEqual([['/src/main.tsx', '']])
+    expect([...doc.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).filter((n) => n.startsWith('on'))).toEqual([])
+  })
+
+  it('desktop: only the development server, which needs an inline script, serves the page without script-src', () => {
+    expect(devPage.apply).toBe('serve')
+    expect(policies(devPage.transformIndexHtml(page()))).toEqual([OTHERS])
   })
 
   it('desktop: autoFocus focuses the frame', () => {
