@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
+	"github.com/scottkw/portty/internal/updater"
 )
 
 func TestSFTP_EditEndToEnd(t *testing.T) {
@@ -263,5 +267,179 @@ func TestSFTP_KeptEdits(t *testing.T) {
 	}
 	if b, err := json.Marshal(sftptab.EditCopy{Name: "x"}); err != nil || string(b) != `{"name":"x","problem":{"code":"","reason":"","name":""}}` {
 		t.Errorf("%s, %v", b, err)
+	}
+}
+
+// mute is a server's channel that never hears of what is written into a file while deaf is on.
+type mute struct {
+	io.ReadWriteCloser
+	deaf  *atomic.Bool
+	heard []byte
+}
+
+func (m *mute) Read(p []byte) (int, error) {
+	for len(m.heard) == 0 {
+		packet := make([]byte, 4)
+		if _, err := io.ReadFull(m.ReadWriteCloser, packet); err != nil {
+			return 0, err
+		}
+		packet = append(packet, make([]byte, binary.BigEndian.Uint32(packet))...)
+		if _, err := io.ReadFull(m.ReadWriteCloser, packet[4:]); err != nil {
+			return 0, err
+		}
+		const write = 6
+		if packet[4] != write || !m.deaf.Load() {
+			m.heard = packet
+		}
+	}
+	n := copy(p, m.heard)
+	m.heard = m.heard[n:]
+	return n, nil
+}
+
+// editing gives app an SFTP tab with an editor for each of these files of a server; each has "one\n". deaf keeps
+// from the server what is written into files.
+func editing(t *testing.T, app *App, names ...string) (tab, dir string, ids map[string]string, deaf *atomic.Bool) {
+	t.Helper()
+	edits, old := filepath.Join(t.TempDir(), "edits"), editsDir
+	editsDir = func() string { return edits }
+	t.Cleanup(func() { editsDir = old; navigationGuarded.Store(false) })
+	navigationGuarded.Store(true)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		full := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("one\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	serve := testutil.SFTPServer(dir)
+	deaf = &atomic.Bool{}
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(&mute{ReadWriteCloser: c, deaf: deaf}) }})
+	tab, ids = app.OpenSFTPTab("", "box").ID, map[string]string{}
+	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
+	for _, name := range names {
+		folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: filepath.Join(dir, filepath.Dir(name))}).Folder
+		i := slices.IndexFunc(folder.Items, func(i sftptab.Item) bool { return i.Name == filepath.Base(name) })
+		if i < 0 {
+			t.Fatalf("no %s in %+v", name, folder)
+		}
+		o := app.OpenSFTPFile(tab, folder.ID, folder.Items[i].ID, "open")
+		if o.Edit == nil {
+			t.Fatalf("%+v", o)
+		}
+		ids[name] = o.Edit.ID
+	}
+	return tab, dir, ids, deaf
+}
+
+// editIs waits until an edit is as is says, and gives it.
+func editIs(t *testing.T, app *App, id, what string, is func(sftptab.Edit) bool) (e sftptab.Edit) {
+	t.Helper()
+	testutil.WaitFor(t, 20*time.Second, func() bool {
+		all := app.SFTPEdits()
+		i := slices.IndexFunc(all, func(e sftptab.Edit) bool { return e.ID == id })
+		if i >= 0 {
+			e = all[i]
+		}
+		return i >= 0 && is(e)
+	}, "%s", what)
+	return e
+}
+
+func inState(state string) func(sftptab.Edit) bool {
+	return func(e sftptab.Edit) bool { return e.State == state }
+}
+
+// intoItself lets the upload of an edit write into its file, which the server never hears: the file is empty then.
+func intoItself(t *testing.T, app *App, dir, name string, ids map[string]string, deaf *atomic.Bool) {
+	t.Helper()
+	locked := filepath.Join(dir, filepath.Dir(name))
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	if p := app.SaveSFTPEdit(ids[name], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	q := editIs(t, app, ids[name], "no question", inState(sftptab.EditWaiting)).Question
+	deaf.Store(true)
+	app.AnswerSFTPEdit(ids[name], q.ID, "into")
+	full := filepath.Join(dir, name)
+	testutil.WaitFor(t, 20*time.Second, func() bool { info, err := os.Stat(full); return err == nil && info.Size() == 0 }, "not written into")
+}
+
+// FILE-04: whatever ends Portty, in the middle of whatever, it ends in time, and the next start has every edit.
+func TestEnds_KeepEdits(t *testing.T) {
+	for name, quit := range map[string]func(*App){
+		"Quit Everything": (*App).QuitAll,
+		"told to quit":    (*App).onTerminate,
+		"power off":       (*App).onSystemPowerOff,
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := sftpApp(t)
+			app.ctx, app.quitFunc = context.Background(), func() {}
+			app.emitEventFunc = func(string, any) {}
+			tab, dir, ids, deaf := editing(t, app, "saved", "asks", "typed", "etc/into")
+			if err := os.WriteFile(filepath.Join(dir, "asks"), []byte("theirs\n"), 0); err != nil {
+				t.Fatal(err)
+			}
+			for name, state := range map[string]string{"asks": sftptab.EditWaiting, "typed": sftptab.EditEdited} {
+				do := app.SaveSFTPEdit
+				if name == "typed" {
+					do = app.DraftSFTPEdit
+				}
+				if p := do(ids[name], "mine\n"); p.Code != "" {
+					t.Fatalf("%+v", p)
+				}
+				editIs(t, app, ids[name], "not "+state, inState(state))
+			}
+			intoItself(t, app, dir, "etc/into", ids, deaf)
+			if p := app.SaveSFTPEdit(ids["saved"], "mine\n"); p.Code != "" {
+				t.Fatalf("%+v", p)
+			}
+			if p := app.DraftSFTPEdit(ids["saved"], "mine, newer\n"); p.Code != "" {
+				t.Fatalf("%+v", p)
+			}
+			if c := app.SFTPEditCounts(tab, "", nil); c.Unsent != 4 || !slices.Equal(c.Writing, []string{"into"}) || c.Unsafe != 0 {
+				t.Errorf("%+v", c)
+			}
+
+			began := time.Now()
+			quit(app)
+			if took := time.Since(began); took > updater.StopWait-500*time.Millisecond {
+				t.Errorf("took %v, and an installer waits %v", took, updater.StopWait)
+			}
+			if left := sshChildren(t); len(left) != 0 {
+				t.Errorf("ssh still runs as %v", left)
+			}
+
+			next := &App{}
+			t.Cleanup(next.closeSFTP)
+			all := next.SFTPEdits()
+			if len(all) != 4 {
+				t.Errorf("%+v", all)
+			}
+			for name, id := range ids {
+				want := map[bool]string{true: "mine, newer\n", false: "mine\n"}[name == "saved"]
+				if got, err := os.ReadFile(filepath.Join(editsDir(), id, "text")); err != nil || string(got) != want {
+					t.Errorf("%s: %q, %v", name, got, err)
+				}
+				i := slices.IndexFunc(all, func(e sftptab.Edit) bool { return e.ID == id })
+				if i < 0 || all[i].State != sftptab.EditKept || all[i].Unreadable != "" || all[i].Cut != (name == "etc/into") {
+					t.Errorf("%s: %+v", name, all)
+				}
+			}
+			for name, want := range map[string]string{"saved": "one\n", "asks": "theirs\n", "typed": "one\n", "etc/into": ""} {
+				if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != want {
+					t.Errorf("%s on the server: %q, %v", name, got, err)
+				}
+			}
+		})
 	}
 }

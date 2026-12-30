@@ -1079,7 +1079,7 @@ func TestDelete_CountMustMatch(t *testing.T) {
 	}
 
 	// An update has begun.
-	if _, begun := b.tab.tabs.BeginInstall(false); !begun {
+	if _, _, begun := b.tab.tabs.BeginInstall(false); !begun {
 		t.Fatal("an open question counts as a transfer")
 	}
 	if p := b.tab.DeleteItems(open); p.Code != "installing" {

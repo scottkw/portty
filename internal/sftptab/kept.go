@@ -249,3 +249,16 @@ func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
 	}
 	return e.opened(), false, nil
 }
+
+// EditCounts is what the questions before an end say of edits.
+type EditCounts struct {
+	Unsent  int      `json:"unsent"`  // files whose edits aren't on their server, and are kept on this Mac
+	InApps  int      `json:"inApps"`  // files that are open in Mac apps
+	App     string   `json:"app"`     // the app, when it is one
+	Writing []string `json:"writing"` // the files that are being written into right now, as shown
+	Cut     []string `json:"cut"`     // the others that may be cut short on their server
+	Unsafe  int      `json:"unsafe"`  // edits whose newest text isn't on this Mac's disk; none of Unsent
+	Reason  string   `json:"reason"`  // why, of the first
+}
+
+func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts { return EditCounts{} }

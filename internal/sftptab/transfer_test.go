@@ -1994,7 +1994,7 @@ func TestTransfers_Install(t *testing.T) {
 			d.becomes(t, "again", RowFailed)
 			must(t, os.Chmod(filepath.Join(d.from, "again"), 0o644))
 			tabs := d.tab.tabs
-			if n, begun := tabs.BeginInstall(false); n != 0 || !begun {
+			if n, _, begun := tabs.BeginInstall(false); n != 0 || !begun {
 				t.Fatalf("%d, %v", n, begun)
 			}
 			want := "Portty is about to restart for an update. Start this again afterwards"
@@ -2027,7 +2027,7 @@ func TestTransfers_Install(t *testing.T) {
 			d.srv.hold(reqOpen, "file")
 			started := make(chan Problem)
 			go func() { started <- try(d, "file") }()
-			n, begun := d.tab.tabs.BeginInstall(false)
+			n, _, begun := d.tab.tabs.BeginInstall(false)
 			p := <-started
 			switch {
 			case p.Code == "" && !begun && n == 1: // counted
@@ -2058,7 +2058,7 @@ func TestTransfers_Install(t *testing.T) {
 			d.asked(t, "taken")
 			d.kept(t, d.srv, 1)
 			tabs := d.tab.tabs
-			if n, begun := tabs.BeginInstall(false); n != 2 || begun || tabs.Unfinished() != 2 {
+			if n, _, begun := tabs.BeginInstall(false); n != 2 || begun || tabs.Unfinished() != 2 {
 				t.Errorf("asked first: %d, %v", n, begun)
 			}
 			go func() {
@@ -2070,7 +2070,7 @@ func TestTransfers_Install(t *testing.T) {
 				d.srv.hold(kind, "nothing")
 				d.srv.release(t, "")
 			}()
-			if n, begun := tabs.BeginInstall(true); n != 2 || !begun {
+			if n, _, begun := tabs.BeginInstall(true); n != 2 || !begun {
 				t.Errorf("%d, %v", n, begun)
 			}
 			if got := parts(t, d.to); len(got) != 0 || d.states() != "file cancelled, taken cancelled" {
@@ -2089,7 +2089,7 @@ func TestTransfers_Install(t *testing.T) {
 		d.start(t, "file")
 		d.kept(t, d.srv, 1)
 		began := time.Now()
-		if n, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun {
+		if n, _, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun {
 			t.Errorf("%d, %v", n, begun)
 		}
 		if took := time.Since(began); took < closeWait || took > closeWait+time.Second {

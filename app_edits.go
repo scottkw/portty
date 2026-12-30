@@ -93,3 +93,11 @@ func (a *App) SaveSFTPEditCopy(id string) sftptab.EditCopy {
 
 // DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there.
 func (a *App) DiscardSFTPEdit(id string) sftptab.Problem { return a.sftpTabs().DiscardEdit(id) }
+
+func (a *App) SFTPEditCounts(tab, connection string, unkept map[string]string) sftptab.EditCounts {
+	return a.sftpTabs().CountEdits(tab, connection, unkept)
+}
+
+func (a *App) SFTPEditsKept(n int) {}
+
+func editLines(c sftptab.EditCounts) []string { return nil }

@@ -1037,6 +1037,91 @@ func TestEdits_TabCloses(t *testing.T) {
 	}
 }
 
+// This Mac's disk can hang while an edit is written, and the end of its tab waits no longer for that than for a server.
+func TestEdits_DiskHangs(t *testing.T) { // it sets replaceFile
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.txt"), "one\n")
+	tab, _, f := opener(t, dir)
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	stuck, over, done := make(chan bool, 9), make(chan bool), make(chan Problem)
+	disk(t, func(string, []byte) (bool, error) { stuck <- true; <-over; return false, nil })
+	go func() { done <- tab.tabs.DraftEdit(id, "mine\n") }()
+	<-stuck
+	closed := make(chan bool)
+	go func() { tab.tabs.Close(tab.ID); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(EndWithin + time.Second/2):
+		t.Error("the end waits for the disk")
+	}
+	close(over)
+	<-closed
+	if p := <-done; p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	testutil.WaitFor(t, 5*time.Second, func() bool { return editOf(t, tab.tabs, id).State == EditKept }, "not kept")
+	if _, text := onDisk(t, tab.tabs, id); text != "mine\n" {
+		t.Errorf("%q", text)
+	}
+}
+
+// While an update is installed the upload that runs ends, and none begins: not the next one of the same edit, not
+// one that waited behind it. When the install fails they go up.
+func TestEdits_Install(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt"} {
+		write(t, filepath.Join(dir, name), "one\n")
+	}
+	tab, srv, f := opener(t, dir)
+	tabs := tab.tabs
+	a, b := openText(t, tab, f, "a.txt").Edit.ID, openText(t, tab, f, "b.txt").Edit.ID
+	srv.hold(reqWrite, "")
+	for _, s := range [][2]string{{a, "first\n"}, {a, "second\n"}} {
+		if p := tabs.SaveEdit(s[0], s[1]); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+	}
+	srv.waiting(t, 1)
+	if n, edits, begun := tabs.BeginInstall(false); n != 0 || edits.Unsent != 1 || begun {
+		t.Fatalf("%d, %+v, %v", n, edits, begun)
+	}
+	if _, edits, begun := tabs.BeginInstall(true); edits.Unsent != 1 || !begun {
+		t.Fatalf("%+v, %v", edits, begun)
+	}
+	srv.hold(0xFF, "")
+	srv.release(t, "")
+	tab.queue.working.Wait()
+	tabs.DraftEdit(b, "mine\n")
+	tabs.CloseEdit(b, true)
+	tabs.UploadEdit(b)
+	tab.queue.working.Wait()
+	for id, want := range map[string]string{a: "first\n", b: "one\n"} {
+		if e := editOf(t, tabs, id); e.State != EditFailed || e.Reason != "Portty is about to restart for an update" {
+			t.Errorf("%+v", e)
+		}
+		if got := content(t, filepath.Join(dir, map[string]string{a: "a.txt", b: "b.txt"}[id])); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	tabs.EndInstall()
+	testutil.WaitFor(t, 10*time.Second, func() bool { all := tabs.Edits(); return len(all) == 1 && all[0].State == EditOpen }, "they don't go on")
+	if x, y := content(t, filepath.Join(dir, "a.txt")), content(t, filepath.Join(dir, "b.txt")); x != "second\n" || y != "mine\n" {
+		t.Errorf("%q, %q", x, y)
+	}
+
+	// Without an install that ended, nothing begins by itself.
+	if e := save(t, tabs, a, "third\n"); e.State != EditOpen {
+		t.Errorf("%+v", e)
+	}
+	tabs.DraftEdit(a, "typed\n")
+	tabs.EndInstall()
+	tab.queue.working.Wait()
+	if got := content(t, filepath.Join(dir, "a.txt")); got != "third\n" {
+		t.Errorf("%q", got)
+	}
+}
+
 // What was saved while the link was down goes up once it is back, and nothing else does.
 func TestEdits_AfterReconnect(t *testing.T) {
 	t.Parallel()

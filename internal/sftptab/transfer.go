@@ -525,12 +525,12 @@ func (t *Tabs) idle() bool {
 // BeginInstall refuses new transfers from now on, unless some are unfinished and cancel
 // is false. With cancel it ends them, and gives them 2 seconds to clear up; what a server
 // holds back longer is cleared up when the app ends.
-func (t *Tabs) BeginInstall(cancel bool) (unfinished int, begun bool) {
+func (t *Tabs) BeginInstall(cancel bool) (unfinished int, edits EditCounts, begun bool) {
 	t.mu.Lock()
 	unfinished = t.unfinished()
 	if unfinished > 0 && !cancel {
 		t.mu.Unlock()
-		return unfinished, false
+		return unfinished, edits, false
 	}
 	t.installing = true
 	if unfinished > 0 {
@@ -541,7 +541,7 @@ func (t *Tabs) BeginInstall(cancel bool) (unfinished int, begun bool) {
 	t.mu.Unlock()
 	for end := time.Now().Add(closeWait); t.Unfinished() > 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 	}
-	return unfinished, true
+	return unfinished, edits, true
 }
 
 // EndInstall allows transfers again: the install failed.

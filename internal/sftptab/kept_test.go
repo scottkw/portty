@@ -4,12 +4,14 @@ package sftptab
 // tab: listed, uploaded, saved elsewhere, discarded. Every file is an invented one.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -747,4 +749,116 @@ func TestKept_TwoEdits(t *testing.T) {
 	if o := tab.OpenKept(ids["a.conf"]); o.Edit == nil {
 		t.Errorf("%+v", o)
 	}
+}
+
+// Every edit counts once, for what becomes of it when a tab, a connection or the app goes.
+func TestEditCounts(t *testing.T) { // it sets replaceFile
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	names := []string{"typed", "saving", "asks", "kept", "full", "etc/into"}
+	for _, name := range names {
+		write(t, filepath.Join(dir, name), "one\n")
+	}
+	tab, srv, _ := opener(t, dir)
+	tabs, ids := tab.tabs, map[string]string{}
+	for _, name := range names {
+		full := filepath.Join(dir, name)
+		ids[name] = openText(t, tab, goServer(t, tab, Where{Typed: filepath.Dir(full)}), filepath.Base(full)).Edit.ID
+	}
+	locked(t, filepath.Join(dir, "etc"))
+	other, _ := signIn(t, tabs, "id:c1", "me@one:22", nil)
+	signIn(t, tabs, "id:c2", "me@two:22", nil)
+
+	var unkept map[string]string
+	count := func(when string, all, here EditCounts) {
+		t.Helper()
+		for i, want := range []EditCounts{all, all, here} {
+			args := [][2]string{{"", ""}, {"", "id:c1"}, {tab.ID, ""}}[i]
+			if want.Writing == nil {
+				want.Writing = []string{}
+			}
+			if want.Cut == nil {
+				want.Cut = []string{}
+			}
+			if got := tabs.CountEdits(args[0], args[1], unkept); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s, %q: %+v, want %+v", when, args, got, want)
+			}
+		}
+		for _, args := range [][2]string{{"", "id:c2"}, {"nope", ""}} {
+			if got := tabs.CountEdits(args[0], args[1], nil); got.Unsent != 0 || got.Unsafe != 0 {
+				t.Errorf("%s, %q: %+v", when, args, got)
+			}
+		}
+	}
+	draft := func(name, text string) Problem { return tabs.DraftEdit(ids[name], text) }
+	both := func(when string, c EditCounts) { t.Helper(); count(when, c, c) }
+
+	both("nothing typed", EditCounts{})
+	draft("typed", "mine\n")
+	both("typed", EditCounts{Unsent: 1})
+	srv.hold(reqWrite, "")
+	if p := tabs.SaveEdit(ids["saving"], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	srv.waiting(t, 1)
+	both("an upload", EditCounts{Unsent: 2})
+	write(t, filepath.Join(dir, "asks"), "theirs\n")
+	ofKind(t, save(t, tabs, ids["asks"], "mine\n"), "changed")
+	both("a question", EditCounts{Unsent: 3})
+	draft("kept", "mine\n")
+	tabs.CloseEdit(ids["kept"], true)
+	count("one without an editor", EditCounts{Unsent: 4}, EditCounts{Unsent: 3})
+
+	q := ofKind(t, save(t, tabs, ids["etc/into"], "mine\n"), "into")
+	count("before it is written into", EditCounts{Unsent: 5}, EditCounts{Unsent: 4})
+	tabs.AnswerEdit(ids["etc/into"], q.ID, "into")
+	srv.waiting(t, 2)
+	count("while it is", EditCounts{Unsent: 5, Writing: []string{"into"}}, EditCounts{Unsent: 4, Writing: []string{"into"}})
+
+	disk(t, func(path string, _ []byte) (bool, error) {
+		if strings.Contains(path, ids["full"]) {
+			return false, errors.New("the disk is full")
+		}
+		return false, nil
+	})
+	if p := draft("full", "mine\n"); p.Code == "" {
+		t.Error("the disk took it")
+	}
+	lost := func(n int) (all, here EditCounts) {
+		c := EditCounts{Unsent: 5, Writing: []string{"into"}, Unsafe: n, Reason: "the disk is full"}
+		all, here = c, c
+		here.Unsent--
+		return all, here
+	}
+	all, here := lost(1)
+	count("a full disk", all, here)
+	// What the page couldn't give away isn't kept either, whatever Go has of it, and also when Go has nothing.
+	unkept = map[string]string{ids["full"]: "x", ids["typed"]: "it took too long", "nope": "Portty made a mistake"}
+	all, here = lost(3)
+	all.Unsent, here.Unsent = 4, 3
+	count("the page has more", all, here)
+	unkept = nil
+
+	// The tab goes; the other one has its edits as rows, and closing that costs none of them anything.
+	context.AfterFunc(tab.ctx, srv.kill) // as ssh ends
+	tabs.Close(tab.ID)
+	gone, same := EditCounts{Unsent: 5, Cut: []string{"into"}}, EditCounts{}
+	tab = other
+	count("closed", gone, same)
+	write(t, filepath.Join(dir, "asks"), "theirs again\n")
+	tabs.UploadEdit(ids["asks"])
+	other.queue.working.Wait()
+	same.Unsent = 1
+	count("a row that asks", gone, same)
+
+	// Two edits of one file are one file.
+	tabs.edits.mu.Lock()
+	for _, e := range tabs.edits.all {
+		if e.page.ID == ids["kept"] {
+			e.page.Key = fileKey("me@one:22", filepath.Join(dir, "typed"))
+		}
+	}
+	tabs.edits.mu.Unlock()
+	gone.Unsent = 4
+	count("two of one file", gone, same)
 }

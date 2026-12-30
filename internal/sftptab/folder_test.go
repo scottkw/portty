@@ -866,7 +866,7 @@ func TestFolder_SeveralEnd(t *testing.T) {
 				d.until(t, "cancelling", func() bool { return d.row(t, "docs").State == RowCancelling })
 				letGo()
 			}()
-			if n, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun || d.tab.State().Transfers.Unfinished != 0 {
+			if n, _, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun || d.tab.State().Transfers.Unfinished != 0 {
 				t.Errorf("%d unfinished, begun %v", n, begun)
 			}
 			d.tab.tabs.EndInstall()

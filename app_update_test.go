@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -975,4 +976,193 @@ func TestUpdate_NoNewTransfers(t *testing.T) {
 		t.Errorf("after the failed install: %+v", p)
 	}
 	testutil.WaitFor(t, 20*time.Second, func() bool { return h.app.SFTPState(tab).Transfers.Done == 1 }, "not copied")
+}
+
+// answers lets the page answer edits:keep, after doing what keep does.
+func (h *updateHarness) answers(keep func()) {
+	emit := h.app.emitEventFunc
+	h.app.emitEventFunc = func(name string, data any) {
+		emit(name, data)
+		if name == "edits:keep" {
+			go func() { keep(); h.app.SFTPEditsKept(data.(int)) }()
+		}
+	}
+}
+
+const (
+	editAlert = "Install Portty 9.9.9 now?|1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it after the restart." +
+		"|Not Now Install and Restart|Not Now|Not Now"
+	installAndRestart = "Install and Restart"
+)
+
+func TestUpdate_EditsAsk(t *testing.T) {
+	sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	h.answers(func() {})
+	_, dir, ids, deaf := editing(t, h.app, "a.conf", "etc/b.conf")
+	installs := 0
+	h.gh.set("9.9.9", 0)
+	if _, err := h.app.updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	finish := h.holdAt(t, "installing") // nothing is changed, so nothing is asked
+	finish()
+	if d := h.dialogList(); len(d) != 0 {
+		t.Errorf("asked %q", d)
+	}
+	h.app.updates.StartInstaller = func(updater.Job) error { installs++; return errors.New("no") }
+
+	try := func(answer string) string {
+		t.Helper()
+		if err := os.RemoveAll(h.app.updates.Dir); err != nil { // else it only shows the download again
+			t.Fatal(err)
+		}
+		was := len(h.dialogList())
+		h.answer = answer
+		h.app.DownloadUpdate()
+		if d := h.dialogList(); len(d) == was+1 {
+			return d[was]
+		}
+		t.Fatalf("not one alert more: %q", h.dialogList()[was:])
+		return ""
+	}
+	if p := h.app.DraftSFTPEdit(ids["a.conf"], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	for _, answer := range []string{"Not Now", ""} { // "": the alert couldn't be shown
+		if got := try(answer); got != editAlert || installs != 0 {
+			t.Errorf("%q: %s, %d installs", answer, got, installs)
+		}
+	}
+	// A refused install refuses nothing else.
+	if p := h.app.SaveSFTPEdit(ids["a.conf"], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	editIs(t, h.app, ids["a.conf"], "not uploaded", inState(sftptab.EditOpen))
+	if p := h.app.DraftSFTPEdit(ids["a.conf"], "mine again\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	if got := try(installAndRestart); got != editAlert || installs != 1 {
+		t.Errorf("%s, %d installs", got, installs)
+	}
+
+	intoItself(t, h.app, dir, "etc/b.conf", ids, deaf)
+	const both = "2 files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.\n\n" +
+		"Portty is writing into “b.conf” right now. If you go on, that file stays cut short until you upload again."
+	if got := try("Not Now"); got != "Install Portty 9.9.9 now?|"+both+"|Not Now Install and Restart|Not Now|Not Now" {
+		t.Errorf("%s", got)
+	}
+	_, release := downloads(t, h.app, func() string { home, _ := sftpHome(); return home }(), 2)
+	defer release()
+	_, rest, _ := strings.Cut(transfersAlert, "copied stay.")
+	if got, want := try("Not Now"), strings.TrimSuffix(transfersAlert, rest)+"\n\n"+both+rest; got != want {
+		t.Errorf("%s\nwant\n%s", got, want)
+	}
+}
+
+func TestEditLines(t *testing.T) {
+	for want, c := range map[string]sftptab.EditCounts{
+		"": {},
+		"1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it after the restart.":       {Unsent: 1, Cut: []string{"a"}},
+		"3 files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.": {Unsent: 3},
+		"1 edit can't be kept on this Mac: the disk is full. It is lost if you go on.":                                       {Unsafe: 1, Reason: "the disk is full"},
+		"2 edits can't be kept on this Mac: the disk is full. They are lost if you go on.":                                   {Unsafe: 2, Reason: "the disk is full"},
+		"Portty is writing into “a” right now. If you go on, that file stays cut short until you upload again.":              {Writing: []string{"a"}},
+	} {
+		if got := strings.Join(editLines(c), "|"); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// The page has up to a second of typing that nobody else has. It gets the time to put it on the disk, and no more.
+func TestUpdate_KeepsTextFirst(t *testing.T) {
+	sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	_, _, ids, _ := editing(t, h.app, "a.conf")
+	var id atomic.Value
+	id.Store("")
+	h.answers(func() {
+		if id := id.Load().(string); id != "" {
+			h.app.DraftSFTPEdit(id, "typed just now\n")
+			return
+		}
+		h.app.SFTPEditsKept(0) // an answer to another question
+		<-t.Context().Done()   // and none to this one
+	})
+	h.gh.set("9.9.9", 0)
+	if _, err := h.app.updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var asked time.Time
+	record := h.app.messageDialogFunc
+	h.app.messageDialogFunc = func(o runtime.MessageDialogOptions) (string, error) { asked = time.Now(); return record(o) }
+	h.answer = "Not Now"
+	id.Store(ids["a.conf"])
+	h.app.DownloadUpdate()
+	if d := h.dialogList(); len(d) != 1 || d[0] != editAlert {
+		t.Errorf("%q", d)
+	}
+	id.Store("")
+	began := time.Now()
+	h.app.DownloadUpdate()
+	if took := asked.Sub(began); len(h.dialogList()) != 2 || took < 900*time.Millisecond || took > 2*time.Second {
+		t.Errorf("asked after %v: %q", took, h.dialogList())
+	}
+
+	// Without an editor there is nothing to wait for.
+	h.app.CloseSFTPEdit(ids["a.conf"], true)
+	n := h.eventCount("edits:keep")
+	h.app.DownloadUpdate()
+	if len(h.dialogList()) != 3 || h.eventCount("edits:keep") != n || n != 2 {
+		t.Errorf("%d and %d, %q", n, h.eventCount("edits:keep"), h.dialogList())
+	}
+}
+
+func TestUpdate_NoUploadAfterwards(t *testing.T) {
+	sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	h.answers(func() {})
+	tab, dir, ids, _ := editing(t, h.app, "a.conf")
+	h.holdAt(t, "relaunching")
+	if p := h.app.SaveSFTPEdit(ids["a.conf"], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	e := editIs(t, h.app, ids["a.conf"], "no word of it", inState(sftptab.EditFailed))
+	if e.Reason != "Portty is about to restart for an update" || h.app.SFTPEditCounts(tab, "", nil).Unsent != 1 {
+		t.Errorf("%+v", e)
+	}
+	h.app.closeSFTP() // the restart
+	next := &App{}
+	t.Cleanup(next.closeSFTP)
+	if all := next.SFTPEdits(); len(all) != 1 || all[0].State != sftptab.EditKept {
+		t.Errorf("%+v", all)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "a.conf")); err != nil || string(got) != "one\n" {
+		t.Errorf("%q, %v", got, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(editsDir(), ids["a.conf"], "text")); err != nil || string(got) != "mine\n" {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
+func TestUpdate_FailedGoesOn(t *testing.T) {
+	sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	h.answers(func() {})
+	_, dir, ids, _ := editing(t, h.app, "a.conf")
+	finish := h.holdAt(t, "installing")
+	if p := h.app.SaveSFTPEdit(ids["a.conf"], "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	editIs(t, h.app, ids["a.conf"], "no word of it", inState(sftptab.EditFailed))
+	finish()
+	editIs(t, h.app, ids["a.conf"], "it doesn't go on", inState(sftptab.EditOpen))
+	if got, err := os.ReadFile(filepath.Join(dir, "a.conf")); err != nil || string(got) != "mine\n" {
+		t.Errorf("%q, %v", got, err)
+	}
 }

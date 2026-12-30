@@ -49,7 +49,7 @@ func (a *App) newUpdateService() *updater.Service {
 // mayInstall lets an install of version begin, which ends every SFTP transfer: with unfinished
 // ones only after the user says so. No answer, or an alert that can't be shown, is a no.
 func (a *App) mayInstall(version string) bool {
-	n, begun := a.sftpTabs().BeginInstall(false)
+	n, _, begun := a.sftpTabs().BeginInstall(false)
 	if begun {
 		return true
 	}
