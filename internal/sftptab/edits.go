@@ -30,23 +30,26 @@ const (
 
 // Edit is a file of a server that is being edited, for the page.
 type Edit struct {
-	ID       string `json:"id"`
-	Key      string `json:"key"`    // as Opened.Key
-	Conn     string `json:"conn"`   // the connection: id:{ID} or alias:{alias}
-	Tab      string `json:"tab"`    // the SFTP tab it was opened in; "" once it is closed
-	Name     string `json:"name"`   // as shown, as Path and Server
-	Path     string `json:"path"`   // as it was opened, by a link too
-	Server   string `json:"server"` // user@host, the host, or the alias
-	App      string `json:"app"`    // "" for the built-in editor
-	State    string `json:"state"`  // one of the states above, waiting or opening
-	Reason   string `json:"reason"` // failed: why, as the end of a sentence
-	Unsafe   string `json:"unsafe"` // why the newest text couldn't be kept on this Mac, "" when it was
-	ReadOnly bool   `json:"readOnly"`
-	Cut      bool   `json:"cut"`    // the server's file may be cut short
-	Size     int64  `json:"size"`   // in bytes, as for the server
-	Got      int64  `json:"got"`    // bytes on their way
-	Edited   int64  `json:"edited"` // Unix milliseconds, 0 for never
-	Saved    int64  `json:"saved"`  // when the server got it last, the same
+	ID     string `json:"id"`
+	Key    string `json:"key"`    // as Opened.Key
+	Conn   string `json:"conn"`   // the connection: id:{ID} or alias:{alias}
+	Tab    string `json:"tab"`    // the SFTP tab it was opened in; "" once it is closed
+	Name   string `json:"name"`   // as shown, as Path and Server
+	Path   string `json:"path"`   // as it was opened, by a link too
+	Server string `json:"server"` // user@host, the host, or the alias
+	App    string `json:"app"`    // "" for the built-in editor
+	State  string `json:"state"`  // one of the states above, waiting or opening
+	Reason string `json:"reason"` // failed: why, as the end of a sentence
+	Unsafe string `json:"unsafe"` // why the newest text couldn't be kept on this Mac, "" when it was
+	// Unreadable: kept, but Portty can't read it, and why, as the end of a sentence. Only its ID is known,
+	// or what else its record says.
+	Unreadable string `json:"unreadable"`
+	ReadOnly   bool   `json:"readOnly"`
+	Cut        bool   `json:"cut"`    // the server's file may be cut short
+	Size       int64  `json:"size"`   // in bytes, as for the server
+	Got        int64  `json:"got"`    // bytes on their way
+	Edited     int64  `json:"edited"` // Unix milliseconds, 0 for never
+	Saved      int64  `json:"saved"`  // when the server got it last, the same
 }
 
 var (
@@ -55,6 +58,9 @@ var (
 	errNoPlace     = errors.New("this Mac has no place to keep your edit safe")
 	errGrown       = errors.New("the file is now larger than 20 MB")
 )
+
+// What this Mac's disk can refuse, for tests.
+var replaceFile = sshconn.ReplaceFile
 
 const recordVersion = 1
 
@@ -199,7 +205,7 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 		}
 	})
 	if err == nil {
-		err = sshconn.ReplaceFile(e.file("text"), f.data)
+		err = replaceFile(e.file("text"), f.data)
 	}
 	if err != nil {
 		_ = os.RemoveAll(e.dir) // nothing was typed yet
@@ -241,7 +247,7 @@ func (e *edit) note(change func(*record)) error {
 	change(&next)
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err == nil {
-		err = sshconn.ReplaceFile(e.file("edit.json"), b)
+		err = replaceFile(e.file("edit.json"), b)
 	}
 	if err == nil {
 		e.rec = next
@@ -263,7 +269,7 @@ func (t *Tabs) put(e *edit, text string) error {
 	t.edits.mu.Unlock()
 	if !same {
 		if err = e.note(func(r *record) { r.Edited = time.Now().UnixMilli() }); err == nil {
-			err = sshconn.ReplaceFile(e.file("text"), content)
+			err = replaceFile(e.file("text"), content)
 		}
 	}
 	quiet := e.rec.Quiet
@@ -446,7 +452,7 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 	}
 
 	e.disk.Lock()
-	if err = sshconn.ReplaceFile(e.file("sent"), content); err == nil {
+	if err = replaceFile(e.file("sent"), content); err == nil {
 		err = e.note(func(r *record) { r.Baseline, r.Sending = now, &sending{Hash: hash} })
 	}
 	e.disk.Unlock()

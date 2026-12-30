@@ -125,6 +125,9 @@ type Tab struct {
 	close  context.CancelFunc
 	mac    *pane
 
+	saving     context.Context // for the uploads of edits; it ends a little before ctx
+	stopSaving context.CancelFunc
+
 	link   sync.WaitGroup // the running attempt or connection
 	notNow atomic.Bool    // Not Now was answered to the question to save
 
@@ -147,6 +150,7 @@ func (t *Tabs) Open(target sshconn.Target, key string, home string) *Tab {
 	tab := &Tab{ID: "sftp-" + strconv.Itoa(t.next), Target: target, tabs: t, key: key, mac: &pane{side: local{home}, tilde: home}}
 	tab.state = State{Tab: tab.ID, Server: target.Server(), Port: target.Port}
 	tab.ctx, tab.close = context.WithCancel(context.Background())
+	tab.saving, tab.stopSaving = context.WithCancel(tab.ctx)
 	if t.open == nil {
 		t.open = map[string]*Tab{}
 	}

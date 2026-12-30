@@ -4,15 +4,21 @@ package sftptab
 // server is macOS's own sftp-server over a pipe.
 
 import (
+	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -466,5 +472,578 @@ func TestEdit_KeepsOrStops(t *testing.T) {
 	})
 	if e := save(t, tab.tabs, id, "again\n"); e.State != EditFailed || e.Reason != "it changed on the server" || theirs == "" || snap(t, file) != theirs {
 		t.Errorf("%+v, %s", e, snap(t, file))
+	}
+}
+
+// What a crash, a full disk or a closed tab leaves.
+
+// disk puts f in front of every file that an edit writes on this Mac.
+func disk(t *testing.T, f func(path string, b []byte) (bool, error)) {
+	t.Helper()
+	replaceFile = func(path string, b []byte, _ ...func() error) error {
+		if done, err := f(path, b); done || err != nil {
+			return err
+		}
+		return sshconn.ReplaceFile(path, b)
+	}
+	t.Cleanup(func() { replaceFile = sshconn.ReplaceFile })
+}
+
+// restart is a new Portty over the edits of tabs, with a tab for the same server.
+func restart(t *testing.T, edits string) (*Tab, *server) {
+	t.Helper()
+	tab, srv := openTab(t, t.TempDir()), startServer(t)
+	tab.tabs.EditsDir, srv.remote.identity = edits, "me@one:22"
+	tab.up(srv.remote, nil)
+	return tab, srv
+}
+
+// adopt gives a kept edit to a tab, so that it can be saved.
+func adopt(t *testing.T, tab *Tab, id string) {
+	t.Helper()
+	e := tab.tabs.edit(id)
+	if e == nil {
+		t.Fatal("no such edit")
+	}
+	tab.tabs.edits.mu.Lock()
+	defer tab.tabs.edits.mu.Unlock()
+	e.tab, e.keep, e.page.Tab = tab, true, tab.ID
+}
+
+func idle(t *testing.T, tabs *Tabs, id string) (e Edit) {
+	t.Helper()
+	testutil.WaitFor(t, 10*time.Second, func() bool { e = editOf(t, tabs, id); return e.State != EditUploading }, "still uploading")
+	return e
+}
+
+// tree is everything below dir.
+func tree(t *testing.T, dir string) (all []string) {
+	t.Helper()
+	must(t, filepath.WalkDir(dir, func(at string, _ fs.DirEntry, err error) error {
+		all = append(all, strings.TrimPrefix(at, dir)+": "+snap(t, at))
+		return err
+	}))
+	return all
+}
+
+func TestEdits_OnDiskFirst(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	first := ""
+	srv.mu.Lock()
+	srv.keep = func(packet []byte) bool {
+		const creates = 0x08
+		if first != "" || packet[4] != reqWrite && (packet[4] != reqOpen || binary.BigEndian.Uint32(packet[13+binary.BigEndian.Uint32(packet[9:]):])&creates == 0) {
+			return false
+		}
+		b, _ := os.ReadFile(filepath.Join(tab.tabs.EditsDir, id, "edit.json"))
+		sent, _ := os.ReadFile(filepath.Join(tab.tabs.EditsDir, id, "sent"))
+		text, _ := os.ReadFile(filepath.Join(tab.tabs.EditsDir, id, "text"))
+		var r record
+		_ = json.Unmarshal(b, &r)
+		first = fmt.Sprintf("%d %q %q %v %v", packet[4], sent, text, r.Baseline == hashOf([]byte("one\n")), r.Sending != nil && *r.Sending == sending{Hash: hashOf([]byte("mine\n"))})
+		return false
+	}
+	srv.mu.Unlock()
+	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditOpen {
+		t.Errorf("%+v", e)
+	}
+	if want := fmt.Sprintf("%d %q %q true true", reqOpen, "mine\n", "mine\n"); first != want {
+		t.Errorf("at the first request that writes: %s; want %s", first, want)
+	}
+}
+
+// The app is gone at each step of a save: before or after each request, and before, in and after each
+// write on this Mac. A new one goes on from what is on the disk.
+func TestEdits_CrashAnywhere(t *testing.T) {
+	const old, mine = "one\n", "mine\n"
+	points := 0
+	for _, how := range []string{"a request never arrives", "a request isn't answered", "before the disk", "in the disk", "after the disk"} {
+		reached := true
+		for n := 0; reached; n++ {
+			for _, next := range []string{mine, "newer\n"} {
+				t.Run(fmt.Sprintf("%s, %d, then %q", how, n, next), func(t *testing.T) {
+					dir := t.TempDir()
+					file := filepath.Join(dir, "a.txt")
+					write(t, file, old)
+					tab, srv, f := opener(t, dir)
+					id := openText(t, tab, f, "a.txt").Edit.ID
+					var dead atomic.Bool
+					requests, writes := 0, 0
+					srv.hook(func(byte) verdict {
+						if dead.Load() {
+							return sever
+						}
+						if requests++; requests-1 != n || strings.Contains(how, "disk") {
+							return pass
+						}
+						dead.Store(true)
+						return map[bool]verdict{true: sever, false: lose}[strings.Contains(how, "never")]
+					})
+					disk(t, func(path string, b []byte) (bool, error) {
+						over := errors.New("the app is gone")
+						if dead.Load() {
+							return true, over
+						}
+						if writes++; writes-1 != n || !strings.Contains(how, "disk") {
+							return false, nil
+						}
+						dead.Store(true)
+						switch how {
+						case "in the disk":
+							must(t, os.WriteFile(path+".tmp-1", b[:len(b)/2], 0o600))
+						case "after the disk":
+							must(t, sshconn.ReplaceFile(path, b))
+						}
+						return true, over
+					})
+					saved := tab.tabs.SaveEdit(id, mine)
+					idle(t, tab.tabs, id)
+					srv.kill()
+					if !dead.Load() {
+						reached = false
+						return
+					}
+					points++
+					replaceFile = sshconn.ReplaceFile
+
+					again, _ := restart(t, tab.tabs.EditsDir)
+					onServer := content(t, file)
+					all := again.tabs.Edits()
+					if len(all) == 0 { // the text never got to the disk, and the page was told
+						if saved.Code == "" || onServer != old {
+							t.Errorf("the edit is gone: %+v, %q", saved, onServer)
+						}
+						return
+					}
+					r, text := onDisk(t, again.tabs, id)
+					e := editOf(t, again.tabs, id)
+					if len(all) != 1 || e.State != EditKept || e.Tab != "" || e.Unreadable != "" || e.Name != "a.txt" || e.Path != file || text != mine {
+						t.Errorf("%+v, %q", all, text)
+					}
+					if has := hashOf([]byte(onServer)); has != r.Baseline && (r.Sending == nil || has != r.Sending.Hash) {
+						t.Errorf("the record doesn't know what the server has, %q: %+v", onServer, r)
+					}
+					adopt(t, again, id)
+					if e := save(t, again.tabs, id, next); e.State != EditOpen || e.Reason != "" || content(t, file) != next {
+						t.Errorf("%+v, %q", e, content(t, file))
+					}
+					again.tabs.CloseEdit(id, true)
+					if left := tree(t, again.tabs.EditsDir); len(left) != 1 {
+						t.Errorf("left %q", left)
+					}
+				})
+			}
+		}
+	}
+	if points < 60 {
+		t.Errorf("only %d points were tried", points)
+	}
+}
+
+func TestEdits_Draft(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	tabs := tab.tabs
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	asked := false
+	srv.hook(func(byte) verdict { asked = true; return pass })
+	draft := func(text string) Edit {
+		t.Helper()
+		if p := tabs.DraftEdit(id, text); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+		return editOf(t, tabs, id)
+	}
+	for _, text := range []string{"a", "ab", "abc"} {
+		e := draft(text)
+		if _, got := onDisk(t, tabs, id); got != text || e.State != EditEdited || e.Unsafe != "" {
+			t.Errorf("%q, %+v", got, e)
+		}
+	}
+
+	refusal := map[string]error{}
+	disk(t, func(path string, _ []byte) (bool, error) { return false, refusal[filepath.Base(path)] })
+	for _, name := range []string{"text", "edit.json"} {
+		for err, why := range map[error]string{syscall.ENOSPC: "the disk is full", fs.ErrPermission: "you don't have permission"} {
+			refusal[name] = &fs.PathError{Op: "write", Path: "/secret/x", Err: err}
+			p := tabs.DraftEdit(id, "new "+name)
+			if e := editOf(t, tabs, id); p.Reason != why || e.Unsafe != why || e.State != EditEdited {
+				t.Errorf("%s: %+v, %+v", name, p, e)
+			}
+			if _, got := onDisk(t, tabs, id); got != "abc" {
+				t.Errorf("%s: the last good copy is %q", name, got)
+			}
+			delete(refusal, name)
+		}
+	}
+	if e := draft("abcd"); e.Unsafe != "" {
+		t.Errorf("%+v", e)
+	}
+	must(t, os.RemoveAll(filepath.Join(tabs.EditsDir, id))) // by somebody else, while it is open
+	draft("abcde")
+	if r, got := onDisk(t, tabs, id); got != "abcde" || r.Baseline != hashOf([]byte("one\n")) {
+		t.Errorf("%+v, %q", r, got)
+	}
+	if asked {
+		t.Error("the server was asked")
+	}
+	srv.hook(nil)
+
+	// The server takes the file, and then this Mac's disk refuses to note that: the file is saved.
+	n := 0
+	disk(t, func(path string, _ []byte) (bool, error) {
+		if filepath.Base(path) != "edit.json" {
+			return false, nil
+		}
+		if n++; n == 3 { // for the text, before the upload, after it
+			return true, syscall.ENOSPC
+		}
+		return false, nil
+	})
+	e := save(t, tabs, id, "saved\n")
+	if e.State != EditOpen || e.Reason != "" || e.Unsafe != "" || e.Saved == 0 || content(t, file) != "saved\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+	if r, _ := onDisk(t, tabs, id); r.Sending == nil {
+		t.Errorf("the disk took it: %+v", r)
+	}
+	if e := draft("other\n"); e.State != EditEdited {
+		t.Errorf("%+v", e)
+	}
+	if e := draft("saved\n"); e.State != EditOpen { // the text that the server has
+		t.Errorf("%+v", e)
+	}
+	tabs.CloseEdit(id, true)
+	if left := tree(t, tabs.EditsDir); len(left) != 1 || len(tabs.Edits()) != 0 {
+		t.Errorf("listed though it is on the server: %q, %+v", left, tabs.Edits())
+	}
+}
+
+func TestEdits_OneAtATime(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	parts := 0
+	srv.mu.Lock()
+	srv.on = func(kind byte) verdict {
+		if kind == reqWrite {
+			parts++
+		}
+		return pass
+	}
+	srv.mu.Unlock()
+	srv.hold(reqWrite, "")
+	if p := tab.tabs.SaveEdit(id, "two\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	srv.waiting(t, 1)
+	for i := range 10 {
+		if p := tab.tabs.SaveEdit(id, fmt.Sprintf("save %d\n", i)); p.Code != "" {
+			t.Errorf("%+v", p)
+		}
+	}
+	srv.hold(0xFF, "")
+	srv.release(t, "")
+	if e := idle(t, tab.tabs, id); e.State != EditOpen || content(t, file) != "save 9\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if parts != 1 { // and the one that was held
+		t.Errorf("%d uploads more", parts)
+	}
+}
+
+func TestEdits_Grown(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	big := strings.Repeat("a line of text\n", 5_000_000/15)
+	if e := save(t, tab.tabs, id, big); e.State != EditOpen || content(t, file) != big || e.Size != int64(len(big)) {
+		t.Errorf("%s, %s", e.State, e.Reason)
+	}
+	was := snap(t, file)
+	srv.hook(func(byte) verdict { t.Error("the server was asked"); return pass })
+	huge := strings.Repeat("x", maxOpen+1)
+	if e := save(t, tab.tabs, id, huge); e.State != EditFailed || e.Reason != "the file is now larger than 20 MB" || e.Unsafe != "" {
+		t.Errorf("%s, %s, %s", e.State, e.Reason, e.Unsafe)
+	}
+	srv.hook(nil)
+	if _, text := onDisk(t, tab.tabs, id); text != huge {
+		t.Errorf("%d bytes on this Mac", len(text))
+	}
+	if snap(t, file) != was {
+		t.Error("the server's file was touched")
+	}
+	if e := save(t, tab.tabs, id, huge[1:]); e.State != EditOpen {
+		t.Errorf("%s, %s", e.State, e.Reason)
+	}
+}
+
+func TestEdits_BadRecord(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, _, f := opener(t, dir)
+	good := openText(t, tab, f, "a.txt").Edit.ID
+	if p := tab.tabs.DraftEdit(good, "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	edits := tab.tabs.EditsDir
+	r, _ := onDisk(t, tab.tabs, good)
+	id := 0
+	// broken makes a copy of the edit and does something to it.
+	broken := func(do func(dir string, r *record)) (name string) {
+		id++
+		name = fmt.Sprintf("%032x", id)
+		at, r := filepath.Join(edits, name), r
+		must(t, os.Mkdir(at, 0o700))
+		put(t, filepath.Join(at, "text"), "mine\n", 0o600)
+		do(at, &r)
+		b, err := json.Marshal(r)
+		must(t, err)
+		if _, err := os.Lstat(filepath.Join(at, "edit.json")); os.IsNotExist(err) {
+			put(t, filepath.Join(at, "edit.json"), string(b), 0o600)
+		}
+		return name
+	}
+	raw := func(text string) func(string, *record) {
+		return func(dir string, _ *record) { put(t, filepath.Join(dir, "edit.json"), text, 0o600) }
+	}
+	whole := content(t, filepath.Join(edits, good, "edit.json"))
+	bad := map[string]string{
+		"cut":          broken(raw(whole[:len(whole)/2])),
+		"empty":        broken(raw("")),
+		"foreign":      broken(raw(`{"name": "x"}`)),
+		"a list":       broken(raw(`[]`)),
+		"no record":    broken(func(dir string, _ *record) { must(t, os.Symlink("nowhere", filepath.Join(dir, "edit.json"))) }),
+		"a folder":     broken(func(dir string, _ *record) { must(t, os.Mkdir(filepath.Join(dir, "edit.json"), 0o700)) }),
+		"newer":        broken(func(_ string, r *record) { r.Version++ }),
+		"no server":    broken(func(_ string, r *record) { r.Server = "" }),
+		"relative":     broken(func(_ string, r *record) { r.Path = []byte("a.txt") }),
+		"no real path": broken(func(_ string, r *record) { r.Real = nil }),
+		"baseline":     broken(func(_ string, r *record) { r.Baseline = "abc" }),
+		"quiet":        broken(func(_ string, r *record) { r.Quiet = strings.Repeat("z", 64) }),
+		"sending":      broken(func(_ string, r *record) { r.Sending = &sending{Hash: "../../x"} }),
+		"no text":      broken(func(dir string, _ *record) { must(t, os.Remove(filepath.Join(dir, "text"))) }),
+		"text is a link": broken(func(dir string, _ *record) {
+			p := filepath.Join(dir, "text")
+			must(t, os.Remove(p))
+			must(t, os.Symlink(file, p))
+		}),
+	}
+	bad["a file"] = strings.Repeat("a", 32)
+	put(t, filepath.Join(edits, bad["a file"]), "x", 0o600)
+	bad["a link"] = strings.Repeat("b", 32)
+	must(t, os.Symlink(good, filepath.Join(edits, bad["a link"])))
+	// Not Portty's: no word about them.
+	put(t, filepath.Join(edits, ".DS_Store"), "x", 0o600)
+	must(t, os.Mkdir(filepath.Join(edits, "notes"), 0o700))
+	// What an interrupted write leaves is neither the text nor in the way.
+	put(t, filepath.Join(edits, good, "text.tmp-123"), "not this", 0o600)
+	put(t, filepath.Join(edits, good, "edit.json.tmp-4"), "{", 0o600)
+	put(t, filepath.Join(edits, good, "sent.tmp-5"), "nor this", 0o600)
+
+	was := tree(t, edits)
+	again, srv := restart(t, edits)
+	srv.hook(func(byte) verdict { t.Error("the server was asked"); return pass })
+	all := again.tabs.Edits()
+	if len(all) != len(bad)+1 {
+		t.Errorf("%d edits, want %d", len(all), len(bad)+1)
+	}
+	for what, id := range bad {
+		e := editOf(t, again.tabs, id)
+		if e.State != EditKept || e.Unreadable == "" || strings.Contains(e.Unreadable, "/") {
+			t.Errorf("%s: %+v", what, e)
+		}
+		if p, q := again.tabs.DraftEdit(id, "x"), again.tabs.SaveEdit(id, "x"); p.Code == "" || q.Code == "" {
+			t.Errorf("%s was changed: %+v, %+v", what, p, q)
+		}
+		again.tabs.CloseEdit(id, false)
+		adopt(t, again, id) // whoever tries all the same
+		again.upload(again.tabs.edit(id))
+		if e := idle(t, again.tabs, id); e.State != EditFailed || e.Reason != e.Unreadable {
+			t.Errorf("%s was uploaded: %+v", what, e)
+		}
+		again.tabs.CloseEdit(id, false)
+	}
+	if e := editOf(t, again.tabs, bad["newer"]); e.Unreadable != "it was made by a newer version of Portty" {
+		t.Errorf("%+v", e)
+	}
+	if e := editOf(t, again.tabs, good); e.State != EditKept || e.Unreadable != "" || e.Size != 5 || e.Key == "" || e.Conn != "id:c1" || e.Server != "h" {
+		t.Errorf("%+v", e)
+	}
+	if now := tree(t, edits); !slices.Equal(now, was) {
+		t.Errorf("before %q, after %q", was, now)
+	}
+	srv.hook(nil)
+	adopt(t, again, good)
+	if again.upload(again.tabs.edit(good)); idle(t, again.tabs, good).State != EditOpen || content(t, file) != "mine\n" {
+		t.Errorf("%+v, %q", again.tabs.Edits(), content(t, file))
+	}
+	again.tabs.CloseEdit(good, true)
+	if s := snap(t, filepath.Join(edits, good)); s != "nothing" {
+		t.Errorf("the edit is on the server, and still there: %s", s)
+	}
+
+	// Nothing typed: these go without a word.
+	broken(func(dir string, r *record) { r.Edited = 0; must(t, os.Remove(filepath.Join(dir, "text"))) })
+	broken(func(dir string, _ *record) { put(t, filepath.Join(dir, "text"), "one\n", 0o600) })
+	third, _ := restart(t, edits)
+	if n := len(third.tabs.Edits()); n != len(bad) {
+		t.Errorf("%d edits, want %d", n, len(bad))
+	}
+	if left, err := os.ReadDir(edits); err != nil || len(left) != len(bad)+2 {
+		t.Errorf("%d in the folder, want %d", len(left), len(bad)+2)
+	}
+}
+
+func TestEdits_LinkLost(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	srv.hold(reqWrite, "")
+	if p := tab.tabs.SaveEdit(id, "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	srv.waiting(t, 1)
+	srv.kill()
+	tab.over(false, errLost)
+	if e := idle(t, tab.tabs, id); e.State != EditFailed || e.Reason != "the connection was lost" || e.Unsafe != "" {
+		t.Errorf("%+v", e)
+	}
+	if _, text := onDisk(t, tab.tabs, id); text != "mine\n" || content(t, file) != "one\n" || len(parts(t, dir)) != 1 {
+		t.Errorf("%q here, %q there, %q", text, content(t, file), parts(t, dir))
+	}
+	other := startServer(t)
+	other.remote.identity = "me@two:22"
+	tab.up(other.remote, nil)
+	tab.queue.working.Wait()
+	if len(parts(t, dir)) != 1 {
+		t.Error("another server was cleared up")
+	}
+	back := startServer(t)
+	back.remote.identity = "me@one:22"
+	tab.up(back.remote, nil)
+	testutil.WaitFor(t, 10*time.Second, func() bool { return len(parts(t, dir)) == 0 }, "the unfinished copy is still there")
+	if content(t, file) != "one\n" {
+		t.Error("it was uploaded by itself")
+	}
+	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditOpen || content(t, file) != "mine\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+}
+
+func TestEdits_TabCloses(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		during func(t *testing.T, tab *Tab, srv *server)
+		saved  bool
+		part   int
+	}{
+		"the server answers at once": {func(t *testing.T, _ *Tab, srv *server) { srv.hold(0xFF, ""); srv.release(t, "") }, true, 0},
+		"it answers late": {func(t *testing.T, tab *Tab, srv *server) {
+			<-tab.saving.Done()
+			srv.hold(0xFF, "")
+			srv.release(t, "")
+		}, false, 0},
+		"it never answers": {func(_ *testing.T, tab *Tab, srv *server) { <-tab.ctx.Done(); srv.kill() }, false, 1}, // as the end of ssh
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			file := filepath.Join(dir, "a.txt")
+			write(t, file, "one\n")
+			tab, srv, f := opener(t, dir)
+			id := openText(t, tab, f, "a.txt").Edit.ID
+			srv.hold(reqWrite, "")
+			if p := tab.tabs.SaveEdit(id, "mine\n"); p.Code != "" {
+				t.Fatalf("%+v", p)
+			}
+			srv.waiting(t, 1)
+			go c.during(t, tab, srv)
+			start := time.Now()
+			tab.tabs.Close(tab.ID)
+			if took := time.Since(start); took > EndWithin+time.Second {
+				t.Errorf("it took %v", took)
+			}
+			all := tab.tabs.Edits()
+			if c.saved {
+				if len(all) != 0 || content(t, file) != "mine\n" || len(tree(t, tab.tabs.EditsDir)) != 1 {
+					t.Errorf("%+v, %q", all, content(t, file))
+				}
+				return
+			}
+			if len(all) != 1 || all[0].State != EditKept || all[0].Tab != "" || content(t, file) != "one\n" {
+				t.Fatalf("%+v, %q", all, content(t, file))
+			}
+			if _, text := onDisk(t, tab.tabs, id); text != "mine\n" {
+				t.Errorf("%q", text)
+			}
+			if left := parts(t, dir); len(left) != c.part {
+				t.Errorf("left %q", left)
+			}
+		})
+	}
+}
+
+func TestEdits_CloseClean(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	tabs := tab.tabs
+	left := func() int { return len(tree(t, tabs.EditsDir)) - 1 }
+
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	tabs.CloseEdit(id, true)
+	if left() != 0 || len(tabs.Edits()) != 0 {
+		t.Errorf("%d, %+v", left(), tabs.Edits())
+	}
+	id = openText(t, tab, f, "a.txt").Edit.ID
+	save(t, tabs, id, "two\n")
+	tabs.CloseEdit(id, true)
+	if left() != 0 || len(tabs.Edits()) != 0 {
+		t.Errorf("after a save: %d, %+v", left(), tabs.Edits())
+	}
+
+	// The last step wasn't answered, and then the change was taken back: the server may have it, so
+	// the text it had before may be only here.
+	id = openText(t, tab, f, "a.txt").Edit.ID
+	srv.hook(loseSwap())
+	if e := save(t, tabs, id, "three\n"); e.State != EditFailed || content(t, file) != "three\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+	if p := tabs.DraftEdit(id, "two\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	tabs.CloseEdit(id, true)
+	if e := editOf(t, tabs, id); e.State != EditKept || left() == 0 {
+		t.Errorf("%+v", e)
+	}
+	if _, text := onDisk(t, tabs, id); text != "two\n" {
+		t.Errorf("%q", text)
+	}
+	again, _ := restart(t, tabs.EditsDir)
+	if e := editOf(t, again.tabs, id); e.State != EditKept {
+		t.Errorf("%+v", e)
 	}
 }
