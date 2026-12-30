@@ -71,6 +71,7 @@ func jpegFrame(w, h uint16) string {
 func opener(t *testing.T, dir string) (*Tab, *server, Folder) {
 	t.Helper()
 	tab, srv := openTab(t, t.TempDir()), startServer(t)
+	tab.tabs.EditsDir = filepath.Join(t.TempDir(), "edits")
 	srv.remote.identity = "me@one:22"
 	tab.up(srv.remote, nil)
 	return tab, srv, goServer(t, tab, Where{Typed: dir})
@@ -87,7 +88,7 @@ func TestOpen_Picture(t *testing.T) {
 	must(t, os.Symlink(dir, filepath.Join(dir, "self")))
 
 	tab, _, f := opener(t, dir)
-	cat := tab.Open(f.ID, find(t, f, "cat.png").ID)
+	cat := tab.Open(f.ID, find(t, f, "cat.png").ID, "open")
 	if cat.Kind != "image" || cat.MIME != "image/png" || cat.Name != "cat.png" || string(cat.Data) != picture+"cat.png" || cat.Size != int64(len(cat.Data)) || cat.Problem.Code != "" {
 		t.Fatalf("%+v", cat)
 	}
@@ -96,7 +97,7 @@ func TestOpen_Picture(t *testing.T) {
 	}
 	key := func(tab *Tab, f Folder, name, shown string) string {
 		t.Helper()
-		o := tab.Open(f.ID, find(t, f, shown).ID)
+		o := tab.Open(f.ID, find(t, f, shown).ID, "open")
 		if o.Kind != "image" || o.Name != shown {
 			t.Errorf("%s: %+v", name, o)
 		}
@@ -123,7 +124,7 @@ func TestOpen_Picture(t *testing.T) {
 	other := startServer(t)
 	other.remote.identity = "me@two:22"
 	second.up(other.remote, nil)
-	if o := second.Open(g.ID, find(t, g, "cat.png").ID); o.Problem.Reason != errGone.Error() || o.Data != nil {
+	if o := second.Open(g.ID, find(t, g, "cat.png").ID, "open"); o.Problem.Reason != errGone.Error() || o.Data != nil {
 		t.Errorf("a row of the server before: %+v", o)
 	}
 	if key(second, goServer(t, second, Where{Typed: dir}), "another server", "cat.png") == cat.Key {
@@ -166,7 +167,7 @@ func TestOpen_Kinds(t *testing.T) {
 	}
 	tab, _, f := opener(t, home)
 	for name, kind := range want {
-		o := tab.Open(f.ID, find(t, f, name).ID)
+		o := tab.Open(f.ID, find(t, f, name).ID, "open")
 		kind, mime, ok := strings.Cut(kind, " ")
 		if o.Problem.Code != "" || o.Kind != kind || ok && o.MIME != mime || o.Name != name || len(o.Key) != 32 {
 			t.Errorf("%s: %+v", name, o)
@@ -222,7 +223,7 @@ func TestOpen_Refusals(t *testing.T) {
 	for name, want := range wants {
 		opened := false
 		srv.hook(func(kind byte) verdict { opened = opened || kind == reqOpen; return pass })
-		o := tab.Open(f.ID, find(t, f, name).ID)
+		o := tab.Open(f.ID, find(t, f, name).ID, "open")
 		srv.hook(nil)
 		if o.Problem.Code != want.code || want.size != 0 && o.Size != want.size || want.code != "" && (o.Problem.Name != name || o.Data != nil || o.Kind != "") {
 			t.Errorf("%s: %+v", name, o)
@@ -326,7 +327,7 @@ func TestOpen_TwoFrames(t *testing.T) {
 	}
 	tab, _, f := opener(t, home)
 	for name, code := range want {
-		if o := tab.Open(f.ID, find(t, f, name).ID); o.Problem.Code != code || (o.Data != nil) != (code == "") {
+		if o := tab.Open(f.ID, find(t, f, name).ID, "open"); o.Problem.Code != code || (o.Data != nil) != (code == "") {
 			t.Errorf("%s: %q, %d bytes", name, o.Problem.Code, len(o.Data))
 		}
 	}
@@ -342,7 +343,7 @@ func TestOpen_EarlyNo(t *testing.T) {
 		_ = sftp.NewRequestServer(conn, sftp.Handlers{FileGet: l, FilePut: l, FileCmd: l, FileList: l}).Serve()
 	})
 	f := goServer(t, tab, Where{Typed: "/"})
-	if o := tab.Open(f.ID, find(t, f, "file").ID); o.Problem != named("not_viewable", "file") || o.Data != nil {
+	if o := tab.Open(f.ID, find(t, f, "file").ID, "open"); o.Problem != named("not_viewable", "file") || o.Data != nil {
 		t.Errorf("%+v", o.Problem)
 	}
 	if most.Load() > firstPart {
@@ -380,6 +381,7 @@ func newToldTab(t *testing.T, dir string) (*toldTab, *server, Folder) {
 	tab, srv := &toldTab{clock: make(chan time.Time)}, startServer(t)
 	tabs := newTabs(t)
 	tabs.ticks = tab.clock
+	tabs.EditsDir = filepath.Join(t.TempDir(), "edits")
 	tabs.Emit = func(s State) {
 		tab.mu.Lock()
 		defer tab.mu.Unlock()
@@ -433,7 +435,7 @@ func TestOpen_Progress(t *testing.T) {
 		// The piece from 64 KB on waits, so what is before it has arrived.
 		srv.hold(reqRead, "\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x80\x00")
 		got := make(chan Opened)
-		go func() { got <- tab.Open(f.ID, find(t, f, c.shown).ID) }()
+		go func() { got <- tab.Open(f.ID, find(t, f, c.shown).ID, "open") }()
 		srv.waiting(t, 1)
 		testutil.WaitFor(t, 10*time.Second, func() bool {
 			tab.clock <- time.Now()
@@ -445,6 +447,9 @@ func TestOpen_Progress(t *testing.T) {
 		o := <-got
 		if o.Problem.Code != c.code {
 			t.Errorf("%s: %+v", name, o.Problem)
+		}
+		if o.Edit != nil { // else the next name for it reads nothing
+			tab.tabs.CloseEdit(o.Edit.ID, false)
 		}
 		heard := tab.openings()
 		if heard[0] == (Opening{}) {
@@ -478,7 +483,7 @@ func TestOpen_Stop(t *testing.T) {
 		"StopOpening": {func(tab *toldTab, _ *server, _ Folder) { tab.StopOpening() }, named("cancelled", "cat.png")},
 		"another opening": {func(tab *toldTab, srv *server, f Folder) {
 			srv.hold(0xFF, "")
-			if o := tab.Open(f.ID, find(t, f, "notes.txt").ID); o.Kind != "text" {
+			if o := tab.Open(f.ID, find(t, f, "notes.txt").ID, "open"); o.Kind != "text" {
 				t.Errorf("the other one: %+v", o)
 			}
 		}, named("cancelled", "cat.png")},
@@ -489,7 +494,7 @@ func TestOpen_Stop(t *testing.T) {
 			tab, srv, f := newToldTab(t, dir)
 			srv.hold(reqRead, "")
 			got := make(chan Opened)
-			go func() { got <- tab.Open(f.ID, find(t, f, "cat.png").ID) }()
+			go func() { got <- tab.Open(f.ID, find(t, f, "cat.png").ID, "open") }()
 			srv.waiting(t, 1)
 			if o := tab.State().Opening; o == nil || o.Name != "cat.png" {
 				t.Errorf("before: %+v", o)
@@ -510,7 +515,7 @@ func TestOpen_Stop(t *testing.T) {
 			tab.openings()
 			srv.hold(0xFF, "")
 			srv.release(t, "") // the old answer
-			if o := tab.Open(f.ID, find(t, f, "notes.txt").ID); o.Kind != "text" {
+			if o := tab.Open(f.ID, find(t, f, "notes.txt").ID, "open"); o.Kind != "text" {
 				t.Errorf("afterwards: %+v", o)
 			}
 			for _, o := range tab.openings() {
@@ -544,7 +549,7 @@ func TestOpen_OKForAnAnswer(t *testing.T) {
 				asked = true
 				return okay
 			})
-			o := tab.Open(f.ID, find(t, f, name).ID)
+			o := tab.Open(f.ID, find(t, f, name).ID, "open")
 			srv.hook(nil)
 			switch {
 			case what == "STAT": // never asked for
@@ -595,7 +600,7 @@ func TestOpen_StopsAtTheLimit(t *testing.T) {
 				_ = sftp.NewRequestServer(conn, sftp.Handlers{FileGet: l, FilePut: l, FileCmd: l, FileList: l}).Serve()
 			})
 			f := goServer(t, tab, Where{Typed: "/"})
-			o := tab.Open(f.ID, find(t, f, "file").ID)
+			o := tab.Open(f.ID, find(t, f, "file").ID, "open")
 			if most.Load() > maxOpen+1 {
 				t.Errorf("asked for %d bytes", most.Load())
 			}
@@ -617,7 +622,7 @@ func TestOpen_ClosingEndsIt(t *testing.T) {
 	tab, srv, f := opener(t, dir)
 	srv.hold(reqRead, "") // the read hangs
 	got := make(chan Opened)
-	go func() { got <- tab.Open(f.ID, find(t, f, "cat.png").ID) }()
+	go func() { got <- tab.Open(f.ID, find(t, f, "cat.png").ID, "open") }()
 	select {
 	case o := <-got:
 		t.Fatalf("it didn't wait: %+v", o)
@@ -634,7 +639,7 @@ func TestOpen_ClosingEndsIt(t *testing.T) {
 	}
 }
 
-// T-31-04: the file is in the app's memory alone. That nothing which answers a browser or another
+// T-31-04: a file that is only shown is in the app's memory alone. That nothing which answers a browser or another
 // Mac can reach this package is TestSFTP_NotInTheService, in the app's own package.
 func TestOpen_NothingOnTheMac(t *testing.T) {
 	home, temp, dir := t.TempDir(), t.TempDir(), t.TempDir()
@@ -642,7 +647,7 @@ func TestOpen_NothingOnTheMac(t *testing.T) {
 	t.Setenv("TMPDIR", temp)
 	write(t, filepath.Join(dir, "cat.png"), picture)
 	tab, _, f := opener(t, dir)
-	places := []string{home, temp, dir, tab.mac.tilde, filepath.Dir(tab.tabs.File)}
+	places := []string{home, temp, dir, tab.mac.tilde, filepath.Dir(tab.tabs.File), filepath.Dir(tab.tabs.EditsDir)}
 	files := func() (all []string) {
 		for _, place := range places {
 			must(t, filepath.WalkDir(place, func(path string, _ fs.DirEntry, err error) error {
@@ -653,7 +658,7 @@ func TestOpen_NothingOnTheMac(t *testing.T) {
 		return all
 	}
 	before := strings.Join(files(), "\n")
-	if o := tab.Open(f.ID, find(t, f, "cat.png").ID); o.Kind != "image" {
+	if o := tab.Open(f.ID, find(t, f, "cat.png").ID, "open"); o.Kind != "image" {
 		t.Fatalf("%+v", o)
 	}
 	if after := strings.Join(files(), "\n"); after != before {
@@ -693,7 +698,7 @@ func TestOpen_IDsOnly(t *testing.T) {
 		"none":                {0, 0},
 		"negative":            {-1, -1},
 	} {
-		if o := tab.Open(ids[0], ids[1]); o.Problem.Code == "" || o.Data != nil || o.Kind != "" {
+		if o := tab.Open(ids[0], ids[1], "open"); o.Problem.Code == "" || o.Data != nil || o.Kind != "" {
 			t.Errorf("%s: %+v", name, o)
 		}
 	}
@@ -701,10 +706,10 @@ func TestOpen_IDsOnly(t *testing.T) {
 	if read {
 		t.Error("something was read")
 	}
-	if o := tab.Open(f.ID, cat); o.Kind != "image" {
+	if o := tab.Open(f.ID, cat, "open"); o.Kind != "image" {
 		t.Errorf("the right one: %+v", o)
 	}
-	if o := openTab(t, t.TempDir()).Open(1, 1); o.Problem.Reason != errLost.Error() {
+	if o := openTab(t, t.TempDir()).Open(1, 1, "open"); o.Problem.Reason != errLost.Error() {
 		t.Errorf("without a link: %+v", o)
 	}
 }

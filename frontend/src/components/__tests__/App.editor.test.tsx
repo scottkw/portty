@@ -38,7 +38,7 @@ const up = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server:
   transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 } as unknown as SFTPState
 
 /** An App with one SFTP tab in front, connected. calls are those that are about a file or an edit, in order. */
-async function connected(open: (...args: unknown[]) => unknown = () => opened(), more: Parameters<typeof mountApp>[0] = {}) {
+async function connected(open: (...args: unknown[]) => unknown = () => opened(), more: Parameters<typeof mountApp>[0] = {}, draft: () => unknown = () => OK) {
   let last = 0
   const calls: unknown[][] = []
   const heard = (name: string, answer: (...args: unknown[]) => unknown) => ({ [name]: (...args: unknown[]) => { calls.push([name, ...args]); return answer(...args) } })
@@ -51,7 +51,7 @@ async function connected(open: (...args: unknown[]) => unknown = () => opened(),
     UnfinishedSFTPTransfers: () => 0,
     OpenSFTPFolder: (...args: unknown[]) => ({ folder: folder(args[1] === 'mac' ? 1 : 2), problem: OK }),
     ...heard('OpenSFTPFile', open),
-    ...heard('DraftSFTPEdit', () => OK),
+    ...heard('DraftSFTPEdit', draft),
     ...heard('SaveSFTPEdit', () => OK),
     ...heard('CloseSFTPEdit', () => null),
     ...heard('CloseSFTPTab', () => null),
@@ -134,5 +134,172 @@ describe('App: a text file on the server', () => {
     expect(front().textContent).toBe('nginx.conf')
     expect(area().value).toBe(next)
     expect(calls).toHaveLength(2)
+  })
+
+  it('compares with what the server got last, also when typing went on meanwhile', async () => {
+    const calls = await connected()
+    await open('nginx.conf')
+    await type('one')
+    await type(TEXT)
+    expect([state(), front().textContent]).toEqual(['', 'nginx.conf'])
+
+    await type('one')
+    await click(save())
+    await edits({ state: 'uploading' })
+    await type('two')
+    expect([state(), front().textContent]).toEqual(['Uploading…', 'nginx.conf · uploading'])
+    await click(save()) // not while one runs
+    await edits({ saved: 1_800_000_000_000 })
+    expect([state(), front().textContent]).toEqual(['Edited', 'nginx.conf · edited'])
+    await type('one')
+    expect(state()).toBe(`Saved on the server at ${clock(1_800_000_000_000)}`)
+    expect(calls.slice(1)).toEqual([['SaveSFTPEdit', 'e1', 'one']])
+  })
+
+  it('says why it was not uploaded, reads out that and the success alone, and can be saved again', async () => {
+    const calls = await connected()
+    const spoken = () => shown().querySelector('.editor__state [role="status"]')!.textContent
+    await open('nginx.conf')
+    await type('one')
+    expect(spoken()).toBe('')
+    await click(save())
+    await edits({ state: 'uploading' })
+    expect(spoken()).toBe('')
+    await edits({ state: 'failed', reason: 'it changed on the server' })
+    expect([state(), spoken(), front().textContent]).toEqual(['Not uploaded', 'Not uploaded', 'nginx.conf · not uploaded'])
+    expect(shown().querySelector('.banner__message')!.textContent).toBe('Not uploaded: it changed on the server. Your edit is kept on this Mac.')
+    await click(save())
+    await edits({ state: 'uploading' })
+    expect(shown().querySelector('.banner')).toBeNull()
+    await edits({ saved: 1_800_000_000_000 })
+    expect(spoken()).toBe(`Saved on the server at ${clock(1_800_000_000_000)}`)
+    expect(calls.slice(1)).toEqual([['SaveSFTPEdit', 'e1', 'one'], ['SaveSFTPEdit', 'e1', 'one']])
+  })
+
+  it('shows a text and a name as the text they are', async () => {
+    const evil = '</textarea><img src=x onerror=alert(1)>'
+    await connected(() => opened({ name: evil }, evil))
+    await open('nginx.conf')
+    expect(area().value).toBe(evil)
+    expect(front().textContent).toBe(evil)
+    expect(document.querySelectorAll('img')).toHaveLength(0)
+  })
+
+  it('has Edit in the menu for Markdown alone, and Open on that stays a preview', async () => {
+    const calls = await connected((_tab, _folder, id, how) => (how === 'edit' ? opened({ id: `e${id}`, name: 'README.md' }, '# Hi') :
+      { ...opened(), kind: 'markdown', name: 'README.md', mime: 'text/markdown', data: btoa('# Hi'), edit: null, text: '' }))
+    URL.createObjectURL = vi.fn(() => 'blob:test/1') as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    const itemsOf = async (name: string) => {
+      await act(async () => { row(name).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+      const all = menu().map((i) => i.firstChild!.textContent)
+      await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      return all
+    }
+    for (const [name, has] of [['nginx.conf', false], ['README.md', true], ['drawing.svg', false], ['notes.markdown', true]] as const) {
+      const all = await itemsOf(name)
+      expect([name, all[0], all.includes('Edit')]).toEqual([name, 'Open', has])
+    }
+    await open('README.md')
+    expect(front().getAttribute('aria-label')).toBe('README.md, preview from shop')
+    await click(tabs()[0])
+    await act(async () => { row('README.md').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    await choose('Edit')
+    expect(calls).toEqual([['OpenSFTPFile', 'sftp-1', 2, 6, 'open'], ['OpenSFTPFile', 'sftp-1', 2, 6, 'edit']])
+    expect(front().getAttribute('aria-label')).toBe('README.md, editing on shop')
+    expect(area().value).toBe('# Hi')
+    expect(tabs()).toHaveLength(3)
+  })
+
+  it('goes to the editor that has the file already, with what was typed', async () => {
+    await connected()
+    await open('nginx.conf')
+    const mine = area()
+    await type('mine')
+    await click(tabs()[0])
+    await open('nginx.conf')
+    expect(tabs()).toHaveLength(2)
+    expect(area()).toBe(mine)
+    expect([mine.value, document.activeElement === mine]).toEqual(['mine', true])
+  })
+
+  it('stays mounted behind another tab, and when the sessions are read anew', async () => {
+    let sessions: unknown[] = []
+    await connected(undefined, { ListSessions: () => sessions, RetryDaemon: () => null })
+    await open('nginx.conf')
+    const mine = area()
+    await type('mine')
+    await click(tabs()[0])
+    const panel = mine.closest<HTMLElement>('.sftp-panel')!
+    expect(panel.classList.contains('sftp-panel--hidden')).toBe(true)
+    expect(panel.inert || panel.hasAttribute('inert')).toBe(true)
+    await click(tabs()[1])
+    sessions = [{ id: 's1', name: 'zsh', state: 'running', status: 'running', createdAt: '', hostname: '' }]
+    await act(async () => { wailsEvents.get('daemon:recovered')!() })
+    await flush()
+    expect(tabs().map((t) => t.textContent)).toEqual(['zsh', 'shop', 'nginx.conf · edited'])
+    expect(texts()).toEqual([mine])
+    expect([mine.value, front().textContent]).toEqual(['mine', 'nginx.conf · edited'])
+  })
+
+  it('closes with what was typed on this Mac, and only then', async () => {
+    let problem = { code: 'failed', reason: 'the disk is full', name: '' }
+    const calls = await connected(undefined, {}, () => problem)
+    await open('nginx.conf')
+    await type('mine')
+    calls.length = 0
+    const close = () => click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
+    await close()
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine']])
+    await edits({ state: 'open', unsafe: 'the disk is full' })
+    expect(area().value).toBe('mine')
+    expect(state()).toBe('Edited')
+    expect(shown().querySelector('.banner__message')!.textContent).toBe("Portty can't keep a safety copy on this Mac: the disk is full. Save soon.")
+    await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    expect([tabs().length, front().textContent]).toEqual([2, 'nginx.conf · edited'])
+
+    problem = OK
+    calls.length = 0
+    await close()
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine'], ['CloseSFTPEdit', 'e1', true]])
+    expect(tabs()).toHaveLength(1)
+    expect(document.activeElement!.getAttribute('role')).toBe('listbox')
+  })
+
+  it('belongs to the SFTP tab it was opened in, also when it is asked for from another', async () => {
+    let id = 'e1'
+    let owner = 'sftp-1'
+    let text = TEXT
+    const calls = await connected(() => opened({ id, tab: owner }, text))
+    await open('nginx.conf')
+    await type('mine')
+    await openTab('sftp-2', true)
+    expect(front().textContent).toBe('shop 2')
+    calls.length = 0
+    await open('nginx.conf')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'nginx.conf · edited', 'shop 2'])
+    expect([front().textContent, area().value]).toEqual(['nginx.conf · edited', 'mine'])
+
+    await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    expect(calls).toEqual([['OpenSFTPFile', 'sftp-2', 2, 5, 'open'], ['DraftSFTPEdit', 'e1', 'mine'], ['CloseSFTPEdit', 'e1', true], ['CloseSFTPTab', 'sftp-1']])
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop 2'])
+    expect(front().textContent).toBe('shop 2')
+
+    ;[id, owner, text] = ['e2', 'sftp-2', 'new']
+    await open('nginx.conf')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop 2', 'nginx.conf'])
+    expect(area().value).toBe('new')
+    expect(front().getAttribute('aria-label')).toBe('nginx.conf, editing on shop 2')
+  })
+})
+
+describe('App: a browser', () => {
+  it('has no editor, and hears of no edit', async () => {
+    window.history.pushState({}, '', '/app/?session=s1&cap=tok')
+    const called: string[] = []
+    await mountApp(Object.fromEntries(['SFTPEdits', 'DraftSFTPEdit', 'SaveSFTPEdit', 'CloseSFTPEdit', 'OpenSFTPFile'].map((k) => [k, () => { called.push(k); return null }])))
+    expect([...wailsEvents.keys()]).not.toContain('edits:state')
+    expect(called).toEqual([])
+    expect(texts()).toHaveLength(0)
   })
 })

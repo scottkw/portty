@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"io"
 	"path"
+	"strings"
 	"sync/atomic"
 
 	"github.com/scottkw/portty/internal/previewfile"
@@ -32,6 +33,8 @@ type Opened struct {
 	Key  string `json:"key"`
 	Size int64  `json:"size"` // also of a file that is too large
 	Data []byte `json:"data"` // nil for text
+	Edit *Edit  `json:"edit"` // for text; the one that is open already, if there is one
+	Text string `json:"text"` // for the editor: with LF alone, and no mark
 	// Problem is one of failed, too_large, text_too_large, not_utf8, mixed_lines, long_line,
 	// not_viewable, too_many_pixels, not_a_file and cancelled.
 	Problem Problem `json:"problem"`
@@ -52,7 +55,9 @@ type opening struct {
 
 // Open reads a file of the server's pane into memory; it is never on this Mac's disk. A link
 // gives the file it leads to. Another Open, StopOpening and closing the tab end it with "cancelled".
-func (t *Tab) Open(folder, item int) Opened {
+// how is open, or edit for the text of a file that open shows as something else. Text becomes an
+// edit, and that is on this Mac's disk.
+func (t *Tab) Open(folder, item int, how string) Opened {
 	o := t.beginOpening()
 	defer t.endOpening(o)
 	p, f := t.kept(Server, folder)
@@ -70,16 +75,31 @@ func (t *Tab) Open(folder, item int) Opened {
 		it.size = 0 // a link's own
 	}
 	t.showOpening(o, it.name, it.size)
-	done := make(chan Opened, 1) // a call can hang until the link ends
-	go func() { done <- t.read(o, p.side.(remote), f.path, it.name) }()
+	type answer struct {
+		Opened
+		text *textFile
+	}
+	done := make(chan answer, 1) // a call can hang until the link ends
+	go func() {
+		opened, text := t.read(o, p.side.(remote), f.path, it.name, how == "edit")
+		done <- answer{opened, text}
+	}()
+	var a answer
 	select {
 	case <-o.ctx.Done():
-	case opened := <-done:
-		if o.ctx.Err() == nil {
-			return opened
-		}
+	case a = <-done:
 	}
-	return Opened{Problem: named("cancelled", it.name)}
+	if o.ctx.Err() != nil {
+		return Opened{Problem: named("cancelled", it.name)}
+	}
+	if a.text != nil { // only now: an opening that was given up leaves no edit
+		opened, err := t.begin(*a.text, a.Key)
+		if err != nil {
+			return Opened{Problem: failed(err, it.name)}
+		}
+		return opened
+	}
+	return a.Opened
 }
 
 // StopOpening ends the opening that is under way, if there is one.
@@ -130,8 +150,9 @@ func (t *Tab) showOpening(o *opening, name string, size int64) {
 	t.watch()
 }
 
-func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
-	no := func(p Problem) Opened { return Opened{Problem: p} }
+// read is a file for the page, or what of it begin needs. asText: whatever else it could be.
+func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Opened, *textFile) {
+	no := func(p Problem) (Opened, *textFile) { return Opened{Problem: p}, nil }
 	in := serverPlace{remote: server, dir: dir}
 	was, err := in.lstat(name)
 	if err != nil {
@@ -140,18 +161,26 @@ func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
 	if !was.replaceable() { // no file, and no link to one: a pipe isn't even opened
 		return no(named("not_a_file", name))
 	}
-	tooLarge := func(code string, size int64) Opened { return Opened{Size: size, Problem: named(code, name)} }
+	tooLarge := func(code string, size int64) (Opened, *textFile) {
+		return Opened{Size: size, Problem: named(code, name)}, nil
+	}
 	if was.size > maxOpen {
 		return tooLarge("too_large", was.size)
 	}
 	t.showOpening(o, name, was.size)
-	at, as := in.follow(name, was)
-	real, err := server.client.RealPath(at.(serverPlace).at(as)) // a folder above it can be a link too
-	if err == nil && !path.IsAbs(real) {
-		err = errAnswer
-	}
+	real, err := in.realOf(name, was)
 	if err != nil {
-		return no(failed(said(err), name))
+		return no(failed(err, name))
+	}
+	sum := sha256.Sum256([]byte(server.identity + "\x00" + real))
+	key := hex.EncodeToString(sum[:16])
+	if asText || !markdownName(real) { // Markdown has a preview too
+		t.tabs.edits.mu.Lock()
+		opened, ok := t.tabs.opened(key)
+		t.tabs.edits.mu.Unlock()
+		if ok {
+			return opened, nil
+		}
 	}
 	file, err := server.open(real)
 	if err != nil {
@@ -170,7 +199,7 @@ func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
 	n, err := file.ReadAt(data, 0) // asks again until it is full
 	data = data[:n]
 	if err == nil { // there can be more
-		if kind, _ := kindOf(path.Base(real), data); kind == "text" && bytes.IndexByte(data, 0) >= 0 {
+		if kind, _ := kindOf(path.Base(real), data); (asText || kind == "text") && bytes.IndexByte(data, 0) >= 0 {
 			return no(named("not_viewable", name))
 		}
 		// What arrives counts, not the size it says: a file of /proc says 0, a liar anything.
@@ -186,6 +215,9 @@ func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
 	}
 
 	kind, mime := kindOf(path.Base(real), data)
+	if asText {
+		kind = "text"
+	}
 	switch kind {
 	case "image":
 		n, ok := pixels(mime, data)
@@ -196,17 +228,32 @@ func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
 			return no(named("too_many_pixels", name))
 		}
 	case "text":
-		if _, _, code := readText(data); code != "" {
+		_, form, code := readText(data)
+		if code != "" {
 			return tooLarge(code, int64(len(data)))
 		}
+		return Opened{Key: key}, &textFile{server: server, full: in.at(name), real: real, mode: bits(info.Mode()), data: data, form: form}
 	}
-	key := sha256.Sum256([]byte(server.identity + "\x00" + real))
-	opened := Opened{Kind: kind, MIME: mime, Key: hex.EncodeToString(key[:16]), Size: int64(len(data))}
+	opened := Opened{Kind: kind, MIME: mime, Key: key, Size: int64(len(data)), Data: data}
 	opened.Name, _ = shown(name)
-	if kind != "text" {
-		opened.Data = data
+	return opened, nil
+}
+
+// realOf is the full path of the file that name is or leads to, without links: a folder above it can
+// be one too. was is what lstat said of name.
+func (p serverPlace) realOf(name string, was seen) (string, error) {
+	at, as := p.follow(name, was)
+	real, err := p.client.RealPath(at.(serverPlace).at(as))
+	if err == nil && !path.IsAbs(real) {
+		err = errAnswer
 	}
-	return opened
+	return real, said(err)
+}
+
+// markdownName reports whether a file can be Markdown, as previewfile.MIME tells by its name.
+func markdownName(full string) bool {
+	ext := strings.ToLower(path.Ext(full))
+	return ext == ".md" || ext == ".markdown"
 }
 
 // kindOf is how a file is opened; name is its own, not a link's. Text is whatever is nothing else,

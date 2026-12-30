@@ -29,6 +29,7 @@ import {
   SFTPSaveQuestion,
   AnswerSFTPSave,
   AnswerSFTPConflict,
+  CloseSFTPEdit,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -61,7 +62,7 @@ import {
   AnswerSSHSave,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SSHQuestion } from './wailsjs/go/main/App'
+import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SFTPEdit, SSHQuestion } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -88,6 +89,7 @@ import { DesktopTab } from './components/DesktopTab'
 import { type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
 import { MoveDialog } from './components/MoveDialog'
 import { PermissionsDialog } from './components/PermissionsDialog'
+import { RemoteEditor } from './components/RemoteEditor'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
@@ -121,17 +123,17 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
   return at === -1 ? [...prev, tab] : [...prev.slice(0, at + 1), tab, ...prev.slice(at + 1)]
 }
 
-/** An SFTP tab isn't a session, and neither is a preview from one: when the daemon's sessions are read anew they stay, and stay in front. */
+/** An SFTP tab isn't a session, and neither is a preview or an editor from one: when the daemon's sessions are read anew they stay, and stay in front. */
 const isSFTP = (t: Tab) => t.type === 'sftp' || ofServer(t)
 
 /** What p says, or otherwise when it fails or takes longer than ms: a lost answer holds no dialog up. */
 const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([p.catch(() => otherwise), new Promise<T>((r) => { setTimeout(() => r(otherwise), ms) })])
 
-/** Gives the keyboard to a tab's terminal, or to the active pane of an SFTP tab. */
+/** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text. */
 function focusTerminal(tabId: string): void {
   document.getElementById(`tabpanel-${tabId}`)
-    ?.querySelector<HTMLElement>('.xterm-helper-textarea, .sftp-pane--front [role="listbox"]')?.focus()
+    ?.querySelector<HTMLElement>('.xterm-helper-textarea, .sftp-pane--front [role="listbox"], .editor__text')?.focus()
 }
 
 /** Phase 29: one tab's question to save, and what became of the answer. */
@@ -281,6 +283,10 @@ function App(): React.ReactElement {
   const sftpOpeningRef = useRef(new Set<string>())
   // Phase 30: the connection of each SFTP tab, by its ID in Go.
   const [sftpStates, setSftpStates] = useState<Record<string, SFTPState>>({})
+  // Phase 31: the edits as Go told them last; by tab, an editor's state in a word, and what puts its text on this Mac.
+  const [edits, setEdits] = useState<SFTPEdit[]>([])
+  const [editWords, setEditWords] = useState<Record<string, string>>({})
+  const editKeepsRef = useRef<Record<string, () => Promise<boolean>>>({})
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
@@ -750,7 +756,7 @@ function App(): React.ReactElement {
     const host = tab?.type === 'web-session' && tab.peerHost ? peerSnapshotHost(tab) : undefined
     if (tab && host) dropPeerSnapshot(host, tab.sessionId)
     // Phase 11: closing a preview releases its URL; closing the active one returns to its session's tab.
-    const owner = tab?.type === 'preview' && tabsRef.current.some((t) => t.id === tab.ownerTabId) ? tab.ownerTabId : undefined
+    const owner = (tab?.type === 'preview' || tab?.edit) && tabsRef.current.some((t) => t.id === tab.ownerTabId) ? tab.ownerTabId : undefined
     if (tab?.type === 'preview') previewStore.close(id)
     setTabs((prev) => {
       // Right neighbour, else left, else the empty state (TERM-03).
@@ -768,6 +774,17 @@ function App(): React.ReactElement {
   // Keep the ref in sync so the session:exit event handler ([] deps) always calls the latest version
   removeTabStateRef.current = removeTabState
 
+  // Phase 31: an editor closes once its newest text is on this Mac; Go keeps it when the server hasn't got it.
+  // When it can't be kept, the tab stays and says so.
+  const closeEditor = useCallback(async (tab: Tab) => {
+    const keep = editKeepsRef.current[tab.id]
+    if (keep && !(await keep())) { setActiveId(tab.id); return false }
+    removeTabState(tab.id)
+    setEditWords((prev) => without(prev, tab.id))
+    void CloseSFTPEdit(tab.edit!.first.id, true)
+    return true
+  }, [removeTabState])
+
   // Takes an SFTP tab that Go closes off the page.
   const removeSFTPTab = useCallback((id: string, sftp: string) => {
     removeTabState(id)
@@ -776,22 +793,29 @@ function App(): React.ReactElement {
     setSftpAsk((prev) => (prev?.tab === sftp ? null : prev))
   }, [removeTabState])
 
+  // The editors of an SFTP tab go before it, and it stays when one of them has to.
+  const closeEditors = useCallback(async (id: string) => {
+    for (const t of tabsRef.current) if (t.edit && t.ownerTabId === id && !(await closeEditor(t))) return false
+    return true
+  }, [closeEditor])
   // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
   // running in the daemon and stays in the sidebar. An SFTP tab ends with it,
   // so with unfinished transfers it asks first.
   const closeTab = useCallback((id: string) => {
     const tab = tabsRef.current.find((t) => t.id === id)
+    if (tab?.edit) { void closeEditor(tab); return }
     if (!tab?.sftp) { removeTabState(id); return }
     const sftp = tab.sftp.id
     if (sftpClosingRef.current.has(id) || sftpCloseRef.current) return
     sftpClosingRef.current.add(id)
-    void within(2000, UnfinishedSFTPTransfers(sftp), sftpStatesRef.current[sftp]?.transfers.unfinished ?? 0).then((unfinished) => {
+    void within(2000, UnfinishedSFTPTransfers(sftp), sftpStatesRef.current[sftp]?.transfers.unfinished ?? 0).then(async (unfinished) => {
       if (!(unfinished > 0)) {
+        if (!(await closeEditors(id))) return
         removeSFTPTab(id, sftp)
         void CloseSFTPTab(sftp)
       } else if (!otherDialogRef.current) setSftpClose({ id, sftp, name: tab.name, unfinished })
     }).finally(() => sftpClosingRef.current.delete(id))
-  }, [removeTabState, removeSFTPTab])
+  }, [removeTabState, removeSFTPTab, closeEditor, closeEditors])
   closeTabRef.current = closeTab
 
   // Phase 11: a session view's preview events. A new preview opens its tab beside the session's tab.
@@ -817,16 +841,26 @@ function App(): React.ReactElement {
     }
   }, [previewStore])
 
-  // Phase 31: a file of a server, as a preview beside its SFTP tab. Only this window gets it: it takes no
+  // Phase 31: a text of a server, in an editor tab beside the SFTP tab that has the edit. One that is open comes to the front.
+  const showEditor = useCallback((from: string, first: SFTPEdit, text: string) => {
+    const id = `__edit__${first.id}`
+    const ownerTabId = tabsRef.current.find((t) => t.sftp?.id === first.tab)?.id ?? from
+    setTabs((prev) => insertPreviewTab(prev, { id, name: first.name, sessionId: id, type: 'editor', ownerTabId, edit: { first, text } }))
+    if (activeIdRef.current !== from) return
+    focusTerminalRef.current = id
+    setActiveId(id)
+  }, [])
+
+  // Phase 31: a file of a server, as a preview beside its SFTP tab, or as text to edit. Only this window gets it: it takes no
   // way that a share or another Mac is on. A newer opening of the same tab ends an older one.
   const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
-  const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number): Promise<SFTPFileProblem | null> => {
+  const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number, how: 'open' | 'edit'): Promise<SFTPFileProblem | null> => {
     const o = fileOpeningRef.current
     const id = o.of[ownerTabId] = ++o.last
-    const r = await OpenSFTPFile(sftp, folder, item)
+    const r = await OpenSFTPFile(sftp, folder, item, how)
     if (o.of[ownerTabId] !== id || !tabsRef.current.some((t) => t.id === ownerTabId)) return null
     if (r.problem.code) return { ...r.problem, size: r.size }
-    if (r.kind === 'text') return null // 31-03 brings its editor
+    if (r.kind === 'text' && r.edit) { showEditor(ownerTabId, r.edit, r.text); return null }
     // The type is the page's own, as for a terminal's preview.
     // Without SVG: one from a server can stop the whole window (31-RESULTS.md, fact image-bomb).
     const known = PREVIEW_MIMES.find(([mime, kind]) => mime === r.mime && kind !== 'svg')
@@ -842,7 +876,7 @@ function App(): React.ReactElement {
     handlePreview(owner, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
     if (old) setTabs((prev) => prev.map((t) => (t.id === old.tabId ? { ...t, name: r.name, previewKind: kind } : t)))
     return null
-  }, [handlePreview, previewStore])
+  }, [handlePreview, previewStore, showEditor])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
   useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])
@@ -1259,6 +1293,10 @@ function App(): React.ReactElement {
   }, [])
   useEffect(() => {
     if (mode === 'web') return
+    return EventsOn('edits:state', setEdits)
+  }, [])
+  useEffect(() => {
+    if (mode === 'web') return
     return EventsOn('sftp:save', (id: string) => {
       const tab = tabsRef.current.find((t) => t.sftp?.id === id)
       if (tab) void readSaveAsk(tab.id, tab.sessionId, false, null)
@@ -1591,7 +1629,7 @@ function App(): React.ReactElement {
   // Phase 11 (UI-SPEC "Viewer Connection Requirement"): while a preview is active, its
   // session's tab stays the session tab: its view stays mounted (hidden) and connected,
   // and the sidebar keeps its row selected.
-  const activePreview = tabs.find((t) => t.id === activeId && t.type === 'preview')
+  const activePreview = tabs.find((t) => t.id === activeId && (t.type === 'preview' || t.edit))
   const sessionTabId = activePreview?.ownerTabId ?? activeId
   const saveAsk = activeId !== null ? saveAsks[activeId] : undefined
   const saveTab = tabs.find((t) => t.id === activeId)
@@ -1660,7 +1698,7 @@ function App(): React.ReactElement {
         <TabBar
           tabs={tabs.map((t) => ({
             ...t, name: tabLabel(t, sessions), waiting: t.id !== activeId && !!t.sftp && !!(sftpStates[t.sftp.id]?.question || sftpStates[t.sftp.id]?.conflict || sftpStates[t.sftp.id]?.count),
-            sftp: t.sftp && sftpNow(t.sftp),
+            sftp: t.sftp && sftpNow(t.sftp), word: t.edit && editWords[t.id],
           }))}
           activeId={activeId}
           onSelect={setActiveId}
@@ -1948,7 +1986,7 @@ function App(): React.ReactElement {
         )}
         {relayPort != null && relayPort > 0 &&
           tabs.map((tab) => {
-            if (tab.type === 'web-session' || tab.type === 'preview' || tab.type === 'desktop' || tab.type === 'sftp') return null
+            if (tab.type === 'web-session' || tab.type === 'preview' || tab.type === 'desktop' || tab.type === 'sftp' || tab.type === 'editor') return null
             const isActive = tab.id === activeId
             return (
               <div
@@ -2024,8 +2062,30 @@ function App(): React.ReactElement {
               <ErrorBoundary label="sftp">
                 <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} asks={deleteFirst && !dialogOpen}
                   onDetails={(row, name, deleted) => setSftpDetails({ tab: id, row, name, deleted })}
-                  onOpenFile={(folder, item) => openSFTPFile(tab.id, id, folder, item)}
+                  onOpenFile={(folder, item, how) => openSFTPFile(tab.id, id, folder, item, how)}
                   onAsk={(m) => setSftpAsk((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
+              </ErrorBoundary>
+            </div>
+          )
+        })}
+        {/* Phase 31: an editor stays mounted behind other tabs, or its undo is gone. */}
+        {mode !== 'web' && tabs.map((tab) => {
+          if (!tab.edit) return null
+          const hidden = tab.id !== activeId
+          const { first, text } = tab.edit
+          return (
+            <div
+              key={tab.id}
+              id={`tabpanel-${tab.id}`}
+              role="tabpanel"
+              className={hidden ? 'sftp-panel sftp-panel--hidden' : 'sftp-panel'}
+              aria-hidden={hidden || undefined}
+              inert={hidden}
+            >
+              <ErrorBoundary label="editor">
+                <RemoteEditor edit={edits.find((e) => e.id === first.id) ?? first} text={text}
+                  onWord={(word) => setEditWords((prev) => ({ ...prev, [tab.id]: word }))}
+                  onKeep={(keep) => { if (keep) editKeepsRef.current[tab.id] = keep; else delete editKeepsRef.current[tab.id] }} />
               </ErrorBoundary>
             </div>
           )
@@ -2124,6 +2184,7 @@ function App(): React.ReactElement {
         destructive
         onConfirm={async () => {
           const { id, sftp } = sftpClose!
+          if (!(await closeEditors(id))) { setSftpClose(null); return }
           await within(6000, CloseSFTPTab(sftp), undefined) // Go takes at most 4 s
           removeSFTPTab(id, sftp)
           setSftpClose(null)

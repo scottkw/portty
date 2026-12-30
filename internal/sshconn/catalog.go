@@ -249,7 +249,7 @@ func (c *Catalog) change(edit func(map[string]record) bool, first ...func() erro
 	if err != nil {
 		return err
 	}
-	return replaceFile(c.path, append(b, '\n'), first...)
+	return ReplaceFile(c.path, append(b, '\n'), first...)
 }
 
 // read returns the whole file: its top-level fields and its records.
@@ -402,10 +402,10 @@ func raw(v any) json.RawMessage {
 	return b
 }
 
-// replaceFile writes a 0600 temp file beside path, syncs it and renames it
+// ReplaceFile writes a 0600 temp file beside path, syncs it and renames it
 // over path, so a crash leaves the old file or the new, never half of one. first
 // runs before the rename; its error keeps the old file.
-func replaceFile(path string, b []byte, first ...func() error) error {
+func ReplaceFile(path string, b []byte, first ...func() error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err

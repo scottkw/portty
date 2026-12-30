@@ -37,6 +37,8 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 		a.sftp.Connections = configDir()
 		a.sftp.Emit = func(s sftptab.State) { a.emitEvent("sftp:state", s) }
 		a.sftp.Service = func(tab string) sshconn.Service { return sftpService{a, tab} }
+		a.sftp.EditsDir = editsDir()
+		a.sftp.EmitEdits = func(all []sftptab.Edit) { a.emitEvent("edits:state", all) }
 	})
 	return &a.sftp
 }
@@ -393,13 +395,14 @@ func (a *App) DeleteSFTPItems(tab string, count int) sftptab.Problem {
 }
 
 // OpenSFTPFile reads a file of the server's pane for the page to show. Nothing of a server gets
-// there while the window could be led to a stranger's page, which could call all of this.
-func (a *App) OpenSFTPFile(tab string, folder, item int) sftptab.Opened {
+// there while the window could be led to a stranger's page, which could call all of this. how is
+// open, or edit for the text of a file that has a preview.
+func (a *App) OpenSFTPFile(tab string, folder, item int, how string) sftptab.Opened {
 	if !navigationGuarded.Load() {
 		return sftptab.Opened{Problem: sftptab.Problem{Code: "failed", Reason: "Portty's window isn't protected. Restart Portty"}}
 	}
 	if t := a.sftpTabs().Get(tab); t != nil {
-		return t.Open(folder, item)
+		return t.Open(folder, item, how)
 	}
 	return sftptab.Opened{Problem: sftptab.Problem{Code: "cancelled"}}
 }

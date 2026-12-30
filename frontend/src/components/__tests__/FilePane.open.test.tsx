@@ -87,7 +87,7 @@ describe('FilePane: Open', () => {
   ])('opens a file with %s, once, and it stays selected', async (_how, open) => {
     await show()
     await open()
-    expect(asked()).toEqual([[20, 13]])
+    expect(asked()).toEqual([[20, 13, 'open']])
     expect(chosen()).toEqual(['notes.txt'])
     expect(message()).toBeNull()
   })
@@ -101,7 +101,7 @@ describe('FilePane: Open', () => {
     }
     expect(asked()).toEqual([])
     await doubleClick(row('latest'))
-    expect(asked()).toEqual([[20, 2]])
+    expect(asked()).toEqual([[20, 2, 'open']])
   })
 
   it('does nothing for several, for a held key, in this Mac’s pane and without a link', async () => {
@@ -131,8 +131,10 @@ describe('FilePane: Open', () => {
       return is
     }
     for (const name of ['photos.png', 'latest', 'pipe', 'cat.png', 'drawing.svg', 'notes.txt']) expect(await first(row(name))).toEqual(['Open', '⌘O'])
-    expect((await menuOf(row('notes.txt'))).map(label)).not.toContain('Edit') // it comes with the editor
-    await press('Escape')
+    for (const [name, has] of [['notes.txt', false], ['drawing.svg', false], ['cat.png', false], ['README.md', true]] as const) {
+      expect([name, (await menuOf(row(name))).map(label).includes('Edit')]).toEqual([name, has]) // only what Open shows as something else
+      await press('Escape')
+    }
     expect(await first(row('cat.png', 'mac'))).toEqual(['Upload', undefined])
     await click(row('cat.png'))
     await click(row('notes.txt'), cmd)
@@ -147,7 +149,7 @@ describe('FilePane: Space', () => {
     for (const { id, name } of ITEMS) {
       await click(row(name))
       expect([name, await press(' ')]).toEqual([name, true]) // it never scrolls
-      expect([name, asked()]).toEqual([name, [4, 5, 6, 7, 8, 9, 10, 11, 15].includes(id) ? [[20, id]] : []])
+      expect([name, asked()]).toEqual([name, [4, 5, 6, 7, 8, 9, 10, 11, 15].includes(id) ? [[20, id, 'open']] : []])
     }
     await click(row('cat.png'))
     for (const mods of [{ repeat: true }, { shiftKey: true }, { altKey: true }]) expect(await press(' ', mods)).toBe(true)
@@ -165,7 +167,7 @@ describe('FilePane: Space', () => {
       expect(asked()).toEqual([])
       vi.advanceTimersByTime(1000)
       await press(' ')
-      expect(asked()).toEqual([[20, 16]])
+      expect(asked()).toEqual([[20, 16, 'open']])
     } finally {
       ITEMS.pop()
     }
@@ -202,7 +204,7 @@ describe('FilePane: why a file didn’t open', () => {
     openFile.mockResolvedValue(no('not_a_file', { name }))
     await show()
     await doubleClick(row('pipe'))
-    expect(asked()).toEqual([[20, 3]])
+    expect(asked()).toEqual([[20, 3, 'open']])
     expect(message()).toBe(`“${name}” isn't a regular file, so Portty can't open it.`)
     expect(box.querySelector('img')).toBeNull()
   })

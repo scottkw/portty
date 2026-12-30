@@ -365,11 +365,49 @@ export interface SFTPOpened {
   size: number
   /** Base64; null with a problem, and for text. */
   data: string | null
+  /** For text; the one that is open already, if there is one. */
+  edit: SFTPEdit | null
+  /** For the editor: with LF alone. */
+  text: string
   problem: SFTPProblem // failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, cancelled
 }
-export function OpenSFTPFile(tab: string, folder: number, item: number): Promise<SFTPOpened>
+/** how: edit gives the text of a file that open shows as something else. */
+export function OpenSFTPFile(tab: string, folder: number, item: number, how: 'open' | 'edit'): Promise<SFTPOpened>
 /** Ends the OpenSFTPFile of a tab that is under way, with "cancelled". */
 export function StopOpeningSFTPFile(tab: string): Promise<void>
+/** A text file of a server that is being edited. The event edits:state brings all of them with every change. */
+export interface SFTPEdit {
+  id: string
+  /** As SFTPOpened.key. */
+  key: string
+  conn: string
+  /** The SFTP tab it was opened in; '' once it is closed. */
+  tab: string
+  name: string
+  path: string
+  server: string
+  /** '' for the built-in editor. */
+  app: string
+  state: string // open, edited, uploading, waiting, failed, kept, opening
+  /** failed: why, as the end of a sentence. */
+  reason: string
+  /** Why the newest text couldn't be kept on this Mac; '' when it was. */
+  unsafe: string
+  readOnly: boolean
+  cut: boolean
+  size: number
+  got: number
+  /** Unix milliseconds, 0 for never. */
+  edited: number
+  saved: number
+}
+export function SFTPEdits(): Promise<SFTPEdit[]>
+/** Keeps the newest text on this Mac. A problem: it isn't kept. */
+export function DraftSFTPEdit(id: string, text: string): Promise<SFTPProblem>
+/** The same, and then puts it on the server; what becomes of that is in the edit's state. A problem: nothing is sent. */
+export function SaveSFTPEdit(id: string, text: string): Promise<SFTPProblem>
+/** Closes the editor. keep: what the server hasn't got stays on this Mac. */
+export function CloseSFTPEdit(id: string, keep: boolean): Promise<void>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */

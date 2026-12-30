@@ -46,7 +46,7 @@ const OK = { code: '', reason: '', name: '' }
 const PNG = '\x89PNG\r\n\x1a\n\x00\xff'
 const KEY = 'a'.repeat(32)
 const opened = (o: Partial<SFTPOpened> = {}): SFTPOpened =>
-  ({ kind: 'image', name: 'cat.png', mime: 'image/png', key: KEY, size: PNG.length, data: btoa(PNG), problem: OK, ...o })
+  ({ kind: 'image', name: 'cat.png', mime: 'image/png', key: KEY, size: PNG.length, data: btoa(PNG), edit: null, text: '', problem: OK, ...o })
 const refused = (code: string, more: Partial<SFTPOpened> = {}): SFTPOpened =>
   opened({ kind: '', name: '', mime: '', key: '', size: 0, data: null, problem: { code, reason: '', name: 'cat.png' }, ...more })
 
@@ -116,7 +116,7 @@ describe('App: a picture on the server', () => {
     const { asked } = await connected()
     await open('cat.png')
 
-    expect(asked).toEqual([['sftp-1', 2, 5]])
+    expect(asked).toEqual([['sftp-1', 2, 5, 'open']])
     expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'cat.png'])
     expect(front()).toBe('cat.png')
     expect(tabs()[1].getAttribute('aria-label')).toBe('cat.png, preview from shop')
@@ -146,7 +146,7 @@ describe('App: a picture on the server', () => {
   it('opens by a link once that has shown to lead to a file', async () => {
     const { asked } = await connected(() => opened({ name: 'latest.png' }))
     await open('latest.png')
-    expect(asked).toEqual([['sftp-1', 2, 6]])
+    expect(asked).toEqual([['sftp-1', 2, 6, 'open']])
     expect(front()).toBe('latest.png')
   })
 
@@ -238,14 +238,6 @@ describe('App: the other files of a server', () => {
     expect(front()).toBe('README.md')
     await shown('Grüße')
     expect(document.querySelector('.preview-markdown h1')!.textContent).toBe('Grüße')
-  })
-
-  it('opens nothing for text yet, and says nothing', async () => {
-    const { asked } = await connected(() => opened({ kind: 'text', name: 'notes.txt', mime: 'text/plain', data: null }))
-    await open('notes.txt')
-    expect(asked).toEqual([['sftp-1', 2, 10]])
-    expect(tabs()).toHaveLength(1)
-    expect(message()).toBeNull()
   })
 
   it('says why, with the size that Go counted, and opens no tab', async () => {

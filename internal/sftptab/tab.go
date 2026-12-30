@@ -95,6 +95,10 @@ type Tabs struct {
 	Emit        func(State) // told every change of a tab; set before the first use, must not call back
 	// Service is who a tab asks whether to save a sign-in; nil for nobody.
 	Service func(tab string) sshconn.Service
+	// EditsDir is where the edited files are kept; without it no text opens. EmitEdits is told every
+	// change of one, with all of them; it must not call back.
+	EditsDir  string
+	EmitEdits func([]Edit)
 
 	ticks <-chan time.Time // instead of a clock, in tests
 
@@ -106,6 +110,7 @@ type Tabs struct {
 	forgot map[string]bool // deleted connections, whose open tabs must not bring them back
 
 	taken taken
+	edits edits
 
 	installing bool // an update has begun: no transfer starts any more
 }
@@ -193,6 +198,7 @@ func (t *Tabs) end(tabs ...*Tab) {
 	last := time.Now().Add(EndWithin)
 	for _, tab := range tabs {
 		tab.stopTransfers()
+		t.closeEdits(tab)
 	}
 	first := time.Now().Add(closeWait)
 	for _, tab := range tabs {

@@ -420,7 +420,7 @@ func TestFilesOnPasteboard(t *testing.T) {
 // T-31-02: a picture of the server reaches the page only while the window can't be led away.
 func TestSFTP_OpenFile(t *testing.T) {
 	app, _ := sftpApp(t)
-	if res := app.OpenSFTPFile("nope", 1, 1); res.Problem.Code == "" || res.Data != nil {
+	if res := app.OpenSFTPFile("nope", 1, 1, "open"); res.Problem.Code == "" || res.Data != nil {
 		t.Errorf("an unknown tab: %+v", res)
 	}
 	serverHome, err := filepath.EvalSymlinks(t.TempDir())
@@ -448,7 +448,7 @@ func TestSFTP_OpenFile(t *testing.T) {
 	t.Cleanup(func() { navigationGuarded.Store(false) })
 	navigationGuarded.Store(false)
 	was := asked.Load()
-	res := app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID)
+	res := app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID, "open")
 	if res.Problem.Reason != "Portty's window isn't protected. Restart Portty" || res.Problem.Code != "failed" || res.Data != nil {
 		t.Errorf("without the navigation rule: %+v", res)
 	}
@@ -457,7 +457,7 @@ func TestSFTP_OpenFile(t *testing.T) {
 	}
 
 	navigationGuarded.Store(true)
-	res = app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID)
+	res = app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID, "open")
 	if res.Kind != "image" || !bytes.Equal(res.Data, picture) || res.Problem.Code != "" || asked.Load() == was {
 		t.Errorf("%+v", res)
 	}
@@ -474,7 +474,7 @@ func TestSFTP_OpenFile(t *testing.T) {
 	hold.Lock()
 	defer hold.Unlock()
 	got := make(chan sftptab.Opened)
-	go func() { got <- app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID) }()
+	go func() { got <- app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID, "open") }()
 	testutil.WaitFor(t, 10*time.Second, func() bool { return app.SFTPState(tab).Opening != nil }, "nothing is opening")
 	if page, err = json.Marshal(app.SFTPState(tab)); err != nil || !strings.Contains(string(page), `"opening":{"name":"cat.png","got":0,"size":45}`) {
 		t.Errorf("%s, %v", page, err)

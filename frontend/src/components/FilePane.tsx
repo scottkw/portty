@@ -32,6 +32,7 @@ const COLUMNS: { key: SortKey; label: string; className: string }[] = [
   { key: 'size', label: 'Size', className: 'sftp-col--size' },
 ]
 /** What Space opens: files named as something with a preview. What they are, only their content says. */
+const MARKDOWN = /\.(md|markdown)$/i // Open shows a preview, so these have Edit too
 const PREVIEWED = /\.(png|jpe?g|gif|webp|pdf|md|markdown)$/i
 const ODD_NAME = "This name has characters that can't be shown."
 
@@ -233,7 +234,7 @@ interface FilePaneProps {
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
   /** Opens a file, for the server's pane. Resolves to what went wrong, or null. */
-  onOpenFile?: (folder: number, item: number) => Promise<SFTPFileProblem | null>
+  onOpenFile?: (folder: number, item: number, how: 'open' | 'edit') => Promise<SFTPFileProblem | null>
   /** The file that is being opened. */
   coming?: SFTPState['opening']
   /** What a drag needs of this pane. */
@@ -497,10 +498,10 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     starting.current = false
   }
 
-  const openFile = async (item: SFTPItem, folder: SFTPFolder) => {
+  const openFile = async (item: SFTPItem, folder: SFTPFolder, how: 'open' | 'edit') => {
     if (!onOpenFile) return
     setMessage(null)
-    const problem = await onOpenFile(folder.id, item.id).catch((err) => ({ ...failure(err).problem, size: 0 }))
+    const problem = await onOpenFile(folder.id, item.id, how).catch((err) => ({ ...failure(err).problem, size: 0 }))
     if (!problem || problem.code === 'cancelled') return
     const text = fileProblem(problem, problem.name || item.name)
     if (problem.code === 'failed') cutOff.current = text
@@ -514,14 +515,14 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS)
     return () => clearTimeout(timer)
   }, [coming?.name])
-  const openItem = async (item: SFTPItem | undefined) => {
+  const openItem = async (item: SFTPItem | undefined, how: 'open' | 'edit' = 'open') => {
     if (!folder || !item) return
-    if (item.kind === 'file' || item.kind === 'other') return openFile(item, folder)
+    if (item.kind === 'file' || item.kind === 'other') return openFile(item, folder, how)
     if (item.kind !== 'folder' && item.kind !== 'link') return
     const inside = `${folder.path === '/' ? '' : folder.path}/${item.name}`
     const found = await go({ item: item.id, folder: folder.id }, { heading: item.kind === 'folder' ? inside : undefined, name: item.name })
     // A link to a file only selects itself.
-    if (found?.id === folder.id && found.select === item.id) await openFile(item, found)
+    if (found?.id === folder.id && found.select === item.id) await openFile(item, found, how)
   }
   const atTop = folder?.path === '/'
   const up = () => {
@@ -689,6 +690,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const [one] = items
     const menu: ContextMenuItem[] = items.length === 1 && (one.kind === 'folder' || one.kind === 'link' || onOpenFile)
       ? [{ label: 'Open', hint: '⌘O', onSelect: () => openItem(one) }] : []
+    if (items.length === 1 && onOpenFile && one.kind !== 'folder' && MARKDOWN.test(one.name)) menu.push({ label: 'Edit', onSelect: () => openItem(one, 'edit') })
     if (items.some((i) => i.kind !== 'link')) {
       menu.push({
         label: items.length === 1 ? copyWord : `${copyWord} ${items.length.toLocaleString()} Items`,

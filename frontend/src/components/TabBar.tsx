@@ -7,6 +7,7 @@ import {
   ComputerDesktopIcon,
   FolderIcon,
   GlobeAltIcon,
+  PencilSquareIcon,
   PhotoIcon,
   PlusIcon,
   SignalIcon,
@@ -18,14 +19,18 @@ import { peerTabParts } from '../lib/tabs'
 import { ContextMenu, isMenuKey, type ContextMenuItem } from './ContextMenu'
 import { InlineSessionName } from './InlineSessionName'
 import type { PreviewKind } from '../lib/previewAssembler'
+import type { SFTPEdit } from '../wailsjs/go/main/App'
 
 export interface Tab {
   id: string
   name: string
   sessionId: string
-  type?: 'terminal' | 'web-session' | 'preview' | 'desktop' | 'sftp'
+  type?: 'terminal' | 'web-session' | 'preview' | 'desktop' | 'sftp' | 'editor'
   /** Phase 30: an SFTP tab: its ID in the app's Go part, the server, and the Connections row it was opened from. */
   sftp?: { id: string; server: string; port?: number; rowKey: string }
+  /** Phase 31: an editor tab: the edit as it was when it opened, its text then, and its state in a word. */
+  edit?: { first: SFTPEdit; text: string }
+  word?: string
   /** Phase 30: its sign-in has a question, and it isn't in front. */
   waiting?: boolean
   /** Phase 168-03 (FIX-03) — per-tab remote peer origin for 'web-session' tabs
@@ -240,14 +245,14 @@ export function TabBar({
           // UI-SPEC "Anatomy": a preview names its session (live while that tab is open) and, for a peer, the Mac.
           const isPreview = tab.type === 'preview'
           const playing = tab.type === 'desktop' && playingTabIds?.has(tab.id) === true
-          const owner = isPreview ? tabs.find((t) => t.id === tab.ownerTabId) ?? tab.owner : undefined
+          const owner = isPreview || tab.edit ? tabs.find((t) => t.id === tab.ownerTabId) ?? tab.owner : undefined
           const ownerPeer = owner ? peerTabParts(owner) : null
           const ownerSession = ownerPeer?.session ?? owner?.name ?? ''
           return (
           <div
             key={tab.id}
             className={`tab${active ? ' tab--active' : ''}`}
-            title={isPreview ? `${tab.name} — ${ownerPeer ? `${ownerSession} · ${ownerPeer.host}` : ownerSession}` : tab.sftp ? `${tab.name}: SFTP on ${tab.sftp.server}` : label}
+            title={isPreview ? `${tab.name} — ${ownerPeer ? `${ownerSession} · ${ownerPeer.host}` : ownerSession}` : tab.sftp ? `${tab.name}: SFTP on ${tab.sftp.server}` : tab.edit ? `${tab.name}, ${tab.edit.first.path} on ${tab.edit.first.server}` : label}
           >
             {editingId === tab.id ? (
               <InlineSessionName
@@ -265,7 +270,7 @@ export function TabBar({
                 className="tab__label"
                 aria-selected={active}
                 aria-controls={`tabpanel-${tab.id}`}
-                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? `${label}${tab.waiting ? ', waiting for an answer' : ''}` : undefined}
+                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? `${label}${tab.waiting ? ', waiting for an answer' : ''}` : tab.edit ? `${tab.name}, editing on ${ownerSession}${tab.word ? `, ${tab.word}` : ''}` : undefined}
                 tabIndex={active ? 0 : -1}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(e) => {
@@ -287,12 +292,14 @@ export function TabBar({
                   : <GlobeAltIcon className="tab__remote-icon" aria-hidden="true" />)}
                 {isPreview && <PreviewIcon kind={tab.previewKind} />}
                 {tab.sftp && <FolderIcon className="tab__remote-icon" aria-hidden="true" />}
+                {tab.edit && <PencilSquareIcon className="tab__remote-icon" aria-hidden="true" />}
                 <span
                   className="tab__name"
                   onDoubleClick={webMode || !isLocal(tab) ? undefined : () => setEditingId(tab.id)}
                 >
                   {peer ? <>{peer.session}<span className="tab__host"> · {peer.host}</span></> : tab.name}
                   {tab.waiting && <span className="tab__host"> · waiting</span>}
+                  {tab.word && <span className="tab__host"> · {tab.word}</span>}
                 </span>
                 {playing && <SpeakerWaveIcon className="tab__sound" aria-hidden="true" />}
                 {peer && tab.peerHost && <PeerDot hostname={tab.peerHost} />}

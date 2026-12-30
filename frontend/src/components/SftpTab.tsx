@@ -26,7 +26,7 @@ interface SftpTabProps {
   /** Asks where to move items of a pane, or for their permissions; null takes the question back. */
   onAsk: (q: PaneQuestion | null) => void
   /** Opens a file of the server beside this tab. Resolves to what went wrong, or null. */
-  onOpenFile: (folder: number, item: number) => Promise<SFTPFileProblem | null>
+  onOpenFile: (folder: number, item: number, how: 'open' | 'edit') => Promise<SFTPFileProblem | null>
   /** No other dialog comes before the question of a delete. */
   asks: boolean
 }

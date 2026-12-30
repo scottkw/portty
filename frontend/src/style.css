@@ -2175,6 +2175,53 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .sftp-panel--hidden {
   visibility: hidden;
 }
+/* --- Editor tab (Portty 31, 31-UI-SPEC section 4); it hides as an SFTP tab does --- */
+.editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.editor__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 4px 16px;
+  background: var(--color-toolbar);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+.editor__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor__state {
+  flex-shrink: 0;
+}
+.editor__bar .button {
+  flex-shrink: 0;
+}
+.editor__bar .button[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
+}
+.editor__text {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px 28px;
+  border: none;
+  outline: none; /* it fills the tab, and has the cursor */
+  resize: none;
+  background: var(--color-window);
+  color: var(--color-text);
+  font-family: var(--hub-font-mono);
+  font-size: 13px;
+  line-height: 18px;
+}
 .sftp-tab {
   display: flex;
   flex-direction: column;
