@@ -1,5 +1,5 @@
 Phase 32, plan 01, task 2, steps 1, 2 and 4. 2026-12-30. Paths shown with ~.
-Step 3 (the published v2.1.0 and its two permissions) was NOT run: no download was made.
+Step 3 (the published v2.1.0 and its two permissions) ran later the same day, in a new clone: see the end of this file.
 
 guest: portty-v210, a clone of portty-base, macOS 27.3. On 07:01:34, off 07:29:53 (this Mac's clock); then no running line in tart
 list. The clone was deleted afterwards, so that step 3 starts from a clean one.
@@ -45,3 +45,54 @@ gh secret list (repository): MACOS_CERTIFICATE and MACOS_CERTIFICATE_PWD of 2026
 notarytool history with the profile portty-notarize: exit 69. The reason was not read (its output is thrown away).
 The script on this Mac with Portty's real profile, a throwaway certificate and a gh that must not be called: refused as "isn't the certificate
 Portty's profile names", gh not called. The row it names expires in January 2028, as the owner's steps say.
+
+== step 3: the published v2.1.0 (2026-12-30) ==
+guest: portty-v210, a new clone of portty-base, macOS 27.3 (26C62), SIP enabled. This Mac's clock; the guest's is 6 hours ahead.
+  07:44:38 to 08:00:16  first clone, thrown away: `spctl --global-enable` left Gatekeeper at "App Store" only, and changing that needs a password.
+                        The DMG had been downloaded there too, same size and hash; it was not opened.
+  08:00:29 to 08:22:06  the clone that is kept: download, installation, permissions
+  08:22:25 to 08:26:29  the start with a window for the owner
+  08:26:37 to 08:34:28  restart: Portty from Finder, both pages opened again
+  49 minutes together. After the last one no running line in tart list, no `tart run`, image detached.
+
+download: Safari, the release page of v2.1.0, portty-v2.1.0-darwin-arm64.dmg. Safari asked "Do you want to allow downloads on “github.com”?": Allow.
+  size 10331628, SHA-256 f1318767fd9737ed6d535fc0ae7595b05be6bf08dd204a1b416d6062c3e95425: both as given by GitHub. Compared before it was opened.
+  com.apple.quarantine on the DMG: set by Safari.
+  DMG: Developer ID Application, team S2K7P43927, ticket stapled.
+    first clone, Gatekeeper at "App Store" only:  spctl "rejected", source=Notarized Developer ID
+    kept clone, Gatekeeper off as in the image:   spctl "accepted", source=Notarized Developer ID, override=security disabled
+installation: double-click on the DMG, double-click on Portty in it.
+  macOS: "“Portty” is an app downloaded from the Internet. Are you sure you want to open it?" "Apple checked it for malicious software and none was
+  detected." Buttons Open, Show Disk Image, Cancel. Clicked: Open.
+  Portty put itself into /Applications without a question (there was no older copy, so no Replace) and opened from there.
+  update.log: "open attempt 1 failed", 28 s later "installer: updated". The guest's disk is slow; about two minutes from Open to the window.
+  macOS: "“Portty” would like to access files in your Downloads folder." Allow, as the release notes say. The DMG went to the Trash.
+installed app: identifier app.portty.Portty, team S2K7P43927, hardened runtime, ticket stapled, signed 5 Dec 2026.
+  codesign --verify --deep --strict: exit 0. spctl: accepted, source=Notarized Developer ID, override=security disabled.
+  no com.apple.quarantine on /Applications/Portty.app.
+version: About Portty "Version 2.1.0"; --version v2.1.0; service v2.1.0, under launchd.
+first start: "No Open Sessions", a line "Tailscale isn't connected. Remote access and sharing are off until it is." No update was offered.
+  daemon.log: 19 lines "desktop permission probe failed: perm-probe: signal: killed" from the first minutes, none after the restart.
+
+permissions, v2.1.0: Portty, Settings…, Sharing, "Needs permission", Set Up Permissions…. Sheet "Set Up Desktop Sharing", both rows "Not granted".
+  Screen Recording, Open System Settings: page "Screen & System Audio Recording", both lists "No Items". + asks for the password at once:
+    "Privacy & Security is trying to modify your system settings. Enter your password to continue with Privacy & Security."
+    A name (already filled in), Password, Modify Settings, Cancel.   Cancel: nothing changed.
+  Accessibility, Open System Settings: page "System & App Protection Override", list empty. +, "Recently Requested", Portty.
+    "Choose Apps for “Portty” to Control": Override System Protections, Cancel, Choose Apps (blue). Clicked: Override System Protections.
+    "Your Mac will not be able to protect your data from “Portty”." Five warnings (phase 27 noted six), each with OK, which turns into Undo:
+      Read, Change, Delete, and Export All Your Data | View Hidden and Recently Deleted Photos | View History and Browse As You on Websites |
+      Control Your Mac, Apps, and Settings | Read and Monitor Everything
+    Then "Allow System & App Protection Override" can be clicked. It asks for the password:
+    "Allow “Portty” to override system protections so it can control your Mac and apps? Privacy & Security is trying to modify your system settings."
+    Same fields and buttons.   Cancel: the five confirmations stay; Cancel once more: the list is still empty.
+  Privacy & Security, Security, "Allow applications from": Anywhere. Choosing App Store & Known Developers asks for the password, words as at
+    Screen Recording.   Cancel: Anywhere again.
+  No password was typed. State at the end, asked of Portty's service: {"sr":false,"ax":false}. Gatekeeper: assessments disabled.
+NOT rehearsed: everything after a password.
+
+restart: the service runs by itself with v2.1.0. Portty opened from Finder without a question; its window wasn't there after a minute, and came with a
+  click on its icon in the menu bar. Notice "App Background Activity: Software from “Ken Scott” can run in the background." Portty is still under
+  "Recently Requested".
+start with a window: System Settings was in front in the guest, permissions read, 2 min 47 s from the command to "ready". The picture of that window
+  on this Mac was not seen: `screencapture` for it was refused by macOS and made it ask the user. Not tried again.
