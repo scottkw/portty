@@ -715,6 +715,18 @@ describe('TabBar: single-tab class (Portty 14-11)', () => {
   })
 })
 
+// Portty 31-09: a long name used to push the state out of the tab.
+describe('TabBar state of an SFTP or editor tab', () => {
+  it.each([[{ sftp: {}, waiting: true }, ' · waiting'], [{ sftp: {}, word: 'not uploaded' }, ' · not uploaded'], [{ edit: { first: {} }, word: 'not uploaded' }, ' · not uploaded']])('%j: the state is beside the name, so only the name is cut', (more, state) => {
+    const { container, root } = renderTabBarWithTabs({ tabs: [{ id: 'a', name: 'a-long-name.conf', sessionId: 'a', type: 'terminal', ...more } as never], activeId: 'a' })
+    const tab = container.querySelector('[role="tab"]')!
+    expect(tab.querySelector('.tab__name.tab__name--stated')!.textContent).toBe('a-long-name.conf')
+    expect(tab.lastElementChild!.outerHTML).toBe(`<span class="tab__host tab__state">${state}</span>`)
+    flushSync(() => root.unmount())
+    container.remove()
+  })
+})
+
 // Phase 21-04 (DVWR-01): the Desktop tab's entry chrome.
 describe('TabBar desktop tab (DVWR-01)', () => {
   it('a desktop tab renders Desktop · host with the desktop icon and a Close Desktop · host button', () => {

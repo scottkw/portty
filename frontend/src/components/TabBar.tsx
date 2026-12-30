@@ -295,13 +295,14 @@ export function TabBar({
                 {tab.sftp && <FolderIcon className="tab__remote-icon" aria-hidden="true" />}
                 {tab.edit && <PencilSquareIcon className="tab__remote-icon" aria-hidden="true" />}
                 <span
-                  className="tab__name"
+                  className={tab.waiting || tab.word ? 'tab__name tab__name--stated' : 'tab__name'}
                   onDoubleClick={webMode || !isLocal(tab) ? undefined : () => setEditingId(tab.id)}
                 >
                   {peer ? <>{peer.session}<span className="tab__host"> · {peer.host}</span></> : tab.name}
-                  {tab.waiting && <span className="tab__host"> · waiting</span>}
-                  {tab.word && <span className="tab__host"> · {tab.word}</span>}
                 </span>
+                {/* Beside the name, not in it: a long name is cut short before the state is. */}
+                {tab.waiting && <span className="tab__host tab__state"> · waiting</span>}
+                {tab.word && <span className="tab__host tab__state"> · {tab.word}</span>}
                 {playing && <SpeakerWaveIcon className="tab__sound" aria-hidden="true" />}
                 {peer && tab.peerHost && <PeerDot hostname={tab.peerHost} />}
                 {ownerPeer && owner?.peerHost && <PeerDot hostname={owner.peerHost} />}

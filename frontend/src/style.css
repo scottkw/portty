@@ -222,6 +222,17 @@ textarea {
   color: var(--color-text-secondary);
   font-weight: 400;
 }
+/* What an editor or SFTP tab waits for or hasn't done ("not uploaded"): it stays whole while the name can still be cut. */
+.tab__state {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab__name--stated {
+  flex-shrink: 1000;
+  min-width: 24px; /* a letter or two and the ellipsis */
+}
 /* A Desktop tab whose sound is on (23-08): 16 px, 8 px from the name and from the peer dot (4 px gap plus 4 px margin). */
 .tab__sound {
   width: 16px;
