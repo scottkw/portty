@@ -29,8 +29,9 @@ import (
 
 // The states of an edit.
 const (
-	EditOpen      = "open"   // as on the server
-	EditEdited    = "edited" // on this Mac, and not on the server
+	EditOpening   = "opening" // in a Mac app, which hasn't got it yet
+	EditOpen      = "open"    // as on the server
+	EditEdited    = "edited"  // on this Mac, and not on the server
 	EditUploading = "uploading"
 	EditWaiting   = "waiting" // for the answer to its question
 	EditFailed    = "failed"
@@ -42,12 +43,12 @@ type Edit struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`    // as Opened.Key
 	Conn   string `json:"conn"`   // the connection: id:{ID} or alias:{alias}
-	Tab    string `json:"tab"`    // the SFTP tab its editor belongs to; "" without an editor
+	Tab    string `json:"tab"`    // the SFTP tab its editor belongs to, or that watches its copy; "" for neither
 	Name   string `json:"name"`   // as shown, as Path and Server
 	Path   string `json:"path"`   // as it was opened, by a link too
 	Server string `json:"server"` // user@host, the host, or the alias
 	App    string `json:"app"`    // "" for the built-in editor
-	State  string `json:"state"`  // one of the states above, or opening
+	State  string `json:"state"`  // one of the states above
 	Reason string `json:"reason"` // failed: why, as the end of a sentence
 	Unsafe string `json:"unsafe"` // why the newest text couldn't be kept on this Mac, "" when it was
 	// Unreadable: kept, but Portty can't read it, and why, as the end of a sentence. Only its ID is known,
@@ -89,7 +90,8 @@ type record struct {
 	Path       []byte   `json:"path"` // as it was opened
 	Real       []byte   `json:"real"` // the file that led to
 	App        string   `json:"app"`
-	Opened     int64    `json:"opened"` // Unix milliseconds
+	Copy       []byte   `json:"copy,omitempty"` // in a Mac app: the name of its working copy
+	Opened     int64    `json:"opened"`         // Unix milliseconds
 	Edited     int64    `json:"edited"`
 	Mode       int      `json:"mode"` // when it was opened
 	CRLF       bool     `json:"crlf"`

@@ -100,8 +100,12 @@ type Tabs struct {
 	EditsDir  string
 	EmitEdits func([]Edit)
 	Downloads func() (string, error) // the user's Downloads folder; nil for none
+	// App is the Mac app for texts of servers, or why there is none: no_app or app_gone. OpenIn opens one file in it,
+	// and returns once macOS said how that went, which can take long.
+	App    func() (MacApp, Problem)
+	OpenIn func(app MacApp, file string) error
 
-	ticks <-chan time.Time // instead of a clock, in tests
+	ticks, looks <-chan time.Time // instead of clocks, in tests: for progress, and for the copies in Mac apps
 
 	// mu comes before a Tab's.
 	mu     sync.Mutex

@@ -37,8 +37,13 @@ type Opened struct {
 	Text string `json:"text"` // for the editor: with LF alone, and no mark
 	// Kept are the edits of this text that aren't on the server and have no editor: then nothing was opened.
 	Kept []Edit `json:"kept"`
+	App  string `json:"app"` // how app: what the app is called
+	// Other is what has the file already, with open_here (Portty's editor), edit_here (an edit of that one, which
+	// has no editor any more) and open_there (a Mac app, or an edit from one).
+	Other *Edit `json:"other"`
 	// Problem is one of failed, too_large, text_too_large, not_utf8, mixed_lines, long_line,
-	// not_viewable, too_many_pixels, not_a_file and cancelled.
+	// not_viewable, too_many_pixels, not_a_file, open_there and cancelled; how app: failed, too_large, not_a_file,
+	// not_text, read_only, bad_name, would_rewrite, no_app, app_gone, app_failed, cancelled and Other's.
 	Problem Problem `json:"problem"`
 }
 
@@ -60,7 +65,7 @@ type opening struct {
 // how is open, or edit for the text of a file that open shows as something else. Text becomes an
 // edit, and that is on this Mac's disk, unless the server doesn't let the user write to the file.
 func (t *Tab) Open(folder, item int, how string) Opened {
-	o := t.beginOpening()
+	o := t.beginOpening(t.ctx)
 	defer t.endOpening(o)
 	p, f := t.kept(Server, folder)
 	if p == nil {
@@ -121,12 +126,12 @@ func (t *Tab) stopOpening() {
 	t.set(func(s *State) { s.Opening = nil })
 }
 
-func (t *Tab) beginOpening() *opening {
+func (t *Tab) beginOpening(ctx context.Context) *opening {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.stopOpening()
 	o := &opening{}
-	o.ctx, o.stop = context.WithCancel(t.ctx)
+	o.ctx, o.stop = context.WithCancel(ctx)
 	t.opening = o
 	return o
 }

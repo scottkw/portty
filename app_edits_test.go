@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -441,5 +443,85 @@ func TestEnds_KeepEdits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// FILE-02, FILE-07: the page says which file of which folder of which tab, and that an app shall have it. Which app,
+// and where the copy is, is Go's alone.
+func TestSFTP_AppNeverFromThePage(t *testing.T) {
+	str, num := reflect.TypeFor[string](), reflect.TypeFor[int]()
+	for name, in := range map[string][]reflect.Type{"OpenSFTPFile": {str, num, num, str}, "StopSFTPEdit": {str}, "SFTPTextApp": {}} {
+		m, ok := reflect.TypeFor[*App]().MethodByName(name)
+		if !ok || m.Type.NumIn() != len(in)+1 {
+			t.Fatalf("%s: %v", name, m.Type)
+		}
+		for i, want := range in {
+			if m.Type.In(i+1) != want {
+				t.Errorf("%s takes a %v", name, m.Type.In(i+1))
+			}
+		}
+	}
+
+	oldApp, oldOpen := textAppFunc, openInAppFunc
+	t.Cleanup(func() { textAppFunc, openInAppFunc = oldApp, oldOpen })
+	var opened [][2]string
+	textAppFunc = func() (sftptab.MacApp, error) {
+		return sftptab.MacApp{Path: "/Applications/Some Editor.app", Name: "Some\u202e Editor\n", Bundle: "com.example.editor"}, nil
+	}
+	openInAppFunc = func(app, file string) error { opened = append(opened, [2]string{app, file}); return nil }
+	app, _ := sftpApp(t)
+	app.emitEventFunc = func(string, any) {}
+	tab, serverDir, _, _ := editing(t, app)
+	if got := app.SFTPTextApp(); got != "Some Editor" {
+		t.Errorf("%q", got)
+	}
+	file := filepath.Join(serverDir, "deploy.command")
+	if err := os.WriteFile(file, []byte("echo ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: serverDir}).Folder
+	item := folder.Items[slices.IndexFunc(folder.Items, func(i sftptab.Item) bool { return i.Name == "deploy.command" })].ID
+
+	for _, how := range []string{"/Applications/Evil.app", "com.evil", "App", "app /tmp/x"} { // none of them is an app
+		o := app.OpenSFTPFile(tab, folder.ID, item, how)
+		if o.Edit == nil || o.Edit.App != "" || len(opened) != 0 {
+			t.Errorf("%q: %+v, opened %q", how, o, opened)
+		}
+		app.CloseSFTPEdit(o.Edit.ID, false)
+	}
+	for _, wrong := range [][2]int{{folder.ID, 1 << 30}, {1 << 30, item}} {
+		if o := app.OpenSFTPFile(tab, wrong[0], wrong[1], "app"); o.Problem.Code == "" || o.Edit != nil {
+			t.Errorf("%v: %+v", wrong, o)
+		}
+	}
+	navigationGuarded.Store(false)
+	if o := app.OpenSFTPFile(tab, folder.ID, item, "app"); o.Problem.Code != "failed" || len(opened) != 0 {
+		t.Errorf("a window without its guard: %+v, opened %q", o, opened)
+	}
+	navigationGuarded.Store(true)
+	o := app.OpenSFTPFile(tab, folder.ID, item, "app")
+	if o.Problem.Code != "" || o.Edit == nil || o.Edit.App != "Some Editor" || o.App != "Some Editor" {
+		t.Fatalf("%+v", o)
+	}
+	copy := filepath.Join(editsDir(), o.Edit.ID, "copy", "deploy.command")
+	if !slices.Equal(opened, [][2]string{{"/Applications/Some Editor.app", copy}}) {
+		t.Errorf("opened %q", opened)
+	}
+	if b, err := json.Marshal(o); err != nil || strings.Contains(string(b), editsDir()) || strings.Contains(string(b), ".app") {
+		t.Errorf("the page gets %s, %v", b, err)
+	}
+	app.StopSFTPEdit("nope")
+
+	// A save in the app, all the way.
+	if err := os.WriteFile(copy, []byte("echo mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WaitFor(t, 20*time.Second, func() bool { b, _ := os.ReadFile(file); return string(b) == "echo mine\n" }, "not uploaded")
+	if info, err := os.Stat(file); err != nil || info.Mode() != 0o755 {
+		t.Errorf("%v, %v", info, err)
+	}
+	textAppFunc = func() (sftptab.MacApp, error) { return sftptab.MacApp{}, errors.New("none") }
+	if got := app.SFTPTextApp(); got != "" {
+		t.Errorf("%q", got)
 	}
 }

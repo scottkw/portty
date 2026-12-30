@@ -39,6 +39,19 @@ var downloadsDir = func() (string, error) {
 	return filepath.Join(home, "Downloads"), err
 }
 
+// The Mac's app for text files, and what opens a file in it. A test sets its own.
+var textAppFunc, openInAppFunc = findTextApp, openInApp
+
+func findTextApp() (sftptab.MacApp, error) { return sftptab.MacApp{}, nil }
+
+func textApp() (sftptab.MacApp, sftptab.Problem) { return sftptab.MacApp{}, sftptab.Problem{} }
+
+// SFTPTextApp is what the Mac's app for texts of servers is called, "" for none.
+func (a *App) SFTPTextApp() string { return "" }
+
+// StopSFTPEdit ends the wait for a Mac app that is opening the file of an edit.
+func (a *App) StopSFTPEdit(id string) {}
+
 // SFTPEdits are all edits, for a page that has just mounted.
 func (a *App) SFTPEdits() []sftptab.Edit { return a.sftpTabs().Edits() }
 
