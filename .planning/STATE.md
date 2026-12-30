@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 30
 current_phase_name: SFTP Browser and Transfers
 status: executing
-stopped_at: "Completed 30-07-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-29T22:28:41.468Z"
+stopped_at: "Completed 30-08-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-30T04:30:37.207Z"
 last_activity: 2026-12-29
-last_activity_desc: 30-07 done; Trash, counted delete on the server, permissions
-state_head: 70506040086f0e73d2024d535f5efe32a8b4a28e
+last_activity_desc: 30-08 done; signed builds in the VM, first half (M-267 to M-272)
+state_head: 6e75c3c8e2df79adba88f937476073f6fa79a9dd
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 27
-  completed_plans: 24
+  total_plans: 49
+  completed_plans: 25
   percent: 17
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 30 (SFTP Browser and Transfers) — EXECUTING
-Plan: 7 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
-Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-08 next
-Last activity: 2026-12-29 — 30-07 done: Trash, counted delete on the server, permissions
+Plan: 8 of 9 (from earlier phases still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28 and 29 wait for owner checks on the first v3.0 test build; plan 30-09 next
+Last activity: 2026-12-29 — 30-08 done: signed builds in the VM, first half (M-267 to M-272); open for the owner: exFAT on a Mac server, small files over a slow link, VoiceOver's place in a list
 
 Progress: [██░░░░░░░░] 17%
 
@@ -192,6 +192,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 30 P05 | 78min | 3 tasks | 26 files |
 | Phase 30 P06 | 85min | 3 tasks | 33 files |
 | Phase 30 P07 | 76min | 3 tasks | 34 files |
+| Phase 30 P08 | 298min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -488,6 +489,8 @@ Recent decisions affecting current work:
 - [Phase 30]: A delete on a server names the number of its question, takes the question once, and takes only what still has the kind it had; names the user or a transfer gave since are left alone (30-07)
 - [Phase 30]: The home folder on a server is found by real paths, and by name and look for disks that show a folder twice; when a real path can't be had nothing is deleted (30-07)
 - [Phase 30]: On the Mac there is no way to delete but the Trash, also not after the Trash refused (30-07)
+- [Phase 30]: New files onto an exFAT disk of a Mac server fail and stay so until the owner decides: macOS's sshd renames with a hard link, and the fix changes a write rule (30-08)
+- [Phase 30]: Measured at 50 ms per round trip: 1,000 small files take 493 s up and 547 s down, twice as long as scp; several at once are advised before the release. Deleting is as fast as sftp (30-08)
 
 ### Pending Todos
 
@@ -667,8 +670,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-29T22:28:40.587Z
-Stopped at: Completed 30-07-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-30T04:30:36.678Z
+Stopped at: Completed 30-08-PLAN.md (still open: 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
