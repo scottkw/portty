@@ -5,9 +5,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -94,10 +97,60 @@ func (a *App) SaveSFTPEditCopy(id string) sftptab.EditCopy {
 // DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there.
 func (a *App) DiscardSFTPEdit(id string) sftptab.Problem { return a.sftpTabs().DiscardEdit(id) }
 
+// SFTPEditCounts is what the page's question says before an SFTP tab, a connection or, with neither, the app goes.
+// unkept are the edits, by ID, whose newest text the page couldn't put on this Mac's disk, and why.
 func (a *App) SFTPEditCounts(tab, connection string, unkept map[string]string) sftptab.EditCounts {
 	return a.sftpTabs().CountEdits(tab, connection, unkept)
 }
 
-func (a *App) SFTPEditsKept(n int) {}
+// keepWait is how long an update waits for the page's newest texts. A page that doesn't answer costs at most what
+// was typed since the last safety copy, which is about a second.
+const keepWait = time.Second
 
-func editLines(c sftptab.EditCounts) []string { return nil }
+// keepEdits asks the page to put the newest text of every editor on this Mac's disk, and waits for that a little.
+func (a *App) keepEdits() {
+	if !slices.ContainsFunc(a.sftpTabs().Edits(), func(e sftptab.Edit) bool { return e.Tab != "" }) {
+		return
+	}
+	kept := make(chan struct{})
+	a.editsKeptMu.Lock()
+	a.editsKeptN++
+	n := a.editsKeptN
+	a.editsKept = kept
+	a.editsKeptMu.Unlock()
+	a.emitEvent("edits:keep", n)
+	select {
+	case <-kept:
+	case <-time.After(keepWait):
+	}
+}
+
+// SFTPEditsKept is the page's answer to the event edits:keep with this number.
+func (a *App) SFTPEditsKept(n int) {
+	a.editsKeptMu.Lock()
+	defer a.editsKeptMu.Unlock()
+	if n == a.editsKeptN && a.editsKept != nil {
+		close(a.editsKept)
+		a.editsKept = nil
+	}
+}
+
+// editLines is what an update's question says of edits. The page's own are in keptEdits.ts.
+func editLines(c sftptab.EditCounts) (lines []string) {
+	switch {
+	case c.Unsent == 1:
+		lines = append(lines, "1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it after the restart.")
+	case c.Unsent > 1:
+		lines = append(lines, fmt.Sprintf("%d files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.", c.Unsent))
+	}
+	switch {
+	case c.Unsafe == 1:
+		lines = append(lines, "1 edit can't be kept on this Mac: "+c.Reason+". It is lost if you go on.")
+	case c.Unsafe > 1:
+		lines = append(lines, fmt.Sprintf("%d edits can't be kept on this Mac: %s. They are lost if you go on.", c.Unsafe, c.Reason))
+	}
+	for _, name := range c.Writing {
+		lines = append(lines, "Portty is writing into “"+name+"” right now. If you go on, that file stays cut short until you upload again.")
+	}
+	return lines
+}

@@ -71,6 +71,7 @@ var (
 	errGrown       = errors.New("the file is now larger than 20 MB")
 	errNewer       = errors.New("it was made by a newer version of Portty")
 	errDamaged     = errors.New("what Portty noted about it is damaged")
+	errUpdating    = errors.New("Portty is about to restart for an update")
 )
 
 // What this Mac's disk can refuse, for tests.
@@ -133,12 +134,13 @@ type edit struct {
 	saved   []byte // what goes up: content as it was at the last Save, or when e was made
 	busy    bool   // an upload runs
 	again   bool   // Save was asked for since it began, or there is a new link
-	wanted  bool   // a Save, an answer or an Upload that wasn't carried out, for no other reason than that there was no link
+	wanted  bool   // a Save, an answer or an Upload that wasn't carried out, for no other reason than that there was no link, or an update
 	keep    bool   // what CloseEdit said, for the end of the upload
 	about   about  // what the open question is about
 	agreed  about  // what the next upload may replace, although the edit didn't begin with it
 	getting int    // the question to which the server's version is on its way
 	into    string // the file that the user agreed to write into; another one needs its own answer
+	writing bool   // and that is being written into: whatever ends the link now leaves it cut short
 }
 
 // turn puts e into a state, which ends its question. edits.mu is held.
@@ -587,18 +589,23 @@ func (t *Tab) uploadWanted() {
 	})
 }
 
-// uploads uploads e until nothing newer was saved.
+// uploads uploads e until nothing newer was saved, or an update has begun: then EndInstall goes on with it.
 func (t *Tab) uploads(e *edit) {
 	tabs := t.tabs
 	for more := true; more; {
+		tabs.mu.Lock()
+		installing := tabs.installing
+		tabs.mu.Unlock()
 		tabs.edits.mu.Lock()
 		e.again = false
 		content, agreed := e.saved, e.agreed
 		e.agreed = about{}
 		tabs.edits.mu.Unlock()
 
-		hash := hashOf(content)
-		err := t.send(e, content, hash, agreed)
+		hash, err := hashOf(content), errUpdating
+		if !installing {
+			err = t.send(e, content, hash, agreed)
+		}
 		if errors.Is(err, errChanged) { // between its two looks; a third one tells what is there now
 			err = t.send(e, content, hash, agreed)
 		}
@@ -621,7 +628,7 @@ func (t *Tab) uploads(e *edit) {
 			e.busy = false
 			var ask asks
 			asked := errors.As(err, &ask)
-			e.wanted = asked || errors.Is(err, errLost)
+			e.wanted = asked || errors.Is(err, errLost) || errors.Is(err, errUpdating)
 			switch {
 			case asked && t.state.Link == LinkUp:
 				tabs.ask(e, ask)
@@ -886,9 +893,14 @@ func (t *Tab) writeInto(e *edit, f there, src *os.File, cause string) error {
 		return err
 	}
 	edits.mu.Lock()
-	e.page.Cut = true
+	e.page.Cut, e.writing = true, true
 	t.tabs.tell()
 	edits.mu.Unlock()
+	defer func() {
+		edits.mu.Lock()
+		defer edits.mu.Unlock()
+		e.writing = false
+	}()
 	err := writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash, into: true}, nil)
 	var cut cutError
 	if err != nil && !was && !errors.As(err, &cut) { // it wasn't touched
@@ -923,7 +935,7 @@ func (t *Tabs) CloseEdit(id string, keep bool) {
 		t.edits.mu.Unlock()
 		return
 	}
-	e.keep, e.page.Tab = keep || e.busy, ""
+	e.keep, e.page.Tab, e.page.Unsafe = keep || e.busy, "", "" // a newer text goes with its editor
 	busy := e.busy
 	if busy {
 		t.tell()
@@ -946,7 +958,7 @@ func (t *Tabs) closeEdits(tab *Tab) {
 			continue
 		}
 		if e.page.Tab != "" {
-			e.keep, e.page.Tab = true, ""
+			e.keep, e.page.Tab, e.page.Unsafe = true, "", ""
 		}
 		if e.tab = nil; !e.busy {
 			e.wanted = false

@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -261,4 +262,54 @@ type EditCounts struct {
 	Reason  string   `json:"reason"`  // why, of the first
 }
 
-func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts { return EditCounts{} }
+// CountEdits counts what an SFTP tab takes with it, or what a connection or, with neither, the app has. Rows that
+// nobody is uploading lose nothing with their tab. unkept are the edits, by ID, whose newest text the page has but
+// couldn't put on the disk, and why.
+func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts {
+	t.load()
+	var of *Tab
+	if tab != "" {
+		if of = t.Get(tab); of == nil {
+			return EditCounts{Writing: []string{}, Cut: []string{}}
+		}
+	}
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	return t.countEdits(of, conn, unkept)
+}
+
+// countEdits is CountEdits; t.edits.mu is held.
+func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCounts {
+	c := EditCounts{Writing: []string{}, Cut: []string{}}
+	files, unkept := map[string]bool{}, maps.Clone(unkept)
+	for _, e := range t.edits.all {
+		why, lost := unkept[e.page.ID]
+		delete(unkept, e.page.ID)
+		if of != nil && e.tab != of || conn != "" && e.page.Conn != conn {
+			continue
+		}
+		switch {
+		case lost, e.page.Unsafe != "":
+			c.Unsafe++
+			c.Reason = cmp.Or(c.Reason, e.page.Unsafe, why)
+		case e.page.State == EditOpen:
+			continue
+		default:
+			files[cmp.Or(e.page.Key, e.page.ID)] = true // one file can have several
+		}
+		if e.writing {
+			c.Writing = append(c.Writing, e.page.Name)
+		} else if e.page.Cut {
+			c.Cut = append(c.Cut, e.page.Name)
+		}
+	}
+	c.Unsent = len(files)
+	for _, why := range unkept { // text of an edit that isn't there any more
+		c.Unsafe++
+		c.Reason = cmp.Or(c.Reason, why)
+	}
+	return c
+}
+
+// any reports whether there is something to say.
+func (c EditCounts) any() bool { return c.Unsent > 0 || c.Unsafe > 0 }

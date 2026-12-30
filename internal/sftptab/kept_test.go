@@ -836,6 +836,7 @@ func TestEditCounts(t *testing.T) { // it sets replaceFile
 	unkept = map[string]string{ids["full"]: "x", ids["typed"]: "it took too long", "nope": "Portty made a mistake"}
 	all, here = lost(3)
 	all.Unsent, here.Unsent = 4, 3
+	all.Reason, here.Reason = "it took too long", "it took too long" // of the first
 	count("the page has more", all, here)
 	unkept = nil
 

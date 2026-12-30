@@ -448,6 +448,24 @@ export function UploadSFTPEdit(id: string): Promise<string>
 export function SaveSFTPEditCopy(id: string): Promise<{ name: string; problem: SFTPProblem }>
 /** Deletes an edit from this Mac. A problem: it is still there. */
 export function DiscardSFTPEdit(id: string): Promise<SFTPProblem>
+/** What the question before an end says of edits. */
+export interface SFTPEditCounts {
+  /** Files whose edits aren't on their server, and are kept on this Mac. */
+  unsent: number
+  /** Files that are open in Mac apps, and the app when it is one. */
+  inApps: number
+  app: string
+  /** Names of the files that are being written into right now, and of the others that may be cut short on their server. */
+  writing: string[]
+  cut: string[]
+  /** Edits whose newest text isn't on this Mac's disk, none of unsent; and why, of the first. */
+  unsafe: number
+  reason: string
+}
+/** Of an SFTP tab, a connection (as SFTPEdit.conn) or, with neither, all. unkept: by edit, why its newest text couldn't be kept. */
+export function SFTPEditCounts(tab: string, connection: string, unkept: Record<string, string>): Promise<SFTPEditCounts>
+/** Answers the event edits:keep, which has this number: the newest texts are on this Mac's disk, as far as they can be. */
+export function SFTPEditsKept(n: number): Promise<void>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */

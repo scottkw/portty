@@ -84,6 +84,9 @@ type App struct {
 	sftpOnce         sync.Once
 	sftpAskMu        sync.Mutex
 	sftpAsks         map[string]*sftpAsk // the questions to save, by SFTP tab
+	editsKeptMu      sync.Mutex
+	editsKeptN       int           // the number of the last edits:keep
+	editsKept        chan struct{} // closed by the page's answer to it; nil when nobody waits
 	// setClipboardFunc is the text clipboard seam; nil means runtime.ClipboardSetText.
 	setClipboardFunc func(ctx context.Context, text string) error
 	// updates is the update state machine (app_update.go); set in NewApp.

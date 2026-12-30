@@ -905,7 +905,7 @@ func downloads(t *testing.T, app *App, home string, n int) (tab string, release 
 	}})
 	tab = app.OpenSFTPTab("", "box").ID
 	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
-	mac, server := app.OpenSFTPFolder(tab, "mac", sftptab.Where{}), app.OpenSFTPFolder(tab, "server", sftptab.Where{})
+	mac, server := app.OpenSFTPFolder(tab, "mac", sftptab.Where{}), app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: dir})
 	if mac.Problem.Code != "" || server.Problem.Code != "" || len(server.Folder.Items) != n {
 		t.Fatalf("%+v, %+v", mac, server)
 	}

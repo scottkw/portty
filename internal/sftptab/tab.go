@@ -113,7 +113,7 @@ type Tabs struct {
 	taken taken
 	edits edits
 
-	installing bool // an update has begun: no transfer starts any more
+	installing bool // an update has begun: no transfer and no upload of an edit starts any more
 }
 
 // Tab is one SFTP tab.
@@ -204,8 +204,12 @@ func (t *Tabs) end(tabs ...*Tab) {
 	last := time.Now().Add(EndWithin)
 	for _, tab := range tabs {
 		tab.stopTransfers()
-		t.closeEdits(tab)
 	}
+	waitUntil(time.Now().Add(closeWait), func() { // a disk that hangs may not hold up the end: what is on it stays
+		for _, tab := range tabs {
+			t.closeEdits(tab)
+		}
+	})
 	first := time.Now().Add(closeWait)
 	for _, tab := range tabs {
 		time.AfterFunc(closeWait/2, tab.stopSaving)

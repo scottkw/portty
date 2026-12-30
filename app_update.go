@@ -46,21 +46,27 @@ func (a *App) newUpdateService() *updater.Service {
 	}
 }
 
-// mayInstall lets an install of version begin, which ends every SFTP transfer: with unfinished
-// ones only after the user says so. No answer, or an alert that can't be shown, is a no.
+// mayInstall lets an install of version begin, which ends every SFTP transfer and every editor: with
+// unfinished transfers, or edits that aren't on their server, only after the user says so. No answer,
+// or an alert that can't be shown, is a no.
 func (a *App) mayInstall(version string) bool {
-	n, _, begun := a.sftpTabs().BeginInstall(false)
+	a.keepEdits()
+	n, edits, begun := a.sftpTabs().BeginInstall(false)
 	if begun {
 		return true
 	}
-	text := fmt.Sprintf("%d SFTP transfers aren't finished. Installing restarts Portty and cancels them.", n)
-	if n == 1 {
-		text = "1 SFTP transfer isn't finished. Installing restarts Portty and cancels it."
+	const notNow = "Not Now"
+	install, lines := "Install and Restart", editLines(edits)
+	if n > 0 {
+		text := fmt.Sprintf("%d SFTP transfers aren't finished. Installing restarts Portty and cancels them.", n)
+		if n == 1 {
+			text = "1 SFTP transfer isn't finished. Installing restarts Portty and cancels it."
+		}
+		install, lines = "Cancel Transfers and Install", append([]string{text + " Files already copied stay."}, lines...)
 	}
-	const notNow, install = "Not Now", "Cancel Transfers and Install"
 	a.showWindow()
 	if a.dialog(runtime.MessageDialogOptions{
-		Type: runtime.QuestionDialog, Title: "Install Portty " + version + " now?", Message: text + " Files already copied stay.",
+		Type: runtime.QuestionDialog, Title: "Install Portty " + version + " now?", Message: strings.Join(lines, "\n\n"),
 		Buttons: []string{notNow, install}, DefaultButton: notNow, CancelButton: notNow,
 	}) != install {
 		return false

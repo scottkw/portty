@@ -1037,6 +1037,44 @@ func TestEdits_TabCloses(t *testing.T) {
 	}
 }
 
+// An editor can be closed although its newest text can't be kept, once the user agreed to that. What was kept before
+// stays, and nothing says any more that something is about to be lost.
+func TestEdits_CloseUnsafe(t *testing.T) { // it sets replaceFile
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, filepath.Join(dir, name), "one\n")
+	}
+	tab, _, f := opener(t, dir)
+	ids := map[string]string{}
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		ids[name] = openText(t, tab, f, name).Edit.ID
+		if name != "c.txt" {
+			tab.tabs.DraftEdit(ids[name], "older\n")
+		}
+	}
+	disk(t, func(string, []byte) (bool, error) { return false, errors.New("the disk is full") })
+	for _, id := range ids {
+		if p := tab.tabs.DraftEdit(id, "newest\n"); p.Code == "" || editOf(t, tab.tabs, id).Unsafe == "" {
+			t.Errorf("%+v", p)
+		}
+	}
+	tab.tabs.CloseEdit(ids["b.txt"], false) // Don't Save
+	tab.tabs.Close(tab.ID)
+	all := tab.tabs.Edits()
+	if len(all) != 1 || all[0].ID != ids["a.txt"] || all[0].State != EditKept || all[0].Unsafe != "" {
+		t.Fatalf("%+v", all)
+	}
+	if _, text := onDisk(t, tab.tabs, ids["a.txt"]); text != "older\n" {
+		t.Errorf("%q", text)
+	}
+	if c := tab.tabs.CountEdits("", "", nil); c.Unsent != 1 || c.Unsafe != 0 {
+		t.Errorf("%+v", c)
+	}
+	if left := inside(t, tab.tabs.EditsDir); len(left) != 1 {
+		t.Errorf("%q", left)
+	}
+}
+
 // This Mac's disk can hang while an edit is written, and the end of its tab waits no longer for that than for a server.
 func TestEdits_DiskHangs(t *testing.T) { // it sets replaceFile
 	dir := t.TempDir()

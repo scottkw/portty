@@ -522,13 +522,18 @@ func (t *Tabs) idle() bool {
 	return true
 }
 
-// BeginInstall refuses new transfers from now on, unless some are unfinished and cancel
-// is false. With cancel it ends them, and gives them 2 seconds to clear up; what a server
-// holds back longer is cleared up when the app ends.
+// BeginInstall refuses new transfers and uploads of edits from now on, unless cancel is false
+// and some transfers are unfinished or edits not on their server. With cancel it ends the
+// transfers, and gives them 2 seconds to clear up; what a server holds back longer is cleared
+// up when the app ends. An upload that runs goes on to its end.
 func (t *Tabs) BeginInstall(cancel bool) (unfinished int, edits EditCounts, begun bool) {
+	t.load()
 	t.mu.Lock()
 	unfinished = t.unfinished()
-	if unfinished > 0 && !cancel {
+	t.edits.mu.Lock()
+	edits = t.countEdits(nil, "", nil)
+	t.edits.mu.Unlock()
+	if (unfinished > 0 || edits.any()) && !cancel {
 		t.mu.Unlock()
 		return unfinished, edits, false
 	}
@@ -544,11 +549,22 @@ func (t *Tabs) BeginInstall(cancel bool) (unfinished int, edits EditCounts, begu
 	return unfinished, edits, true
 }
 
-// EndInstall allows transfers again: the install failed.
+// EndInstall allows transfers again, and goes on with the uploads that waited: the install
+// failed. Without one it does nothing.
 func (t *Tabs) EndInstall() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if !t.installing {
+		return
+	}
 	t.installing = false
+	for _, tab := range t.open {
+		tab.mu.Lock()
+		if tab.state.Link == LinkUp {
+			tab.uploadWanted()
+		}
+		tab.mu.Unlock()
+	}
 }
 
 // changed tells the page about the rows; t.mu is held.

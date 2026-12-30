@@ -1096,6 +1096,7 @@ func TestUpdate_KeepsTextFirst(t *testing.T) {
 	if _, err := h.app.updates.Check(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	h.app.updates.Bundle = filepath.Join(t.TempDir(), "Portty.app")
 	var asked time.Time
 	record := h.app.messageDialogFunc
 	h.app.messageDialogFunc = func(o runtime.MessageDialogOptions) (string, error) { asked = time.Now(); return record(o) }
