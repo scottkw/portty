@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -426,13 +427,17 @@ func TestSFTP_OpenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const picture = "\x89PNG\r\n\x1a\nrest"
-	if err := os.WriteFile(filepath.Join(serverHome, "cat.png"), []byte(picture), 0o600); err != nil {
+	const shown = "iVBORw0KGgoAAAANSUhEUgAAAAUAAAADCAIAAADUVFKvAAAAAElFTkSuQmCC"
+	picture, err := base64.StdEncoding.DecodeString(shown)
+	if err != nil {
 		t.Fatal(err)
 	}
-	asked := new(atomic.Int64) // bytes that reached the server
+	if err := os.WriteFile(filepath.Join(serverHome, "cat.png"), picture, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked, hold := new(atomic.Int64), new(sync.Mutex) // bytes that reached the server
 	serve := testutil.SFTPServer(serverHome)
-	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(counting{c, asked}) }})
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(counting{c, asked, hold}) }})
 	tab := app.OpenSFTPTab(saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto}), "").ID
 	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
 	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{}).Folder
@@ -453,28 +458,45 @@ func TestSFTP_OpenFile(t *testing.T) {
 
 	navigationGuarded.Store(true)
 	res = app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID)
-	if res.Kind != "image" || string(res.Data) != picture || res.Problem.Code != "" || asked.Load() == was {
+	if res.Kind != "image" || !bytes.Equal(res.Data, picture) || res.Problem.Code != "" || asked.Load() == was {
 		t.Errorf("%+v", res)
 	}
 	page, err := json.Marshal(res)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{`"kind":"image"`, `"name":"cat.png"`, `"mime":"image/png"`, `"key":"`, `"size":12`, `"data":"iVBORw0KGgpyZXN0"`, `"problem":{"code":""`} {
+	for _, field := range []string{`"kind":"image"`, `"name":"cat.png"`, `"mime":"image/png"`, `"key":"`, `"size":45`, `"data":"` + shown + `"`, `"problem":{"code":""`} {
 		if !strings.Contains(string(page), field) {
 			t.Errorf("no %s in %s", field, page)
 		}
 	}
+
+	hold.Lock()
+	defer hold.Unlock()
+	got := make(chan sftptab.Opened)
+	go func() { got <- app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID) }()
+	testutil.WaitFor(t, 10*time.Second, func() bool { return app.SFTPState(tab).Opening != nil }, "nothing is opening")
+	if page, err = json.Marshal(app.SFTPState(tab)); err != nil || !strings.Contains(string(page), `"opening":{"name":"cat.png","got":0,"size":45}`) {
+		t.Errorf("%s, %v", page, err)
+	}
+	app.StopOpeningSFTPFile("nope")
+	app.StopOpeningSFTPFile(tab)
+	if res := <-got; res.Problem.Code != "cancelled" || res.Data != nil {
+		t.Errorf("stopped: %+v", res)
+	}
 }
 
-// counting counts what is read from it.
+// counting counts what is read from it, and holds it back while hold is locked.
 type counting struct {
 	io.ReadWriteCloser
-	n *atomic.Int64
+	n    *atomic.Int64
+	hold *sync.Mutex
 }
 
 func (c counting) Read(p []byte) (int, error) {
 	n, err := c.ReadWriteCloser.Read(p)
+	c.hold.Lock()
+	defer c.hold.Unlock()
 	c.n.Add(int64(n))
 	return n, err
 }
