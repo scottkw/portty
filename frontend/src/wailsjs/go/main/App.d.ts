@@ -402,6 +402,26 @@ export interface SFTPEdit {
   /** Unix milliseconds, 0 for never. */
   edited: number
   saved: number
+  /** waiting: what an upload can't decide. */
+  question: SFTPEditQuestion | null
+}
+export interface SFTPEditQuestion {
+  id: number
+  kind: string // changed
+  /** What of SFTPOpened's problems keeps the server's version from opening here; '' when it can. */
+  why: string
+  /** What is on the server, and what is here. */
+  server: SFTPStamp
+  mine: SFTPStamp
+  /** Why the last answer changed nothing: server, or downloads for the user's own version; its code is '' without one. */
+  problem: SFTPProblem
+}
+/** edit is null when there is nothing to show; else it took the place of the asked one. */
+export interface SFTPEditAnswer {
+  edit: SFTPEdit | null
+  text: string
+  /** What the user's version is called in Downloads. */
+  copy: string
 }
 export function SFTPEdits(): Promise<SFTPEdit[]>
 /** Keeps the newest text on this Mac. A problem: it isn't kept. */
@@ -410,6 +430,8 @@ export function DraftSFTPEdit(id: string, text: string): Promise<SFTPProblem>
 export function SaveSFTPEdit(id: string, text: string): Promise<SFTPProblem>
 /** Closes the editor. keep: what the server hasn't got stays on this Mac. */
 export function CloseSFTPEdit(id: string, keep: boolean): Promise<void>
+/** Answers a question once. server resolves when both versions are where they belong, or with a problem in the question. */
+export function AnswerSFTPEdit(id: string, question: number, action: string): Promise<SFTPEditAnswer>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */

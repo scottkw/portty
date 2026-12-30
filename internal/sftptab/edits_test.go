@@ -215,21 +215,21 @@ func TestEdit_LinkMoved(t *testing.T) {
 	tab, _, f := opener(t, dir)
 	o := openText(t, tab, f, "current.conf")
 	was := []string{snap(t, one), snap(t, two)}
-	failed := func(what string) {
+	stops := func(what, state, reason string) {
 		t.Helper()
-		if e := save(t, tab.tabs, o.Edit.ID, "mine\n"); e.State != EditFailed || e.Reason != "it changed on the server" {
+		if e := save(t, tab.tabs, o.Edit.ID, "mine\n"); e.State != state || e.Reason != reason {
 			t.Errorf("%s: %+v", what, e)
 		}
 	}
 	must(t, os.Remove(link))
 	must(t, os.Symlink("v2.conf", link))
-	failed("turned")
+	stops("turned", EditWaiting, "")
 	must(t, os.Remove(link))
 	write(t, link, "same\n") // a file of its own
-	failed("a file in its place")
+	stops("a file in its place", EditWaiting, "")
 	must(t, os.Remove(link))
 	must(t, os.Mkdir(link, 0o755))
-	failed("a folder in its place")
+	stops("a folder in its place", EditFailed, "it changed on the server")
 	if now := []string{snap(t, one), snap(t, two)}; !slices.Equal(now, was) {
 		t.Errorf("before %q, after %q", was, now)
 	}
@@ -251,7 +251,7 @@ func TestEdit_ChangedOnServer(t *testing.T) {
 	tab, srv, f := opener(t, dir)
 	id := openText(t, tab, f, "a.txt").Edit.ID
 	write(t, file, "two\n")
-	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditFailed || e.Reason != "it changed on the server" || content(t, file) != "two\n" {
+	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditWaiting || content(t, file) != "two\n" {
 		t.Errorf("%+v, %q", e, content(t, file))
 	}
 	write(t, file, "mine\n") // by someone else
@@ -486,7 +486,7 @@ func TestEdit_KeepsOrStops(t *testing.T) {
 		must(t, os.Chtimes(file, at, at))
 		theirs = snap(t, file)
 	})
-	if e := save(t, tab.tabs, id, "again\n"); e.State != EditFailed || e.Reason != "it changed on the server" || theirs == "" || snap(t, file) != theirs {
+	if e := save(t, tab.tabs, id, "again\n"); e.State != EditWaiting || theirs == "" || snap(t, file) != theirs {
 		t.Errorf("%+v, %s", e, snap(t, file))
 	}
 }

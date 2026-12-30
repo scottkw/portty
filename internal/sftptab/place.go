@@ -782,6 +782,15 @@ func (p serverPlace) mayWrite(name string) error {
 	return said(f.Close())
 }
 
+// readOnly is mayWrite for a file that is opened: no answer, or no file any more, isn't a no.
+func (p serverPlace) readOnly(name string) (bool, error) {
+	err := p.mayWrite(name)
+	if mayBe(err) || gone(err) {
+		return false, err
+	}
+	return err != nil, nil
+}
+
 // into opens a file that is there for writing, and empties it.
 func (p serverPlace) into(name string) (partFile, error) {
 	if err := check(name); err != nil {

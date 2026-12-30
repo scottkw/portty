@@ -94,6 +94,25 @@ func TestNames_KeepBoth(t *testing.T) {
 	}
 }
 
+func TestBesideName(t *testing.T) {
+	t.Parallel()
+	const more = " (your version)"
+	for name, want := range map[string]string{
+		"nginx.conf":                       "nginx (your version).conf",
+		"Makefile":                         "Makefile (your version)",
+		"site.tar.gz":                      "site.tar (your version).gz",
+		".env":                             ".env (your version)",
+		"..a":                              "..a (your version)",
+		strings.Repeat("a", 250) + ".conf": strings.Repeat("a", 235) + " (your version).conf",
+		strings.Repeat("é", 125) + ".txt":  strings.Repeat("é", 118) + " (your version).txt",
+		"a." + strings.Repeat("x", 250):    ("a." + strings.Repeat("x", 250))[:240] + " (your version)",
+	} {
+		if got := besideName(name, more); got != want || len(got) > maxName {
+			t.Errorf("%.20q (%d): %q, want %q", name, len(name), got, want)
+		}
+	}
+}
+
 func TestNames_Part(t *testing.T) {
 	t.Parallel()
 	form := regexp.MustCompile(`(?s)^\.(.*)\.[0-9a-f]{16}\.portty-part$`)

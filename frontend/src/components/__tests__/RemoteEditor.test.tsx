@@ -47,10 +47,10 @@ function change(inputType: string, text: string) {
 }
 const editOf = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'k', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, ...e,
+  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...e,
 })
 
-async function mount(first: Partial<SFTPEdit> = {}, text = TEXT) {
+async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -60,7 +60,7 @@ async function mount(first: Partial<SFTPEdit> = {}, text = TEXT) {
   let edit = editOf(first)
   let active = true
   const draw = () => act(async () => {
-    root.render(<RemoteEditor edit={edit} text={text} active={active} onWord={(w) => { word = w }} onKeep={(k) => { keep = k }} />)
+    root.render(<RemoteEditor edit={edit} text={text} copy={copy} active={active} onWord={(w) => { word = w }} onKeep={(k) => { keep = k }} />)
   })
   await draw()
   const q = <T extends HTMLElement>(css: string) => host.querySelector<T>(css)
@@ -147,12 +147,30 @@ describe('RemoteEditor: what it says', () => {
     const evil = '<img src=x onerror=alert(1)>'
     const ed = await mount({ name: evil, path: `/srv/${evil}`, state: 'failed', reason: evil, unsafe: evil })
     const texts = [`/srv/${evil} on www@shop.example`, `Not uploaded: ${evil}. Your edit is kept on this Mac.`,
-      `Portty can't keep a safety copy on this Mac: ${evil}. Save soon.`]
+      `Portty can't keep a safety copy on this Mac: ${evil}. Your newest text is only in this window, so copy it somewhere safe.`]
     expect(ed.q('.editor__path')!.textContent).toBe(texts[0])
     expect(ed.banners()).toEqual(texts.slice(1))
     expect(Array.from(ed.host.querySelectorAll('.editor__path, .banner__message')).map((e) => e.getAttribute('title'))).toEqual(texts)
     expect(ed.host.querySelector('img')).toBeNull()
     expect(Array.from(ed.host.querySelectorAll('.banner')).every((b) => b.getAttribute('role') === 'status')).toBe(true)
+  })
+})
+
+describe('RemoteEditor: the server’s version', () => {
+  it('says where the user’s own is, until that is dismissed', async () => {
+    const ed = await mount({}, TEXT, 'nginx (your version).conf')
+    expect(ed.banners()).toEqual(['Your version is in Downloads as “nginx (your version).conf”.'])
+    expect(ed.q('.banner')!.className).toBe('banner banner--info')
+    expect(ed.says()).toEqual(['', '', 'off'])
+    await act(async () => { ed.q<HTMLButtonElement>('[aria-label="Dismiss"]')!.click() })
+    expect([ed.banners(), document.activeElement]).toEqual([[], ed.area])
+  })
+
+  it('says it beside the banner of a file that is only read', async () => {
+    const ed = await mount({ readOnly: true }, TEXT, 'a')
+    expect(ed.banners()).toHaveLength(2)
+    await act(async () => { ed.q<HTMLButtonElement>('[aria-label="Dismiss"]')!.click() })
+    expect(ed.banners()).toEqual(["The server doesn't let you change this file, so it's open for reading only."])
   })
 })
 
@@ -371,7 +389,7 @@ describe('RemoteEditor: the safety copy', () => {
     await ed.type('mine')
     await wait(1000)
     await ed.tell({ unsafe: 'the disk is full' })
-    expect(ed.banners()).toEqual(["Portty can't keep a safety copy on this Mac: the disk is full. Save soon."])
+    expect(ed.banners()).toEqual(["Portty can't keep a safety copy on this Mac: the disk is full. Your newest text is only in this window, so copy it somewhere safe."])
     expect(ed.says()[0]).toBe('Edited')
     await wait(5000)
     expect(calls).toHaveLength(2)
@@ -384,7 +402,7 @@ describe('RemoteEditor: the safety copy', () => {
   })
 
   it('says so too when Go does not know the edit, or gives no answer', async () => {
-    const said = (why: string) => [`Portty can't keep a safety copy on this Mac: ${why}. Save soon.`]
+    const said = (why: string) => [`Portty can't keep a safety copy on this Mac: ${why}. Your newest text is only in this window, so copy it somewhere safe.`]
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const ed = await mount()
     await ed.type('mine')

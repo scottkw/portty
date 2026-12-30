@@ -99,6 +99,7 @@ type Tabs struct {
 	// change of one, with all of them; it must not call back.
 	EditsDir  string
 	EmitEdits func([]Edit)
+	Downloads func() (string, error) // the user's Downloads folder; nil for none
 
 	ticks <-chan time.Time // instead of a clock, in tests
 

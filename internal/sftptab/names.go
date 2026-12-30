@@ -79,18 +79,20 @@ func ownName(name string) string {
 	return strings.TrimLeft(cut(name, maxName-len(end))+end, ".")
 }
 
+// besideName is name with more before its ending: nginx.conf and " (your version)" are
+// "nginx (your version).conf". It is cut to what a name may have.
+func besideName(name, more string) string {
+	ext := path.Ext(name)
+	if strings.Trim(strings.TrimSuffix(name, ext), ".") == "" || len(more)+len(ext) >= maxName {
+		ext = "" // the dot of .env, or no room
+	}
+	return cut(strings.TrimSuffix(name, ext), maxName-len(more)-len(ext)) + more + ext
+}
+
 // keepBoth is name with a space and the lowest number from 2 that is free in dst.
 func keepBoth(ctx context.Context, dst place, name string) (string, error) {
-	ext := path.Ext(name)
-	if strings.Trim(strings.TrimSuffix(name, ext), ".") == "" {
-		ext = "" // the dot of .env
-	}
 	for n := 2; ctx.Err() == nil; n++ { // a server can say that every name is taken
-		number := " " + strconv.Itoa(n)
-		if len(number)+len(ext) >= maxName {
-			ext = ""
-		}
-		free := cut(strings.TrimSuffix(name, ext), maxName-len(number)-len(ext)) + number + ext
+		free := besideName(name, " "+strconv.Itoa(n))
 		if _, err := dst.lstat(free); gone(err) {
 			return free, nil
 		} else if err != nil {

@@ -26,6 +26,7 @@ const (
 	EditOpen      = "open"   // as on the server
 	EditEdited    = "edited" // on this Mac, and not on the server
 	EditUploading = "uploading"
+	EditWaiting   = "waiting" // for the answer to its question
 	EditFailed    = "failed"
 	EditKept      = "kept" // its editor is closed, and the server hasn't got it
 )
@@ -40,7 +41,7 @@ type Edit struct {
 	Path   string `json:"path"`   // as it was opened, by a link too
 	Server string `json:"server"` // user@host, the host, or the alias
 	App    string `json:"app"`    // "" for the built-in editor
-	State  string `json:"state"`  // one of the states above, waiting or opening
+	State  string `json:"state"`  // one of the states above, or opening
 	Reason string `json:"reason"` // failed: why, as the end of a sentence
 	Unsafe string `json:"unsafe"` // why the newest text couldn't be kept on this Mac, "" when it was
 	// Unreadable: kept, but Portty can't read it, and why, as the end of a sentence. Only its ID is known,
@@ -52,6 +53,8 @@ type Edit struct {
 	Got        int64  `json:"got"`      // bytes on their way
 	Edited     int64  `json:"edited"`   // Unix milliseconds, 0 for never
 	Saved      int64  `json:"saved"`    // when the server got it last, the same
+	// Question is what an upload can't decide; nil but while it waits.
+	Question *EditQuestion `json:"question"`
 }
 
 var (

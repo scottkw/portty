@@ -35,7 +35,7 @@ async function mount(text = TEXT, more: Partial<SFTPEdit> = {}) {
   root = createRoot(host)
   const edit: SFTPEdit = {
     id: 'e1', key: 'k', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx.conf', server: 'shop', app: '', state: 'open', reason: '',
-    unsafe: '', unreadable: '', readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, ...more,
+    unsafe: '', unreadable: '', readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...more,
   }
   const show = (active: boolean) => act(async () => { root.render(<RemoteEditor edit={edit} text={text} active={active} onWord={() => {}} onKeep={() => {}} />) })
   await show(true)

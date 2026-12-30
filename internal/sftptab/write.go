@@ -3,6 +3,8 @@ package sftptab
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -54,36 +56,49 @@ type edited struct {
 	mode  fs.FileMode // of a file that is gone and made again; one that is there keeps its own
 }
 
-// still reports with errChanged that name in at hasn't the known content any more.
-func (e edited) still(ctx context.Context, at place, name string) error {
-	data, _, err := readAll(ctx, at, name, maxOpen)
-	if errors.Is(err, errMoved) || gone(err) || err == nil && hashOf(data) != e.known {
+// still reports with errChanged that name in at, of this size, hasn't the known content any more.
+func (e edited) still(ctx context.Context, at place, name string, size int64) error {
+	hash, _, err := hashIn(ctx, at, name, size)
+	if errors.Is(err, errMoved) || gone(err) || err == nil && hash != e.known {
 		return errChanged
 	}
 	return err
 }
 
-// readAll is a file of at in memory, and what it was when it was opened. errMoved: it is no file, or
+// readTo gives w a file of at, and says what that was when it was opened. errMoved: it is no file, or
 // has more than limit or than at says.
-func readAll(ctx context.Context, at place, name string, limit int64) ([]byte, seen, error) {
+func readTo(ctx context.Context, at place, name string, w io.Writer, limit int64) (seen, error) {
 	file, info, err := at.open(name)
 	if errors.Is(err, errIsLink) || errors.Is(err, errNotAFile) {
 		err = errMoved
 	}
 	if err != nil {
-		return nil, seen{}, err
+		return seen{}, err
 	}
 	defer file.Close()
 	was := lookAt(info)
 	if was.size > limit {
-		return nil, was, errMoved
+		return was, errMoved
 	}
-	var all bytes.Buffer
-	c := &counted{ctx: ctx, w: &all, size: was.size}
+	c := &counted{ctx: ctx, w: w, size: was.size}
 	if _, err = file.WriteTo(c); c.err != nil {
-		return nil, was, c.err
+		return was, c.err
 	}
-	return all.Bytes(), was, said(err)
+	return was, said(err)
+}
+
+// readAll is readTo into memory.
+func readAll(ctx context.Context, at place, name string, limit int64) ([]byte, seen, error) {
+	var all bytes.Buffer
+	was, err := readTo(ctx, at, name, &all, limit)
+	return all.Bytes(), was, err
+}
+
+// hashIn is hashOf a file of at, of which only a little is in memory at a time.
+func hashIn(ctx context.Context, at place, name string, limit int64) (string, seen, error) {
+	sum := sha256.New()
+	was, err := readTo(ctx, at, name, sum, limit)
+	return hex.EncodeToString(sum.Sum(nil)), was, err
 }
 
 // beforeCommit is called between the last check of the copy and finish, in tests.
@@ -194,7 +209,7 @@ func writeOne(ctx context.Context, src source, dst place, name string, was *seen
 		err = ctx.Err()
 	}
 	if err == nil && edit != nil && was != nil {
-		err = edit.still(ctx, at, as) // a server's times are whole seconds, so finish alone can miss a change
+		err = edit.still(ctx, at, as, was.size) // a server's times are whole seconds, so finish alone can miss a change
 	}
 	if err == nil {
 		err = finish(dst, part, name, was, gap != "")
@@ -226,7 +241,7 @@ func writeInto(ctx context.Context, src source, info fs.FileInfo, dst place, nam
 		beforeCommit()
 	}
 	at, as := dst.follow(name, was)
-	err := edit.still(ctx, at, as)
+	err := edit.still(ctx, at, as, was.size)
 	if err == nil {
 		err = unchanged(dst, name, was)
 	}

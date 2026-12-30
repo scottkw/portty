@@ -15,7 +15,9 @@ interface RemoteEditorProps {
   edit: SFTPEdit
   /** What the text area starts with; later values change nothing. */
   text: string
-  /** Its tab is in front. */
+  /** After Get Server's Version: what the user's own is called in Downloads. */
+  copy?: string
+  /** Its tab is in front, and has no question open. */
   active: boolean
   /** The state for the tab, '' for none. */
   onWord: (word: string) => void

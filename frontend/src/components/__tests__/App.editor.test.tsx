@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
-import type { SavedConnection, SFTPEdit, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SFTPEdit, SFTPEditAnswer, SFTPEditQuestion, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => React.createElement('textarea', { className: 'xterm-helper-textarea' }) }))
 vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
@@ -25,7 +25,7 @@ const OK = { code: '', reason: '', name: '' }
 const TEXT = 'server {\n    listen 80;\n}\n'
 const edit = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'a'.repeat(32), conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: TEXT.length, got: 0, edited: 0, saved: 0, ...e,
+  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: TEXT.length, got: 0, edited: 0, saved: 0, question: null, ...e,
 })
 const opened = (e: Partial<SFTPEdit> = {}, text = TEXT): SFTPOpened => {
   const one = edit(e)
@@ -254,7 +254,7 @@ describe('App: a text file on the server', () => {
     await edits({ state: 'open', unsafe: 'the disk is full' })
     expect(area().value).toBe('mine')
     expect(state()).toBe('Edited')
-    expect(shown().querySelector('.banner__message')!.textContent).toBe("Portty can't keep a safety copy on this Mac: the disk is full. Save soon.")
+    expect(shown().querySelector('.banner__message')!.textContent).toBe("Portty can't keep a safety copy on this Mac: the disk is full. Your newest text is only in this window, so copy it somewhere safe.")
     await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
     expect([tabs().length, front().textContent]).toEqual([2, 'nginx.conf · edited'])
 
@@ -321,11 +321,149 @@ describe('App: a text file on the server', () => {
   })
 })
 
+describe('App: the file changed on the server', () => {
+  const question = (q: Partial<SFTPEditQuestion> = {}): SFTPEditQuestion => ({
+    id: 3, kind: 'changed', why: '', server: { size: 7, time: 1_700_000_000 }, mine: { size: 5, time: 1_760_000_000 }, problem: OK, ...q,
+  })
+  const waits = (q: Partial<SFTPEditQuestion> = {}) => edits({ state: 'waiting', question: question(q) })
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const press = (label: string) => click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === label)!)
+  const NOTHING: SFTPEditAnswer = { edit: null, text: '', copy: '' }
+
+  /** An editor with typed text whose save has a question. reply gives Go's answers to it. */
+  async function asked(reply: () => unknown = () => NOTHING, draft: () => unknown = () => OK) {
+    const calls: unknown[][] = await connected(undefined, { AnswerSFTPEdit: (...args: unknown[]) => { calls.push(['AnswerSFTPEdit', ...args]); return reply() } }, draft)
+    await open('nginx.conf')
+    await type('mine')
+    await click(save())
+    calls.length = 0
+    return calls
+  }
+
+  it('asks only while the editor is in front, and under no other dialog', async () => {
+    const calls = await asked()
+    await click(tabs()[0])
+    await waits()
+    expect(dialog()).toBeNull()
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'nginx.conf · waiting'])
+    expect(tabs()[1].getAttribute('aria-label')).toBe('nginx.conf, editing on shop, waiting')
+    await click(tabs()[1])
+    expect(dialog()!.textContent).toContain('“nginx.conf” changed on the server')
+    expect(document.activeElement!.textContent).toBe('Cancel')
+    expect([state(), save().getAttribute('aria-disabled'), shown().hasAttribute('inert') || shown().inert]).toEqual(['Waiting for your answer', 'true', true])
+
+    await act(async () => { wailsEvents.get('app:quit-requested')!() })
+    await flush()
+    expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
+    expect(dialog()?.textContent ?? '').not.toContain('changed on the server')
+    expect(calls).toEqual([])
+  })
+
+  it('opens the question also for a file that is opened again, and keeps the keyboard in it', async () => {
+    await asked()
+    await click(tabs()[0])
+    await waits()
+    await open('nginx.conf')
+    expect(front().textContent).toBe('nginx.conf · waiting')
+    expect(document.activeElement!.textContent).toBe('Cancel')
+  })
+
+  it('Esc cancels, and the keyboard goes back to the text', async () => {
+    const calls = await asked()
+    await waits()
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 3, 'cancel']])
+    await edits({ state: 'failed', reason: 'it changed on the server' })
+    expect([dialog(), document.activeElement, area().value]).toEqual([null, area(), 'mine'])
+    expect(shown().querySelector('.banner__message')!.textContent).toBe('Not uploaded: it changed on the server. Your edit is kept on this Mac.')
+  })
+
+  it('Overwrite goes with the number of the question that is shown', async () => {
+    const calls = await asked()
+    await waits()
+    await waits({ id: 4 })
+    await press('Overwrite')
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 4, 'overwrite']])
+    await edits({ state: 'uploading' })
+    await edits({ saved: 1_800_000_000_000 })
+    expect([dialog(), state(), area().value]).toEqual([null, `Saved on the server at ${clock(1_800_000_000_000)}`, 'mine'])
+  })
+
+  it("shows the server's version in the same tab, with nothing to undo", async () => {
+    let answer = (_: SFTPEditAnswer) => {}
+    const calls = await asked(() => new Promise((r) => { answer = r }))
+    await type('mine, and more')
+    await waits()
+    await press("Get Server's Version")
+    // The newest text is on this Mac before Go is asked.
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine, and more'], ['AnswerSFTPEdit', 'e1', 3, 'server']])
+    await press("Get Server's Version")
+    expect(calls).toHaveLength(2)
+
+    // The event can be there before the answer: nobody types into the old text in between.
+    const theirs = edit({ id: 'e2', size: 6 })
+    await edits(theirs)
+    expect(dialog()).not.toBeNull()
+    const old = area()
+    await act(async () => { answer({ edit: theirs, text: 'theirs', copy: 'nginx (your version).conf' }) })
+    await flush()
+    expect(dialog()).toBeNull()
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'nginx.conf'])
+    expect([area().value, area() === old, state(), document.activeElement === area()]).toEqual(['theirs', false, '', true])
+    expect(shown().querySelector('.banner__message')!.textContent).toBe('Your version is in Downloads as “nginx (your version).conf”.')
+    await act(async () => { area().dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true, cancelable: true })) })
+    expect(area().value).toBe('theirs')
+
+    calls.length = 0
+    await type('theirs, changed')
+    await click(save())
+    expect(calls).toEqual([['SaveSFTPEdit', 'e2', 'theirs, changed']])
+  })
+
+  it('asks Go for nothing when the newest text is only in the window', async () => {
+    let problem = { code: 'failed', reason: 'the disk is full', name: '' }
+    const calls = await asked(undefined, () => problem)
+    await type('mine, and more')
+    await edits({ state: 'waiting', question: question(), unsafe: 'the disk is full' })
+    await press("Get Server's Version")
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine, and more']])
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe("Couldn't put your version in Downloads: the disk is full. Nothing was changed.")
+    expect(area().value).toBe('mine, and more')
+    problem = OK
+    await press("Get Server's Version")
+    expect(calls.slice(-1)).toEqual([['AnswerSFTPEdit', 'e1', 3, 'server']])
+  })
+
+  it('stays with the reason when Go changed nothing', async () => {
+    const calls = await asked()
+    await waits()
+    await press("Get Server's Version")
+    await waits({ problem: { code: 'server', reason: "you don't have permission", name: '' } })
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe("Couldn't get the server's version: you don't have permission. Your version is unchanged.")
+    expect(area().value).toBe('mine')
+    await press('Overwrite')
+    expect(calls.slice(-1)).toEqual([['AnswerSFTPEdit', 'e1', 3, 'overwrite']])
+  })
+
+  it("gives the server's version back when its tab was closed meanwhile", async () => {
+    let answer = (_: SFTPEditAnswer) => {}
+    const calls = await asked(() => new Promise((r) => { answer = r }))
+    await waits()
+    await press("Get Server's Version")
+    calls.length = 0
+    await click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
+    await act(async () => { answer({ edit: edit({ id: 'e2' }), text: 'theirs', copy: 'x' }) })
+    await flush()
+    expect(calls).toEqual([['CloseSFTPEdit', 'e1', true], ['CloseSFTPEdit', 'e2', true]])
+    expect([tabs().length, dialog()]).toEqual([1, null])
+  })
+})
+
 describe('App: a browser', () => {
   it('has no editor, and hears of no edit', async () => {
     window.history.pushState({}, '', '/app/?session=s1&cap=tok')
     const called: string[] = []
-    await mountApp(Object.fromEntries(['SFTPEdits', 'DraftSFTPEdit', 'SaveSFTPEdit', 'CloseSFTPEdit', 'OpenSFTPFile'].map((k) => [k, () => { called.push(k); return null }])))
+    await mountApp(Object.fromEntries(['SFTPEdits', 'DraftSFTPEdit', 'SaveSFTPEdit', 'CloseSFTPEdit', 'AnswerSFTPEdit', 'OpenSFTPFile'].map((k) => [k, () => { called.push(k); return null }])))
     expect([...wailsEvents.keys()]).not.toContain('edits:state')
     expect(called).toEqual([])
     expect(texts()).toHaveLength(0)

@@ -11,7 +11,6 @@ import (
 	_ "image/gif" // for its size alone, as image/png
 	_ "image/png"
 	"io"
-	"io/fs"
 	"path"
 	"strings"
 	"sync/atomic"
@@ -233,11 +232,9 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 			return tooLarge(code, int64(len(data)))
 		}
 		text := &textFile{server: server, full: in.at(name), real: real, mode: bits(info.Mode()), data: data, form: form}
-		err := serverPlace{remote: server, dir: path.Dir(real)}.mayWrite(path.Base(real))
-		if mayBe(err) || errors.Is(err, errGone) || errors.Is(err, fs.ErrNotExist) { // that says nothing about writing
+		if text.readOnly, err = (serverPlace{remote: server, dir: path.Dir(real)}).readOnly(path.Base(real)); err != nil {
 			return no(failed(err, name))
 		}
-		text.readOnly = err != nil
 		return Opened{Key: key}, text
 	}
 	opened := Opened{Kind: kind, MIME: mime, Key: key, Size: int64(len(data)), Data: data}
