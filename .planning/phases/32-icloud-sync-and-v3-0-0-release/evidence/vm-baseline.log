@@ -106,3 +106,14 @@ After a restart: the same three. Settings, Sharing: Permissions "Granted".
 Test Capture: macOS asked once about the private window picker (Allow), then "Capture works." twice, the second time without a question.
 Shut down from inside, image detached.
 Seen: right after the start of the guest (load 13) Portty's window came only once its page had loaded, after more than two minutes; until then a click in the Dock did nothing, while Open Portty in the menu bar showed the empty window. Once it had loaded, closing the window and opening Portty again showed it within 8 seconds, by open and in the Dock.
+
+## Part A, 2026-12-30, on the owner's Mac
+
+scripts/replace-signing-secrets.sh, run by the owner, the file from Keychain Access:
+This is the certificate Portty's profile names, valid until Jan 27 2028.
+Done. Both secrets are replaced and the file is deleted.
+(run twice; in between once without a file: refused, nothing sent)
+
+gh secret list --env release:
+MACOS_CERTIFICATE 2026-12-30T18:52:11Z
+MACOS_CERTIFICATE_PWD 2026-12-30T18:52:11Z

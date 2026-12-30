@@ -1,6 +1,6 @@
 # 32-01: notes, before the plan is finished
 
-Tasks 1 and 2 are done. **Left: Task 3, the owner's visit.** No summary; STATE.md, ROADMAP.md and REQUIREMENTS.md untouched. SIGN-03 and REL-03 stay open until 32-12.
+Tasks 1 and 2 are done, and so is Task 3: part A (the owner, 2026-12-30: both secrets are in `release`), part B dropped, part C done. **Left: the plan's own closing, with its summary.** Until then no summary; STATE.md, ROADMAP.md and REQUIREMENTS.md untouched. SIGN-03 and REL-03 stay open until 32-12.
 
 `plan_head_before: 5e21bc36fb7e423c64d3d19645fd70371bf18995` (also in `.git/worktrees/wt-3201/gsd-plan-head-before-32-01`, which goes when the worktree goes).
 

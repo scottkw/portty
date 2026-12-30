@@ -9,14 +9,12 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 ## Checks
 
 - check=secrets-script item=M-288 result=PASS evidence=evidence/vm-baseline.log note=the right file accepted, four wrong ones and a wrong password refused in the guest, with a gh that only notes; the clicks in Keychain Access before it were not rehearsed
-- check=secrets-replaced item=M-288 result=PENDING evidence=- note=owner, Task 3 part A
+- check=secrets-replaced item=M-288 result=PASS evidence=evidence/vm-baseline.log note=the owner exported from Keychain Access and ran the script on 2026-12-30, twice, both times to its last line; `gh secret list --env release` shows both names dated 2026-12-30T18:52:11Z; the file is gone from Downloads
 - check=notary-login item=M-288 result=PASS evidence=evidence/vm-baseline.log note=exit 0 on 2026-12-30 with the screen unlocked; the 69 of before came from the locked screen, so Task 3 part B is dropped
 - check=baseline-v210 item=M-288 result=PASS evidence=evidence/vm-baseline.log note=both permissions granted by the owner on 2026-12-30, still there after a restart, Test Capture works, Gatekeeper is on
 
 ## Unproven
 
-- Everything in Keychain Access after its first password window: the rows, **Export Items…**, the format, the password for the file, the question for the key. The labels are read from the app's own files, not seen on the screen.
-- That a file written by Keychain Access itself is read like one written by `security export`. Both should use the same routine of macOS, which was not checked; the owner's run is the first real try, and a file that can't be read is refused before anything is sent.
 - What macOS shows after the password in part C: the window that chooses the app for Screen Recording, and Portty in both lists.
 - That GitHub signs with the new certificate (M-248, 32-03).
 
