@@ -2,7 +2,7 @@
 //
 // The App mounts with the Wails bridge faked (appHarness). Go's part is played by the test: edits() is its event.
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
@@ -508,6 +508,9 @@ describe('App: closing an editor with changes', () => {
     await click(menu().find((i) => i.textContent!.startsWith('Close Tab'))!)
   }
 
+  // The editor's safety copy comes 0.8 s after the last key. On a busy Mac that was in the middle of a test, so here time stands still.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+  afterEach(() => { vi.useRealTimers() })
   async function typed(more: Parameters<typeof mountApp>[0] = {}, draft: () => unknown = () => OK) {
     const calls = await connected(undefined, more, draft)
     await open('nginx.conf')
