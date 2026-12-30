@@ -30,6 +30,7 @@ const (
 	maxAppName  = 30 // characters, or a menu item gets too wide
 	noAppName   = "Mac Editor"
 	lookEvery   = time.Second
+	emptyLooks  = 5
 	copyFolder  = "copy"
 	copyAllowed = 0o600
 )
@@ -232,7 +233,8 @@ func (t *Tab) copyOut(e *edit, f textFile, key string) (o Opened, err error) {
 		}
 		_, err = file.Write(f.data)
 		if err = errors.Join(err, file.Close()); err == nil {
-			e.known, _ = e.stamp()
+			e.known, err = e.stamp()
+			e.seen = e.known
 		}
 		return err
 	})
@@ -259,20 +261,14 @@ func (t *Tabs) watchCopy(e *edit) (Edit, bool) {
 // watchCopies looks at every copy that an app has, once a second, as long as there are any. It asks the disk rather
 // than macOS for news: that also tells of an app that swaps the file or its folder, and forgets nothing.
 func (t *Tabs) watchCopies() {
-	looks := t.looks
-	if looks == nil {
-		ticker := time.NewTicker(lookEvery)
-		defer ticker.Stop()
-		looks = ticker.C
-	}
-	for range looks {
-		var all []*edit
-		t.edits.mu.Lock()
-		for _, e := range t.edits.all {
-			if e.page.App != "" && e.page.Tab != "" && e.page.State != EditOpening {
-				all = append(all, e)
-			}
+	for {
+		if t.pause != nil {
+			t.pause()
+		} else {
+			time.Sleep(lookEvery) // no ticker: after a slow round two looks could be at one time
 		}
+		t.edits.mu.Lock()
+		all := t.inApps()
 		t.edits.watched = len(all) > 0
 		t.edits.mu.Unlock()
 		if len(all) == 0 {
@@ -284,47 +280,143 @@ func (t *Tabs) watchCopies() {
 	}
 }
 
-// look uploads what an app saved. A save can take several steps, so it counts once the copy is the same for a second
-// time; what can't be read now is tried again. shortcut: that also takes a file that an app has emptied and fills
-// later for a save, until 31-07 task 2.
+// inApps are the edits whose copies are watched. t.edits.mu is held.
+func (t *Tabs) inApps() (all []*edit) {
+	for _, e := range t.edits.all {
+		if e.page.App != "" && e.page.Tab != "" && e.page.State != EditOpening {
+			all = append(all, e)
+		}
+	}
+	return all
+}
+
+// look uploads what an app saved, by these rules (31-RESULTS.md, fact app-saves). A save can take several steps, so
+// it counts once two looks saw the same. A copy that is missing, or empty and wasn't, is most often one that is being
+// saved: a missing one is waited for, an empty one counts after emptyLooks. What is no file, or can't be read, is said
+// in the row and tried again.
 func (t *Tabs) look(e *edit) {
-	now, ok := e.stamp()
-	steady := ok && now == e.seen
-	if e.seen = now; !steady || now == e.known {
-		return
-	}
-	content, now, err := e.readCopy()
-	if err != nil {
-		return
-	}
-	e.known = now
 	e.disk.Lock()
 	defer e.disk.Unlock()
-	if tab := t.take(e, content); tab != nil {
+	is, err := e.stamp()
+	if is != e.seen {
+		e.seen, e.same = is, 0
+		return
+	}
+	e.same++
+	t.edits.mu.Lock()
+	odd, had := e.odd, len(e.content) > 0
+	t.edits.mu.Unlock()
+	var content []byte
+	switch {
+	case gone(err):
+		return
+	case err != nil:
+	case is == e.known && !odd, is.size == 0 && had && e.same < emptyLooks:
+		return
+	default:
+		var now stamp
+		if content, now, err = e.readCopy(); now != is || errors.Is(err, errMoved) { // it is being written
+			return
+		}
+	}
+	if err != nil {
+		t.strange(e, err)
+		return
+	}
+	save := is // macOS and backups set marks, which is no save
+	save.changed = e.known.changed
+	saved := odd || save != e.known
+	e.known = is
+	if tab := t.take(e, content, saved); tab != nil {
 		tab.upload(e)
 	}
 }
 
-// take makes what was read of its copy the newest content of e. tab is the one that watches the copy, nil when there
-// is none any more or that is no news. e.disk is held, so a tab that closes meanwhile finds e before or after this.
-func (t *Tabs) take(e *edit, content []byte) (tab *Tab) {
+// strange says in the row of e why its copy can't be uploaded, unless that says more by now.
+func (t *Tabs) strange(e *edit, why error) {
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	if e.page.Tab == "" || e.busy || e.page.Question != nil {
+		return
+	}
+	e.odd = true
+	if text := reason(why); e.page.State != EditFailed || e.page.Reason != text {
+		e.turn(EditFailed, text)
+		t.tell()
+	}
+}
+
+// take makes what was read of its copy the newest content of e. tab is the one to upload it with, nil for nobody: when
+// no tab watches the copy any more, or that is no news. saved: the app saved it, so what the server didn't take is
+// tried again although it is the same. e.disk is held, so a tab that closes meanwhile finds e before or after this.
+func (t *Tabs) take(e *edit, content []byte, saved bool) (tab *Tab) {
 	hash := hashOf(content)
 	t.edits.mu.Lock()
-	news := slices.Contains(t.edits.all, e) && hash != e.hash
+	news := hash != e.hash
+	if e.ahead = false; e.odd && !news && e.page.State == EditFailed && e.onServer() {
+		e.turn(EditOpen, "")
+		t.tell()
+	}
+	e.odd = false
+	again := saved && !e.onServer() && !e.busy && e.page.Question == nil
+	listed := slices.Contains(t.edits.all, e)
 	t.edits.mu.Unlock()
-	if !news {
+	if !listed || !news && !again {
 		return nil
 	}
 	now := time.Now().UnixMilli()
-	_ = e.note(func(r *record) { r.Edited = now }) // it says when, and no more: the copy itself is safe
+	if news {
+		_ = e.note(func(r *record) { r.Edited = now }) // it says when, and no more: the copy itself is safe
+	}
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
-	e.content, e.saved, e.hash = content, content, hash
-	e.page.Size, e.page.Edited = int64(len(content)), now
+	if news {
+		e.content, e.saved, e.hash = content, content, hash
+		e.page.Size, e.page.Edited = int64(len(content)), now
+	}
 	if e.page.Tab == "" {
 		return nil
 	}
 	return e.tab
+}
+
+// lookWait is how long a question waits for the last look at the copies in Mac apps. A test sets it.
+var lookWait = 400 * time.Millisecond
+
+// lastLooks notices what apps saved since the last look, before a question counts edits: a disk that hangs doesn't
+// hold that up for long. No lock is held.
+func (t *Tabs) lastLooks() {
+	t.edits.mu.Lock()
+	all := t.inApps()
+	t.edits.mu.Unlock()
+	waitUntil(time.Now().Add(lookWait), func() {
+		for _, e := range all {
+			e.disk.Lock()
+			t.notice(e)
+			e.disk.Unlock()
+		}
+	})
+}
+
+// notice marks e when its copy has something that wasn't taken yet, or may get it right now. It waits for nothing and
+// uploads nothing: as long as the copy is watched the next looks do. e.disk is held.
+func (t *Tabs) notice(e *edit) {
+	is, err := e.stamp()
+	if err == nil && is == e.known || gone(err) && e.seen == is && e.same > 0 { // missing for longer: it was moved away
+		return
+	}
+	at, hash := time.Now().UnixMilli(), ""
+	if err == nil {
+		at = is.saved()
+		if content, _, err := e.readCopy(); err == nil {
+			hash = hashOf(content)
+		}
+	}
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	if e.ahead = hash != e.hash; e.ahead {
+		e.page.Edited = at
+	}
 }
 
 // stamp changes with every change of a file.
@@ -333,21 +425,38 @@ type stamp struct {
 	at, changed syscall.Timespec
 }
 
-// stamp is that of the working copy; no when there is no file.
-func (e *edit) stamp() (stamp, bool) {
-	info, err := os.Lstat(e.copyFile())
-	if err != nil || !info.Mode().IsRegular() {
-		return stamp{}, false
+// saved is when its content changed last, in Unix milliseconds.
+func (s stamp) saved() int64 { return time.Unix(s.at.Unix()).UnixMilli() }
+
+var errNoFile = errors.New("the copy on this Mac isn't a file any more")
+
+// stamp is that of the working copy, which is no file when the error is errNoFile. No link is followed.
+func (e *edit) stamp() (stamp, error) {
+	in, err := os.Lstat(e.file(copyFolder))
+	if err != nil {
+		return stamp{}, err
+	}
+	info := in
+	if in.IsDir() {
+		if info, err = os.Lstat(e.copyFile()); err != nil {
+			return stamp{}, err
+		}
 	}
 	is := info.Sys().(*syscall.Stat_t)
-	return stamp{int64(is.Ino), is.Size, is.Mtimespec, is.Ctimespec}, true
+	if !info.Mode().IsRegular() || !in.IsDir() {
+		err = errNoFile
+	}
+	return stamp{int64(is.Ino), is.Size, is.Mtimespec, is.Ctimespec}, err
 }
 
 // readCopy reads the working copy, never through a link, and whole or not at all.
 func (e *edit) readCopy() ([]byte, stamp, error) {
-	before, _ := e.stamp()
-	if before.size > maxOpen {
-		return nil, before, errGrown
+	before, err := e.stamp()
+	if err == nil && before.size > maxOpen {
+		err = errGrown
+	}
+	if err != nil {
+		return nil, before, err
 	}
 	at, err := openMacPlace(e.dir)
 	if err != nil {
@@ -360,7 +469,7 @@ func (e *edit) readCopy() ([]byte, stamp, error) {
 	}
 	defer in.close()
 	content, _, err := readAll(context.Background(), in, e.copy, maxOpen)
-	if after, ok := e.stamp(); err == nil && (!ok || after != before || int64(len(content)) != after.size) {
+	if after, no := e.stamp(); err == nil && (no != nil || after != before || int64(len(content)) != after.size) {
 		err = errMoved
 	}
 	return content, before, err
@@ -382,7 +491,9 @@ func (t *Tabs) tick(tab *Tab) (more bool) {
 		}
 		more = true
 		if got := e.got.Load(); got != e.page.Got {
-			e.page.Got, e.page.Size, news = got, max(e.page.Size, got), true
+			if e.page.Got, news = got, true; e.page.State == EditOpening { // a server's file can be larger than it said
+				e.page.Size = max(e.page.Size, got)
+			}
 		}
 	}
 	if news {
@@ -390,6 +501,3 @@ func (t *Tabs) tick(tab *Tab) (more bool) {
 	}
 	return more
 }
-
-// lookWait is how long a question waits for the last look at the copies in Mac apps. A test sets it.
-var lookWait = 400 * time.Millisecond

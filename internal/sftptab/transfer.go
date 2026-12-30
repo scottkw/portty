@@ -528,6 +528,7 @@ func (t *Tabs) idle() bool {
 // up when the app ends. An upload that runs goes on to its end.
 func (t *Tabs) BeginInstall(cancel bool) (unfinished int, edits EditCounts, begun bool) {
 	t.load()
+	t.lastLooks()
 	t.mu.Lock()
 	unfinished = t.unfinished()
 	t.edits.mu.Lock()

@@ -150,9 +150,14 @@ type edit struct {
 	got atomic.Int64 // bytes of it on their way, from or to the server; tick puts them into page
 
 	// In a Mac app:
-	copy        string // the name of its working copy; it never changes once there is one
-	stop        func() // ends its opening
-	known, seen stamp  // the copy as it was read last, and as it was at the last look, for watchCopies alone
+	copy  string // the name of its working copy; it never changes once there is one
+	stop  func() // ends its opening
+	ahead bool   // the copy has something that isn't in content yet, as an end or a question found
+	odd   bool   // it failed because of the copy, which is no file now, or none that can be read
+
+	// Guarded by disk:
+	known, seen stamp // the copy as it was read last, and as it was at the last look
+	same        int   // how many looks before the last one saw the same
 }
 
 // turn puts e into a state, which ends its question. edits.mu is held.
@@ -236,7 +241,7 @@ func readEdit(dir string) *edit {
 		}
 		e.form = textForm{crlf: e.rec.CRLF, bom: e.rec.BOM}
 		if e.copy = string(e.rec.Copy); e.rec.App != "" {
-			e.content, _, err = e.readCopy()
+			e.content, e.known, err = e.readCopy()
 		} else {
 			e.content, err = readRegular(dir, "text")
 		}
@@ -256,6 +261,8 @@ func readEdit(dir string) *edit {
 	e.page.Key = fileKey(r.Server, string(r.Real))
 	if e.bad != nil {
 		e.page.Unreadable = reason(e.bad)
+	} else if r.App != "" && !e.onServer() { // the app can have saved it when no Portty looked
+		e.page.Edited = max(r.Edited, e.known.saved())
 	}
 	return e
 }
@@ -293,7 +300,7 @@ func (r record) usable() error {
 // onServer reports whether the server has the newest text for certain. Whoever asks holds e.disk and
 // edits.mu, or is the only one that has e.
 func (e *edit) onServer() bool {
-	return e.bad == nil && e.hash == e.rec.Quiet && e.rec.Sending == nil // else the server may have what was sent
+	return e.bad == nil && !e.ahead && e.hash == e.rec.Quiet && e.rec.Sending == nil // else the server may have what was sent
 }
 
 // Edits are all edits, in the order they were opened. What couldn't be read is tried again.
@@ -647,6 +654,7 @@ func (t *Tab) uploads(e *edit) {
 		tabs.mu.Unlock()
 		tabs.edits.mu.Lock()
 		e.again = false
+		e.got.Store(0)
 		content, agreed := e.saved, e.agreed
 		e.agreed = about{}
 		tabs.edits.mu.Unlock()
@@ -1033,6 +1041,9 @@ var errInUse = errors.New("it's open in an editor, or on its way to the server")
 func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
+	if e.page.App != "" && !discard {
+		t.notice(e) // what was saved just now stays an edit
+	}
 	t.edits.mu.Lock()
 	q := e.page.Question
 	switch {

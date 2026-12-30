@@ -105,7 +105,8 @@ type Tabs struct {
 	App    func() (MacApp, Problem)
 	OpenIn func(app MacApp, file string) error
 
-	ticks, looks <-chan time.Time // instead of clocks, in tests: for progress, and for the copies in Mac apps
+	ticks <-chan time.Time // instead of a clock for progress, in tests
+	pause func()           // instead of the second between two looks at the copies in Mac apps, in tests
 
 	// mu comes before a Tab's.
 	mu     sync.Mutex

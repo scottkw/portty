@@ -29,7 +29,7 @@ var editor = MacApp{Path: "/Applications/Editor.app", Bundle: "com.example.edito
 type appDesk struct {
 	*Tab
 	*server
-	clock chan time.Time
+	clock, idle chan bool // the watcher waits for the one, and says so with the other
 
 	mu     sync.Mutex
 	files  []string                 // what the app was asked to open
@@ -42,14 +42,15 @@ type appDesk struct {
 
 func newAppDesk(t *testing.T, dir string) *appDesk {
 	t.Helper()
-	d := &appDesk{clock: make(chan time.Time)}
+	d := &appDesk{}
 	d.Tab, d.server, d.folder = opener(t, dir)
 	d.serve(t, d.tabs)
 	return d
 }
 
 func (d *appDesk) serve(t *testing.T, tabs *Tabs) {
-	tabs.looks = d.clock
+	d.clock, d.idle = make(chan bool), make(chan bool, 1)
+	tabs.pause = func() { d.idle <- true; <-d.clock }
 	tabs.App = func() (MacApp, Problem) {
 		if d.inApp != nil {
 			return d.inApp()
@@ -111,16 +112,22 @@ func (d *appDesk) opened(t *testing.T, name string) (e Edit, copy string) {
 	return *o.Edit, all[len(all)-1]
 }
 
-// look lets the watcher look n times, a second apart. The last look is over once the next one begins.
+// look lets the watcher look n times, and returns when it has.
 func (d *appDesk) look(t *testing.T, n int) {
 	t.Helper()
-	for range n {
+	waits := func() {
 		select {
-		case d.clock <- time.Now():
+		case <-d.idle:
 		case <-time.After(10 * time.Second):
 			t.Fatal("nobody watches the copies")
 		}
 	}
+	for range n {
+		waits()
+		d.clock <- true
+	}
+	waits()
+	d.idle <- true
 }
 
 // saved waits until what the app wrote is on the server.
@@ -284,7 +291,7 @@ func TestAppCopy_BadName(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 300)
 	tab, _ := memory(t, "caf\xe9.txt", long, "fine.txt")
-	d := &appDesk{Tab: tab, clock: make(chan time.Time)}
+	d := &appDesk{Tab: tab}
 	d.serve(t, tab.tabs)
 	tab.tabs.EditsDir = filepath.Join(t.TempDir(), "edits")
 	d.folder = goServer(t, tab, Where{Typed: "/"})
@@ -522,7 +529,7 @@ func TestAppCopy_NoLink(t *testing.T) {
 	b, bCopy := d.opened(t, "b.conf")
 	must(t, os.Remove(a))
 	must(t, os.Symlink(secret, a))
-	d.look(t, 5) // the last look is over once the next one begins
+	d.look(t, 5)
 	if got := content(t, filepath.Join(dir, "a.conf")); got != "one\n" {
 		t.Errorf("%q", got)
 	}
@@ -617,7 +624,7 @@ func (w *watched) arrived(t *testing.T, text string) {
 	if got := content(t, w.target); got != text || e.Size != int64(len(text)) {
 		t.Errorf("the server has %q, want %q: %+v", got, text, e)
 	}
-	if got, n := w.states(), w.writes.Swap(0); !slices.Equal(got, []string{"uploading", "open"}) || n != 1 {
+	if got, n := w.states(), w.writes.Swap(0); !slices.Equal(got, []string{"uploading", "open"}) || n > 1 || n == 0 && text != "" {
 		t.Errorf("%q, %d uploads", got, n)
 	}
 	time.Sleep(2 * time.Millisecond) // so that the next one is later
@@ -626,7 +633,6 @@ func (w *watched) arrived(t *testing.T, text string) {
 // quiet reports an upload, or a change of the row, up to now.
 func (w *watched) quiet(t *testing.T, when string) {
 	t.Helper()
-	w.look(t, 1)
 	if got, n := w.states(), w.writes.Load(); len(got) != 0 || n != 0 {
 		t.Errorf("%s: %q, %d uploads", when, got, n)
 	}
@@ -635,7 +641,6 @@ func (w *watched) quiet(t *testing.T, when string) {
 // failed waits until its row says why.
 func (w *watched) failed(t *testing.T, want string) {
 	t.Helper()
-	w.look(t, 1)
 	if e := idle(t, w.tabs, w.id); e.State != EditFailed || e.Reason != want {
 		t.Errorf("want %q: %+v", want, e)
 	}
@@ -665,7 +670,6 @@ func TestWatch_WrittenInto(t *testing.T) { // VS Code
 func (w *watched) arrivesAt(t *testing.T, n int, text string) {
 	t.Helper()
 	w.look(t, n-1)
-	time.Sleep(20 * time.Millisecond) // the last of them isn't over yet, but would be
 	if got := w.states(); len(got) != 0 {
 		t.Errorf("too early: %q", got)
 	}
@@ -799,7 +803,6 @@ func TestWatch_DuringUpload(t *testing.T) {
 		write(t, w.copy, text)
 		w.look(t, 2)
 	}
-	w.look(t, 1)
 	w.hold(0xFF, "")
 	w.release(t, "first")
 	w.arrived(t, "last\n") // it counts what wasn't held: one more
@@ -846,7 +849,6 @@ func TestWatch_NotAFile(t *testing.T) {
 				w.look(t, 2)
 				w.failed(t, odd)
 				w.look(t, 3)
-				w.look(t, 1)
 				if got := w.states(); !slices.Equal(got, []string{"failed"}) || w.writes.Load() != 0 {
 					t.Errorf("%q, %d", got, w.writes.Load())
 				}
@@ -867,7 +869,6 @@ func TestWatch_NotAFile(t *testing.T) {
 			w.failed(t, odd)
 			must(t, os.Rename(w.copy+"~", w.copy))
 			w.look(t, 2)
-			w.look(t, 1)
 			if e := editOf(t, w.tabs, w.id); e.State != EditOpen || e.Reason != "" || e.Saved != w.last || w.writes.Load() != 0 {
 				t.Errorf("%+v, %d", e, w.writes.Load())
 			}
@@ -880,14 +881,12 @@ func TestWatch_CantRead(t *testing.T) {
 	t.Parallel()
 	w := watching(t, "one\n")
 	must(t, os.Truncate(w.copy, maxOpen+1))
-	w.look(t, 1)
+	w.look(t, 2)
 	w.failed(t, "the file is now larger than 20 MB")
 	write(t, w.copy, "two\n")
+	w.states()
 	w.look(t, 2)
-	w.states()
-	w.saved(t, w.id, 0)
-	w.last, _ = editOf(t, w.tabs, w.id).Saved, w.writes.Swap(0)
-	w.states()
+	w.arrived(t, "two\n")
 	replaced(t, w.copy, "three\n")
 	must(t, os.Chmod(w.copy, 0))
 	w.look(t, 2)
@@ -990,7 +989,6 @@ func TestWatch_LastLook(t *testing.T) { // it sets lookWait
 				t.Run(end+", "+way, func(t *testing.T) {
 					w := watching(t, "one\n")
 					w.look(t, 2)
-					w.look(t, 1)
 					if n := unsent(w); !slices.Equal(n, []int{0, 0, 0, 0}) {
 						t.Errorf("before: %v", n)
 					}
@@ -1035,7 +1033,7 @@ func TestWatch_LastLook(t *testing.T) { // it sets lookWait
 			t.Errorf("%v", n)
 		}
 		w.quiet(t, "nothing goes up from that")
-		w.look(t, 1)
+		w.look(t, 2)
 		w.arrived(t, "mine\n")
 		if n := unsent(w)[:3]; !slices.Equal(n, []int{0, 0, 0}) {
 			t.Errorf("%v", n)
@@ -1056,7 +1054,6 @@ func TestWatch_LastLook(t *testing.T) { // it sets lookWait
 		w := watching(t, "one\n")
 		must(t, os.Rename(w.copy, filepath.Join(t.TempDir(), "mine")))
 		w.look(t, 3)
-		w.look(t, 1)
 		if n := w.tabs.CountEdits("", "", nil).Unsent; n != 0 {
 			t.Errorf("%d", n)
 		}

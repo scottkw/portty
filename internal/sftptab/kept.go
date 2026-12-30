@@ -76,13 +76,16 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 	unwatched := e.page.App != "" && e.page.Tab == "" && e.bad == nil
 	t.edits.mu.Unlock()
 	if unwatched { // the app can have saved since it was read
-		content, _, err := e.readCopy()
+		e.disk.Lock()
+		content, now, err := e.readCopy()
+		if err == nil {
+			e.known = now
+			t.take(e, content, false)
+		}
+		e.disk.Unlock()
 		if err != nil {
 			return ""
 		}
-		e.disk.Lock()
-		t.take(e, content)
-		e.disk.Unlock()
 	}
 	t.edits.mu.Lock()
 	if e.page.Tab != "" || e.page.Gone || e.bad != nil {
@@ -287,7 +290,7 @@ type EditCounts struct {
 
 // CountEdits counts what an SFTP tab takes with it, or what a connection or, with neither, the app has. Rows that
 // nobody is uploading lose nothing with their tab. unkept are the edits, by ID, whose newest text the page has but
-// couldn't put on the disk, and why.
+// couldn't put on the disk, and why. A save in a Mac app counts from the moment it is made.
 func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts {
 	t.load()
 	var of *Tab
@@ -296,6 +299,7 @@ func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts
 			return EditCounts{Writing: []string{}, Cut: []string{}}
 		}
 	}
+	t.lastLooks()
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	return t.countEdits(of, conn, unkept)
@@ -315,7 +319,7 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 		case lost, e.page.Unsafe != "":
 			c.Unsafe++
 			c.Reason = cmp.Or(c.Reason, e.page.Unsafe, why)
-		case e.page.State == EditOpen, e.page.State == EditOpening:
+		case e.page.State == EditOpen && !e.ahead, e.page.State == EditOpening:
 			continue
 		default:
 			files[cmp.Or(e.page.Key, e.page.ID)] = true // one file can have several
