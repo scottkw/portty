@@ -3598,7 +3598,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Search as in M-264 for the secrets typed and saved in M-269 and M-270, also in the app's own process and in the folders of its tabs.
   3. Open SFTP on the lying server of the tests, look through its folders and download one.
   PASS when: every address of step 1 is refused or knows nothing, the pages show the shared terminal alone, no secret is outside the Keychain, and step 3 writes nothing outside the chosen folder, shows its names as plain text and leaves the app running.
-  - _Last run:_ not run yet (30-09).
+  - _Last run:_ 2026-12-30 (30-09), signed 2.9.18 in portty-test: PASS. The other Mac was a program that sends what its Portty sends.
   - _Why not automatable:_ a second device and an installed app under launchd with its own processes and folders; the tests ask the server's handlers alone and search their own folders.
 
 - **M-277** SFTP on the owner's own Macs (SFTP-03, SFTP-05, SFTP-13; the owner runs it).

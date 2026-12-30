@@ -72,9 +72,9 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=delete item=M-275 result=PASS evidence=evidence/vm-manage.log note=counts equal to find; Cancel after 348 of 3,214 and a cut after 312; nothing outside touched
 - check=delete-refused item=M-275 result=PASS evidence=evidence/vm-manage.log note=home folder in other capitals, through a link and the data volume, and its parents
 - check=permissions item=M-275 result=PASS evidence=evidence/vm-manage.log note=only the touched bits; setuid, setgid and sticky stay; another user's file refused
-- check=no-way-in item=M-276 result=PENDING evidence=- note=
-- check=no-secret item=M-276 result=PENDING evidence=- note=
-- check=hostile-server item=M-276 result=PENDING evidence=- note=
+- check=no-way-in item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=every address refused or without a word of it; the page shows the shared terminal alone at 1100 and 390 points; the other Mac is a stand-in
+- check=no-secret item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=typed and saved secrets; a planted copy is found; the running app's memory not searched
+- check=hostile-server item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=nothing outside the chosen folder, names as plain text, the app runs on
 - check=owner-server item=M-277 result=PENDING evidence=- note=
 - check=owner-iphone item=M-277 result=PENDING evidence=- note=
 - check=owner-finder item=M-277 result=PENDING evidence=- note=

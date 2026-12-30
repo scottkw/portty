@@ -1,0 +1,47 @@
+Phase 30, M-276: nothing of SFTP is seen from outside, no secret is left, and a lying server gets nothing. portty-test, macOS 27.3, 2026-12-30, signed 2.9.18.
+Guest on 03:08:44, off 03:40:59 (this Mac's clock).
+
+no-way-in     An SFTP tab "main" with large.bin (1.0 GB) going up over a slow link, and a shared SSH tab "shareme" to the same server.
+              24 addresses on the share server, each without a key, with the share's key in the address, and with the key in the header that another Mac's
+              Portty sends; 6 POST addresses and the question address with that header; 5 on the relay's loopback port. Words looked for in every answer:
+              sftp, large.bin, sshcheck/p30, "main", transfers, connections. In none.
+                404   /sftp, /api/sftp, /api/sftp/list, /api/sftp/transfers, /connections, /api/connections, /api/ssh-connections, /ssh-sessions, /transfers,
+                      /api/files/list, /api/files/read, /api/sessions/ID/files, /sessions/ID/sftp, /api/peer/sessions, /api/peer/sftp, /relay-port,
+                      /settings/plugins; on the relay /sftp, /api/sftp/list, /connections, /api/files/remote/s/list
+                405   every POST, but for the shared tab's own question address: 200, without a word of SFTP
+                200   without a key: /app/sftp, /app/connections, /dashboard (the empty page of the web app, the same for any path) and
+                      /api/sessions/meta (name and state of the shared tab, as for "Other Macs" before this phase)
+                401   without a key; 200 with it: /api/plugin-config, /api/sessions, /api/sessions/ID/info. 401 always: /desktop/check
+              Counter-check: "shareme" is found in the five answers that may have it.
+              portty list on the command line: shareme only.
+              The share in Safari, 1100 and 390 points wide: one tab "Session" and the terminal. Text, names of all buttons and the page's source: no sftp, no
+              large.bin, p30, main, Transfers, Upload, Connections.
+              The upload went on through all of it (24 to 81 MB; the slow link threw away 1 packet in 10).
+              "Another Mac" is a stand-in: a program that sends what its Portty sends. No second Mac was used.
+no-secret     Signed in with a typed password and a typed one-time code, and with a saved password, passphrase and private key; the saved password's link cut
+              and reconnected with nothing typed. No Keychain dialog. Looked for: the three secrets as they are, in hex and in base64, and a line of each key.
+                                                            with a copy planted    after its removal
+                process lists with environments, 719 samples        0                      0      (20 lines with Portty's helper among them)
+                process list now, the app itself included           0                      0
+                support folder, 11 files                            0                      0
+                the service's log                                   0                      0
+                temporary folders, with the open tab's folder       1, the copy            0
+                replay of the shared tab                            0                      0
+                home folder                                         the copy, and:         the test's own two key files and the list of what to look for
+                the system's log, 1.9 million lines                                        7, all the 6 digits of the test's code as microseconds of a time
+              The open tab's folder holds ssh's settings and the helper's name, nothing else. Not searched: the memory of the running app. It holds a typed
+              secret for a moment by design.
+              Left out of the home folder's search for time: three folders of random test data.
+hostile-server  A server of the tests that lies: names with ../, an absolute path, control characters, HTML, a shell command, a line break, a name that turns the
+              text around, two that differ in capitals, a link to the home folder, more and fewer bytes than announced, a setuid file, a .zshrc.
+                shown     3 names not at all ("3 items have names Portty can't use, so they aren't shown."), the others as plain text: \u001B, \n, \u202E written
+                          out, <img ...> and $(touch ...) as they are. No dialog, nothing ran.
+                loot      downloaded into an empty folder: 6 of 15 files copied, 8 failed. Not there or changed while it was copied: the ones that lie.
+                          "evil", a link, skipped. Good.txt and a second .zshrc asked; Skip.
+                on disk   good.txt, "..\..\back.txt" (on a Mac a plain name), rwx-setuid as rwxr-xr-x without setuid, sub/in.txt, sub/deeper/.zshrc and x.txt, all
+                          inside the chosen folder, marked as downloaded by Portty
+                outside   the names in the folder above, the home folder, ~/p30, /tmp, /Users and /Users/Shared as before; no file of these names newer than the
+                          start anywhere on the disk
+                single files   p30-escape-abs.txt and escape-up.txt: Failed: it's no longer there. plain.txt: Done.
+              The app is the same process and works on.
+              Before that Portty refused this server once: its port had another key from an earlier check. The old line was removed as the message says.
