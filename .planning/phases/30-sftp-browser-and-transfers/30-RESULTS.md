@@ -30,20 +30,20 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=list-10000 item=M-268 result=PENDING evidence=- note=
 - check=list-12000 item=M-268 result=PENDING evidence=- note=
 - check=privacy-question item=M-268 result=PENDING evidence=- note=
-- check=signin-password item=M-269 result=PENDING evidence=- note=
-- check=signin-passphrase item=M-269 result=PENDING evidence=- note=
-- check=signin-code item=M-269 result=PENDING evidence=- note=
-- check=signin-jump item=M-269 result=PENDING evidence=- note=
-- check=first-connect item=M-269 result=PENDING evidence=- note=
-- check=changed-key item=M-269 result=PENDING evidence=- note=
-- check=changed-key-jump item=M-269 result=PENDING evidence=- note=
-- check=no-sftp item=M-269 result=PENDING evidence=- note=
-- check=cancel-dialogs item=M-269 result=PENDING evidence=- note=
-- check=saved-use item=M-270 result=PENDING evidence=- note=
-- check=saved-update item=M-270 result=PENDING evidence=- note=
-- check=save-from-sftp item=M-270 result=PENDING evidence=- note=
-- check=cut-reconnect item=M-270 result=PENDING evidence=- note=
-- check=edited-deleted item=M-270 result=PENDING evidence=- note=
+- check=signin-password item=M-269 result=PASS evidence=evidence/vm-signin.log note=wrong password asked again, one ssh per tab, none after closing
+- check=signin-passphrase item=M-269 result=PASS evidence=evidence/vm-signin.log note=wrong passphrase asked again
+- check=signin-code item=M-269 result=PASS evidence=evidence/vm-signin.log note=the server's question word for word; key and agent sign in with nothing typed
+- check=signin-jump item=M-269 result=PASS evidence=evidence/vm-signin.log note=the hop's question says where it can come from; the saved password went only to the server behind
+- check=first-connect item=M-269 result=PASS evidence=evidence/vm-signin.log note=Return cancels, Trust and Connect adds the key; fingerprint equals the server's
+- check=changed-key item=M-269 result=PASS evidence=evidence/vm-signin.log note=with StrictHostKeyChecking no; the server saw no sign-in
+- check=changed-key-jump item=M-269 result=PASS evidence=evidence/vm-signin.log note=the same on the hop; Portty's sentence names the server behind, ssh's text the host itself
+- check=no-sftp item=M-269 result=PASS evidence=evidence/vm-signin.log note=port 2224
+- check=cancel-dialogs item=M-269 result=PASS evidence=evidence/vm-signin.log note=five dialogs, Cancel or No, and Esc; no process left
+- check=saved-use item=M-270 result=PASS evidence=evidence/vm-signin.log note=password, passphrase and private key saved in SSH tabs, used in SFTP tabs
+- check=saved-update item=M-270 result=PASS evidence=evidence/vm-signin.log note=2.9.7 to 2.9.8 through the app; the rig answered the notarization check
+- check=save-from-sftp item=M-270 result=PASS evidence=evidence/vm-signin.log note=a password; the banner's code is the same for a passphrase and a key
+- check=cut-reconnect item=M-270 result=PASS evidence=evidence/vm-signin.log note=drop: banner after 25 s; reset: after 20 and 24 s; folder and selection back after one press
+- check=edited-deleted item=M-270 result=PASS evidence=evidence/vm-signin.log note=edited to another port: signs in there, an old row's Retry is refused; deleted: can't reconnect
 - check=big-up item=M-271 result=PENDING evidence=- note=
 - check=big-down item=M-271 result=PENDING evidence=- note=
 - check=big-cancel item=M-271 result=PENDING evidence=- note=

@@ -3514,7 +3514,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Change the host key with `StrictHostKeyChecking no` in the config: on the server, then on the jump host.
   3. Open SFTP on a server that has none. Press Cancel in every kind of dialog, and look for ssh and helper processes after each.
   PASS when: every question comes in the dialog of 30-UI-SPEC section 8 and none in a terminal, a jump host's question says that it can come from a server on the way and gets no saved password, a changed key stops before any sign-in and offers no way on, a server without SFTP says so, Cancel leaves **Not connected.**, and nothing is left running after any of them.
-  - _Last run:_ not run yet (30-08).
+  - _Last run:_ 2026-12-29, Portty 2.9.7 in portty-test: PASS (`.planning/phases/30-sftp-browser-and-transfers/30-RESULTS.md`).
   - _Why not automatable:_ who may ask is decided by the signed app that Finder started, and real sshd servers with their own accounts are needed. The jump host is checked only in this VM: the automated tests connect to 127.0.0.1 alone and make no connection through a jump host.
 
 - **M-270** Saved sign-ins and a lost link in an SFTP tab (SFTP-12, SFTP-13; Claude runs it in the portty-test VM on a signed build).
@@ -3523,7 +3523,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. With a folder open and items selected, cut the packets as in M-258. After the banner press Reconnect.
   4. Cut again. Edit the connection while the link is lost, then reconnect. Cut again, delete the connection, and look at the tab after the next press.
   PASS when: every saved sign-in works in the other kind of tab with nothing typed, before and after the update, and macOS shows no dialog; the cut is noticed within about a minute, the list stays dimmed, one press brings back the same folder with its selection, an edited connection is used as edited, and a deleted one says **SSH connection lost. This tab can't reconnect.**
-  - _Last run:_ not run yet (30-08).
+  - _Last run:_ 2026-12-29, Portty 2.9.7 and 2.9.8 in portty-test: PASS (`.planning/phases/30-sftp-browser-and-transfers/30-RESULTS.md`).
   - _Why not automatable:_ macOS decides from the signature of a real build which program may read a Keychain item without a dialog, and the tests use a fake one; a dead network path needs a second machine.
 
 - **M-271** Large files both ways, a cut in the middle, and what macOS asks about downloads (SFTP-03, SFTP-04, SFTP-10, SFTP-11, SFTP-12; Claude runs it in the portty-test VM on a signed build against a real sshd).

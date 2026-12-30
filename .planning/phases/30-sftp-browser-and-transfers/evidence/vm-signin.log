@@ -1,0 +1,56 @@
+Phase 30, plan 08, M-269 and M-270. portty-test, 2026-12-29 evening, times are this Mac's clock (the guest shows 6 hours
+more). Guest on 17:44:47, off 18:20:09, tart list without a running line. The window was driven through its own screen
+(mouse and keys over VNC) and read by text recognition of the screen; screenshots stay in the ignored folder.
+"ssh" below is the list of processes of ssh, its askpass helper and sftp-server; "none" means none was left.
+
+== M-269, signed 2.9.7, opened from Finder ==
+signin-password    dialog "Sign In to sshcheck@server", field Password. Wrong one: "The server didn't accept that password.
+                   Type it again." Right one: both panes. ssh: one. After closing: none.
+signin-passphrase  "Unlock Key", "Passphrase for ~/.ssh/<key>". Wrong one: "That passphrase doesn't open this key. Type it
+                   again." Right one signs in. ssh: one. After closing: none.
+signin-code        "sshcheck@server Needs an Answer", the box has "Verification code:" as the server wrote it. Wrong code:
+                   asked again. Right one signs in; server: Failed, then Accepted keyboard-interactive/pam. ssh: one, then none.
+key, agent         signed in with nothing typed (saved connection with a key file; config host with the key in the login agent).
+signin-jump        "behind" through "hop", password for "behind" saved (from the SFTP tab's banner), no key for the hop:
+                   title "sshcheck@behind Needs an Answer", box "Password:", and "This question can come from a server on
+                   the way. A saved password never answers it." Answered once by hand; the server behind then took the saved
+                   one. The hop's log: Accepted keyboard-interactive/pam. ssh: one, plus the hop's (-W). After closing: none.
+first-connect      port 2225, not in known_hosts. "First Connection to ...", ssh's text with the ED25519 fingerprint, equal
+                   to the server's own key file. Return: Not connected, known_hosts unchanged, ssh none. Then Trust and
+                   Connect: signed in, one line more in known_hosts.
+changed-key        new host key on 2225, "Host * / StrictHostKeyChecking no" in the config. "The Server's Key Has Changed",
+                   ssh's text, only Try Again. Server's log for this connection: "Connection closed [preauth]", no key and no
+                   password tried. Plain ssh with the same config and key signs in there, so the config line was in force.
+changed-key-jump   new host key on the hop, same config line, tab to "behind". Same state, no dialog. The hop's log: closed
+                   before authentication, count of sign-ins 207 before and after. The server behind saw no connection.
+                   Portty's sentence names the server behind; which host it was stands in ssh's own text below it.
+no-sftp            port 2224: "No SFTP on This Server", its two sentences, and ssh's "subsystem request failed on channel 0".
+                   Server's log: Accepted publickey. ssh: none.
+cancel-dialogs     password, passphrase, answer, first connection: Cancel, then Connect and Esc. Each time "Not connected."
+                   with Connect, and ssh: none (eight times). Yes-or-no question (config line AddKeysToAgent ask):
+                   "ssh Has a Question", No has the focus. No and Return answer no and the sign-in goes on; Esc: Not
+                   connected, ssh none.
+                   UpdateHostKeys ask never asks here: ssh turns it off for a connection that starts a subsystem.
+No macOS dialog of the Keychain in any step.
+
+== M-270 ==
+saved-use          2.9.7. In SSH tabs saved: a password (pw), a key passphrase (key), a private key (keyk), each by its banner.
+                   Then Open SFTP from each, the private key's file moved away: signed in with nothing typed, 0.4 to 4.5 s.
+saved-update       Updated in the app from 2.9.7 to 2.9.8 (banner, Update; the signature check's answers come from the test
+                   rig, because the builds aren't notarized): service and window back as 2.9.8 after about 25 s. The same
+                   three again: signed in with nothing typed, once seen "Signing in with the saved password."
+save-from-sftp     pw2: typed in the SFTP dialog, Save Password in its banner. SSH tab of pw2: "Portty: signing in with the
+                   saved password." and the shell.
+cut-reconnect      ~/p30 on the server open, two of 16 items selected. Packets dropped: "SSH connection lost." after 25 s, list
+                   dimmed, Download, path and buttons off. Meanwhile and afterwards the left pane opened other folders.
+                   Filter off, Reconnect once: 9 s, same folder, "2 of 16 selected". With a reset instead of a drop, twice:
+                   20 and 24 s, back with the same selection.
+edited-deleted     The connection was edited to port 2225 while the link was lost. Reconnect signed in there (2225's log). A
+                   failed upload from before kept its Retry; pressed, it says "Failed: this tab leads to another server
+                   now. An unfinished copy may be left as ..." and nothing was copied (EXTRA 2). Lost again after 35 s, the connection
+                   deleted: the question says "An SFTP tab to this server is open. It stays open, but it can't reconnect."
+                   The banner keeps Reconnect until it is pressed, then: "SSH connection lost. This tab can't reconnect."
+                   A transfer under way when the packets stop: the row and the banner say so after 59 s.
+No macOS dialog of the Keychain in any step, before or after the update.
+Also seen: a port of 99999 in the connection sheet: "Use 1 to 65535." in red under the field, in two lines, nothing moves
+but the fields below (EXTRA 3, light).
