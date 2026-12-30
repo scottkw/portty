@@ -16,7 +16,7 @@ Commits: `4f55faf4` (failing tests), `37f8c9d4` (the script, build.yml, TESTING.
 ## What was found
 
 - **The two signing secrets are in the repository, not in the environment `release`**, which exists and is empty. The script writes to `release`. The release job runs in `release`, so its values win from then on. The old two in the repository stay and do no harm; they can be deleted once a build was signed with the new ones. The first check afterwards is `gh secret list --env release`: two names, both dates new.
-- **Part B: open, probably not needed.** The check of the notary login ended with 69, "No Keychain password item found", while this Mac's screen was locked; saved logins can be unreadable then. The same login worked in phase 27. Check again with the screen unlocked before asking the owner for anything. Only local notarizing needs it; the release run on GitHub has its own.
+- **Part B is dropped**: the check of the notary login ends with 0 when this Mac's screen is unlocked. With a locked screen it ends with 69, "No Keychain password item found".
 - **Keychain Access asks for the Mac's password before it opens** on macOS 27.3, and closes on Cancel. The plan expected the first password window only at the export. So its clicks could not be rehearsed in the guest; see "What the owner is the first to see".
 - This Mac has macOS 27.3.1 by now, the guest 27.3.
 
@@ -49,14 +49,6 @@ Before: this branch has to be joined, so that the script is in the project folde
 >
 >    If it says anything else, stop there and send me that line. It never shows anything secret.
 >
-> **B. The notary login (only if the check fails with the screen unlocked)**
->
-> 8. The same command as last time, with your Apple Account's address:
->
->        xcrun notarytool store-credentials portty-notarize --apple-id YOUR_APPLE_ID --team-id S2K7P43927
->
->    It asks for the app-specific password. Type it there only, never in this chat. If you don't have it any more, make a new one at account.apple.com, under Sign-In and Security, App-Specific Passwords.
->
 > **C. The test Mac (5 minutes)**
 >
 > 9. Tell me "I'm here for part C". I start the test Mac. That takes about three minutes; then a window named portty-v210 shows its screen, with System Settings in front. It asks for its own password three times, the same one as last time. That is the test Mac's password, not your Mac's.
@@ -84,7 +76,6 @@ Before: this branch has to be joined, so that the script is in the project folde
 
 - Steps 3 to 6, all of them: agents don't type into a password window, and Keychain Access doesn't open without one. The words come from the app's and macOS's own files, the order from the plan. The button in step 6 is unknown (OK, or Allow beside Always Allow), and so is whether Touch ID is offered. If a word differs, ask for it instead of guessing.
 - The real certificate in the script, and the real `gh`. Its login on this Mac can list the secrets of `release`; that it may write them shows only in step 7. If it may not, the script says so, keeps the file, and the same command can be run again.
-- Part B. Nothing of it was tried.
 - Everything after the three password windows of part C: step 12 as a whole, whether Portty stands in both lists afterwards, and whether macOS asks for more in step 17. In phase 27 no question to quit and reopen came. Clicked and seen: steps 10, 11, 13 to 17 up to each password window, which was then cancelled.
 - How the test Mac's window looks on this Mac: not seen. That it was there, 1024 x 796 points and on the screen, came from the list of windows.
 
