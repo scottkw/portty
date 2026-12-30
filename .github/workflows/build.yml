@@ -1,6 +1,13 @@
 name: Build
 
-on: [push, pull_request]
+# Not on pushes to other branches: a milestone branch gets many, and is tested on the Mac it is written on.
+# A tag runs release.yml, which has the same tests. main accepts a pull request only with this check.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
