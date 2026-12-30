@@ -29,7 +29,7 @@ const edit = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
 })
 const opened = (e: Partial<SFTPEdit> = {}, text = TEXT): SFTPOpened => {
   const one = edit(e)
-  return { kind: 'text', name: one.name, mime: 'text/plain', key: one.key, size: one.size, data: null, problem: OK, edit: one, text, kept: null, app: '', other: null }
+  return { kind: 'text', name: one.name, mime: 'text/plain', key: one.key, size: one.size, data: null, problem: OK, edit: one, text, kept: null, app: '', other: null, closed: '' }
 }
 const saved: SavedConnection = {
   id: 'c1', name: 'shop', displayName: 'shop', host: 'shop.example', port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '',
@@ -337,7 +337,7 @@ describe('App: the file changed on the server', () => {
     id: 3, kind: 'changed', cause: '', folder: '', why: '', server: { size: 7, time: 1_700_000_000 }, mine: { size: 5, time: 1_760_000_000 }, problem: OK, ...q,
   })
   const waits = (q: Partial<SFTPEditQuestion> = {}) => edits({ state: 'waiting', question: question(q) })
-  const NOTHING: SFTPEditAnswer = { edit: null, text: '', copy: '' }
+  const NOTHING: SFTPEditAnswer = { edit: null, text: '', copy: '', app: '', problem: OK }
 
   /** An editor with typed text whose save has a question. reply gives Go's answers to it. */
   async function asked(reply: () => unknown = () => NOTHING, draft: () => unknown = () => OK) {
@@ -425,7 +425,7 @@ describe('App: the file changed on the server', () => {
     await edits(theirs)
     expect(dialog()).not.toBeNull()
     const old = area()
-    await act(async () => { answer({ edit: theirs, text: 'theirs', copy: 'nginx (your version).conf' }) })
+    await act(async () => { answer({ edit: theirs, text: 'theirs', copy: 'nginx (your version).conf', app: '', problem: OK }) })
     await flush()
     expect(dialog()).toBeNull()
     expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'nginx.conf'])
@@ -473,7 +473,7 @@ describe('App: the file changed on the server', () => {
     calls.length = 0
     await click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
     await press('Keep for Later')
-    await act(async () => { answer({ edit: edit({ id: 'e2' }), text: 'theirs', copy: 'x' }) })
+    await act(async () => { answer({ edit: edit({ id: 'e2' }), text: 'theirs', copy: 'x', app: '', problem: OK }) })
     await flush()
     expect(calls).toEqual([['CloseSFTPEdit', 'e1', true], ['CloseSFTPEdit', 'e2', true]])
     expect([tabs().length, dialog()]).toEqual([1, null])

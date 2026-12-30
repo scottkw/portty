@@ -7,9 +7,9 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPEdit, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(), upload: vi.fn(), stop: vi.fn() }))
+const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(), upload: vi.fn(), stop: vi.fn(), again: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
-  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear, UploadSFTPEdit: api.upload, StopSFTPEdit: api.stop,
+  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear, UploadSFTPEdit: api.upload, StopSFTPEdit: api.stop, SaveSFTPEditAgain: api.again,
 }))
 import { shownDate, shownTime } from '../../lib/fileList'
 import { TransferList } from '../TransferList'
@@ -42,7 +42,7 @@ beforeEach(() => {
   again.mockReset()
   shownEdits.mockReset()
   api.rows.mockReset().mockImplementation(async (_tab: string, first: number, count: number) => all.slice(first, first + count))
-  for (const f of [api.cancel, api.retry, api.clear, api.upload, api.stop]) f.mockReset().mockResolvedValue(undefined)
+  for (const f of [api.cancel, api.retry, api.clear, api.upload, api.stop, api.again]) f.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -415,10 +415,13 @@ describe('TransferList: files that are open in a Mac app', () => {
     [{ state: 'opening', got: 1_000_000 }, 'Opening in TextEdit, 1.0 MB of 4.0 MB', ['Cancel nginx.conf'], 1_000_000],
     [{ state: 'opening', got: 4_000_000 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null], // only macOS is left
     [{ state: 'opening', size: 0 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null],
-    [{}, 'Open in TextEdit', [], null],
-    [{ edited: AT, saved: AT }, `Saved on the server at ${shownTime(AT)}`, [], null],
+    [{}, 'Open in TextEdit', ['Stop Uploading nginx.conf'], null],
+    [{ edited: AT, saved: AT }, `Saved on the server at ${shownTime(AT)}`, ['Stop Uploading nginx.conf'], null],
+    [{ state: 'uploading', edited: AT }, 'Uploading…', [], null],
     [{ state: 'waiting', edited: AT }, 'Waiting for your answer', [], null],
-    [{ state: 'failed', edited: AT, reason: 'the connection was lost' }, 'Not uploaded: the connection was lost', [], null],
+    [{ state: 'failed', edited: AT, reason: 'the connection was lost' }, 'Not uploaded: the connection was lost', ['Upload Again nginx.conf', 'Details nginx.conf'], null],
+    [{ state: 'failed', edited: AT, reason: 'you chose Cancel' }, 'Not uploaded: you chose Cancel', ['Upload Again nginx.conf', 'Details nginx.conf'], null],
+    [{ tab: '', state: 'kept', edited: AT }, `Edited ${shownDate(AT / 1000)}, not uploaded`, ['Upload nginx.conf', 'Details nginx.conf'], null],
   ])('says how it is: %o', async (e, words, has, value) => {
     edits = [edit(e)]
     await show([], {})
@@ -452,6 +455,40 @@ describe('TransferList: files that are open in a Mac app', () => {
     await show([], {}, false)
     await press('Cancel nginx.conf')
     expect(api.stop.mock.calls).toEqual([['e1']])
+  })
+
+  it('stops with one click, and says before it what that means', async () => {
+    edits = [edit({}), edit({ id: 'e2', key: 'k2', name: 'b', path: '/b', edited: AT, saved: AT })]
+    await show([], {}, false)
+    expect(items().map((r) => r.querySelector('.sftp-row__detail')!.textContent)).toEqual(['Open in TextEdit, not connected', 'Open in TextEdit, not connected'])
+    expect([button('Stop Uploading b').textContent, button('Stop Uploading b').title]).toEqual(['Stop Uploading', 'Later saves in TextEdit stay on this Mac'])
+    button('Stop Uploading b').focus()
+    await press('Stop Uploading b')
+    expect([api.stop.mock.calls, document.querySelector('[role="dialog"]')]).toEqual([[['e2']], null])
+    edits = [edit({})]
+    await show([], {}, false)
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Edits')
+  })
+
+  it('uploads again what is still watched, and shows the details', async () => {
+    edits = [edit({ state: 'failed', reason: 'x', edited: AT })]
+    await show([], {}, false)
+    expect(button('Upload Again nginx.conf').getAttribute('aria-disabled')).toBe('true')
+    await press('Upload Again nginx.conf')
+    expect(api.again).not.toHaveBeenCalled()
+    await show([], {})
+    await press('Upload Again nginx.conf')
+    await press('Details nginx.conf')
+    expect([api.again.mock.calls, api.upload.mock.calls, shownEdits.mock.calls.length]).toEqual([[['e1']], [], 1])
+  })
+
+  it('stays when the transfers are cleared or tried again', async () => {
+    edits = [edit({ state: 'failed', reason: 'x', edited: AT }), edit({ id: 'e2', key: 'k2' })]
+    await show([transfer({ state: 'failed', reason: 'x', retry: true })], { failed: 1, retry: 1 })
+    await press('Retry Failed')
+    await press('Clear List')
+    await show([], {})
+    expect([items().length, api.again.mock.calls, api.stop.mock.calls]).toEqual([2, [], []])
   })
 
   it('tells two edits of one file apart by their dates', async () => {

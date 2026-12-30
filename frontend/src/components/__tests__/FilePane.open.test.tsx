@@ -28,6 +28,7 @@ let box: HTMLDivElement
 let root: Root
 beforeEach(() => {
   openFile.mockReset().mockResolvedValue(null)
+  showEdit.mockReset()
   api.stop.mockReset().mockResolvedValue(undefined)
   api.folder.mockReset().mockImplementation(async (_tab: string, _side: string, to: { item: number }) =>
     ({ folder: folder(ITEMS.find((i) => i.id === to.item)?.kind === 'link' ? to.item : 0), problem: { code: '', reason: '', name: '' } }))
@@ -42,8 +43,11 @@ afterEach(async () => {
 })
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
+const showEdit = vi.fn()
+const view = (state: Partial<SFTPState>, app: string, says?: { text: string }) =>
+  <SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onShowEdit={showEdit} says={says} onOpenFile={openFile} app={app} onAsk={() => {}} asks />
 async function show(state: Partial<SFTPState> = {}, app = 'TextEdit') {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active onDetails={() => {}} edits={[]} onShowEdits={() => {}} onOpenFile={openFile} app={app} onAsk={() => {}} asks />) })
+  await act(async () => { root.render(view(state, app)) })
   await settle()
 }
 const pane = (side: 'mac' | 'server' = 'server') => box.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]
@@ -305,7 +309,7 @@ describe('FilePane: Open in the Mac’s editor', () => {
     expect([message(), document.activeElement]).toEqual([null, list()])
   })
 
-  const other = (state: string, app = 'TextEdit') => ({ other: { app, state } as SFTPEdit })
+  const other = (state: string, app = 'TextEdit') => ({ other: { id: 'e7', app, state } as SFTPEdit })
   it.each<[SFTPFileProblem, string]>([
     [no('app_gone', { app: 'Nova' }), "Nova isn't on this Mac any more. Choose another app in Settings."],
     [no('no_app'), 'This Mac has no app for text files. Choose one in Settings.'],
@@ -324,13 +328,28 @@ describe('FilePane: Open in the Mac’s editor', () => {
     [no('open_there', other('failed')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
     [no('open_there', other('kept')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
     [no('too_large', { size: 21_300_000 }), '“notes.txt” is 21.3 MB. Portty opens files up to 20 MB. Download it instead.'],
-  ])('says why it didn’t for %o, and offers no other app', async (problem, text) => {
+  ])('says why it didn’t for %o, and offers what has it, and never another app', async (problem, text) => {
     openFile.mockResolvedValue(problem)
     await show()
     await click(row('notes.txt'))
     await press('e', cmd)
     expect(message()).toBe(text)
-    expect(action()).toBeNull()
+    expect(action()?.textContent).toBe(problem.other ? 'Show' : undefined)
+    if (!problem.other) return
+    await click(action()!)
+    expect(showEdit.mock.calls).toEqual([[problem.other]])
+  })
+
+  it('says what the app tells it', async () => {
+    await show()
+    await act(async () => { root.render(view({}, 'TextEdit', { text: 'Your version is in Downloads.' })) })
+    await act(async () => { root.render(view({ link: 'lost' }, 'TextEdit', { text: 'Your version is in Downloads.' })) })
+    expect(message()).toBe('Your version is in Downloads.')
+    await click(pane().querySelector('.banner--warning [aria-label="Dismiss"]')!)
+    await show()
+    expect(message()).toBeNull()
+    await act(async () => { root.render(view({}, 'TextEdit', { text: 'Your version is in Downloads.' })) }) // the same words, of another answer
+    expect(message()).toBe('Your version is in Downloads.')
   })
 })
 

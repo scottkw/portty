@@ -38,7 +38,7 @@ async function start(found: Partial<SFTPEdit>[], more: Parameters<typeof mountAp
   const calls: unknown[][] = []
   const heard = (name: string, answer: (...args: unknown[]) => unknown) => ({ [name]: (...args: unknown[]) => { calls.push([name, ...args]); return answer(...args) } })
   const answers: Parameters<typeof mountApp>[0] = {
-    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => OK, CloseSFTPEdit: () => null, AnswerSFTPEdit: () => ({ edit: null, text: '', copy: '' }), OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
+    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => OK, CloseSFTPEdit: () => null, SaveSFTPEditAgain: () => null, AnswerSFTPEdit: () => ({ edit: null, text: '', copy: '', app: '', problem: OK }), OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
   }
   await mountApp({
     GetRelayPort: () => 4321,
@@ -244,7 +244,7 @@ describe('App: the question of an edit without an editor', () => {
     await press("Get Server's Version")
     expect(named(dialog()!, 'Overwrite').getAttribute('aria-disabled')).toBe('true')
     await edits(next)
-    await act(async () => { answer({ edit: next, text: 'theirs', copy: 'nginx (your version).conf' }) })
+    await act(async () => { answer({ edit: next, text: 'theirs', copy: 'nginx (your version).conf', app: '', problem: OK }) })
     await flush()
     expect(names()).toEqual(['shop', 'nginx.conf', 'files'])
     expect([front().textContent, area()!.value, dialog()]).toEqual(['nginx.conf', 'theirs', null])
@@ -255,7 +255,7 @@ describe('App: the question of an edit without an editor', () => {
 
 describe('App: opening a file that has an edit', () => {
   const asks = (...list: Partial<SFTPEdit>[]): SFTPOpened =>
-    ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 0, data: null, edit: null, text: '', kept: list.map(edit), app: '', other: null, problem: OK })
+    ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 0, data: null, edit: null, text: '', kept: list.map(edit), app: '', other: null, closed: '', problem: OK })
   const mine = edit({ tab: 'sftp-1', state: 'edited' })
   const open = async () => {
     const row = document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
@@ -483,7 +483,7 @@ describe('App: a file in a Mac app', () => {
 
   it('opens by ⌘E in the app that Go names, and is a row of its own tab alone', async () => {
     let app = 'TextEdit'
-    const calls = await start([], { SFTPTextApp: () => app, OpenSFTPFile: () => ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 4, data: null, edit: edit(inApp), text: '', kept: null, app: 'Nova', other: null, problem: OK }) })
+    const calls = await start([], { SFTPTextApp: () => app, OpenSFTPFile: () => ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 4, data: null, edit: edit(inApp), text: '', kept: null, app: 'Nova', other: null, closed: '', problem: OK }) })
     await openTab('sftp-1')
     app = 'Nova' // the user chose another one in Finder
     await act(async () => { window.dispatchEvent(new Event('focus')) })
@@ -498,12 +498,152 @@ describe('App: a file in a Mac app', () => {
     expect(document.querySelector('.editor, textarea.editor__text')).toBeNull()
 
     await edits(inApp)
-    expect(rows()).toEqual(['nginx.confOpen in Nova'])
+    expect(rows()).toEqual(['nginx.confOpen in NovaStop Uploading'])
     await openTab('sftp-2', 'files')
     expect(rows()).toEqual([])
     expect(document.body.textContent).not.toContain('not uploaded')
     await edits({ ...inApp, state: 'failed', reason: 'x', edited: AT })
     expect(document.querySelector('[role="tablist"]')!.textContent).toContain('not uploaded')
     expect(document.body.textContent).not.toContain('Edits Not on the Server') // neither the banner's nor the list's
+  })
+
+  const opened = (more: Partial<SFTPOpened> = {}) => ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 4, data: null, edit: null, text: '', kept: null, app: 'Nova', other: null, closed: '', problem: OK, ...more })
+  const file = () => document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
+  const inTheApp = async () => {
+    await click(file())
+    await press({ key: 'e', metaKey: true })
+  }
+  const message = () => document.querySelector('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane .banner--warning .banner__message')?.textContent
+  const panel = () => document.querySelector('.sftp-panel:not(.sftp-panel--hidden)')!
+  const nginx = { name: 'nginx.conf', reason: '' }
+
+  /** An editor of the file, and the SFTP tab in front again. now is what Go answers to the next opening. */
+  async function beside(now: { next: Partial<SFTPOpened>; draft: unknown }) {
+    const calls = await start([], {
+      OpenSFTPFile: (...args: unknown[]) => (args[3] === 'app' ? opened(now.next) : opened({ edit: edit({ tab: 'sftp-1', state: 'open' }), text: 'one', app: '' })),
+      DraftSFTPEdit: () => now.draft,
+    })
+    await openTab('sftp-1')
+    await act(async () => { file().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    await flush()
+    await edits({ tab: 'sftp-1', state: 'open' })
+    return calls
+  }
+  const type = async (text: string) => { await act(async () => { area()!.value = text; area()!.dispatchEvent(new Event('input', { bubbles: true })) }) }
+
+  it('closes the editor that Go closed for it, after the newest text is kept', async () => {
+    const now = { next: { edit: edit(inApp), closed: 'e1' }, draft: OK as unknown }
+    const calls = await beside(now)
+    await type('mine')
+    await click(tabs()[0])
+    calls.length = 0
+    await inTheApp()
+    expect(calls.map(([name]) => name)).toEqual(['DraftSFTPEdit', 'OpenSFTPFile'])
+    expect([names(), front().textContent]).toEqual([['shop'], 'shop'])
+  })
+
+  it('closes it as well when the app then fails, but never one with a text that nobody else has', async () => {
+    const now = { next: { closed: 'e1', problem: { ...nginx, code: 'app_failed', reason: 'it is damaged' } }, draft: { code: 'failed', reason: "it's no longer there", name: '' } as unknown }
+    await beside(now)
+    await type('mine')
+    await click(tabs()[0])
+    await inTheApp()
+    expect([names().length, message()]).toEqual([2, "Couldn't open “nginx.conf” in Nova: it is damaged."])
+    await click(tabs()[1])
+    expect([area()!.value, panel().textContent]).toEqual(['mine', expect.stringContaining('Your newest text is only in this window')])
+    now.draft = OK // it was only once
+    await type('mine too')
+    await click(tabs()[0])
+    await inTheApp()
+    expect(names()).toEqual(['shop'])
+  })
+
+  it('Show goes to the editor tab', async () => {
+    const mine = edit({ tab: 'sftp-1', state: 'edited' })
+    await beside({ next: { other: mine, problem: { ...nginx, code: 'open_here' } }, draft: OK })
+    await edits(mine)
+    await click(tabs()[0])
+    await inTheApp()
+    await click(named(panel(), 'Show'))
+    expect([front().textContent, dialog()]).toEqual([expect.stringContaining('nginx.conf'), null])
+  })
+
+  it.each<[string, Partial<SFTPEdit>]>([
+    ['one from the editor, of another connection', { conn: 'id:c2' }],
+    ['one from the app, of a connection that was deleted', { app: 'Nova', conn: 'id:gone', gone: true }],
+    ['a failed one that is still watched', { ...inApp, state: 'failed', reason: 'x' }],
+  ])('Show opens the list for what waits to be uploaded or discarded: %s', async (_what, e) => {
+    const other = edit(e)
+    await start([], { OpenSFTPFile: () => opened({ other, problem: { ...nginx, code: other.app ? 'open_there' : 'edit_here' } }) })
+    await openTab('sftp-1')
+    await edits(other)
+    await inTheApp()
+    await click(named(panel(), 'Show'))
+    expect([title(), dialog()!.querySelector('h3')!.textContent]).toEqual(['Edits Not on the Server', 'nginx.conf'])
+  })
+
+  it('Show goes to the SFTP tab with its row, and the row has the keyboard', async () => {
+    const other = edit(inApp)
+    await start([], { OpenSFTPFile: () => opened({ other, app: '', problem: { ...nginx, code: 'open_there' } }) })
+    await openTab('sftp-1')
+    await openTab('sftp-2')
+    await edits(other)
+    await act(async () => { file().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    await flush()
+    await click(named(panel(), 'Show'))
+    expect([tabs().indexOf(front()), rows(), dialog()]).toEqual([0, ['nginx.confOpen in NovaStop Uploading'], null])
+    expect(document.activeElement).toBe(panel().querySelector('.sftp-transfers [role="list"]'))
+  })
+
+  it('lists a failed one with those that nobody watches, and uploads it from there', async () => {
+    const calls = await start([])
+    await openTab('sftp-1')
+    await openTab('sftp-2', 'files')
+    await edits({ ...inApp, state: 'failed', reason: 'x' }, { ...inApp, id: 'e2', key: 'k2', name: 'open' }, { ...inApp, id: 'e3', key: 'k3', name: 'waits', state: 'waiting', question: question() })
+    await click(tabs()[0])
+    await click(named(dialog()!, 'Cancel')) // the question of the third is open
+    await edits({ ...inApp, state: 'failed', reason: 'x' }, { ...inApp, id: 'e2', key: 'k2', name: 'open' })
+    await click(named(panel(), 'Details nginx.conf'))
+    expect(Array.from(dialog()!.querySelectorAll('h3'), (h) => h.textContent)).toEqual(['nginx.conf'])
+    calls.length = 0
+    const button = (name: string) => click(named(dialog()!, name))
+    await button('Discard nginx.conf')
+    expect(dialog()!.textContent).toContain("If it's still open in Nova, close it there without saving.")
+    await button('Cancel')
+    await button('Upload nginx.conf')
+    expect([calls, dialog(), tabs().indexOf(front())]).toEqual([[['SaveSFTPEditAgain', 'e1']], null, 0])
+  })
+
+  it('asks for its row only while its tab is in front', async () => {
+    const calls = await start([])
+    await openTab('sftp-1')
+    await openTab('sftp-2', 'files')
+    calls.length = 0
+    await edits({ ...inApp, state: 'waiting', question: question() })
+    expect([dialog(), names()]).toEqual([null, ['shop · waiting', 'files']])
+    await click(tabs()[0])
+    expect(title()).toBe('“nginx.conf” changed on the server')
+    await click(named(dialog()!, 'Overwrite'))
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 1, 'overwrite']])
+  })
+
+  it.each<[string, Partial<SFTPEditAnswer>, string]>([
+    ['opened', { edit: edit({ ...inApp, id: 'e9' }), copy: 'nginx (your version).conf' },
+      "Your version is in Downloads as “nginx (your version).conf”. The server's version is now open in Nova. Close the older window: saves there no longer reach the server."],
+    ['the app failed', { copy: 'nginx (your version).conf', problem: { ...nginx, code: 'app_failed', reason: 'it is damaged' } },
+      "Couldn't open “nginx.conf” in Nova: it is damaged. Your version is also in Downloads, as “nginx (your version).conf”."],
+    ['there is no app', { app: '', problem: { ...nginx, code: 'no_app' } }, 'This Mac has no app for text files. Choose one in Settings.'],
+  ])("says in the pane what became of Get Server's Version: %s", async (_what, answer, text) => {
+    let reply = (_: SFTPEditAnswer) => {}
+    const calls = await start([], { AnswerSFTPEdit: () => new Promise<SFTPEditAnswer>((r) => { reply = r }) })
+    await openTab('sftp-1')
+    await edits({ ...inApp, state: 'waiting', question: question() })
+    await click(named(dialog()!, "Get Server's Version"))
+    expect(named(dialog()!, 'Overwrite').getAttribute('aria-disabled')).toBe('true')
+    await edits(answer.edit ? { ...inApp, id: 'e9' } : { ...inApp, state: 'failed', reason: 'it changed on the server' })
+    await act(async () => { reply({ edit: null, text: '', copy: '', app: 'Nova', problem: OK, ...answer }) })
+    await flush()
+    expect([message(), names(), dialog(), rows().length]).toEqual([text, [answer.edit ? 'shop' : 'shop · not uploaded'], null, 1])
+    expect(calls.filter(([name]) => name === 'CloseSFTPEdit')).toEqual([])
   })
 })
