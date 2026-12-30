@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files �
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 31 (remote file preview and editing), plan 31-09 (signed builds in the VM, first half): no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536**. Edited in place: internal/sftptab/kept_test.go, internal/sftptab/appcopy_test.go, app_edits_test.go, KeptEditsDialog.test.tsx, App.edits.test.tsx (Discard Edit keeps other files). New manual checks: M-285, M-286, M-287.
+
 > Note: Portty Phase 31 (remote file preview and editing), plan 31-08, Tasks 2 and 3 (old copies; notifications; files open in other apps when something ends): no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536** (recounted from `git ls-files`, leaving out spike/ and .claire/). Over the whole phase, since the end of Phase 30: Go adds 10, vitest adds 11. Edited in place: internal/sftptab/kept_test.go (Remove Copies runs below the test's own folder alone), internal/sftptab/appcopy_test.go, app_editorapp_test.go, app_edits_test.go, app_update_test.go, SettingsSheet.editorApp.test.tsx, App.edits.test.tsx, QuitConfirmModal.test.tsx; in App.editor.test.tsx time stands still where the editor's safety copy could come in between. No test sends a notification: what would send it is a stand-in. M-284 is complete.
 
 > Note: Portty Phase 31 (remote file preview and editing), plan 31-08, Task 1 (the user chooses the app for server files): Go **333** (adds 1), vitest **189** (adds 1), Playwright **10**, build-script **4**, total **536** (recounted from `git ls-files`, leaving out spike/ and .claire/). New Go: app_editorapp_test.go (invented bundles below the test's own folder; no app of this Mac is looked at). New vitest: SettingsSheet.editorApp.test.tsx. Edited in place: app_edits_test.go, openwith_darwin_test.go, internal/sftptab/editquestion_test.go, App.edits.test.tsx, FilePane.open.test.tsx; three SettingsSheet tests have a new binding. New manual check: M-284; M-283 step 4 says what the app says now.
@@ -3750,7 +3752,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Change a file on the server and open it again. Cut the link while a picture loads, and with a preview open. Close the SFTP tab, and restart the background service.
   4. Open a file of each kind that is refused: over 20 MB, unknown content, no permission, a pipe.
   PASS when: both ways look the same, the progress moves and the row fits a narrow pane, a stopped file opens no tab and says nothing, a changed file shows anew in the same tab, previews stay after the cut, the close and the restart, and each refusal has its sentence with the file still selected.
-  - _Last run:_ not run yet (31-09).
+  - _Last run:_ 2026-12-30 (31-09), signed 2.9.19 in portty-test: PASS. The WebP was one of 5 by 3 pixels.
   - _Why not automatable:_ how WebKit draws pictures, PDFs and the narrow status line, a real slow link and a real restart; the tests check the rules, the texts and the order against fakes and a server on this Mac.
 
 - **M-279** Hostile files and the page's walls (FILE-01, FILE-07; Claude runs it in the portty-test VM on a signed build against the guest's sshd).
@@ -3822,6 +3824,28 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: every text is as said, only the chosen app ever starts, a click on a notification changes nothing on the server or on this Mac, and no text is lost.
   - _Last run:_ not run yet (31-10).
   - _Why not automatable:_ the panel, the notifications and the apps are macOS's own, and no test may open one.
+
+- **M-285** How everything of this phase looks, and what VoiceOver says (FILE-01, FILE-04, FILE-06; Claude runs it in the portty-test VM on a signed build).
+  1. In light and in dark, at 800 × 600 and at full width, with a name of 200 characters and a long path: every state of the editor's bar and tab, every banner, all five questions, **Edits Not on the Server** with **Discard your edit…**, the rows of files in Mac apps, the row **App for server files** with old copies, the start banner, and the added lines on closing a tab, quitting and deleting a connection. Compare each with 31-UI-SPEC.md.
+  2. **voiceover:** with VoiceOver's caption panel: the text area's name, read-only, the states that are read (**Saved on the server**, **Not uploaded**) and those that aren't (**Edited**, **Uploading…**), the find bar, the rows, and each question with its first button.
+  PASS when: each text is as in 31-UI-SPEC.md and readable, nothing is cut off or covers something else, buttons stay reachable at 800 × 600, and in step 2 the names are said and the focus stays where the text is written.
+  - _Last run:_ not run yet (31-09).
+  - _Why not automatable:_ how WebKit draws it in both appearances and what VoiceOver makes of it; the tests check texts, roles and order.
+
+- **M-286** Nothing of server files is seen from outside, and no text of an edit lies elsewhere (FILE-03, FILE-07; Claude runs it in the portty-test VM on a signed build).
+  1. **no-way-in:** open a preview, an editor and a file in TextEdit from a server, and share an SSH tab to the same server. From a browser at normal and at phone size and from another Mac's Portty, with the share's key and without, ask every address that a preview of a terminal has and every kind 31-UI-SPEC section 10 names; run `portty list` and `portty attach` in a terminal. Search the answers and pages for the file's name, its path and a word of its text.
+  2. **no-secret:** type a word that exists nowhere else into a file. Put a planted copy of it into a temporary folder: the search has to find it. Then without it, search the logs, the process list, the notifications, the temporary folders and Portty's own folder for the word, the path and the name of the edit.
+  PASS when: every address of step 1 is refused or knows nothing, the pages show the shared terminal alone, and after step 2 the word is in the edits folder and on the server and nowhere else, the path and the name only where 31-UI-SPEC shows them.
+  - _Last run:_ not run yet (31-10).
+  - _Why not automatable:_ a second device and an installed app under launchd with its own processes, logs and folders; the tests ask the server's handlers alone and search their own folders.
+
+- **M-287** Server files on the owner's own Macs (FILE-02, FILE-03, FILE-06, FILE-07; the owner runs it).
+  1. **owner-editor:** open a text file of one of your servers with **Open in {app}** in your own editor, save twice, and look at its row each time. Then look at the file with a terminal.
+  2. **owner-server:** open a config file that you may only change as a member of a group, save it, and check that the web server or service still reads it.
+  3. **owner-iphone:** with an editor tab open and an SSH tab shared, open the share on the iPhone.
+  PASS when: both saves arrive, the file still has its group and its service reads it, and the iPhone shows only the shared terminal.
+  - _Last run:_ not run yet (31-10 tries the steps in the VM first; then it waits for the owner).
+  - _Why not automatable:_ the owner's editor, servers and iPhone; Claude has none of them and doesn't touch the installed Portty.
 
 ### Category BV — iCloud Sync and the v3.0.0 Release (Phase 32)
 

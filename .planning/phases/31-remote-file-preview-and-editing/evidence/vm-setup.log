@@ -1,0 +1,36 @@
+Phase 31, plan 09. Signed builds, servers and files for M-278 to M-287. portty-test, 2026-12-30.
+Names in all logs of this plan: ~ is a home folder in the guest, "server" the guest's own sshd on port 22, "loopback" the guest's own address.
+
+guest: macOS 27.3, 4 processors, 8 GB. System Integrity Protection enabled, Gatekeeper enabled ("assessments enabled").
+Visual Studio Code 1.151.1 is still there: signature valid, team UBF8T346G9, "accepted, source=Notarized Developer ID".
+
+builds: Portty 2.9.19 and 2.9.20, both from commit 81b12238, rig build (tags wailsassets vmpreview, as in 30-08), one throwaway worktree each,
+removed afterwards. Signed with scripts/sign-bundle.sh (Developer ID, hardened runtime, release entitlements, no profile), not notarized.
+verify-bundle.sh --signed: exit 0 for both. THIRD_PARTY_NOTICES.txt is in both.
+  2.9.19 CDHash 9399aa23dc340eccb4713b5e706b4e50b5a2e755
+  2.9.20 CDHash 67f14cabfead90a20b1734b91a4fc0928149cc18
+2.9.19 is installed. The disk image of 2.9.20 for the update feed is in the guest, ~/p18/portty-v2.9.20-darwin-universal.dmg.
+
+== walls-in-build
+The policy, letter for letter from the <meta> tag of frontend/dist/index.html of 81b12238:
+  script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src blob:; child-src blob:; worker-src 'self'
+found in the program file (Contents/MacOS/Portty) with a fixed-string search, the policy alone and the whole <meta> tag: 1 time each in 2.9.19, 1 time each in 2.9.20.
+The share server's own header is another text, so it wasn't taken for it.
+What 2.9.19 writes when it starts (open --stderr, in the guest), all of it:
+  2026/12/30 18:41:59 navigation: guard installed
+Afterwards it was quit and opened from Finder by a double-click. /health: v2.9.19, api 7, handoff 1, launchd true.
+
+== servers and files
+The sshds of phase 30 answer: 22, 2222, 2223, 2224, 2225 (no one-step swap), 2226 (the lying server), 2227. Second user "other", and a group both are in.
+A script made the files on the server, below ~/p31 (its source: spike/icloud/build/vm/p31/setup31.sh, not in git):
+  view:    photo.png 2.8 MB, photo.jpg 221 KB, photo.gif 186 KB, photo.webp 104 bytes (5 by 3 pixels), paper.pdf 13 KB, notes.md 257 bytes, large.png 12.1 MB
+  text:    site.conf (LF), crlf-mark.txt (CRLF and a mark), no-newline.txt, empty.txt, big.txt 500,000 bytes, longline.txt (a line of 99,000 characters),
+           over-1mb.txt, five-mb.txt 5.4 MB, over-20mb.txt 21 MB, too-long-line.txt, latin1.txt, mixed.txt, unknown.dat, a name of 200 characters,
+           one with a long path, and small ones for typing and finding
+  rights:  the second user's file (0666), one of the shared group (0664), 04755, 02755, 01644, 0640, a link, a read-only file, one of root,
+           one without any permission, a folder without write permission, a pipe
+  hostile: 9 PDFs, pictures of 25 to 268 million pixels, pictures with two sizes, nested and scripted SVGs, a hostile Markdown file, HTML with names of other kinds
+  h-app:   a .command, a .sh, an .html, a file named as an app, the parts of an app, a .code-workspace with a task for its opening
+Made in the guest, copied nowhere. The Markdown file and two SVGs are the ones of the page's own tests, with the address of the listener in them.
+
+guest on 12:32:19, off 13:13:14 (this Mac's clock); tart list has no running line.

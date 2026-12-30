@@ -5,3 +5,5 @@
 - **31-07:** App.editor.test.tsx, `typed()` in "App: closing an editor with changes", clears the list of calls after typing. On a slow Mac the editor's safety copy (0.8 s after the last key) has come before that, and the test then waits for a second one. Wait for that copy there, or give the test a clock of its own. **Fixed on 2026-12-30 (31-08):** in that block time stands still, so no safety copy comes by itself.
 
 - **31-08:** MarkdownPreview.test.tsx, "autoFocus focuses the article once rendered", failed once in a full run beside the Go tests. Its `render` waits until the article is there, but the focus comes in an effect after that. Fix: wait for the focus in the test.
+
+- **31-09:** after ⌘T, or **Create Session**, the new terminal has no keyboard until it is clicked: what is typed goes nowhere. Seen in portty-test in 2.9.19, 2.9.18 and the released 2.1.0, with keys sent over the guest's screen connection. Not from this phase; whether a real keyboard shows it too is not known.

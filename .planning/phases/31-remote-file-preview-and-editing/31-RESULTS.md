@@ -21,6 +21,69 @@ What WebKit, Mac editors and a real sshd do, measured on 2026-12-30 with a throw
 - fact=app-kinds result=PASS evidence=evidence/spike.log design=the role "Editor" for `public.plain-text` tells editors from the others here (31-08): TextEdit and VS Code have it; Script Editor, Safari and Notes don't, and Terminal claims no text at all. The fixed list of terminals stays, because an app decides for itself what it claims
 - fact=write-check result=PASS evidence=evidence/spike.log design=ask by opening for writing without create and truncate (31-03). Writable, also through a link: opens. Read-only or another user's: permission denied. Missing or a broken link: no such file. A folder: "Failure". Size, times of change, mode and content stay the same, on both servers
 
+## The finished phase (31-09 and 31-10)
+
+Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3, SIP and Gatekeeper on. How it was set up: `evidence/vm-setup.log`. M-278, M-279, M-280 and M-285 belong to 31-09, M-281 to M-284 and M-286 to 31-10, M-287 to the owner.
+
+- check=preview-light item=M-278 result=PASS evidence=evidence/vm-previews.log note=PNG, JPEG, GIF, WebP, PDF, Markdown by double-click, Open, cmd O, cmd down and Space; beside portty open no pixel differs but the keyboard ring
+- check=preview-dark item=M-278 result=PASS evidence=evidence/vm-previews.log note=the same; a PDF has a white page in both ways
+- check=preview-cancel item=M-278 result=PASS evidence=evidence/vm-previews.log note=12.1 MB at 8 Mbit/s: progress moves, the button and Esc stop it without a tab or a message, then it opens after 13 s; eight refusals, each with its sentence
+- check=preview-refresh item=M-278 result=PASS evidence=evidence/vm-previews.log note=a changed picture shows only when it is opened again, in the same tab
+- check=preview-outlives item=M-278 result=PASS evidence=evidence/vm-previews.log note=not one pixel changes after a cut, the closed SFTP tab and the restarted background service; a picture that was loading says that the connection was lost, after 60 s
+- check=walls-in-build item=M-279 result=PASS evidence=evidence/vm-setup.log note=2.9.19 and 2.9.20: the policy is in the program file letter for letter; "navigation: guard installed" is what 2.9.19 writes at its start
+- check=page-policy item=M-279 result=PENDING evidence=- note=
+- check=nav-guard item=M-279 result=PENDING evidence=- note=
+- check=hostile-pdf item=M-279 result=PENDING evidence=- note=
+- check=hostile-text item=M-279 result=PENDING evidence=- note=
+- check=image-bomb item=M-279 result=PENDING evidence=- note=
+- check=lying-server item=M-279 result=PENDING evidence=- note=
+- check=hostile-in-app item=M-279 result=PENDING evidence=- note=
+- check=hostile-in-vscode item=M-279 result=PENDING evidence=- note=
+- check=big-text item=M-280 result=PENDING evidence=- note=
+- check=undo-tabs item=M-280 result=PENDING evidence=- note=
+- check=find item=M-280 result=PENDING evidence=- note=
+- check=substitutions item=M-280 result=PENDING evidence=- note=
+- check=look-light item=M-285 result=PENDING evidence=- note=
+- check=look-dark item=M-285 result=PENDING evidence=- note=
+- check=voiceover item=M-285 result=PENDING evidence=- note=
+- check=save-other-server item=M-281 result=PENDING evidence=- note=
+- check=save-keeps item=M-281 result=PENDING evidence=- note=
+- check=save-group item=M-281 result=PENDING evidence=- note=
+- check=save-into item=M-281 result=PENDING evidence=- note=
+- check=save-into-cut item=M-281 result=PENDING evidence=- note=
+- check=save-swap-cut item=M-281 result=PENDING evidence=- note=
+- check=save-changed item=M-281 result=PENDING evidence=- note=
+- check=save-gone item=M-281 result=PENDING evidence=- note=
+- check=save-no-swap item=M-281 result=PENDING evidence=- note=
+- check=save-readonly item=M-281 result=PENDING evidence=- note=
+- check=crash-typing item=M-282 result=PENDING evidence=- note=
+- check=crash-uploading item=M-282 result=PENDING evidence=- note=
+- check=quit item=M-282 result=PENDING evidence=- note=
+- check=update-ask item=M-282 result=PENDING evidence=- note=
+- check=move item=M-282 result=PENDING evidence=- note=
+- check=logout item=M-282 result=PENDING evidence=- note=
+- check=close-tab item=M-282 result=PENDING evidence=- note=
+- check=kept-actions item=M-282 result=PENDING evidence=- note=
+- check=textedit-two item=M-283 result=PENDING evidence=- note=
+- check=textedit-autosave item=M-283 result=PENDING evidence=- note=
+- check=vscode-two item=M-283 result=PENDING evidence=- note=
+- check=vim-two item=M-283 result=PENDING evidence=- note=
+- check=app-chosen item=M-284 result=PENDING evidence=- note=
+- check=app-refused item=M-284 result=PENDING evidence=- note=
+- check=app-gone item=M-284 result=PENDING evidence=- note=
+- check=notify item=M-284 result=PENDING evidence=- note=
+- check=after-close item=M-284 result=PENDING evidence=- note=
+- check=remove-copies item=M-284 result=PENDING evidence=- note=
+- check=no-way-in item=M-286 result=PENDING evidence=- note=
+- check=no-secret item=M-286 result=PENDING evidence=- note=
+- check=owner-editor item=M-287 result=PENDING evidence=- note=
+- check=owner-server item=M-287 result=PENDING evidence=- note=
+- check=owner-iphone item=M-287 result=PENDING evidence=- note=
+
+## Resume
+
+Go on with the first PENDING line. Versions 2.9.19 and 2.9.20 (81b12238) are used up; 2.9.19 is installed in portty-test. Helpers, servers and files: 31-09-NOTES.md and evidence/vm-setup.log.
+
 ## Unproven
 
 - Macs older than macOS 27.3, and typing speed on a real Mac: the limit for text was measured in the VM, which draws more slowly than a Mac. A Mac may hold more.

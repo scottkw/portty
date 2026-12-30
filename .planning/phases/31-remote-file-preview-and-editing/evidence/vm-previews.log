@@ -1,0 +1,86 @@
+Phase 31, plan 09, M-278: previews of a server's files. Signed 2.9.19 in portty-test, 2026-12-30. Lines with a clock time in [] are this Mac's clock.
+A check opens the file from the server's pane, then the same file with "portty open" in a terminal, and compares the pictures of the window below the tab bar
+pixel by pixel (772 x 626 points at 2x; a pixel counts when a colour differs by more than 8).
+Where 32,496 pixels differ it is the ring of the keyboard focus alone, a frame 751 x 607 points and 3 points wide: WebKit draws it when the last thing used was the keyboard,
+and typing "portty open" is that. Looked at in the pictures: PNG, JPEG and GIF fill the height, the small WebP stands in the middle, PDF has a white page in both
+appearances, Markdown has its table, code and quote, and a placeholder for its picture.
+
+## M-278 preview-light, opened from the server's pane [12:54:21]
+   photo.png by double-click, photo.jpg by Open in the menu, photo.gif by cmd+o, photo.webp by cmd+down, paper.pdf by double-click, notes.md by space:
+   each came as the new last tab, six tabs beside main in the end; their pictures were kept for the comparison
+## M-278 preview-light [12:57:26]
+   appearance: ok
+   after closing all: shell 3 | shell 4 | • main | +
+   photo.png   beside portty open [shell 3 | shell 4 | • main | shell 1 | E photo.png]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.jpg   beside portty open [shell 3 | shell 4 | • main | shell 1 | & photo.jpg]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.gif   beside portty open [shell 3 | shell 4 | • main | shell 1 | E photo.gif | +]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.webp  beside portty open [shell 3 | shell 4 | • main | shell 1 | kphoto.webp × | +]: 0 of 1933088 pixels differ 
+   paper.pdf   beside portty open [shell 3 | shell 4 | • main | shell 1 | D paper.pdf × | +]: 0 of 1933088 pixels differ 
+   notes.md    beside portty open [shell 3 | shell 4 | • main | shell 1 | • notes.md]: 0 of 1933088 pixels differ 
+    shell 3 | shell 4 | • main | shell 1 | + | ((￾)) Share
+## M-278 preview-dark [13:00:23]
+   appearance: ok
+   photo.png   by d         tabs: • main | photo.png | +
+   photo.jpg   by menu      tabs: • main | photo.png | • photo.jpg | +
+   photo.gif   by cmd+o     tabs: • main | photo.png | & photo.jpg | photo.gif | +
+   photo.webp  by cmd+down  tabs: • main | @ photo.png | @ photo.jpg | photo.git | @ photo.webp | +
+   paper.pdf   by d         tabs: • main | ~ photo.p... x | • photo.jpg x | E photo.gif x | photo.... | D paper.... | +
+   notes.md    by space     tabs: • main | & phot... x | phot... | E phot... x | ~ phot... x | pape... x | • note... | +
+   after closing all: • main
+   photo.png   beside portty open [• main | shell 5 | ~ photo.png | +]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.jpg   beside portty open [• main | shell 5 | • photo.jpg | +]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.gif   beside portty open [• main | shell 5 | photo.gif | +]: 32496 of 1933088 pixels differ [10, 10, 761, 617]
+   photo.webp  beside portty open [• main | shell 5 | @ photo.webp | +]: 0 of 1933088 pixels differ 
+   paper.pdf   beside portty open [• main | shell 5 | • paper.pdf | +]: 0 of 1933088 pixels differ 
+   notes.md    beside portty open [• main | shell 5 | - notes.md]: 0 of 1933088 pixels differ 
+    • main | shell 5 | + | ((￾)) Share
+
+   net: slow 22 8 since 19:07:11
+## cancel by the button [13:07:11]
+    Opening "large.png", 3.3 MB of 12.1 MB X
+   after the button: 1 of 7 selected | • main | × | shell 5 | +
+   again: Opening "large.png", 2.4 MB of 12.1 MB X
+   after Esc: 1 of 7 selected
+   again: Opening "large.png", 2.3 MB of 12.1 MB X
+   after Esc: 1 of 7 selected
+   again: Opening "large.png", 2.3 MB of 12.1 MB X
+   after Esc: 1 of 7 selected
+## let it finish [13:07:34]
+   2 s: Opening "large.png", 426 KB of 12.1 MB X
+   8 s: Opening "large.png", 7.9 MB of 12.1 MB X
+   tab after 13 s: • main | b large.png | shell 5 | +
+   net: rules removed 19:07:51
+(The row fits its pane. After stopping: no tab, no message, the file still selected.)
+## M-278 step 4: refused, each with its sentence [13:08:32]
+   over-20mb.txt        "over-20mb.txt" is 21.0 MB. Portty opens files up to / 20 MB. Download it instead. / D eita nanf | 19/20/96 Q•11 DM | ER hutao / 1 of 21 selected | tabs: • main | × | shell 5 | +
+   unknown.dat          "unknown.dat" isn't a picture, PDF or text file. / Download it to open it on this Mac. / 1 of 21 selected | tabs: • main | × | shell 5 | +
+   over-1mb.txt         "over-1mb.txt" is 1.0 MB, too large / Open in TextEdit / for Portty's editor. / 1 of 21 selected | tabs: • main | × | shell 5 | +
+   latin1.txt           "latin1.txt" isn't UTF-8 text, so / Open in TextEdit / Portty's editor could damage it. / 1 of 21 selected | tabs: • main | × | shell 5 | +
+   mixed.txt            "mixed.txt" mixes kinds of line / endings, and Portty's editor would Open in TextEdit X / change them. / 1 of 21 selected | tabs: • main | × | shell 5
+   too-long-line.txt    "too-long-line.txt" has a line too | Open in TextEdit / long for Portty's editor. / 1 of 21 selected | tabs: • main | × | shell 5 | +
+   no-access.txt        Couldn't open "no-access.txt": you don't have / permission. / 1 of 15 selected | tabs: • main | × | shell 5
+   pipe                 "pipe" isn't a regular file, so Portty can't open it. / 1 of 15 selected | tabs: • main | × | shell 5
+## M-278 preview-refresh [13:09:12]
+    • main | photo.jpg | shell 5 | +
+    -rw-r--r--  1 user  wheel  223825 Dec 30 19:09 ~/p31/view/photo.jpg
+   by itself: (0, None)
+   opened again: • main | b photo.jpg | shell 5 | + (1449398, [10, 10, 761, 617])
+## M-278 preview-outlives [13:09:35]
+   net: slow 22 8 since 19:09:37
+    Opening "large.png", 1.1 MB of 12.1 MB X
+   net: drop 22 since 19:09:42
+   cut: after 60 s: 1 SSH connection lost. | Reconnect / • Couldn't open "large.png": the connection was lost. / 1 of 7 selected
+   the preview after the cut: (0, None)
+   net: rules removed 19:10:44
+(The files that are refused stay selected. The limit for text is 500,000 bytes, so 1.0 MB is too large.)
+## M-278 preview-outlives: the SFTP tab closed, then the background service restarted [13:11:00]
+   tabs after closing main: E photo.jpg | shell 5 | +
+   the preview: (0, None)
+    daemon 1571, now 2713
+   tabs: b photo.jpg | +
+   the preview: (0, None)
+b photo.jpg | +
+
+A trap of the check, not of Portty: a second double-click at the very same place did nothing after Esc. The guest goes on counting clicks at one place, so it was a triple click.
+With the pointer moved in between, each one opened.
+Seen beside it: after cmd+T the new terminal has no keyboard until it is clicked. The same in 2.9.18 and in the released 2.1.0, so it isn't from this phase (deferred-items.md).
