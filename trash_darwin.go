@@ -14,9 +14,6 @@ import "C"
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"os/exec"
 	"testing"
 	"unsafe"
 )
@@ -43,51 +40,4 @@ func trashItem(path string) error {
 		return noTrashError("trash: " + C.GoString(&buf[0]))
 	}
 	return errors.New("trash: " + C.GoString(&buf[0]))
-}
-
-// trashItemCmd is internal, so not in the usage: `portty trash-item PATH`, one process per item.
-const trashItemCmd = "trash-item"
-
-const exitNoTrash = 3 // not 2: a crash of Go exits with that
-
-// runTrashItem is that process. It says macOS's reason on stdout, never the path.
-func runTrashItem(args []string) int {
-	if len(args) != 1 {
-		return 1
-	}
-	err := trashItem(args[0])
-	if err == nil {
-		return 0
-	}
-	fmt.Print(err)
-	if errors.As(err, new(noTrashError)) {
-		return exitNoTrash
-	}
-	return 1
-}
-
-// trashItemApart is trashItem in a process of its own. In a running app macOS records at once
-// only the first item's way back; the others have no Put Back in Finder (seen on macOS 27.3).
-func trashItemApart(path string) error {
-	exe, err := os.Executable()
-	if err != nil || testing.Testing() { // a test binary would run its tests again
-		return trashItem(path)
-	}
-	return trashItemWith(exe, path)
-}
-
-func trashItemWith(exe, path string) error {
-	out, err := exec.Command(exe, trashItemCmd, path).Output()
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return nil
-	case !errors.As(err, &exit): // it never ran: the app was moved or deleted
-		return trashItem(path)
-	case exit.ExitCode() == exitNoTrash:
-		return noTrashError(out)
-	case len(out) == 0:
-		return errors.New("trash: trash failed")
-	}
-	return errors.New(string(out))
 }

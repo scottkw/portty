@@ -68,9 +68,14 @@ func TestTrash(t *testing.T) {
 			for _, item := range c.gone {
 				must(t, os.Remove(b.at(item)))
 			}
+			// The last of several that went waits, and the pane shows the others gone before that.
+			waits := name == "several" || name == "part refused"
 			var got []string
-			changed := b.tab.Trash(b.on.ID, ids, func(at string) error {
+			changed := b.tab.Trash(b.on.ID, ids, func(at string, last bool) error {
 				got = append(got, at)
+				if want := waits && len(got) == len(ids); last != want || (b.tab.State().MacGot == 1) != want {
+					t.Errorf("%s: last is %v, want %v, and the pane read again %d times", at, last, want, b.tab.State().MacGot)
+				}
 				if err := c.refuse[filepath.Base(at)]; err != nil {
 					return err
 				}

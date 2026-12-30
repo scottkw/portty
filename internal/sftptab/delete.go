@@ -14,8 +14,9 @@ var ErrNoTrash = errors.New("this disk has no Trash")
 
 // Trash moves items of a folder on show on the Mac to the Trash, one by one. What it doesn't
 // take stays: nothing on the Mac is ever removed in another way. The Problem is the first
-// one's, with the code no_trash for ErrNoTrash.
-func (t *Tab) Trash(in int, items []int, trash func(path string) error) Changed {
+// one's, with the code no_trash for ErrNoTrash. last is the last of several of which some are
+// in the Trash: trash can take its time with it, the pane shows by then what is gone.
+func (t *Tab) Trash(in int, items []int, trash func(path string, last bool) error) Changed {
 	return t.changing(Mac, in, func(p *pane, f *folder, in place) Changed {
 		names := make([]string, len(items))
 		for i, id := range items {
@@ -26,10 +27,16 @@ func (t *Tab) Trash(in int, items []int, trash func(path string) error) Changed 
 			names[i] = item.name
 		}
 		var c Changed
-		for _, name := range names {
+		for i, name := range names {
 			_, err := in.lstat(name)
 			if err == nil {
-				err = trash(p.side.join(f.path, name)) // of a link its own path
+				last := i == len(names)-1 && c.Failed < i
+				if last {
+					t.mu.Lock()
+					t.set(func(s *State) { s.MacGot++ })
+					t.mu.Unlock()
+				}
+				err = trash(p.side.join(f.path, name), last) // of a link its own path
 			}
 			if err == nil {
 				continue

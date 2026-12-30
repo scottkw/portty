@@ -321,6 +321,11 @@ func (a *App) SetSFTPPermissions(tab string, folder int, items []int, set, clear
 	return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
 }
 
+// Finder's Put Back needs a note that macOS makes at once only for the first item of a running
+// app. It keeps the others' and writes them all with an item that comes at least 2 s after the
+// one before (measured on macOS 27.3; 1.5 s was too short). So the last of several waits.
+const putBackWait = 2500 * time.Millisecond
+
 // TrashSFTPItems moves items of a folder on this Mac to the Trash. What the Trash doesn't
 // take stays where it is.
 func (a *App) TrashSFTPItems(tab string, folder int, items []int) sftptab.Changed {
@@ -328,7 +333,10 @@ func (a *App) TrashSFTPItems(tab string, folder int, items []int) sftptab.Change
 	if t == nil {
 		return sftptab.Changed{Problem: sftptab.Problem{Code: "cancelled"}}
 	}
-	return t.Trash(folder, items, func(path string) error {
+	return t.Trash(folder, items, func(path string, last bool) error {
+		if last {
+			time.Sleep(putBackWait)
+		}
 		err := trashItemFunc(path)
 		var none noTrashError
 		if errors.As(err, &none) {

@@ -222,40 +222,6 @@ func TestTrashItem_RefusesUnderTest(t *testing.T) {
 	}
 }
 
-// Each item gets a process of its own, with its path as one argument, and what that says comes back.
-func TestTrashItemWith(t *testing.T) {
-	dir := t.TempDir()
-	exe, item := filepath.Join(dir, "portty"), filepath.Join(dir, "-a name\nwith a line")
-	if err := os.WriteFile(item, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	run := func(end string) error {
-		script := "#!/bin/sh\n[ $# = 2 ] && [ \"$1\" = trash-item ] && [ -f \"$2\" ] || { printf 'wrong arguments'; exit 1; }\n" + end
-		if err := os.WriteFile(exe, []byte(script), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		return trashItemWith(exe, item)
-	}
-	if err := run("exit 0"); err != nil {
-		t.Errorf("moved: %v", err)
-	}
-	if err := run("printf 'trash: none here'; exit 3"); !errors.As(err, new(noTrashError)) || err.Error() != "trash: none here" {
-		t.Errorf("a disk without a Trash: %v", err)
-	}
-	for end, want := range map[string]string{"printf 'trash: not allowed.'; exit 1": "trash: not allowed.", "exit 2": "trash: trash failed", "kill -9 $$": "trash: trash failed"} {
-		if err := run(end); err == nil || errors.As(err, new(noTrashError)) || err.Error() != want {
-			t.Errorf("%s: %v, want %q", end, err, want)
-		}
-	}
-	// Without its binary Portty does it itself, which a test binary refuses.
-	if err := trashItemWith(filepath.Join(dir, "gone"), item); err == nil || !strings.Contains(err.Error(), "refusing") {
-		t.Errorf("no binary: %v", err)
-	}
-	if mode, args, err := launchMode([]string{trashItemCmd, item}); mode != modeCLI || err != nil || len(args) != 2 {
-		t.Errorf("launchMode = %d, %q, %v", mode, args, err)
-	}
-}
-
 // swSweep is a sweep over temp folders only: trashItemFunc moves into a temp Trash (or refuses
 // with trashErr), updateRunner records hdiutil calls and "detaches" by emptying the mount dir.
 type swSweep struct {
