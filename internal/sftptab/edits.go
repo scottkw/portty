@@ -53,6 +53,7 @@ type Edit struct {
 	// Unreadable: kept, but Portty can't read it, and why, as the end of a sentence. Only its ID is known,
 	// or what else its record says.
 	Unreadable string `json:"unreadable"`
+	Gone       bool   `json:"gone"`     // its connection was deleted
 	ReadOnly   bool   `json:"readOnly"` // the server doesn't let the user write to it: it is shown, and is none of Edits
 	Cut        bool   `json:"cut"`      // the server's file may be cut short
 	Size       int64  `json:"size"`     // in bytes, as for the server
