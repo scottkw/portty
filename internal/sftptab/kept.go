@@ -198,8 +198,16 @@ func (t *Tabs) again(e *edit) *edit {
 	return nil
 }
 
+// alone reports whether the folder of the copy has nothing else in it. Save As offers that folder, so another file there
+// can be the user's own.
+func (e *edit) alone() bool {
+	in, err := os.ReadDir(e.file(copyFolder))
+	in = slices.DeleteFunc(in, func(i os.DirEntry) bool { return i.Name() == ".DS_Store" }) // Finder's
+	return err == nil && len(in) == 1
+}
+
 // OldCopies counts the copies for Mac apps that nobody watches and that were as on their servers when they were read
-// last. One that has changed since isn't counted; nothing is read for this.
+// last. One that has changed since isn't counted, nor one with another file beside it; nothing is read for this.
 func (t *Tabs) OldCopies() (n int, bytes int64) {
 	t.load()
 	t.edits.mu.Lock()
@@ -209,7 +217,7 @@ func (t *Tabs) OldCopies() (n int, bytes int64) {
 		e.disk.Lock()
 		is, err := e.stamp()
 		is.changed = e.known.changed // marks of macOS and of backups are no change
-		if err == nil && is == e.known {
+		if err == nil && is == e.known && e.alone() {
 			n++
 			bytes += is.size
 		}
@@ -226,7 +234,7 @@ func (t *Tabs) RemoveCopies() (first error) {
 	old := slices.Clone(t.edits.old)
 	t.edits.mu.Unlock()
 	for _, e := range old {
-		if e = t.again(e); e == nil {
+		if e = t.again(e); e == nil || !e.alone() {
 			continue
 		}
 		err := t.settle(e, true)

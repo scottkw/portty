@@ -1010,7 +1010,7 @@ func TestOldCopy_OpenMyEditNot(t *testing.T) {
 
 func TestOldCopy_Remove(t *testing.T) {
 	t.Parallel()
-	d, dir, ids, copies := oldCopies(t, "one", "two", "changed", "later", "unreadable", "moved", "link in it")
+	d, dir, ids, copies := oldCopies(t, "one", "two", "changed", "later", "unreadable", "moved", "link in it", "beside", "seen in Finder")
 	secret := t.TempDir()
 	write(t, filepath.Join(secret, "copy", "moved"), "one\n")
 	write(t, filepath.Join(secret, "edit.json"), content(t, filepath.Join(d.tabs.EditsDir, ids["moved"], "edit.json")))
@@ -1020,13 +1020,16 @@ func TestOldCopy_Remove(t *testing.T) {
 	kept := openText(t, d.Tab, d.folder, "two").Edit.ID
 	d.tabs.DraftEdit(kept, "typed\n")
 	d.tabs.CloseEdit(kept, true)
-	if n, bytes := d.tabs.OldCopies(); n != 7 || bytes != 28 {
+	if n, bytes := d.tabs.OldCopies(); n != 9 || bytes != 36 {
 		t.Errorf("%d, %d", n, bytes)
 	}
 
 	write(t, copies["changed"], "mine\n")
 	must(t, unix.Setxattr(copies["two"], "com.example.mark", []byte("x"), 0)) // no change of it
-	if n, bytes := d.tabs.OldCopies(); n != 6 || bytes != 24 {
+	beside := filepath.Join(filepath.Dir(copies["beside"]), "my own.conf")    // by Save As in the app
+	write(t, beside, "one\n")
+	write(t, filepath.Join(filepath.Dir(copies["seen in Finder"]), ".DS_Store"), "x")
+	if n, bytes := d.tabs.OldCopies(); n != 7 || bytes != 28 {
 		t.Errorf("%d, %d", n, bytes)
 	}
 	was, err := os.Stat(copies["later"])
@@ -1046,14 +1049,14 @@ func TestOldCopy_Remove(t *testing.T) {
 	}
 	must(t, os.Chmod(copies["unreadable"], 0o600))
 	left := inside(t, d.tabs.EditsDir)
-	want := []string{ids["changed"], ids["later"], ids["unreadable"], ids["moved"], watched.ID, kept, "not mine"}
+	want := []string{ids["changed"], ids["later"], ids["unreadable"], ids["moved"], ids["beside"], watched.ID, kept, "not mine"}
 	if slices.Sort(want); !slices.Equal(left, want) {
 		t.Errorf("left %q, want %q", left, want)
 	}
 	if now := tree(t, secret); !slices.Equal(now, outside) {
 		t.Errorf("before %q, after %q", outside, now)
 	}
-	for name, text := range map[string]string{copies["changed"]: "mine\n", copies["later"]: "two\n", copies["unreadable"]: "one\n", watchedCopy: "one\n"} {
+	for name, text := range map[string]string{copies["changed"]: "mine\n", copies["later"]: "two\n", copies["unreadable"]: "one\n", beside: "one\n", copies["beside"]: "one\n", watchedCopy: "one\n"} {
 		if got := content(t, name); got != text {
 			t.Errorf("%s: %q", name, got)
 		}
