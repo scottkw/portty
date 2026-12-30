@@ -1261,6 +1261,13 @@ func (t *Tab) tick(now time.Time) bool {
 			news = true
 		}
 	}
+	if o, at := t.opening, t.state.Opening; o != nil && at != nil {
+		more = true
+		if got := o.got.Load(); got != at.Got {
+			t.state.Opening = &Opening{Name: at.Name, Got: got, Size: max(at.Size, got)}
+			news = true
+		}
+	}
 	if news {
 		t.changed()
 	}

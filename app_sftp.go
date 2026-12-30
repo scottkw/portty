@@ -404,6 +404,13 @@ func (a *App) OpenSFTPFile(tab string, folder, item int) sftptab.Opened {
 	return sftptab.Opened{Problem: sftptab.Problem{Code: "cancelled"}}
 }
 
+// StopOpeningSFTPFile ends the OpenSFTPFile of a tab that is under way.
+func (a *App) StopOpeningSFTPFile(tab string) {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		t.StopOpening()
+	}
+}
+
 // SFTPTransfers are the rows of the transfer list that are drawn. How many there
 // are is in the tab's state, whose event says that they changed.
 func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {

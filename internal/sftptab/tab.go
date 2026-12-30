@@ -67,7 +67,7 @@ type Where struct {
 // Problem says why a pane stays where it is.
 type Problem struct {
 	// "", failed, no_folder, private (macOS refuses), broken_link, cancelled, installing;
-	// for a change also those in manage.go, for a file those in open.go.
+	// for a change also those in manage.go, for a file those of Opened.
 	Code   string `json:"code"`
 	Reason string `json:"reason"` // why, as the end of a sentence
 	Name   string `json:"name"`   // the folder or path the message names
@@ -123,13 +123,14 @@ type Tab struct {
 	link   sync.WaitGroup // the running attempt or connection
 	notNow atomic.Bool    // Not Now was answered to the question to save
 
-	mu     sync.Mutex
-	state  State
-	server *pane              // nil until the server's files could be read; it outlives the link
-	giveUp context.CancelFunc // ends the attempt
-	asked  int                // the last question's ID
-	answer chan<- reply       // for the open question
-	queue  queue
+	mu      sync.Mutex
+	state   State
+	server  *pane              // nil until the server's files could be read; it outlives the link
+	giveUp  context.CancelFunc // ends the attempt
+	asked   int                // the last question's ID
+	answer  chan<- reply       // for the open question
+	queue   queue
+	opening *opening // nil while no file is being opened
 }
 
 // Open makes a tab for target. key names the connection, home is this Mac's
@@ -235,6 +236,7 @@ type State struct {
 	Transfers Totals    `json:"transfers"`
 	Conflict  *Conflict `json:"conflict"` // the open question of a transfer
 	Count     *Count    `json:"count"`    // the open question of a delete
+	Opening   *Opening  `json:"opening"`  // the file that is being opened
 	// These go up when a transfer put a file into the folder on show, at most once a
 	// second: the page reads it again.
 	MacGot    int `json:"macGot"`

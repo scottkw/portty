@@ -2,33 +2,59 @@ package sftptab
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"image"
+	_ "image/gif" // for its size alone, as image/png
+	_ "image/png"
+	"io"
 	"path"
-	"strings"
+	"sync/atomic"
 
 	"github.com/scottkw/portty/internal/previewfile"
 )
 
-// maxOpen is the largest file that is opened, in bytes.
-const maxOpen = 20_000_000
+const (
+	maxOpen   = 20_000_000  // the largest file that is opened, in bytes
+	firstPart = 64 << 10    // what a file is looked at before the rest is asked for
+	maxPixels = 100_000_000 // more of them can take the window's memory (31-RESULTS.md, fact image-bomb)
+)
 
 // Opened is a file of the server for the page, or the problem with it.
 type Opened struct {
-	Kind string `json:"kind"` // image
+	Kind string `json:"kind"` // image, pdf, markdown or text
 	Name string `json:"name"` // as shown; a link's own
 	MIME string `json:"mime"`
 	// Key is the same for the same file of the same server, by whatever link or tab it is opened.
-	Key     string  `json:"key"`
-	Size    int64   `json:"size"`
-	Data    []byte  `json:"data"`
-	Problem Problem `json:"problem"` // also not_viewable, and too_large with Size
+	Key  string `json:"key"`
+	Size int64  `json:"size"` // also of a file that is too large
+	Data []byte `json:"data"` // nil for text
+	// Problem is one of failed, too_large, text_too_large, not_utf8, mixed_lines, long_line,
+	// not_viewable, too_many_pixels, not_a_file and cancelled.
+	Problem Problem `json:"problem"`
+}
+
+// Opening is a file on its way.
+type Opening struct {
+	Name string `json:"name"` // as shown
+	Got  int64  `json:"got"`
+	Size int64  `json:"size"` // as the server says, but never less than Got; 0 when it isn't known
+}
+
+type opening struct {
+	ctx  context.Context
+	stop context.CancelFunc
+	got  atomic.Int64
 }
 
 // Open reads a file of the server's pane into memory; it is never on this Mac's disk. A link
-// gives the file it leads to. Closing the tab ends it with "cancelled".
+// gives the file it leads to. Another Open, StopOpening and closing the tab end it with "cancelled".
 func (t *Tab) Open(folder, item int) Opened {
+	o := t.beginOpening()
+	defer t.endOpening(o)
 	p, f := t.kept(Server, folder)
 	if p == nil {
 		return Opened{Problem: failed(errLost, "")}
@@ -40,30 +66,85 @@ func (t *Tab) Open(folder, item int) Opened {
 	if !ok {
 		return Opened{Problem: failed(errGone, "")}
 	}
+	if it.kind != "file" {
+		it.size = 0 // a link's own
+	}
+	t.showOpening(o, it.name, it.size)
 	done := make(chan Opened, 1) // a call can hang until the link ends
-	go func() { done <- t.read(p.side.(remote), f.path, it.name) }()
+	go func() { done <- t.read(o, p.side.(remote), f.path, it.name) }()
 	select {
-	case <-t.ctx.Done():
-		return Opened{Problem: named("cancelled", it.name)}
-	case o := <-done:
-		return o
+	case <-o.ctx.Done():
+	case opened := <-done:
+		if o.ctx.Err() == nil {
+			return opened
+		}
+	}
+	return Opened{Problem: named("cancelled", it.name)}
+}
+
+// StopOpening ends the opening that is under way, if there is one.
+func (t *Tab) StopOpening() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stopOpening()
+}
+
+// stopOpening is StopOpening with t.mu held.
+func (t *Tab) stopOpening() {
+	if t.opening == nil {
+		return
+	}
+	t.opening.stop()
+	t.opening = nil
+	t.set(func(s *State) { s.Opening = nil })
+}
+
+func (t *Tab) beginOpening() *opening {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.stopOpening()
+	o := &opening{}
+	o.ctx, o.stop = context.WithCancel(t.ctx)
+	t.opening = o
+	return o
+}
+
+func (t *Tab) endOpening(o *opening) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.opening == o {
+		t.stopOpening()
 	}
 }
 
-func (t *Tab) read(server remote, dir, name string) Opened {
+// showOpening puts o into the state, where tick goes on with it.
+func (t *Tab) showOpening(o *opening, name string, size int64) {
+	name, _ = shown(name)
+	next := Opening{Name: name, Size: max(0, size)}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.opening != o || t.state.Opening != nil && *t.state.Opening == next {
+		return
+	}
+	t.set(func(s *State) { s.Opening = &next })
+	t.watch()
+}
+
+func (t *Tab) read(o *opening, server remote, dir, name string) Opened {
 	no := func(p Problem) Opened { return Opened{Problem: p} }
 	in := serverPlace{remote: server, dir: dir}
 	was, err := in.lstat(name)
 	if err != nil {
 		return no(failed(err, name))
 	}
-	if !was.replaceable() { // no file, and no link to one
-		return no(named("not_viewable", name))
+	if !was.replaceable() { // no file, and no link to one: a pipe isn't even opened
+		return no(named("not_a_file", name))
 	}
-	tooLarge := func(size int64) Opened { return Opened{Size: size, Problem: named("too_large", name)} }
+	tooLarge := func(code string, size int64) Opened { return Opened{Size: size, Problem: named(code, name)} }
 	if was.size > maxOpen {
-		return tooLarge(was.size)
+		return tooLarge("too_large", was.size)
 	}
+	t.showOpening(o, name, was.size)
 	at, as := in.follow(name, was)
 	real, err := server.client.RealPath(at.(serverPlace).at(as)) // a folder above it can be a link too
 	if err == nil && !path.IsAbs(real) {
@@ -85,21 +166,156 @@ func (t *Tab) read(server remote, dir, name string) Opened {
 		return no(failed(err, name))
 	}
 
-	// What arrives counts, not the size it says: a file of /proc says 0, a liar anything.
-	var data bytes.Buffer
-	c := &counted{ctx: t.ctx, w: &data, size: maxOpen}
-	switch _, err = file.WriteTo(c); {
-	case errors.Is(c.err, errMoved):
-		return tooLarge(max(was.size, maxOpen+1))
-	case err != nil:
+	data := make([]byte, firstPart)
+	n, err := file.ReadAt(data, 0) // asks again until it is full
+	data = data[:n]
+	if err == nil { // there can be more
+		if kind, _ := kindOf(path.Base(real), data); kind == "text" && bytes.IndexByte(data, 0) >= 0 {
+			return no(named("not_viewable", name))
+		}
+		// What arrives counts, not the size it says: a file of /proc says 0, a liar anything.
+		var all bytes.Buffer
+		c := &counted{ctx: o.ctx, w: &all, size: maxOpen, progress: o.got.Store}
+		if _, err = file.WriteTo(c); errors.Is(c.err, errMoved) {
+			return tooLarge("too_large", max(was.size, maxOpen+1))
+		}
+		data = all.Bytes()
+	}
+	if err != nil && err != io.EOF {
 		return no(failed(said(err), name))
 	}
-	mime := previewfile.MIME(name, data.Bytes())
-	if !strings.HasPrefix(mime, "image/") || mime == "image/svg+xml" { // an SVG can stop the whole window (fact image-bomb)
-		return no(named("not_viewable", name))
+
+	kind, mime := kindOf(path.Base(real), data)
+	switch kind {
+	case "image":
+		n, ok := pixels(mime, data)
+		if !ok { // WebKit might still draw it
+			return no(failed(errors.New("its size in pixels can't be read"), name))
+		}
+		if n > maxPixels {
+			return no(named("too_many_pixels", name))
+		}
+	case "text":
+		if _, _, code := readText(data); code != "" {
+			return tooLarge(code, int64(len(data)))
+		}
 	}
 	key := sha256.Sum256([]byte(server.identity + "\x00" + real))
-	o := Opened{Kind: "image", MIME: mime, Key: hex.EncodeToString(key[:16]), Size: int64(data.Len()), Data: data.Bytes()}
-	o.Name, _ = shown(name)
-	return o
+	opened := Opened{Kind: kind, MIME: mime, Key: hex.EncodeToString(key[:16]), Size: int64(len(data))}
+	opened.Name, _ = shown(name)
+	if kind != "text" {
+		opened.Data = data
+	}
+	return opened
+}
+
+// kindOf is how a file is opened; name is its own, not a link's. Text is whatever is nothing else,
+// and may still be no text. An SVG is text too: a small one can stop the whole window (fact image-bomb).
+func kindOf(name string, data []byte) (kind, mime string) {
+	switch mime = previewfile.MIME(name, data); mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return "image", mime
+	case "application/pdf":
+		return "pdf", mime
+	case "text/markdown":
+		return "markdown", mime
+	}
+	return "text", "text/plain"
+}
+
+// pixels is how many pixels WebKit makes of a picture, from what it says of itself: nothing is
+// decoded. ok is false when that can't be told for certain.
+func pixels(mime string, data []byte) (n int64, ok bool) {
+	switch mime {
+	case "image/jpeg":
+		return jpegPixels(data)
+	case "image/webp":
+		return webpPixels(data)
+	case "image/png":
+		if bytes.Count(data, []byte("\x00\x00\x00\rIHDR")) != 1 { // which one counts wasn't measured
+			return 0, false
+		}
+	}
+	c, _, err := image.DecodeConfig(bytes.NewReader(data)) // of a GIF the screen, as WebKit
+	n = int64(c.Width) * int64(c.Height)
+	return n, err == nil && n > 0
+}
+
+// jpegPixels goes through the whole picture and not only to its first frame header: WebKit draws the
+// size of the last one. A later one that is larger is refused, and so is a marker that decoders
+// don't agree on.
+func jpegPixels(b []byte) (n int64, ok bool) {
+	scan := false
+	for i := 2; i < len(b); {
+		at := bytes.IndexByte(b[i:], 0xFF) // over what isn't a marker, such as the scan itself
+		if at < 0 {
+			break
+		}
+		for i += at; i < len(b) && b[i] == 0xFF; {
+			i++
+		}
+		if i == len(b) {
+			break
+		}
+		marker := b[i]
+		i++
+		switch {
+		case marker <= 1, marker >= 0xD0 && marker <= 0xD8: // no length: a byte of the scan, a restart, a start
+			continue
+		case marker == 0xD9: // the end
+			return n, scan && n > 0
+		case marker < 0xC0, marker == 0xC8, marker == 0xDC, marker == 0xDE, marker == 0xDF, marker >= 0xF0 && marker != 0xFE:
+			return 0, false
+		}
+		if len(b)-i < 2 {
+			break
+		}
+		size := int(binary.BigEndian.Uint16(b[i:]))
+		if size < 2 {
+			return 0, false
+		}
+		if marker < 0xD0 && marker != 0xC4 && marker != 0xCC { // a frame header
+			if len(b)-i < 7 {
+				return 0, false
+			}
+			next := int64(binary.BigEndian.Uint16(b[i+3:])) * int64(binary.BigEndian.Uint16(b[i+5:]))
+			if next == 0 || n > 0 && next > n {
+				return 0, false
+			}
+			n = max(n, next)
+		}
+		scan = scan || marker == 0xDA
+		i += size
+	}
+	return n, scan && n > 0
+}
+
+// webpPixels is the largest size that a WebP's parts give: its frame, or the canvas around it.
+func webpPixels(b []byte) (n int64, ok bool) {
+	for i := 12; len(b)-i >= 8; {
+		size := int(binary.LittleEndian.Uint32(b[i+4:]))
+		c := b[i+8:]
+		var w, h int64
+		switch string(b[i : i+4]) {
+		case "VP8 ":
+			if len(c) < 10 || string(c[3:6]) != "\x9d\x01\x2a" {
+				return 0, false
+			}
+			w, h = int64(binary.LittleEndian.Uint16(c[6:])&0x3FFF), int64(binary.LittleEndian.Uint16(c[8:])&0x3FFF)
+		case "VP8L":
+			if len(c) < 5 || c[0] != 0x2F {
+				return 0, false
+			}
+			bits := binary.LittleEndian.Uint32(c[1:])
+			w, h = int64(bits&0x3FFF)+1, int64(bits>>14&0x3FFF)+1
+		case "VP8X":
+			if len(c) < 10 {
+				return 0, false
+			}
+			w, h = int64(binary.LittleEndian.Uint32(c[3:])>>8)+1, int64(binary.LittleEndian.Uint32(c[6:])>>8)+1
+		}
+		n = max(n, w*h)
+		i += 8 + size + size&1
+	}
+	return n, n > 0
 }

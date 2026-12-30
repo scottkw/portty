@@ -175,6 +175,8 @@ export interface SFTPState {
   conflict: SFTPConflict | null
   /** The open question of a delete. Its number and the conflict's come from one count: the lower one was first. */
   count: SFTPCount | null
+  /** The file that OpenSFTPFile is reading. size is never less than got; 0 when it isn't known. */
+  opening: { name: string; got: number; size: number } | null
   /** These change when a transfer put files into the folder on show, at most once a second: read it again. */
   macGot: number
   serverGot: number
@@ -351,20 +353,23 @@ export function SFTPSaveQuestion(tab: string): Promise<SSHQuestion>
 export function AnswerSFTPSave(tab: string, id: string, action: 'save' | 'never' | 'not_now'): Promise<string>
 export function CloseSFTPTab(tab: string): Promise<void>
 export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
-/** A file of the server; without a problem all of it is in data. */
+/** A file of the server; without a problem all of it is in data, but for text. */
 export interface SFTPOpened {
-  kind: string // image
+  kind: string // image, pdf, markdown, text
   /** As shown; a link's own. */
   name: string
   mime: string
   /** 32 hex digits: the same file of the same server has the same. */
   key: string
+  /** Also of a file that is too large. */
   size: number
-  /** Base64; null with a problem. */
+  /** Base64; null with a problem, and for text. */
   data: string | null
-  problem: SFTPProblem // also not_viewable, and too_large with size
+  problem: SFTPProblem // failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, cancelled
 }
 export function OpenSFTPFile(tab: string, folder: number, item: number): Promise<SFTPOpened>
+/** Ends the OpenSFTPFile of a tab that is under way, with "cancelled". */
+export function StopOpeningSFTPFile(tab: string): Promise<void>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */
