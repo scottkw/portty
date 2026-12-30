@@ -647,7 +647,11 @@ func TestHandoff_HappyPath(t *testing.T) {
 	if code, loc := linkStatus(t, shared.URL); code != http.StatusFound || !strings.HasPrefix(loc, "/app/?session=") {
 		t.Errorf("share link after the handoff = %d %q, want 302 to /app/", code, loc)
 	}
-	wrong := strings.Replace(shared.URL, url.QueryEscape(token), url.QueryEscape(token[:len(token)-2]+"xx"), 1)
+	i, other := len(token)-10, "x" // not the last one: some of its bits count for nothing
+	if token[i] == 'x' {
+		other = "y"
+	}
+	wrong := strings.Replace(shared.URL, url.QueryEscape(token), url.QueryEscape(token[:i]+other+token[i+1:]), 1)
 	if code, _ := linkStatus(t, wrong); code == http.StatusFound || code < 400 {
 		t.Errorf("a wrong token got %d after the handoff, want refused", code)
 	}
