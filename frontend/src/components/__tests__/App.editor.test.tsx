@@ -29,7 +29,7 @@ const edit = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
 })
 const opened = (e: Partial<SFTPEdit> = {}, text = TEXT): SFTPOpened => {
   const one = edit(e)
-  return { kind: 'text', name: one.name, mime: 'text/plain', key: one.key, size: one.size, data: null, problem: OK, edit: one, text }
+  return { kind: 'text', name: one.name, mime: 'text/plain', key: one.key, size: one.size, data: null, problem: OK, edit: one, text, kept: null }
 }
 const saved: SavedConnection = {
   id: 'c1', name: 'shop', displayName: 'shop', host: 'shop.example', port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '',

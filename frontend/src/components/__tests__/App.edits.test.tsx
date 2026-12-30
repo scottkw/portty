@@ -8,7 +8,7 @@ import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
 import { shownDate } from '../../lib/fileList'
-import type { SavedConnection, SFTPEdit, SFTPFolder, SFTPItem, SFTPState } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SFTPEdit, SFTPEditAnswer, SFTPEditQuestion, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => React.createElement('textarea', { className: 'xterm-helper-textarea' }) }))
 vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
@@ -38,7 +38,7 @@ async function start(found: Partial<SFTPEdit>[], more: Parameters<typeof mountAp
   const calls: unknown[][] = []
   const heard = (name: string, answer: (...args: unknown[]) => unknown) => ({ [name]: (...args: unknown[]) => { calls.push([name, ...args]); return answer(...args) } })
   const answers: Parameters<typeof mountApp>[0] = {
-    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => OK, OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
+    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => OK, CloseSFTPEdit: () => null, AnswerSFTPEdit: () => ({ edit: null, text: '', copy: '' }), OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
   }
   await mountApp({
     GetRelayPort: () => 4321,
@@ -176,5 +176,142 @@ describe('App: an edit without an editor, in the tab of its server', () => {
     expect(title()).toBe('Edits Not on the Server')
     await edits({ state: 'edited', tab: 'sftp-1' })
     expect([dialog(), rows(), names()]).toEqual([null, [], ['shop', 'files']])
+  })
+})
+
+const question = (q: Partial<SFTPEditQuestion> = {}): SFTPEditQuestion =>
+  ({ id: 1, kind: 'changed', cause: 'owner', folder: 'nginx', why: '', server: { size: 1, time: 1 }, mine: { size: 1, time: 1 }, problem: OK, ...q })
+const area = () => document.querySelector<HTMLTextAreaElement>('.sftp-panel:not(.sftp-panel--hidden) .editor__text')
+
+describe('App: the question of an edit without an editor', () => {
+  const asking = (q: Partial<SFTPEditQuestion> = {}, e: Partial<SFTPEdit> = {}): Partial<SFTPEdit> => ({ state: 'waiting', question: question(q), ...e })
+
+  it('opens over the tab of its server alone, one after the other, in the order they came', async () => {
+    const calls = await start([])
+    await openTab('sftp-1')
+    await openTab('sftp-2', 'files')
+    calls.length = 0
+    await edits(asking({ id: 5 }), asking({ id: 4 }, { id: 'e2', key: 'k2', name: 'first' }))
+    expect(dialog()).toBeNull()
+    await click(tabs()[0])
+    expect(title()).toBe('“first” changed on the server')
+    expect(names()).toEqual(['shop', 'files'])
+    await press('Overwrite')
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e2', 4, 'overwrite']])
+    await edits(asking({ id: 5 }))
+    expect(title()).toBe('“nginx.conf” changed on the server')
+    await press('Cancel')
+    expect(calls[1]).toEqual(['AnswerSFTPEdit', 'e1', 5, 'cancel'])
+    await edits({ state: 'failed', reason: 'you chose Cancel' })
+    expect([dialog(), rows()]).toEqual([null, [['nginx.conf', 'Not uploaded: you chose Cancel']]])
+  })
+
+  it.each([
+    ['changed', 'Cancel', 'cancel'], ['changed', "Get Server's Version", 'server'], ['changed', 'Overwrite', 'overwrite'],
+    ['gone', 'Cancel', 'cancel'], ['gone', 'Create It Again', 'create'], ['into', 'Cancel', 'cancel'], ['into', 'Write into File', 'into'],
+  ])('%s takes %s', async (kind, label, action) => {
+    const calls = await start([asking({ kind })])
+    await openTab('sftp-1')
+    calls.length = 0
+    await press(label)
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 1, action]])
+  })
+
+  it('waits for another dialog, and none that comes later takes its place', async () => {
+    const conflict = { id: 7, row: 1, kind: 'exists', up: true, name: 'big.iso', folder: '~', theirs: { size: 1, time: 1 }, mine: { size: 1, time: 1 }, more: 0, keepBoth: 'big 2.iso', into: '' }
+    await start([])
+    await openTab('sftp-1')
+    await link('sftp-1', { conflict } as unknown as Partial<SFTPState>)
+    const theirs = title()
+    expect(theirs).toContain('big.iso')
+    await edits(asking())
+    expect(title()).toBe(theirs)
+    await link('sftp-1')
+    expect(title()).toBe('“nginx.conf” changed on the server')
+    await link('sftp-1', { conflict } as unknown as Partial<SFTPState>)
+    expect(title()).toBe('“nginx.conf” changed on the server')
+    await edits()
+    expect(title()).toBe(theirs)
+  })
+
+  it("opens the server's version in an editor after the tab, and says where the user's is", async () => {
+    const next = edit({ id: 'e9', tab: 'sftp-1', state: 'open', edited: 0 })
+    let answer = (_: SFTPEditAnswer) => {}
+    const calls = await start([asking()], { AnswerSFTPEdit: () => new Promise<SFTPEditAnswer>((r) => { answer = r }) })
+    await openTab('sftp-1')
+    await openTab('sftp-2', 'files')
+    await click(tabs()[0])
+    await press("Get Server's Version")
+    expect(named(dialog()!, 'Overwrite').getAttribute('aria-disabled')).toBe('true')
+    await edits(next)
+    await act(async () => { answer({ edit: next, text: 'theirs', copy: 'nginx (your version).conf' }) })
+    await flush()
+    expect(names()).toEqual(['shop', 'nginx.conf', 'files'])
+    expect([front().textContent, area()!.value, dialog()]).toEqual(['nginx.conf', 'theirs', null])
+    expect(document.querySelector('.sftp-panel:not(.sftp-panel--hidden)')!.textContent).toContain('Your version is in Downloads as “nginx (your version).conf”.')
+    expect(calls.filter(([name]) => name === 'CloseSFTPEdit')).toEqual([])
+  })
+})
+
+describe('App: opening a file that has an edit', () => {
+  const asks = (...list: Partial<SFTPEdit>[]): SFTPOpened =>
+    ({ kind: 'text', name: 'nginx.conf', mime: '', key: 'k1', size: 0, data: null, edit: null, text: '', kept: list.map(edit), problem: OK })
+  const mine = edit({ tab: 'sftp-1', state: 'edited' })
+  const open = async () => {
+    const row = document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
+    await act(async () => { row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    await flush()
+  }
+
+  it('goes on with it, and then it is neither in the banner nor a row', async () => {
+    const calls = await start([{}], { OpenSFTPFile: () => asks({}), OpenKeptSFTPEdit: () => ({ ...asks(), kept: null, edit: mine, text: 'mine' }) })
+    await openTab('sftp-1')
+    await open()
+    expect(title()).toBe("“nginx.conf” has an edit that isn't on the server")
+    expect(dialog()!.textContent).toContain(`It was kept on this Mac on ${DATE}.`)
+    expect(document.activeElement!.textContent).toBe('Open My Edit')
+    await press('Cancel')
+    expect([dialog(), names()]).toEqual([null, ['shop']])
+    await open()
+    calls.length = 0
+    await press('Open My Edit')
+    await edits(mine)
+    expect(calls).toEqual([['OpenKeptSFTPEdit', 'sftp-1', 'e1']])
+    expect(names()).toEqual(['shop', 'nginx.conf · edited'])
+    expect([front().textContent, area()!.value, dialog(), banner()]).toEqual(['nginx.conf · edited', 'mine', null, null])
+    await click(tabs()[0])
+    expect(rows()).toEqual([])
+  })
+
+  it('says why it could not be opened', async () => {
+    await start([{}], { OpenSFTPFile: () => asks({}), OpenKeptSFTPEdit: () => ({ ...asks(), kept: null, problem: { code: 'failed', reason: 'the edit is no longer on this Mac', name: '' } }) })
+    await openTab('sftp-1')
+    await open()
+    await press('Open My Edit')
+    expect(names()).toEqual(['shop'])
+    expect(document.body.textContent).toContain('Couldn\'t open “nginx.conf”: the edit is no longer on this Mac.')
+  })
+
+  it('shows them all when there are several', async () => {
+    const calls = await start([{}, { id: 'e2' }], { OpenSFTPFile: () => asks({}, { id: 'e2' }) })
+    await openTab('sftp-1')
+    await open()
+    expect(document.activeElement!.textContent).toBe('Cancel')
+    calls.length = 0
+    await press('Show…')
+    expect([title(), calls]).toEqual(['Edits Not on the Server', []])
+  })
+
+  it('waits until its tab is in front, and goes with it', async () => {
+    let answer = (_: SFTPOpened) => {}
+    await start([{}], { OpenSFTPFile: () => new Promise<SFTPOpened>((r) => { answer = r }) })
+    await openTab('sftp-1')
+    await open()
+    await openTab('sftp-2', 'files')
+    await act(async () => { answer(asks({})) })
+    await flush()
+    expect(dialog()).toBeNull()
+    await click(tabs()[0])
+    expect(title()).toBe("“nginx.conf” has an edit that isn't on the server")
   })
 })

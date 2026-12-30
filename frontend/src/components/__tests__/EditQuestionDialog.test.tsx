@@ -4,9 +4,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import type { SFTPEditQuestion } from '../../wailsjs/go/main/App'
+import type { SFTPEdit, SFTPEditQuestion } from '../../wailsjs/go/main/App'
 import { shownDate } from '../../lib/fileList'
-import { EditQuestionDialog, answerProblem, uploadAsk } from '../EditQuestionDialog'
+import { EditQuestionDialog, answerProblem, openAsk, uploadAsk } from '../EditQuestionDialog'
 
 const NONE = { code: '', reason: '', name: '' }
 const question = (q: Partial<SFTPEditQuestion>): SFTPEditQuestion => ({
@@ -133,5 +133,35 @@ describe("EditQuestionDialog: can't be swapped", () => {
     expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Write into File'])
     await click('Write into File')
     expect(answer.mock.calls).toEqual([['into']])
+  })
+})
+
+describe('EditQuestionDialog: opening a file that has an edit', () => {
+  const kept = (e: Partial<SFTPEdit> = {}) => ({ id: 'e1', edited: 1_760_000_000_000, unreadable: '', ...e }) as SFTPEdit
+  const ask = (...list: SFTPEdit[]) =>
+    act(async () => { root.render(<EditQuestionDialog key={list.length} ask={openAsk('nginx.conf', list)} problem="" busy={false} onAnswer={answer} />) })
+
+  it('opens the one edit by default, which changes nothing', async () => {
+    await ask(kept())
+    expect(title()).toBe("“nginx.conf” has an edit that isn't on the server")
+    expect(paragraphs()).toEqual([
+      `It was kept on this Mac on ${shownDate(1_760_000_000)}. Open it to go on where you stopped. To start from the server's version, discard the edit first.`])
+    expect(buttons().map((b) => [b.textContent, b.classList.contains('button--primary')])).toEqual([['Cancel', false], ['Open My Edit', true]])
+    expect(document.activeElement!.textContent).toBe('Open My Edit')
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
+    await click('Open My Edit')
+    expect(answer.mock.calls).toEqual([['cancel'], ['open']])
+  })
+
+  it.each([
+    [[kept(), kept({ id: 'e2' })], 'There are 2 edits. Upload or discard them until one is left.'],
+    [[kept({ unreadable: 'what Portty noted about it is damaged' })], "Portty can't read the copy kept on this Mac: what Portty noted about it is damaged."],
+  ])('shows them all when it is not that simple: %#', async (list, words) => {
+    await ask(...list)
+    expect(paragraphs()).toEqual([words])
+    expect(buttons().map((b) => [b.textContent, b.classList.contains('button--primary')])).toEqual([['Cancel', true], ['Show…', false]])
+    expect(document.activeElement!.textContent).toBe('Cancel')
+    await click('Show…')
+    expect(answer.mock.calls).toEqual([['show']])
   })
 })

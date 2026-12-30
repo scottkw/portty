@@ -46,7 +46,7 @@ const OK = { code: '', reason: '', name: '' }
 const PNG = '\x89PNG\r\n\x1a\n\x00\xff'
 const KEY = 'a'.repeat(32)
 const opened = (o: Partial<SFTPOpened> = {}): SFTPOpened =>
-  ({ kind: 'image', name: 'cat.png', mime: 'image/png', key: KEY, size: PNG.length, data: btoa(PNG), edit: null, text: '', problem: OK, ...o })
+  ({ kind: 'image', name: 'cat.png', mime: 'image/png', key: KEY, size: PNG.length, data: btoa(PNG), edit: null, text: '', kept: null, problem: OK, ...o })
 const refused = (code: string, more: Partial<SFTPOpened> = {}): SFTPOpened =>
   opened({ kind: '', name: '', mime: '', key: '', size: 0, data: null, problem: { code, reason: '', name: 'cat.png' }, ...more })
 
