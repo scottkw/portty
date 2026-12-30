@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v3.0
 milestone_name: SSH & SFTP
-current_phase: 30
-current_phase_name: SFTP Browser and Transfers
+current_phase: 31
+current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 30-09-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-30T10:04:47.437Z"
+stopped_at: "Completed 31-01-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-30T11:20:57.234Z"
 last_activity: 2026-12-30
-last_activity_desc: 30-09 done; signed builds in the VM, second half (M-272 to M-276), requirements closed
-state_head: d2a8bbb313309ec1b752d801bbff4b0b7bed161f
+last_activity_desc: 31-01 done; sixteen facts measured, script policy and navigation rule, first picture preview
+state_head: a601a019f868324854e906360e130a370346fb9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 26
+  completed_plans: 27
   percent: 17
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-28)
 
 **Core value:** A terminal session started on one Mac can be attached to from another Mac (or a browser) over the tailnet, and it survives any idle gap, from minutes to overnight, with history intact.
-**Current focus:** Phase 30 — SFTP Browser and Transfers
+**Current focus:** Phase 31 — Remote File Preview and Editing
 
 ## Current Position
 
-Phase: 30 (SFTP Browser and Transfers) — EXECUTING
-Plan: 9 of 9 (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
-Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done, verification of the phase next
-Last activity: 2026-12-30 — 30-09 done: signed builds in the VM, second half (M-272 to M-276, rechecks), fifteen requirements closed; open for the owner: M-277, VoiceOver's place in a list
+Phase: 31 (Remote File Preview and Editing) — EXECUTING
+Plan: 2 of 10 next, 31-01 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done, its verification runs
+Last activity: 2026-12-30 — 31-01 done: sixteen facts (undo, big text, SVG and .command need their fallback), the page's two walls, first picture preview; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 
@@ -194,6 +194,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 30 P07 | 76min | 3 tasks | 34 files |
 | Phase 30 P08 | 298min | 3 tasks | 11 files |
 | Phase 30 P09 | 285min | 3 tasks | 13 files |
+| Phase 31 P01 | 76min | 3 tasks | 26 files |
 
 ## Accumulated Context
 
@@ -494,6 +495,9 @@ Recent decisions affecting current work:
 - [Phase 30]: Measured at 50 ms per round trip: 1,000 small files take 493 s up and 547 s down, twice as long as scp; several at once are advised before the release. Deleting is as fast as sftp (30-08)
 - [Phase 30]: Several items for the Trash: the last follows 2.5 s after the others, so that Finder's Put Back works for all; a process for each item was tried and lost 1 in 10 (30-09)
 - [Phase 30]: The fixes after 30-08 hold on a signed build: new files onto a Mac server's exFAT disk work, and 1,000 small files at 50 ms take 119 s up and 92 s down, scp -r 207 s (30-09)
+- [Phase 31]: Text of a server opens up to 500,000 bytes, not 1 MB: typing at 1 MB was too slow in the VM (31-RESULTS big-text)
+- [Phase 31]: No preview for SVG from a server, it opens as text: a 1.6 KB file stopped the window for 72 s; other pictures up to 100 million pixels (31-RESULTS image-bomb)
+- [Phase 31]: The page runs only Portty's scripts, and a navigation rule added to Wails' delegate keeps the window on Portty's page; without the rule no file of a server opens
 
 ### Pending Todos
 
@@ -673,8 +677,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-30T10:04:46.908Z
-Stopped at: Completed 30-09-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-30T11:20:56.233Z
+Stopped at: Completed 31-01-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps

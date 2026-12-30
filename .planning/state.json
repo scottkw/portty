@@ -26,7 +26,7 @@
     {
       "number": "31",
       "name": "Remote File Preview and Editing",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "32",
@@ -39,5 +39,5 @@
     "label": "Advance to the next step",
     "reason": "Phase 4 of 6 · 17% · executing"
   },
-  "updated_at": "2026-12-30T10:04:44.409Z"
+  "updated_at": "2026-12-30T11:20:50.743Z"
 }
