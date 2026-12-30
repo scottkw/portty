@@ -323,7 +323,7 @@ describe('App: a text file on the server', () => {
 
 describe('App: the file changed on the server', () => {
   const question = (q: Partial<SFTPEditQuestion> = {}): SFTPEditQuestion => ({
-    id: 3, kind: 'changed', why: '', server: { size: 7, time: 1_700_000_000 }, mine: { size: 5, time: 1_760_000_000 }, problem: OK, ...q,
+    id: 3, kind: 'changed', cause: '', folder: '', why: '', server: { size: 7, time: 1_700_000_000 }, mine: { size: 5, time: 1_760_000_000 }, problem: OK, ...q,
   })
   const waits = (q: Partial<SFTPEditQuestion> = {}) => edits({ state: 'waiting', question: question(q) })
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
@@ -387,6 +387,17 @@ describe('App: the file changed on the server', () => {
     await edits({ state: 'uploading' })
     await edits({ saved: 1_800_000_000_000 })
     expect([dialog(), state(), area().value]).toEqual([null, `Saved on the server at ${clock(1_800_000_000_000)}`, 'mine'])
+  })
+
+  it('asks what the question is about, and answers that', async () => {
+    const calls = await asked()
+    await waits({ kind: 'gone' })
+    expect(dialog()!.textContent).toContain('“nginx.conf” is no longer on the server')
+    await press('Create It Again')
+    await waits({ id: 4, kind: 'into', cause: 'folder', folder: 'nginx' })
+    expect(dialog()!.textContent).toContain('You can\'t add files to “nginx”')
+    await press('Write into File')
+    expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 3, 'create'], ['AnswerSFTPEdit', 'e1', 4, 'into']])
   })
 
   it("shows the server's version in the same tab, with nothing to undo", async () => {

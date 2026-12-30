@@ -396,6 +396,7 @@ export interface SFTPEdit {
   /** kept: why Portty can't read it, as the end of a sentence; '' when it can. */
   unreadable: string
   readOnly: boolean
+  /** The server's file may be cut short. */
   cut: boolean
   size: number
   got: number
@@ -407,7 +408,10 @@ export interface SFTPEdit {
 }
 export interface SFTPEditQuestion {
   id: number
-  kind: string // changed
+  kind: string // changed, gone, into (write into the file itself)
+  /** into: why it can't be swapped: owner, folder, no_swap; and the file's folder. */
+  cause: string
+  folder: string
   /** What of SFTPOpened's problems keeps the server's version from opening here; '' when it can. */
   why: string
   /** What is on the server, and what is here. */

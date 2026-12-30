@@ -11,8 +11,12 @@ import (
 // EditQuestion is what an upload can't decide by itself. It never changes: another problem or other
 // facts make a new one.
 type EditQuestion struct {
-	ID     int    `json:"id"`     // an answer to another one does nothing
-	Kind   string `json:"kind"`   // changed: the server has something else than the edit began with
+	ID int `json:"id"` // an answer to another one does nothing
+	// Kind is changed: the server has something else than the edit began with; gone: it has no such file any
+	// more; into: the file can't be swapped for a new one, only written into, which a cut leaves short.
+	Kind   string `json:"kind"`
+	Cause  string `json:"cause"`  // into: why, owner (or group), folder or no_swap
+	Folder string `json:"folder"` // into: the file's folder, as shown
 	Why    string `json:"why"`    // the code, as of Opened, that keeps the server's version from opening here; "" when it can
 	Server Stamp  `json:"server"` // what is there
 	Mine   Stamp  `json:"mine"`

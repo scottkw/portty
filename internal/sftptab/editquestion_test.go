@@ -5,11 +5,13 @@ package sftptab
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -48,19 +50,50 @@ func (a *asker) asked(t *testing.T, text string) EditQuestion {
 
 func (a *asker) question(t *testing.T, e Edit) EditQuestion {
 	t.Helper()
-	if e.State != EditWaiting || e.Question == nil || e.Reason != "" || e.Question.Kind != "changed" {
-		t.Fatalf("no question: %+v", e)
+	return ofKind(t, e, "changed")
+}
+
+func ofKind(t *testing.T, e Edit, kind string) EditQuestion {
+	t.Helper()
+	if e.State != EditWaiting || e.Question == nil || e.Reason != "" || e.Question.Kind != kind {
+		t.Fatalf("no question %q: %+v, %+v", kind, e, e.Question)
 	}
 	return *e.Question
 }
 
-// overwrite answers, and gives the edit once that is over.
-func (a *asker) overwrite(t *testing.T, q EditQuestion) Edit {
+// answer answers, and gives the edit once that is over.
+func (a *asker) answer(t *testing.T, q EditQuestion, action string) Edit {
 	t.Helper()
-	if got := a.tabs.AnswerEdit(a.id, q.ID, "overwrite"); got != (EditAnswer{}) {
+	if got := a.tabs.AnswerEdit(a.id, q.ID, action); got != (EditAnswer{}) {
 		t.Errorf("%+v", got)
 	}
 	return idle(t, a.tabs, a.id)
+}
+
+func (a *asker) overwrite(t *testing.T, q EditQuestion) Edit {
+	t.Helper()
+	return a.answer(t, q, "overwrite")
+}
+
+// again is a new connection to the same server, as after Reconnect.
+func (a *asker) again(t *testing.T, args ...string) {
+	t.Helper()
+	a.srv = startServer(t, args...)
+	a.srv.remote.identity = "me@one:22"
+	a.up(a.srv.remote, nil)
+}
+
+// others answers with everything but the answers of a question's own kind, which must do nothing.
+func (a *asker) others(t *testing.T, q EditQuestion, own ...string) {
+	t.Helper()
+	for _, action := range []string{"overwrite", "server", "create", "into"} {
+		if slices.Contains(own, action) {
+			continue
+		}
+		if e := a.answer(t, q, action); e.State != EditWaiting || *e.Question != q {
+			t.Errorf("%s to %q: %+v", action, q.Kind, e)
+		}
+	}
 }
 
 func (a *asker) fails(t *testing.T, want string) {
@@ -132,9 +165,7 @@ func TestEditChanged_Asks(t *testing.T) {
 	if e := save(t, a.tabs, a.id, "sent\n"); e.State != EditFailed || content(t, a.file) != "sent\n" {
 		t.Errorf("%+v, %q", e, content(t, a.file))
 	}
-	again := startServer(t)
-	again.remote.identity = "me@one:22"
-	a.up(again.remote, nil)
+	a.again(t)
 	if e := save(t, a.tabs, a.id, "newest\n"); e.State != EditOpen || content(t, a.file) != "newest\n" {
 		t.Errorf("%+v, %q", e, content(t, a.file))
 	}
@@ -189,6 +220,7 @@ func TestEditChanged_Overwrite(t *testing.T) {
 	must(t, os.Chmod(a.file, 0o640))
 	write(t, a.file, "theirs\n")
 	first := a.asked(t, "mine\n")
+	a.others(t, first, "overwrite", "server")
 
 	// Changed once more since the question, in the same second and with the same size.
 	at := time.Unix(first.Server.Time, 0)
@@ -380,11 +412,9 @@ func TestEditChanged_ServerFails(t *testing.T) {
 		a.fails(t, "the connection was lost")
 
 		// The same while nobody answers.
-		again := startServer(t)
-		again.remote.identity = "me@one:22"
-		a.up(again.remote, nil)
+		a.again(t)
 		q = a.asked(t, mine)
-		again.kill()
+		a.srv.kill()
 		a.over(false, errLost)
 		a.fails(t, "the connection was lost")
 		for _, action := range []string{"server", "overwrite"} {
@@ -552,6 +582,7 @@ func TestEditChanged_LinkMoved(t *testing.T) {
 			}
 		})
 	}
+	t.Run("consent to write into the first", linkMovedInto)
 	// What the link leads to has the edit's text already: after Overwrite it is the edit's file, and isn't written.
 	a := newAsker(t, "v1.conf", "same\n")
 	link := filepath.Join(a.dir, "current.conf")
@@ -567,6 +598,47 @@ func TestEditChanged_LinkMoved(t *testing.T) {
 	}
 	if e := save(t, a.tabs, a.id, "next\n"); e.State != EditOpen || content(t, two) != "next\n" || content(t, a.file) != "same\n" {
 		t.Errorf("%+v, %q", e, content(t, two))
+	}
+}
+
+// The answer to write into a file is about that file, not about the next one that the link leads to.
+func linkMovedInto(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	one, two, link := filepath.Join(dir, "one", "a.conf"), filepath.Join(dir, "two", "a.conf"), filepath.Join(dir, "current.conf")
+	turn := func(to string) {
+		t.Helper()
+		_ = os.Remove(link)
+		must(t, os.Symlink(to, link))
+	}
+	for _, file := range []string{one, two} {
+		write(t, file, "same\n")
+		locked(t, filepath.Dir(file))
+	}
+	turn(one)
+	a := &asker{dir: dir, file: link, down: t.TempDir()}
+	var f Folder
+	a.Tab, a.srv, f = opener(t, dir)
+	a.id = openText(t, a.Tab, f, "current.conf").Edit.ID
+	q := ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into")
+	if e := a.answer(t, q, "into"); e.State != EditOpen || content(t, one) != "mine\n" {
+		t.Fatalf("%+v, %q", e, content(t, one))
+	}
+
+	first, second := snap(t, one), snap(t, two)
+	turn(two)
+	q = ofKind(t, a.overwrite(t, a.asked(t, "next\n")), "into")
+	if q.Folder != "two" || q.Cause != "folder" || snap(t, one) != first || snap(t, two) != second {
+		t.Errorf("%+v, %s, %s", q, snap(t, one), snap(t, two))
+	}
+	if e := a.answer(t, q, "into"); e.State != EditOpen || content(t, two) != "next\n" || snap(t, one) != first {
+		t.Errorf("%+v, %q", e, content(t, two))
+	}
+	second = snap(t, two)
+	turn(one)
+	if q = ofKind(t, a.overwrite(t, a.asked(t, "last\n")), "into"); q.Folder != "one" || snap(t, one) != first || snap(t, two) != second {
+		t.Errorf("back at the first: %+v", q)
 	}
 }
 
@@ -615,5 +687,535 @@ func TestEditChanged_Crash(t *testing.T) {
 	}
 	if r, text := onDisk(t, next, a.id); text != "mine\n" || r.Baseline != hashOf([]byte("one\n")) {
 		t.Errorf("%+v, %q", r, text)
+	}
+}
+
+// The file is gone (FILE-06).
+
+func TestEditGone(t *testing.T) {
+	t.Parallel()
+	asksGone := func(t *testing.T, a *asker, text string) EditQuestion {
+		t.Helper()
+		q := ofKind(t, save(t, a.tabs, a.id, text), "gone")
+		if q.Server != (Stamp{}) || q.Mine.Size != int64(len(text)) || q.Why != "" || len(parts(t, a.dir)) != 0 {
+			t.Errorf("%+v", q)
+		}
+		return q
+	}
+	for name, away := range map[string]func(t *testing.T, file string){
+		"deleted": func(t *testing.T, file string) { must(t, os.Remove(file)) },
+		"renamed": func(t *testing.T, file string) { must(t, os.Rename(file, file+".old")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAsker(t, "a.txt", "one\n")
+			must(t, os.Chmod(a.file, 0o644))
+			a.again(t, "-u", "022")
+			must(t, os.Chmod(a.file, 0o664)) // after it was opened: the mode counts that it had last
+			save(t, a.tabs, a.id, "two\n")
+			away(t, a.file)
+			q := asksGone(t, a, "mine\n")
+			a.others(t, q, "create")
+			if snap(t, a.file) != "nothing" {
+				t.Error("made before an answer")
+			}
+			a.answer(t, q, "cancel")
+			a.fails(t, "you chose Cancel")
+			if snap(t, a.file) != "nothing" {
+				t.Error("made after Cancel")
+			}
+			q = asksGone(t, a, "mine\n")
+			if e := a.answer(t, q, "create"); e.State != EditOpen || e.Saved == 0 || content(t, a.file) != "mine\n" || len(parts(t, a.dir)) != 0 {
+				t.Errorf("%+v", e)
+			}
+			if info, err := os.Lstat(a.file); err != nil || info.Mode() != 0o664 {
+				t.Errorf("%v, %v", info, err)
+			}
+			if e := save(t, a.tabs, a.id, "next\n"); e.State != EditOpen || content(t, a.file) != "next\n" {
+				t.Errorf("%+v", e)
+			}
+		})
+	}
+
+	t.Run("somebody else has the name", func(t *testing.T) {
+		t.Parallel()
+		a := newAsker(t, "a.txt", "one\n")
+		must(t, os.Remove(a.file))
+		q := asksGone(t, a, "mine\n")
+		write(t, a.file, "theirs\n")
+		was := snap(t, a.file)
+		if next := a.question(t, a.answer(t, q, "create")); next.Server.Size != 7 || snap(t, a.file) != was {
+			t.Errorf("%+v, %s", next, snap(t, a.file))
+		}
+		// In the instant before it gets the name.
+		must(t, os.Remove(a.file))
+		q = asksGone(t, a, "mine\n")
+		a.srv.onRequest(reqRename, pass, func() { write(t, a.file, "in between\n"); was = snap(t, a.file) })
+		if next := a.question(t, a.answer(t, q, "create")); next.Server.Size != 11 || snap(t, a.file) != was || len(parts(t, a.dir)) != 0 {
+			t.Errorf("%+v, %s", next, snap(t, a.file))
+		}
+	})
+
+	t.Run("its link leads nowhere", func(t *testing.T) {
+		t.Parallel()
+		dir, err := filepath.EvalSymlinks(t.TempDir())
+		must(t, err)
+		one, two, link := filepath.Join(dir, "v1.conf"), filepath.Join(dir, "v2.conf"), filepath.Join(dir, "current.conf")
+		write(t, one, "one\n")
+		must(t, os.Chmod(one, 0o640))
+		must(t, os.Symlink("v1.conf", link))
+		a := &asker{dir: dir, file: link}
+		var f Folder
+		a.Tab, a.srv, f = opener(t, dir)
+		o := openText(t, a.Tab, f, "current.conf")
+		a.id = o.Edit.ID
+		must(t, os.Remove(one))
+		if e := a.answer(t, asksGone(t, a, "mine\n"), "create"); e.State != EditOpen || content(t, one) != "mine\n" || e.Key != o.Key {
+			t.Errorf("%+v", e)
+		}
+		first := snap(t, one)
+		must(t, os.Remove(link))
+		must(t, os.Symlink("v2.conf", link))
+		if e := a.answer(t, asksGone(t, a, "two\n"), "create"); e.State != EditOpen || content(t, two) != "two\n" || snap(t, one) != first || e.Key == o.Key {
+			t.Errorf("%+v", e)
+		}
+		if info, err := os.Lstat(two); err != nil || info.Mode() != 0o640 {
+			t.Errorf("%v, %v", info, err)
+		}
+		if to, err := os.Readlink(link); err != nil || to != "v2.conf" {
+			t.Errorf("the link: %q, %v", to, err)
+		}
+		if e := save(t, a.tabs, a.id, "next\n"); e.State != EditOpen || content(t, two) != "next\n" {
+			t.Errorf("%+v", e)
+		}
+		// Nobody can say where these lead to.
+		for to, why := range map[string]string{"current.conf": errGone.Error(), "no/v3.conf": "the folder “no” is no longer there"} {
+			must(t, os.Remove(link))
+			must(t, os.Symlink(to, link))
+			if e := save(t, a.tabs, a.id, "last\n"); e.State != EditFailed || e.Reason != why {
+				t.Errorf("to %s: %+v", to, e)
+			}
+		}
+	})
+
+	t.Run("the folder is gone too, or takes nothing new", func(t *testing.T) {
+		t.Parallel()
+		a := newAsker(t, "sub/a.txt", "one\n")
+		sub := filepath.Dir(a.file)
+		must(t, os.Remove(a.file))
+		must(t, os.Chmod(sub, 0o500))
+		e := a.answer(t, asksGone(t, a, "mine\n"), "create")
+		must(t, os.Chmod(sub, 0o700))
+		if e.State != EditFailed || e.Reason != errFolder.Error() {
+			t.Errorf("%+v", e)
+		}
+		must(t, os.Remove(sub))
+		if e := save(t, a.tabs, a.id, "mine\n"); e.State != EditFailed || e.Reason != "the folder “sub” is no longer there" {
+			t.Errorf("%+v", e)
+		}
+		write(t, sub, "a file of that name\n")
+		if e := save(t, a.tabs, a.id, "mine\n"); e.State != EditFailed || e.Reason != "the folder “sub” is no longer there" {
+			t.Errorf("%+v", e)
+		}
+	})
+
+	t.Run("nobody hears that it arrived", func(t *testing.T) {
+		t.Parallel()
+		a := newAsker(t, "a.txt", "one\n")
+		must(t, os.Remove(a.file))
+		q := asksGone(t, a, "mine\n")
+		a.srv.onRequest(reqRename, lose, nil)
+		if e := a.answer(t, q, "create"); e.State != EditFailed || e.Reason != errLost.Error() || content(t, a.file) != "mine\n" {
+			t.Errorf("%+v", e)
+		}
+		a.again(t)
+		if e := save(t, a.tabs, a.id, "newer\n"); e.State != EditOpen || content(t, a.file) != "newer\n" {
+			t.Errorf("%+v", e)
+		}
+	})
+}
+
+// The file can only be written into (FILE-06).
+
+// locked is a folder that takes no new file until the test is over.
+func locked(t *testing.T, dir string) {
+	t.Helper()
+	must(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
+// newInto is an asker whose file is in a folder that takes no new one, so it can only be written into.
+func newInto(t *testing.T, text string) *asker {
+	t.Helper()
+	a := newAsker(t, "etc/a.conf", text)
+	locked(t, filepath.Dir(a.file))
+	return a
+}
+
+// theirs is an asker for the file of another user or group.
+func theirs(t *testing.T, o *owned) *asker {
+	t.Helper()
+	a := &asker{Tab: openTab(t, t.TempDir()), file: "/name"}
+	a.tabs.EditsDir = filepath.Join(t.TempDir(), "edits")
+	server := served(t, o)
+	server.identity = "me@one:22"
+	a.up(server, nil)
+	opened, err := a.begin(textFile{server: server, full: "/name", real: "/name", mode: 0o644, data: []byte("one\n")}, "key")
+	must(t, err)
+	a.id = opened.Edit.ID
+	return a
+}
+
+func TestEditInto_Asks(t *testing.T) {
+	t.Parallel()
+	refuses := func(what, _ string) error {
+		if what == "own" {
+			return errors.New("Failure")
+		}
+		return nil
+	}
+	for name, c := range map[string]struct {
+		uid, gid uint32
+		lies     bool
+	}{"another owner": {0, 50, false}, "another group": {40, 8, false}, "it only says yes": {40, 8, true}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			o := &owned{uid: 40, gid: 50, lies: c.lies, files: map[string]*ownedFile{"/name": {data: []byte("one\n"), mode: 0o666, uid: c.uid, gid: c.gid, at: time.Unix(1e9, 0)}}}
+			if !c.lies {
+				o.refuse = refuses
+			}
+			o.shared = true
+			a := theirs(t, o)
+			q := ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into")
+			if q.Cause != "owner" || string(o.files["/name"].data) != "one\n" || len(o.files) != 1 {
+				t.Errorf("%+v, %+v", q, o.files)
+			}
+			a.others(t, q, "into")
+			if e := a.answer(t, q, "into"); e.State != EditOpen || e.Cut || string(o.files["/name"].data) != "mine\n" || o.files["/name"].uid != c.uid || o.files["/name"].gid != c.gid || len(o.files) != 1 {
+				t.Errorf("%+v, %+v", e, o.files)
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		set   func(t *testing.T) *asker
+		cause string
+	}{
+		"the folder takes no new file": {func(t *testing.T) *asker { return newInto(t, "one\n") }, "folder"},
+		"the server can't swap": {func(t *testing.T) *asker {
+			a := newAsker(t, "etc/a.conf", "one\n")
+			a.again(t, "-P", "posix-rename")
+			return a
+		}, "no_swap"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := c.set(t)
+			was := snap(t, a.file)
+			q := ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into")
+			if q.Cause != c.cause || q.Folder != "etc" || snap(t, a.file) != was || len(parts(t, a.dir)) != 0 {
+				t.Errorf("%+v, %s", q, snap(t, a.file))
+			}
+			a.others(t, q, "into")
+			a.answer(t, q, "cancel")
+			a.fails(t, "you chose Cancel")
+			next := ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into")
+			a.answer(t, q, "into") // the old one
+			if e := editOf(t, a.tabs, a.id); next.ID == q.ID || e.State != EditWaiting || e.Cut || snap(t, a.file) != was {
+				t.Errorf("%+v, %s", e, snap(t, a.file))
+			}
+		})
+	}
+}
+
+func TestEditInto_Writes(t *testing.T) {
+	t.Parallel()
+	a := newInto(t, "one, and more\n")
+	must(t, os.Chmod(a.file, 0o640))
+	info, err := os.Stat(a.file)
+	must(t, err)
+	for i, text := range []string{"mine\n", "", "a longer one than before\n"} {
+		e := save(t, a.tabs, a.id, text)
+		if i == 0 {
+			e = a.answer(t, ofKind(t, e, "into"), "into")
+		}
+		now, err := os.Stat(a.file)
+		if err != nil || e.State != EditOpen || e.Cut || content(t, a.file) != text || !os.SameFile(info, now) || now.Mode() != 0o640 {
+			t.Errorf("%+v, %v, %v", e, now, err)
+		}
+		if r, _ := onDisk(t, a.tabs, a.id); r.Sending != nil || r.Baseline != hashOf([]byte(text)) {
+			t.Errorf("%+v", r)
+		}
+	}
+	// The folder takes new files by now: then nothing is written into the file any more.
+	must(t, os.Chmod(filepath.Dir(a.file), 0o700))
+	if e := save(t, a.tabs, a.id, "swapped\n"); e.State != EditOpen || content(t, a.file) != "swapped\n" {
+		t.Errorf("%+v", e)
+	}
+	if now, err := os.Stat(a.file); err != nil || os.SameFile(info, now) {
+		t.Errorf("it was written into: %v", err)
+	}
+
+	// Until the file is closed.
+	must(t, os.Chmod(filepath.Dir(a.file), 0o500))
+	a.tabs.CloseEdit(a.id, true)
+	a.id = openText(t, a.Tab, goServer(t, a.Tab, Where{Typed: filepath.Dir(a.file)}), "a.conf").Edit.ID
+	ofKind(t, save(t, a.tabs, a.id, "after it was opened again\n"), "into")
+	if content(t, a.file) != "swapped\n" {
+		t.Errorf("%q", content(t, a.file))
+	}
+}
+
+func TestEditInto_ChangedMeanwhile(t *testing.T) { // it sets beforeCommit
+	a := newInto(t, "one\n")
+	at := time.Unix(1_700_000_000, 0)
+	must(t, os.Chtimes(a.file, at, at))
+	q := ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into")
+	write(t, a.file, "two\n") // the same size, in the same second
+	must(t, os.Chtimes(a.file, at, at))
+	was := snap(t, a.file)
+	next := a.question(t, a.answer(t, q, "into"))
+	if snap(t, a.file) != was || editOf(t, a.tabs, a.id).Cut {
+		t.Errorf("%s", snap(t, a.file))
+	}
+	// The answer still counts: it was about how, not about what.
+	if e := a.overwrite(t, next); e.State != EditOpen || content(t, a.file) != "mine\n" {
+		t.Errorf("%+v", e)
+	}
+
+	// Right before the file is emptied.
+	before(t, func() {
+		beforeCommit = nil
+		write(t, a.file, "in between\n")
+		was = snap(t, a.file)
+	})
+	a.question(t, save(t, a.tabs, a.id, "next\n"))
+	if snap(t, a.file) != was || editOf(t, a.tabs, a.id).Cut {
+		t.Errorf("%s, before %s", snap(t, a.file), was)
+	}
+	if r, _ := onDisk(t, a.tabs, a.id); r.Sending == nil || r.Sending.Into {
+		t.Errorf("nothing was written into it: %+v", r.Sending)
+	}
+}
+
+// lines is a text of n lines, of which no two are alike.
+func lines(what string, n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "%s, line %d\n", what, i)
+	}
+	return b.String()
+}
+
+// nth does v to the n-th request of a kind.
+func nth(want byte, n int, v verdict) func(byte) verdict {
+	return func(kind byte) verdict {
+		if kind == want {
+			if n--; n == 0 {
+				return v
+			}
+		}
+		return pass
+	}
+}
+
+func TestEditInto_Cut(t *testing.T) {
+	t.Parallel()
+	first, second, third := lines("first", 5000), lines("second", 5000), lines("third", 4000)
+	// cut is an edit whose consented upload of first broke off after two pieces.
+	cut := func(t *testing.T) *asker {
+		t.Helper()
+		a := newInto(t, "one\n")
+		q := ofKind(t, save(t, a.tabs, a.id, first), "into")
+		a.srv.hook(nth(reqWrite, 3, sever))
+		e := a.answer(t, q, "into")
+		a.srv.kill()
+		a.over(false, errLost)
+		if e.State != EditFailed || e.Reason != errLost.Error() || !e.Cut || content(t, a.file) != first[:2*pieceSize] {
+			t.Fatalf("%+v, %d bytes", e, len(content(t, a.file)))
+		}
+		if r, text := onDisk(t, a.tabs, a.id); text != first || r.Sending == nil || *r.Sending != (sending{hashOf([]byte(first)), true}) {
+			t.Fatalf("%+v", r)
+		}
+		return a
+	}
+	whole := func(t *testing.T, a *asker, e Edit, text string) {
+		t.Helper()
+		if e.State != EditOpen || e.Cut || content(t, a.file) != text {
+			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
+		}
+		if r, _ := onDisk(t, a.tabs, a.id); r.Sending != nil {
+			t.Errorf("%+v", r)
+		}
+	}
+
+	t.Run("the next one repairs it", func(t *testing.T) {
+		t.Parallel()
+		for _, next := range []string{first, second} {
+			a := cut(t)
+			a.again(t)
+			whole(t, a, save(t, a.tabs, a.id, next), next)
+		}
+	})
+	t.Run("cut again, before and in the middle", func(t *testing.T) {
+		t.Parallel()
+		a := cut(t)
+		a.again(t)
+		a.srv.hook(nth(reqOpen, 3, sever)) // to ask whether it may be written, to read it, and a part that its folder refuses
+		if e := save(t, a.tabs, a.id, second); e.State != EditFailed || !e.Cut || content(t, a.file) != first[:2*pieceSize] {
+			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
+		}
+		a.again(t)
+		a.srv.hook(nth(reqWrite, 2, sever))
+		e := save(t, a.tabs, a.id, third)
+		a.srv.kill()
+		if e.State != EditFailed || !e.Cut || content(t, a.file) != third[:pieceSize] {
+			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
+		}
+		a.again(t)
+		whole(t, a, save(t, a.tabs, a.id, second), second)
+	})
+	t.Run("emptied, and nothing more", func(t *testing.T) {
+		t.Parallel()
+		a := cut(t)
+		must(t, os.Truncate(a.file, 0))
+		a.again(t)
+		whole(t, a, save(t, a.tabs, a.id, second), second)
+	})
+	t.Run("somebody else wrote to it", func(t *testing.T) {
+		t.Parallel()
+		for _, theirs := range []string{"theirs\n", first[:2*pieceSize] + "\n", first + "and more\n"} {
+			a := cut(t)
+			write(t, a.file, theirs)
+			a.again(t)
+			q := a.question(t, save(t, a.tabs, a.id, first))
+			if content(t, a.file) != theirs || !editOf(t, a.tabs, a.id).Cut {
+				t.Errorf("%d bytes", len(content(t, a.file)))
+			}
+			whole(t, a, a.overwrite(t, q), first)
+		}
+	})
+	t.Run("the link leads elsewhere by then", func(t *testing.T) {
+		t.Parallel()
+		a := cut(t)
+		// Not the edit's file, although it has the beginning too.
+		other := filepath.Join(a.dir, "other")
+		must(t, os.Mkdir(other, 0o700))
+		write(t, filepath.Join(other, "a.conf"), first[:100])
+		must(t, os.Rename(filepath.Dir(a.file), filepath.Join(a.dir, "was")))
+		must(t, os.Symlink("other", filepath.Dir(a.file)))
+		a.again(t)
+		q := a.question(t, save(t, a.tabs, a.id, first))
+		if e := a.overwrite(t, q); e.State != EditOpen || e.Cut || content(t, a.file) != first || content(t, filepath.Join(a.dir, "was", "a.conf")) != first[:2*pieceSize] {
+			t.Errorf("%+v", e)
+		}
+	})
+	t.Run("the app starts anew", func(t *testing.T) {
+		t.Parallel()
+		a := cut(t)
+		tab, _ := restart(t, a.tabs.EditsDir)
+		if e := editOf(t, tab.tabs, a.id); e.State != EditKept || !e.Cut {
+			t.Errorf("%+v", e)
+		}
+		adopt(t, tab, a.id)
+		a.Tab = tab
+		q := ofKind(t, save(t, a.tabs, a.id, second), "into")
+		if e := editOf(t, a.tabs, a.id); !e.Cut || content(t, a.file) != first[:2*pieceSize] {
+			t.Errorf("%+v", e)
+		}
+		whole(t, a, a.answer(t, q, "into"), second)
+	})
+}
+
+// The app is gone at each step of a write into the file. The edit is whole on this Mac, its record tells
+// when the server's file may be short, and no question comes but the one about writing into it.
+func TestEditInto_CrashAnywhere(t *testing.T) { // it sets replaceFile
+	mine, newer := lines("mine", 3000), lines("newer", 3000)
+	short := 0
+	for _, how := range []string{"a request never arrives", "a request isn't answered", "before the disk", "after the disk"} {
+		reached := true
+		for n := 0; reached && !t.Failed(); n++ {
+			t.Run(fmt.Sprintf("%s, %d", how, n), func(t *testing.T) {
+				a := newInto(t, "one\n")
+				q := ofKind(t, save(t, a.tabs, a.id, mine), "into")
+				var dead atomic.Bool
+				requests, writes := 0, 0
+				a.srv.hook(func(byte) verdict {
+					if dead.Load() {
+						return sever
+					}
+					if requests++; requests-1 != n || strings.Contains(how, "disk") {
+						return pass
+					}
+					dead.Store(true)
+					return map[bool]verdict{true: sever, false: lose}[strings.Contains(how, "never")]
+				})
+				disk(t, func(path string, b []byte) (bool, error) {
+					over := errors.New("the app is gone")
+					if dead.Load() {
+						return true, over
+					}
+					if writes++; writes-1 != n || !strings.Contains(how, "disk") {
+						return false, nil
+					}
+					dead.Store(true)
+					if how == "after the disk" {
+						must(t, sshconn.ReplaceFile(path, b))
+					}
+					return true, over
+				})
+				a.answer(t, q, "into")
+				a.srv.kill()
+				replaceFile = sshconn.ReplaceFile
+				if !dead.Load() {
+					reached = false
+					return
+				}
+				has := content(t, a.file)
+				tab, _ := restart(t, a.tabs.EditsDir)
+				a.Tab = tab
+				if len(tab.tabs.Edits()) == 0 {
+					if has != mine {
+						t.Errorf("the edit is gone, and the server has %d bytes", len(has))
+					}
+					return
+				}
+				e := editOf(t, tab.tabs, a.id)
+				if _, text := onDisk(t, tab.tabs, a.id); text != mine || !strings.HasPrefix(mine, has) && has != "one\n" {
+					t.Errorf("%d bytes here, %d there", len(text), len(has))
+				}
+				if has != "one\n" && has != mine {
+					if short++; !e.Cut {
+						t.Errorf("nobody knows that it is short: %d bytes", len(has))
+					}
+				}
+				adopt(t, tab, a.id)
+				if e = a.answer(t, ofKind(t, save(t, tab.tabs, a.id, newer), "into"), "into"); e.State != EditOpen || e.Cut || content(t, a.file) != newer {
+					t.Errorf("%+v", e)
+				}
+			})
+		}
+	}
+	if short < 4 {
+		t.Errorf("only %d of them left it short", short)
+	}
+}
+
+func TestEditInto_SpecialBits(t *testing.T) {
+	t.Parallel()
+	a := newInto(t, "one\n")
+	for _, special := range []fs.FileMode{fs.ModeSetuid, fs.ModeSetgid} {
+		must(t, os.Chmod(a.file, 0o755|special))
+		was := snap(t, a.file)
+		if e := save(t, a.tabs, a.id, "mine\n"); e.State != EditFailed || e.Reason != "the server can't keep its special permissions" || e.Question != nil || snap(t, a.file) != was {
+			t.Errorf("%+v, %s", e, snap(t, a.file))
+		}
+	}
+	// It gets them after the user agreed.
+	must(t, os.Chmod(a.file, 0o755))
+	a.answer(t, ofKind(t, save(t, a.tabs, a.id, "mine\n"), "into"), "into")
+	must(t, os.Chmod(a.file, 0o755|fs.ModeSetuid))
+	was := snap(t, a.file)
+	if e := save(t, a.tabs, a.id, "next\n"); e.State != EditFailed || e.Reason != errBits.Error() || e.Cut || snap(t, a.file) != was {
+		t.Errorf("%+v, %s", e, snap(t, a.file))
 	}
 }

@@ -156,6 +156,20 @@ describe('RemoteEditor: what it says', () => {
   })
 })
 
+describe('RemoteEditor: a file that is cut short', () => {
+  it('says so until it is whole again', async () => {
+    const ed = await mount({ state: 'failed', reason: 'the connection was lost', cut: true })
+    const cut = (why: string) => [`Not uploaded: ${why}. The file on the server is cut short until you upload again. Your edit is kept on this Mac.`]
+    expect(ed.banners()).toEqual(cut('the connection was lost'))
+    await ed.type('mine')
+    expect(ed.banners()).toEqual(cut('the connection was lost'))
+    await ed.tell({ reason: 'you chose Cancel' })
+    expect(ed.banners()).toEqual(cut('you chose Cancel'))
+    await ed.tell({ state: 'edited', cut: false, saved: AT })
+    expect(ed.banners()).toEqual([])
+  })
+})
+
 describe('RemoteEditor: the server’s version', () => {
   it('says where the user’s own is, until that is dismissed', async () => {
     const ed = await mount({}, TEXT, 'nginx (your version).conf')

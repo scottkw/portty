@@ -234,9 +234,7 @@ func TestEdit_LinkMoved(t *testing.T) {
 		t.Errorf("before %q, after %q", was, now)
 	}
 	must(t, os.Remove(link))
-	if e := save(t, tab.tabs, o.Edit.ID, "mine\n"); e.State != EditFailed || e.Reason != errGone.Error() {
-		t.Errorf("gone: %+v", e)
-	}
+	stops("gone", EditWaiting, "")
 	must(t, os.Symlink("v1.conf", link))
 	if e := save(t, tab.tabs, o.Edit.ID, "mine\n"); e.State != EditOpen || content(t, one) != "mine\n" {
 		t.Errorf("turned back: %+v, %q", e, content(t, one))

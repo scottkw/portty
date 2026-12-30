@@ -1720,6 +1720,7 @@ type owned struct {
 	// refuse is asked before each change: Open, Setstat with uid or mode, Write, PosixRename, Remove.
 	refuse func(what, path string) error
 	lies   bool   // it says yes to a new owner, and does nothing
+	shared bool   // who is signed in may write to files of others
 	drops  uint32 // permission bits that it takes away without a word
 	log    []string
 }
@@ -1780,7 +1781,7 @@ func (o *owned) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 		return nil, fs.ErrNotExist
 	case f != nil && how.Excl:
 		return nil, errors.New("Failure")
-	case f != nil && (f.uid != o.uid || f.mode&0o200 == 0):
+	case f != nil && (f.uid != o.uid && !o.shared || f.mode&0o200 == 0):
 		return nil, sftp.ErrSSHFxPermissionDenied
 	}
 	if err := o.ask("open", r.Filepath); err != nil {

@@ -1,4 +1,4 @@
-// Portty 31 (FILE-05): the question about a file that changed on the server, word for word (31-UI-SPEC section 6).
+// Portty 31 (FILE-05, FILE-06): the questions about an upload, word for word (31-UI-SPEC section 6).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
@@ -6,11 +6,11 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPEditQuestion } from '../../wailsjs/go/main/App'
 import { shownDate } from '../../lib/fileList'
-import { EditQuestionDialog, answerProblem, changedOnServer } from '../EditQuestionDialog'
+import { EditQuestionDialog, answerProblem, uploadAsk } from '../EditQuestionDialog'
 
 const NONE = { code: '', reason: '', name: '' }
 const question = (q: Partial<SFTPEditQuestion>): SFTPEditQuestion => ({
-  id: 1, kind: 'changed', why: '', server: { size: 4000, time: 1_700_000_000 }, mine: { size: 5_200_000, time: 1_760_000_000 }, problem: NONE, ...q,
+  id: 1, kind: 'changed', cause: '', folder: '', why: '', server: { size: 4000, time: 1_700_000_000 }, mine: { size: 5_200_000, time: 1_760_000_000 }, problem: NONE, ...q,
 })
 
 let root: Root
@@ -30,10 +30,11 @@ afterEach(async () => {
 
 async function show(q: Partial<SFTPEditQuestion> = {}, busy = false, name = 'nginx.conf') {
   const whole = question(q)
-  await act(async () => { root.render(<EditQuestionDialog ask={changedOnServer(name, whole)} problem={answerProblem(whole.problem)} busy={busy} onAnswer={answer} />) })
+  await act(async () => { root.render(<EditQuestionDialog ask={uploadAsk(name, whole)} problem={answerProblem(whole.problem)} busy={busy} onAnswer={answer} />) })
 }
 const dialog = () => box.querySelector<HTMLElement>('[role="dialog"]')!
 const paragraphs = () => Array.from(dialog().querySelectorAll('p'), (p) => p.textContent)
+const title = () => document.getElementById(dialog().getAttribute('aria-labelledby')!)!.textContent
 const buttons = () => Array.from(dialog().querySelectorAll('button'))
 const click = (name: string, detail = 1) => act(async () => {
   buttons().find((b) => b.textContent === name)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
@@ -45,7 +46,7 @@ const FACTS = `On the server: 4 KB, modified ${shownDate(1_700_000_000)}Yours: 5
 describe('EditQuestionDialog: changed on the server', () => {
   it('says what is where, and what each button does', async () => {
     await show()
-    expect(document.getElementById(dialog().getAttribute('aria-labelledby')!)!.textContent).toBe('“nginx.conf” changed on the server')
+    expect(title()).toBe('“nginx.conf” changed on the server')
     expect(document.getElementById(dialog().getAttribute('aria-describedby')!)!.textContent).toContain(FIRST)
     expect(paragraphs()).toEqual([FIRST, FACTS, "Get Server's Version opens what is there now and puts yours in your Downloads folder."])
     expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', "Get Server's Version", 'Overwrite'])
@@ -61,7 +62,7 @@ describe('EditQuestionDialog: changed on the server', () => {
   })
 
   // Nothing is overwritten or replaced by a Return that was meant for the text.
-  it.each([[{}], [{ why: 'not_utf8' }], [{ problem: { ...NONE, code: 'server', reason: 'no' } }]])('has Cancel as the default, and nothing else: %j', async (q) => {
+  it.each([[{}], [{ why: 'not_utf8' }], [{ problem: { ...NONE, code: 'server', reason: 'no' } }], [{ kind: 'gone' }], [{ kind: 'into', cause: 'owner' }]])('has Cancel as the default, and nothing else: %j', async (q) => {
     await show(q)
     expect(document.activeElement!.textContent).toBe('Cancel')
     expect(buttons().filter((b) => b.classList.contains('button--primary')).map((b) => b.textContent)).toEqual(['Cancel'])
@@ -102,5 +103,35 @@ describe('EditQuestionDialog: changed on the server', () => {
     await show({}, false, '<img src=x>')
     expect(dialog().querySelector('img')).toBeNull()
     expect(dialog().textContent).toContain('“<img src=x>” changed')
+  })
+})
+
+describe('EditQuestionDialog: gone from the server', () => {
+  it('offers to make it again', async () => {
+    await show({ kind: 'gone' })
+    expect(title()).toBe('“nginx.conf” is no longer on the server')
+    expect(paragraphs()).toEqual(['It was deleted, renamed or moved after you opened it. Your edit is safe on this Mac.'])
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Create It Again'])
+    await click('Create It Again')
+    expect(answer.mock.calls).toEqual([['create']])
+  })
+})
+
+describe("EditQuestionDialog: can't be swapped", () => {
+  it.each([
+    ['owner', 'The file belongs to another user or group, and a new file would belong to you.'],
+    ['folder', "You can't add files to “conf.d”, so Portty can't put a new file in place."],
+    ['no_swap', "This server can't swap a file in one step."],
+  ])('says why, and what a drop would do: %s', async (cause, first) => {
+    await show({ kind: 'into', cause, folder: 'conf.d' })
+    expect(title()).toBe('Write into “nginx.conf”?')
+    expect(paragraphs()).toEqual([
+      first,
+      'Portty can write into the existing file instead. If the connection drops while it writes, the file on the server stays cut short until you save again. Your edit stays on this Mac.',
+      'Portty asks this once, until you close the file.',
+    ])
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Write into File'])
+    await click('Write into File')
+    expect(answer.mock.calls).toEqual([['into']])
   })
 })
