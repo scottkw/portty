@@ -23,13 +23,13 @@ What was measured for the SFTP browser, one line per fact. Task 1 of 30-01 measu
 
 Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3, SIP and Gatekeeper on. How it was set up: `evidence/vm-setup.log`. M-267 to M-272 belong to 30-08, M-273 to M-277 to 30-09.
 
-- check=look-light item=M-267 result=PENDING evidence=- note=
-- check=look-dark item=M-267 result=PENDING evidence=- note=
-- check=keys item=M-267 result=PENDING evidence=- note=
-- check=voiceover item=M-267 result=PENDING evidence=- note=
-- check=list-10000 item=M-268 result=PENDING evidence=- note=
-- check=list-12000 item=M-268 result=PENDING evidence=- note=
-- check=privacy-question item=M-268 result=PENDING evidence=- note=
+- check=look-light item=M-267 result=PASS evidence=evidence/vm-look.log note=2.9.8 and 2.9.9; a scroll bar covered the end of the Size column, fixed in 6c9bf440 and seen again
+- check=look-dark item=M-267 result=PASS evidence=evidence/vm-look.log note=same states, same sizes
+- check=keys item=M-267 result=PASS evidence=evidence/vm-look.log note=Home, End and the Page keys by mapped keys; ctrl cmd F enters full screen but doesn't leave it, as before this phase
+- check=voiceover item=M-267 result=PARTIAL evidence=evidence/vm-look.log note=rows, dialogs and buttons are read; missing: the place in the folder (n of N), because VoiceOver takes the list for a group; cause not found
+- check=list-10000 item=M-268 result=PASS evidence=evidence/vm-look.log note=sorting, cmd A, type-ahead under 0.1 s; opening 34 to 270 ms, the very first on the server 667 ms
+- check=list-12000 item=M-268 result=PASS evidence=evidence/vm-look.log note=message and status on both sides
+- check=privacy-question item=M-268 result=PARTIAL evidence=evidence/vm-look.log note=unanswered, refused and allowed in the question work; missing: allowing in System Settings, which asks for the user's password
 - check=signin-password item=M-269 result=PASS evidence=evidence/vm-signin.log note=wrong password asked again, one ssh per tab, none after closing
 - check=signin-passphrase item=M-269 result=PASS evidence=evidence/vm-signin.log note=wrong passphrase asked again
 - check=signin-code item=M-269 result=PASS evidence=evidence/vm-signin.log note=the server's question word for word; key and agent sign in with nothing typed

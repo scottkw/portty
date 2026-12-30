@@ -1,0 +1,63 @@
+Phase 30, plan 08, M-267 and M-268. portty-test, 2026-12-29 evening, times are this Mac's clock (the guest shows 6 hours
+more). Guest on 18:22:37, off 19:04:55 with 2.9.8; on 19:13:59, off 19:41:58 with 2.9.9 (commit 6c9bf440, signed, verify-bundle
+exit 0). Each time no running line in tart's list afterwards. Driven and read as in vm-signin.log. Mouse attached, so macOS always
+shows scroll bars in the guest.
+
+== M-267, look ==
+light and dark at the smallest window (800 wide, sidebar shown: Name and Size), at 1024 wide (Name, Modified, Size) and at 1024 with
+the sidebar hidden (the right pane adds Permissions). Seen beside UI-SPEC in both: a tab from a saved connection, selection in the
+active and in the other pane, empty folder, only hidden items, loading, "There is no folder", no permission, folder gone on both
+sides, a long path (its end shows), a long name, menu of a row, SSH connection lost, connecting again (Cancel), Couldn't reconnect,
+Couldn't Connect (ssh's words, Try Again), Not connected, sign-in dialog, the port error in the connection sheet.
+In light only: the other dialogs of vm-signin.log, transfer rows, permissions. A host of ~/.ssh/config asked for its password and
+opened both panes.
+DEFECT, fixed: when a folder with more rows than fit was opened, the scroll bar lay over the end of the last column ("26 byte") until
+the next click. Commit 6c9bf440 keeps the bar's room from the start. Again on 2.9.9, a folder of 10,000 after an empty one: "8 bytes"
+whole, the bar beside it.
+
+== M-267, keys (2.9.8) ==
+On both sides: up, down, shift with them, cmd A, type-ahead, Home, End, Page Up, Page Down (sent as other keys that hidutil turns into
+these, because the screen helper can't send them), shift with them, left and right between the lists, cmd down and cmd O (folder opens; on
+a file nothing), cmd up (selects the folder it left), Return (name without the ending selected, Esc cancels), shift cmd N, shift cmd G,
+shift cmd ., cmd C (paths, one per line), shift F10, cmd R; cmd I only on the right; cmd backspace: Trash on the left, the question on
+the right. Space, cmd Y E S F V X Z in a list: nothing moves, no find bar.
+Full screen: ctrl cmd F from a list enters it; Esc, Space and the arrows in a list stay in it.
+Menu bar from a list: cmd T, cmd W, cmd comma, ctrl cmd S work.
+Path field: cmd A, C and V work on the text. Terminal tab: cmd A, C and V too.
+Found, all three older than this phase, not changed, in deferred-items.md: ctrl cmd F doesn't leave full screen (Wails' menu item only
+enters it; the green button leaves); in a terminal the same keys open the find bar as well; after New Session the new terminal
+hasn't got the keyboard.
+Found, older too: cmd W while Settings is open closes the tab behind it.
+
+== M-267, voiceover (caption panel) ==
+2.9.8, folder of 10,000 on the server: each arrow key reads the row: "alpha-00080.dat, 80 bytes, modified 11/15/23, 7:56 PM, permissions
+rw-r--r--". End reads the last row, Home the first, Page Down and type-ahead the row they reach. Opening and going up read the list and
+the folder. Left and right: "This Mac, group", "sshcheck@server, group". Buttons: "Refresh, button", "New Folder, button".
+Dialogs: "Permissions for ..., web dialog, with 14 items, Owner, read, checked, checkbox", "Delete ...?, web dialog, with 4 items, Cancel,
+button", "Sign In to extra, web dialog, with 5 items, Password, secure text field".
+MISSING: no "n of N" and mostly no "selected". VoiceOver calls the list a group and a row a selectable text, not a list box and its item.
+The same roles and attributes on a test page read "item 4, file, selected, (5 of 9)", in Safari and in a bare web view; tried there: filled
+later, busy at first, inside a group and a tab panel, rows placed absolutely, no text selection, titles, click handlers. None is the cause.
+Not caught in a caption: the name of a column header.
+
+== M-268 (2.9.9) ==
+list-10000. Time from the end of the key or click to the last change of the picture, polled about every 20 to 60 ms, four runs each; the
+key's own up takes up to 60 ms more. Bounds of 30-01: 500 ms for opening, 200 ms for a new sort.
+  this Mac    open 2, 2, 2, 3   sort 2 to 37   cmd A 2   type-ahead 2   End 2 to 4      (2 means: there at the first look)
+  server      open 667, 87, 270, 34   sort 5 to 71   cmd A 2 to 4   type-ahead 2   End 2 to 5
+  The 667 ms is the very first opening on the server; its first change came after 174 ms.
+  Status 10,000 items, cmd A "10,000 of 10,000 selected" on both sides. Scrolling for 8 s with the wheel: 150 pictures, the longest time
+  without a new one 146 ms, no empty picture.
+list-12000. Both sides: "This folder has more than 10,000 items. Only the first 10,000 are shown.", "10,000 items shown"; cmd A selects 10,000.
+privacy-question. Desktop asked for in the left pane: macOS's question, the pane "Loading...". Left unanswered: Esc brings the old folder
+  back; another folder and Up work on the left, another folder opens on the right; Downloads can be asked for as well and gets its own
+  question after the first. Don't Allow: the pane stays where it was. Asked for again: "macOS doesn't let Portty see "Desktop". Allow it
+  in System Settings, Privacy & Security, Files and Folders."
+  System Settings has the switches at that place. Turning one on asks for the user's password; no password is typed into macOS here,
+  so it was cancelled. Instead macOS was made to ask again (tccutil reset, for Portty and Documents) and Allow clicked there: Documents
+  opened at once, Desktop stayed refused.
+
+== EXTRA 3 ==
+M-249 step 5: typing goes to the terminal after a click on the row of a shell and of an SSH session, with its tab behind, in front and
+closed. The same with the find bar open, for its own row and another one. Rename from the row, and Esc in the connection sheet, are fine.
+The port error in the sheet: "Use 1 to 65535." under the field, light and dark.
