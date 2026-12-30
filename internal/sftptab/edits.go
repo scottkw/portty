@@ -46,12 +46,12 @@ type Edit struct {
 	// Unreadable: kept, but Portty can't read it, and why, as the end of a sentence. Only its ID is known,
 	// or what else its record says.
 	Unreadable string `json:"unreadable"`
-	ReadOnly   bool   `json:"readOnly"`
-	Cut        bool   `json:"cut"`    // the server's file may be cut short
-	Size       int64  `json:"size"`   // in bytes, as for the server
-	Got        int64  `json:"got"`    // bytes on their way
-	Edited     int64  `json:"edited"` // Unix milliseconds, 0 for never
-	Saved      int64  `json:"saved"`  // when the server got it last, the same
+	ReadOnly   bool   `json:"readOnly"` // the server doesn't let the user write to it: it is shown, and is none of Edits
+	Cut        bool   `json:"cut"`      // the server's file may be cut short
+	Size       int64  `json:"size"`     // in bytes, as for the server
+	Got        int64  `json:"got"`      // bytes on their way
+	Edited     int64  `json:"edited"`   // Unix milliseconds, 0 for never
+	Saved      int64  `json:"saved"`    // when the server got it last, the same
 }
 
 var (
@@ -116,6 +116,7 @@ type edit struct {
 	tab     *Tab   // nil once its editor is closed
 	content []byte // the newest, as the file text
 	hash    string // of content
+	saved   []byte // what goes up: content as it was at the last Save, or when e was made
 	busy    bool   // an upload runs
 	again   bool   // Save was asked for since it began
 	keep    bool   // what CloseEdit said, for the end of the upload
@@ -202,6 +203,7 @@ func readEdit(dir string) *edit {
 		}
 		return err
 	}()
+	e.saved = e.content
 	r := e.rec
 	e.page = Edit{ID: filepath.Base(dir), Conn: r.Conn, App: r.App, State: EditKept, Size: int64(len(e.content)), Edited: r.Edited}
 	if len(r.Path) > 0 {
@@ -286,6 +288,7 @@ type textFile struct {
 	mode       int
 	data       []byte
 	form       textForm
+	readOnly   bool
 }
 
 // opened answers with the edit of the file key that is open in an editor, if there is one: with the
@@ -293,27 +296,36 @@ type textFile struct {
 func (t *Tabs) opened(key string) (Opened, bool) {
 	for _, e := range t.edits.all {
 		if e.tab != nil && e.page.Key == key {
-			page := e.page
-			return Opened{Kind: "text", Name: page.Name, MIME: "text/plain", Key: key, Size: page.Size, Edit: &page, Text: e.form.text(e.content)}, true
+			return e.opened(), true
 		}
 	}
 	return Opened{}, false
 }
 
-// begin makes an edit of f in this tab: on the disk first.
+func (e *edit) opened() Opened {
+	page := e.page
+	return Opened{Kind: "text", Name: page.Name, MIME: "text/plain", Key: page.Key, Size: page.Size, Edit: &page, Text: e.form.text(e.content)}
+}
+
+// begin makes an edit of f in this tab: on the disk first. One that is only read is made nowhere but
+// in the answer.
 func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	tabs := t.tabs
+	id := make([]byte, 16)
+	_, _ = rand.Read(id) // it can't fail
+	now := time.Now().UnixMilli()
+	e := &edit{form: f.form, tab: t, content: f.data, saved: f.data, hash: hashOf(f.data)}
+	e.page = Edit{ID: hex.EncodeToString(id), Key: key, Conn: t.key, Tab: t.ID, Server: t.State().Server, State: EditOpen, ReadOnly: f.readOnly, Size: int64(len(f.data))}
+	e.page.Name, _ = shown(path.Base(f.full))
+	e.page.Path, _ = shown(f.full)
+	if f.readOnly { // nothing will change, so nothing is kept
+		return e.opened(), nil
+	}
 	if tabs.EditsDir == "" {
 		return Opened{}, errNoPlace
 	}
 	tabs.load() // or it would take this one for one of an earlier run
-	id := make([]byte, 16)
-	_, _ = rand.Read(id) // it can't fail
-	now := time.Now().UnixMilli()
-	e := &edit{dir: filepath.Join(tabs.EditsDir, hex.EncodeToString(id)), form: f.form, tab: t, content: f.data, hash: hashOf(f.data)}
-	e.page = Edit{ID: hex.EncodeToString(id), Key: key, Conn: t.key, Tab: t.ID, Server: t.State().Server, State: EditOpen, Size: int64(len(f.data))}
-	e.page.Name, _ = shown(path.Base(f.full))
-	e.page.Path, _ = shown(f.full)
+	e.dir = filepath.Join(tabs.EditsDir, e.page.ID)
 	if err := os.MkdirAll(tabs.EditsDir, 0o700); err != nil {
 		return Opened{}, err
 	}
@@ -458,6 +470,7 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 		return failed(err, "")
 	}
 	t.edits.mu.Lock()
+	e.saved = e.content
 	tab, done := e.tab, !e.busy && e.onServer()
 	if done && e.page.State != EditOpen {
 		e.page.State, e.page.Reason = EditOpen, ""
@@ -474,7 +487,7 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	return Problem{}
 }
 
-// upload starts to put e's newest content on the server, or lets the upload that runs do it next.
+// upload starts to put what was saved of e on the server, or lets the upload that runs do it next.
 func (t *Tab) upload(e *edit) {
 	tabs := t.tabs
 	t.mu.Lock()
@@ -498,9 +511,10 @@ func (t *Tab) uploads(e *edit) {
 	for more := true; more; {
 		tabs.edits.mu.Lock()
 		e.again = false
-		content, hash := e.content, e.hash
+		content := e.saved
 		tabs.edits.mu.Unlock()
 
+		hash := hashOf(content)
 		err := t.send(e, content, hash)
 		if errors.Is(err, context.Canceled) { // the tab closes
 			err = errLost
@@ -510,7 +524,7 @@ func (t *Tab) uploads(e *edit) {
 		if err == nil {
 			e.page.Saved = time.Now().UnixMilli()
 		}
-		if more = e.again && (err != nil || e.hash != hash); !more {
+		if more = e.again && (err != nil || hashOf(e.saved) != hash); !more {
 			e.busy = false
 			e.page.State = stateOf(e.hash == hash)
 			if err != nil {

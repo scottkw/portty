@@ -11,6 +11,7 @@ import (
 	_ "image/gif" // for its size alone, as image/png
 	_ "image/png"
 	"io"
+	"io/fs"
 	"path"
 	"strings"
 	"sync/atomic"
@@ -56,7 +57,7 @@ type opening struct {
 // Open reads a file of the server's pane into memory; it is never on this Mac's disk. A link
 // gives the file it leads to. Another Open, StopOpening and closing the tab end it with "cancelled".
 // how is open, or edit for the text of a file that open shows as something else. Text becomes an
-// edit, and that is on this Mac's disk.
+// edit, and that is on this Mac's disk, unless the server doesn't let the user write to the file.
 func (t *Tab) Open(folder, item int, how string) Opened {
 	o := t.beginOpening()
 	defer t.endOpening(o)
@@ -231,7 +232,13 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 		if code != "" {
 			return tooLarge(code, int64(len(data)))
 		}
-		return Opened{Key: key}, &textFile{server: server, full: in.at(name), real: real, mode: bits(info.Mode()), data: data, form: form}
+		text := &textFile{server: server, full: in.at(name), real: real, mode: bits(info.Mode()), data: data, form: form}
+		err := serverPlace{remote: server, dir: path.Dir(real)}.mayWrite(path.Base(real))
+		if mayBe(err) || errors.Is(err, errGone) || errors.Is(err, fs.ErrNotExist) { // that says nothing about writing
+			return no(failed(err, name))
+		}
+		text.readOnly = err != nil
+		return Opened{Key: key}, text
 	}
 	opened := Opened{Kind: kind, MIME: mime, Key: key, Size: int64(len(data)), Data: data}
 	opened.Name, _ = shown(name)

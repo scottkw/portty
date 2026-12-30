@@ -845,8 +845,11 @@ function App(): React.ReactElement {
   const showEditor = useCallback((from: string, first: SFTPEdit, text: string) => {
     const id = `__edit__${first.id}`
     const ownerTabId = tabsRef.current.find((t) => t.sftp?.id === first.tab)?.id ?? from
-    setTabs((prev) => insertPreviewTab(prev, { id, name: first.name, sessionId: id, type: 'editor', ownerTabId, edit: { first, text } }))
-    if (activeIdRef.current !== from) return
+    // Go keeps nothing of a file that is open for reading only, so it comes anew each time and takes the place of its tab.
+    const old = (t: Tab) => !!t.edit?.first.readOnly && t.edit.first.key === first.key
+    setTabs((prev) => insertPreviewTab(prev.filter((t) => !old(t)), { id, name: first.name, sessionId: id, type: 'editor', ownerTabId, edit: { first, text } }))
+    const front = activeIdRef.current
+    if (front !== from && !tabsRef.current.some((t) => t.id === front && old(t))) return
     focusTerminalRef.current = id
     setActiveId(id)
   }, [])
@@ -2083,7 +2086,7 @@ function App(): React.ReactElement {
               inert={hidden}
             >
               <ErrorBoundary label="editor">
-                <RemoteEditor edit={edits.find((e) => e.id === first.id) ?? first} text={text}
+                <RemoteEditor edit={edits.find((e) => e.id === first.id) ?? first} text={text} active={!hidden}
                   onWord={(word) => setEditWords((prev) => ({ ...prev, [tab.id]: word }))}
                   onKeep={(keep) => { if (keep) editKeepsRef.current[tab.id] = keep; else delete editKeepsRef.current[tab.id] }} />
               </ErrorBoundary>

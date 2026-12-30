@@ -280,6 +280,20 @@ describe('App: a text file on the server', () => {
     expect(calls.filter(([name]) => name !== 'OpenSFTPFile')).toEqual([])
   })
 
+  it('comes to the front when the tab it replaces is there', async () => {
+    let next: unknown = opened({ id: 'r1', readOnly: true })
+    await connected(() => next)
+    await open('nginx.conf')
+    await click(tabs()[0])
+    let answer = (_: SFTPOpened) => {}
+    next = new Promise<SFTPOpened>((r) => { answer = r })
+    await open('nginx.conf')
+    await click(tabs()[1])
+    await act(async () => { answer(opened({ id: 'r2', readOnly: true }, 'new')) })
+    await flush()
+    expect([tabs().length, front().textContent, area().value]).toEqual([2, 'nginx.conf', 'new'])
+  })
+
   it('belongs to the SFTP tab it was opened in, also when it is asked for from another', async () => {
     let id = 'e1'
     let owner = 'sftp-1'
