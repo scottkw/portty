@@ -85,18 +85,20 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   const line = useRef<Promise<unknown>>(Promise.resolve())
   const [calls, setCalls] = useState(0)
   const [refused, setRefused] = useState('') // why the last text wasn't taken: Go's edit doesn't say it when Go doesn't know the edit, or didn't answer
+  const behind = useRef(false) // the same, for draft: Go still says that a text isn't kept
   const give = (call: typeof DraftSFTPEdit): Promise<boolean> => {
     const now = area.current!.value
     setCalls((n) => n + 1)
     const done = line.current.then(() => call(edit.id, now)).then(
       (problem: SFTPProblem) => {
         setRefused(problem.code && problem.reason)
+        behind.current = !!problem.code
         if (problem.code) return false
         given.current = now
         if (call === SaveSFTPEdit) asked.current = now
         return true
       },
-      (err) => { console.error('[RemoteEditor] an edit was not kept:', err); setRefused('Portty made a mistake'); return false },
+      (err) => { console.error('[RemoteEditor] an edit was not kept:', err); setRefused('Portty made a mistake'); behind.current = true; return false },
     ).then((ok) => {
       setCalls((n) => n - 1)
       if (!ok && area.current) steady.current ||= window.setTimeout(draft, STEADY)
@@ -113,7 +115,7 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   const draft = async (): Promise<boolean> => {
     stopClocks()
     for (let last; last !== line.current;) await (last = line.current)
-    return !area.current || area.current.value === given.current || give(DraftSFTPEdit)
+    return !area.current || area.current.value === given.current && !behind.current || give(DraftSFTPEdit)
   }
   const typed = (e: React.FormEvent) => {
     compare()

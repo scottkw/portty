@@ -1492,6 +1492,14 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 }
 
 /* End Session confirm (Portty 02-08): the web-shared warning line. */
+/* One line of several in a confirm, all of the same weight. */
+.edits-line {
+  display: block;
+}
+.edits-line + .edits-line {
+  margin-top: 8px;
+}
+
 .end-session__note {
   display: block;
   margin-top: 8px;

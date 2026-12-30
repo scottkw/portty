@@ -643,7 +643,7 @@ describe('App: closing an editor with changes', () => {
       const { calls } = await full()
       expect(says()![1]).toBe(LOST)
       await press("Don't Save")
-      expect([dialog(), tabs().length, calls.at(-1)]).toEqual([null, 1, ['CloseSFTPEdit', 'e1', false]])
+      expect([dialog(), tabs().length, calls.slice(-1)]).toEqual([null, 1, [['CloseSFTPEdit', 'e1', false]]])
     })
 
     it("Don't Save deletes nothing when the text could be kept meanwhile, or for another reason not", async () => {

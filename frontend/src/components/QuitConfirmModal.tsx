@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { QUIT_WARNING } from '../lib/shareDesktopCopy'
+import { quitLines } from '../lib/keptEdits'
+import type { SFTPEditCounts } from '../wailsjs/go/main/App'
 
 interface QuitConfirmModalProps {
   isOpen: boolean
@@ -10,12 +12,14 @@ interface QuitConfirmModalProps {
   sharing?: boolean
   // SFTP transfers that aren't finished, over all tabs.
   transfers?: number
+  // Edits of a server's files that aren't there, over all tabs and without one.
+  edits?: SFTPEditCounts
   onQuitGUI: () => void
   onQuitAll: () => void
   onCancel: () => void
 }
 
-function QuitConfirmModal({ isOpen, sessions, sharing = false, transfers = 0, onQuitGUI, onQuitAll, onCancel }: QuitConfirmModalProps): React.ReactElement | null {
+function QuitConfirmModal({ isOpen, sessions, sharing = false, transfers = 0, edits, onQuitGUI, onQuitAll, onCancel }: QuitConfirmModalProps): React.ReactElement | null {
   const [acting, setActing] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
   // "Keep Running" first: both other choices end the GUI.
@@ -40,7 +44,8 @@ function QuitConfirmModal({ isOpen, sessions, sharing = false, transfers = 0, on
         ? 'You have 1 active session running.'
         : `You have ${sessions.length} active sessions running.`
 
-  const none = sessions?.length === 0 && transfers === 0
+  const lines = edits ? quitLines(edits) : []
+  const none = sessions?.length === 0 && transfers === 0 && lines.length === 0
 
   return (
     <div className="dialog-scrim">
@@ -61,6 +66,7 @@ function QuitConfirmModal({ isOpen, sessions, sharing = false, transfers = 0, on
                 : `${transfers.toLocaleString()} SFTP transfers aren't finished. Quit Everything cancels them. Quit GUI Only lets them go on.`}
             </p>
           )}
+          {lines.map((line, i) => <p key={i}>{line}</p>)}
           {sharing && <p className="dialog__secondary">{QUIT_WARNING}</p>}
           {visible.length > 0 && (
             <div className="quit-modal__session-list">

@@ -33,6 +33,8 @@ import {
   AnswerSFTPEdit,
   OpenKeptSFTPEdit,
   SFTPEdits,
+  SFTPEditCounts,
+  SFTPEditsKept,
   UploadSFTPEdit,
   DeleteConnection,
   SavedSignIn,
@@ -99,7 +101,7 @@ import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
 import { EditQuestionDialog, answerProblem, closeAsk, openAsk, uploadAsk } from './components/EditQuestionDialog'
 import { KeptEditsDialog } from './components/KeptEditsDialog'
-import { editName, fileCount, rowKeyOf } from './lib/keptEdits'
+import { closeLines, deleteLines, editName, fileCount, hasEdits, rowKeyOf } from './lib/keptEdits'
 import { TransferDetailsDialog } from './components/TransferDetailsDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -160,6 +162,8 @@ const sendSaveAnswer = (a: TabSaveAsk, action: 'save' | 'never' | 'not_now') =>
   (a.sftp ? AnswerSFTPSave(a.sftp, a.q.id, action) : AnswerSSHSave(a.sessionId, a.remote, a.q.id, action))
 /** Results that stay after their question is gone. */
 const RESULTS = ['saved', 'expired', 'unreachable', 'unusable']
+/** unkept: by edit, why its newest text isn't on this Mac's disk. */
+type CountedEdits = SFTPEditCounts & { unkept: Record<string, string> }
 const without = <T,>(all: Record<string, T>, key: string): Record<string, T> => {
   if (!(key in all)) return all
   const next = { ...all }
@@ -282,6 +286,7 @@ function App(): React.ReactElement {
   // The open New/Edit Connection sheet, and the connection Delete asks about.
   const [sheet, setSheet] = useState<{ initial: Connection; errors?: Record<string, string> } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SavedConnection | null>(null)
+  const [deleteEdits, setDeleteEdits] = useState<string[]>([]) // what its question says of edits
   // What is saved for that connection, so that the confirm can say what else goes.
   const [deleteSaved, setDeleteSaved] = useState<{ id: string; saved: SavedSignInResult } | null>(null)
   // The sidebar row to focus once a delete closes its dialog; '' is the + button.
@@ -299,7 +304,9 @@ function App(): React.ReactElement {
   const editKeepsRef = useRef<Record<string, (save?: boolean) => Promise<boolean>>>({})
   // The editor tab whose close waits for an answer, and how its edit was when that was asked; and the one that closes
   // once the upload is confirmed that Save began, with the time of the last one before it.
-  const [editClose, setEditClose] = useState<{ tab: string; word: string; up: boolean; cut: boolean } | null>(null)
+  const [editClose, setEditClose] = useState<{ tab: string; word: string; up: boolean; cut: boolean; unsafe: string } | null>(null)
+  const editCloseRef = useRef(editClose)
+  editCloseRef.current = editClose
   const [closeSaved, setCloseSaved] = useState<{ tab: string; saved: number } | null>(null)
   const editClosingRef = useRef(false) // its text is on its way to this Mac's disk
   const editsRef = useRef(edits)
@@ -315,8 +322,8 @@ function App(): React.ReactElement {
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
   const [sftpAsk, setSftpAsk] = useState<PaneQuestion & { tab: string } | null>(null)
-  // The SFTP tab whose close waits for a yes, with its unfinished transfers.
-  const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number } | null>(null)
+  // The SFTP tab whose close waits for a yes, with its unfinished transfers and its edits.
+  const [sftpClose, setSftpClose] = useState<{ id: string; sftp: string; name: string; unfinished: number; edits: CountedEdits } | null>(null)
   const sftpCloseRef = useRef(sftpClose)
   sftpCloseRef.current = sftpClose
   const sftpClosingRef = useRef(new Set<string>()) // tabs whose count is on its way
@@ -373,6 +380,7 @@ function App(): React.ReactElement {
   const [showSettings, setShowSettings] = useState(false)
   const [quitSessions, setQuitSessions] = useState<Array<{ id: string; name: string }> | null>([])
   const [quitTransfers, setQuitTransfers] = useState(0)
+  const [quitEdits, setQuitEdits] = useState<SFTPEditCounts>()
   // Ref to removeTabState so the session:exit event handler (with [] deps) can call
   // the latest version without a stale closure
   const removeTabStateRef = useRef<((id: string) => void) | undefined>(undefined)
@@ -670,9 +678,11 @@ function App(): React.ReactElement {
             .filter((s: SessionInfo) => s.state !== 'stopped')
             .map((s: SessionInfo) => ({ id: s.id, name: s.name || 'shell' }))), null),
           within(2000, UnfinishedSFTPTransfers(''), 0),
-        ]).then(([sessions, transfers]) => {
+          countEdits('', ''),
+        ]).then(([sessions, transfers, edits]) => {
           setQuitSessions(sessions)
           setQuitTransfers(transfers)
+          setQuitEdits(edits)
           setShowQuitModal(true)
         })
         return prev
@@ -798,31 +808,55 @@ function App(): React.ReactElement {
   // Keep the ref in sync so the session:exit event handler ([] deps) always calls the latest version
   removeTabStateRef.current = removeTabState
 
-  // Phase 31: an editor closes once its newest text is on this Mac; Go keeps it when the server hasn't got it.
-  // When it can't be kept, the tab stays and says so.
-  const closeEditor = useCallback(async (tab: Tab, kept = true) => {
-    const keep = editKeepsRef.current[tab.id]
-    if (kept && keep && !(await keep())) { setActiveId(tab.id); return false }
+  // Phase 31: puts an editor's newest text on this Mac's disk, and says why it isn't there, '' when it is. With the count after it
+  // no question waits longer than two seconds.
+  const keepText = useCallback(async (tab: Tab): Promise<string> => {
+    const kept = await within<boolean | null>(1500, Promise.resolve(editKeepsRef.current[tab.id]?.() ?? true), null)
+    return kept ? '' : kept === null ? 'it took too long' : editsRef.current.find((e) => e.id === tab.edit!.first.id)?.unsafe || 'Portty made a mistake'
+  }, [])
+  /** The same for some editors at once: by edit, why those aren't kept that couldn't be. */
+  const keepTexts = useCallback(async (which: (tab: Tab) => boolean): Promise<Record<string, string>> => {
+    const editors = tabsRef.current.filter((t) => t.edit && which(t))
+    const why = await Promise.all(editors.map(keepText))
+    return Object.fromEntries(editors.flatMap((t, i) => (why[i] ? [[t.edit!.first.id, why[i]]] : [])))
+  }, [keepText])
+  /** What goes with an SFTP tab, a connection or, with neither, the app, once every editor's newest text is kept. unkept: those that couldn't be. */
+  const countEdits = useCallback(async (sftp: string, conn: string): Promise<CountedEdits> => {
+    const unkept = await keepTexts(({ edit }) => (!sftp || edit!.first.tab === sftp) && (!conn || edit!.first.conn === conn))
+    const lost = Object.values(unkept)
+    const counts = await within<SFTPEditCounts | null>(500, SFTPEditCounts(sftp, conn, unkept), null) ?? { // Go hangs: what the page knows has to do
+      unsent: fileCount(editsRef.current.filter((e) => e.state !== 'open' && !(e.id in unkept) && (!sftp || e.tab === sftp) && (!conn || e.conn === conn))),
+      unsafe: lost.length, reason: lost[0] ?? '', writing: [], cut: [], inApps: 0, app: '',
+    }
+    return { ...counts, unkept }
+  }, [keepTexts])
+
+  const dropEditor = useCallback((tab: Tab, kept: boolean) => {
     removeTabState(tab.id)
     setEditWords((prev) => without(prev, tab.id))
     void CloseSFTPEdit(tab.edit!.first.id, kept)
-    return true
   }, [removeTabState])
+  // An editor closes once its newest text is on this Mac; Go keeps it when the server hasn't got it. When it can't be kept, the
+  // tab stays and says so.
+  const closeEditor = useCallback(async (tab: Tab) => {
+    if (await keepText(tab)) { setActiveId(tab.id); return false }
+    dropEditor(tab, true)
+    return true
+  }, [keepText, dropEditor])
 
   // How an edit is: the editor's word for it, whether it could be uploaded, and what is left on the server.
   const editNow = (tab: Tab) => {
     const e = editsRef.current.find((e) => e.id === tab.edit!.first.id) ?? tab.edit!.first
     return { word: editWordsRef.current[tab.id] ?? '', up: sftpStatesRef.current[e.tab]?.link === 'up', cut: e.cut }
   }
-  // The user closes an editor by itself. With changes it asks, once its newest text is on this Mac.
+  // The user closes an editor by itself. With changes it asks, once its newest text is on this Mac, or can't be.
   const askToClose = async (tab: Tab) => {
     if (editClosingRef.current || editClose) return
     editClosingRef.current = true
     try {
-      const keep = editKeepsRef.current[tab.id]
-      if (keep && !(await keep())) { setActiveId(tab.id); return }
-      const now = editNow(tab)
-      if (!now.word) { await closeEditor(tab); return }
+      const unsafe = await keepText(tab)
+      const now = { ...editNow(tab), unsafe }
+      if (!now.word && !unsafe) { await closeEditor(tab); return }
       if (otherDialogRef.current) return
       setCloseSaved(null)
       setEditClose({ tab: tab.id, ...now })
@@ -832,13 +866,19 @@ function App(): React.ReactElement {
   const askToCloseRef = useRef(askToClose)
   askToCloseRef.current = askToClose
   const answerClose = async (tab: Tab, action: string) => {
-    const now = editNow(tab)
-    if (action === 'discard' && (now.word !== editClose!.word || now.cut !== editClose!.cut)) { // that isn't what the question was about
-      setEditClose({ tab: tab.id, ...now })
-      return
+    const asked = editClose!
+    if (action === 'discard') {
+      const unsafe = asked.unsafe && await keepText(tab) // there may be room by now
+      if (editCloseRef.current !== asked) return // cancelled meanwhile
+      const now = { ...editNow(tab), unsafe }
+      if (now.unsafe !== asked.unsafe || !unsafe && now.word !== asked.word || now.cut !== asked.cut) { // that isn't what the question was about
+        setEditClose({ tab: tab.id, ...now })
+        return
+      }
+      dropEditor(tab, false)
     }
     setEditClose(null)
-    if (action === 'keep' || action === 'discard') { void closeEditor(tab, action === 'keep'); return }
+    if (action === 'keep' && !(await closeEditor(tab))) void askToCloseRef.current(tab)
     if (action !== 'save') return
     setCloseSaved({ tab: tab.id, saved: editsRef.current.find((e) => e.id === tab.edit!.first.id)?.saved ?? 0 })
     if (!(await editKeepsRef.current[tab.id]?.(true))) setCloseSaved(null)
@@ -848,6 +888,7 @@ function App(): React.ReactElement {
     const id = editClose?.tab ?? closeSaved?.tab
     if (!id) return
     const tab = tabsRef.current.find((t) => t.id === id)
+    if (tab && editClose?.unsafe) return // no upload has that text
     const word = editWords[id] ?? ''
     if (tab && word) {
       const e = edits.find((e) => e.id === tab.edit!.first.id)
@@ -865,16 +906,32 @@ function App(): React.ReactElement {
     setSftpDetails((prev) => (prev?.tab === sftp ? null : prev))
     setSftpAsk((prev) => (prev?.tab === sftp ? null : prev))
     setKeptAsk((prev) => (prev?.tab === id ? null : prev))
+    setSftpClose((prev) => (prev?.id === id ? null : prev))
   }, [removeTabState])
 
-  // The editors of an SFTP tab go before it, and it stays when one of them has to.
-  const closeEditors = useCallback(async (id: string) => {
-    for (const t of tabsRef.current) if (t.edit && t.ownerTabId === id && !(await closeEditor(t))) return false
+  // The editors of an SFTP tab go before it. Not when a text can't be kept and the user wasn't told: then none does.
+  const closeEditors = useCallback(async (id: string, told: Record<string, string>) => {
+    const mine = (t: Tab) => t.ownerTabId === id
+    if (Object.keys(await keepTexts(mine)).some((edit) => !(edit in told))) return false
+    for (const t of tabsRef.current) if (t.edit && mine(t)) dropEditor(t, true)
     return true
-  }, [closeEditor])
+  }, [keepTexts, dropEditor])
+  // Closes an SFTP tab, or asks first: with unfinished transfers, and with edits that aren't on the server.
+  const leaveSFTP = useCallback(async (id: string, sftp: string, name: string): Promise<void> => {
+    const [unfinished, edits] = await Promise.all([
+      within(2000, UnfinishedSFTPTransfers(sftp), sftpStatesRef.current[sftp]?.transfers.unfinished ?? 0),
+      countEdits(sftp, ''),
+    ])
+    if (unfinished > 0 || hasEdits(edits)) {
+      if (!otherDialogRef.current) setSftpClose({ id, sftp, name, unfinished, edits })
+      return
+    }
+    if (!(await closeEditors(id, {}))) return leaveSFTP(id, sftp, name) // typed just now
+    removeSFTPTab(id, sftp)
+    void CloseSFTPTab(sftp)
+  }, [countEdits, closeEditors, removeSFTPTab])
   // Closing a tab only detaches (TERM-03): no session RPC, the shell keeps
-  // running in the daemon and stays in the sidebar. An SFTP tab ends with it,
-  // so with unfinished transfers it asks first.
+  // running in the daemon and stays in the sidebar. An SFTP tab ends with it.
   const closeTab = useCallback((id: string) => {
     const tab = tabsRef.current.find((t) => t.id === id)
     if (tab?.edit) { void askToCloseRef.current(tab); return }
@@ -882,14 +939,8 @@ function App(): React.ReactElement {
     const sftp = tab.sftp.id
     if (sftpClosingRef.current.has(id) || sftpCloseRef.current) return
     sftpClosingRef.current.add(id)
-    void within(2000, UnfinishedSFTPTransfers(sftp), sftpStatesRef.current[sftp]?.transfers.unfinished ?? 0).then(async (unfinished) => {
-      if (!(unfinished > 0)) {
-        if (!(await closeEditors(id))) return
-        removeSFTPTab(id, sftp)
-        void CloseSFTPTab(sftp)
-      } else if (!otherDialogRef.current) setSftpClose({ id, sftp, name: tab.name, unfinished })
-    }).finally(() => sftpClosingRef.current.delete(id))
-  }, [removeTabState, removeSFTPTab, closeEditors])
+    void leaveSFTP(id, sftp, tab.name).finally(() => sftpClosingRef.current.delete(id))
+  }, [removeTabState, leaveSFTP])
   closeTabRef.current = closeTab
 
   // Phase 11: a session view's preview events. A new preview opens its tab beside the session's tab.
@@ -1415,12 +1466,13 @@ function App(): React.ReactElement {
     let heard = false
     const take = (all: SFTPEdit[]) => { editsRef.current = all; setEdits(all) }
     const off = EventsOn('edits:state', (all: SFTPEdit[]) => { heard = true; take(all) })
+    const offKeep = EventsOn('edits:keep', (n: number) => { void keepTexts(() => true).then(() => SFTPEditsKept(n)) })
     SFTPEdits().then((all) => {
       if (!all) return
       if (!heard) take(all) // else it is older
       setFoundEdits(new Set(all.filter((e) => e.tab === '').map((e) => e.id)))
     }).catch((err) => console.warn('[App] SFTPEdits failed:', err))
-    return off
+    return () => { off(); offKeep() }
   }, [])
   useEffect(() => {
     if (mode === 'web') return
@@ -1501,7 +1553,10 @@ function App(): React.ReactElement {
     else if (connections?.savedStatus === 'ok') editConnection(row.saved)
   }, [handleOpenSessionTab, connect, connections, editConnection])
 
-  const askDelete = useCallback((c: SavedConnection) => {
+  const askDelete = useCallback(async (c: SavedConnection) => {
+    const edits = await countEdits('', `id:${c.id}`)
+    if (otherDialogRef.current) return
+    setDeleteEdits(deleteLines(edits))
     // Where focus goes if the delete happens: the next row that can take it, else +.
     const rows = connectionRows(connections, sessionsRef.current)
     const next = rows.slice(rows.findIndex((r) => r.saved?.id === c.id) + 1).find((r) => r.kind !== 'gone')
@@ -1511,7 +1566,7 @@ function App(): React.ReactElement {
     void SavedSignIn(c.id)
       .then((saved) => { if (saved) setDeleteSaved({ id: c.id, saved }) })
       .catch((err) => console.warn('[App] SavedSignIn failed:', err))
-  }, [connections])
+  }, [connections, countEdits])
 
   // After the dialog has handed focus back to the row that is now gone.
   useEffect(() => {
@@ -1847,7 +1902,7 @@ function App(): React.ReactElement {
         onNewConnection={() => setSheet({ initial: NEW_CONNECTION })}
         onEditConnection={editConnection}
         onDuplicateConnection={(c) => setSheet({ initial: { ...toConnection(c), id: '', name: `${c.displayName} copy` } })}
-        onDeleteConnection={askDelete}
+        onDeleteConnection={(c) => void askDelete(c)}
         peerView={peerView(tailscaleOff, remoteLoaded, remotePeers, reconnectingHost)}
         onOpenPeer={(peer, s) => void handleOpenRemoteSession(adaptRemoteSession(peer, s))}
         onOpenDesktop={handleOpenDesktop}
@@ -2372,7 +2427,7 @@ function App(): React.ReactElement {
       )}
       {closingTab && !otherDialog && !sftpClose && (
         <EditQuestionDialog
-          key={`${closingTab.id} ${editClose!.word} ${editClose!.up}`}
+          key={`${closingTab.id} ${editClose!.word} ${editClose!.up} ${editClose!.unsafe}`}
           ask={closeAsk(closingTab.name, closingTab.edit!.first.server, editClose!)}
           problem=""
           busy={false}
@@ -2388,19 +2443,21 @@ function App(): React.ReactElement {
         isOpen={sftpClose !== null && !showQuitModal && restartPrompt === 0}
         titleId="close-sftp-title"
         title={`Close “${sftpClose?.name}”?`}
-        body={`${sftpClose?.unfinished === 1
-          ? "1 transfer isn't finished. Closing the tab cancels it."
-          : `${sftpClose?.unfinished.toLocaleString()} transfers aren't finished. Closing the tab cancels them.`} Files already copied stay.`}
-        confirmLabel="Cancel Transfers and Close"
+        body={sftpClose && [
+          ...(sftpClose.unfinished === 0 ? [] : [`${sftpClose.unfinished === 1
+            ? "1 transfer isn't finished. Closing the tab cancels it."
+            : `${sftpClose.unfinished.toLocaleString()} transfers aren't finished. Closing the tab cancels them.`} Files already copied stay.`]),
+          ...closeLines(sftpClose.edits),
+        ].map((line, i) => <span key={i} className="edits-line">{line}</span>)}
+        confirmLabel={sftpClose?.unfinished ? 'Cancel Transfers and Close' : 'Close Tab'}
         actingLabel="Closing…"
         cancelLabel="Keep Open"
-        destructive
+        destructive={!!sftpClose && sftpClose.unfinished + sftpClose.edits.unsafe > 0}
         onConfirm={async () => {
-          const { id, sftp } = sftpClose!
-          if (!(await closeEditors(id))) { setSftpClose(null); return }
+          const { id, sftp, name, edits } = sftpClose!
+          if (!(await closeEditors(id, edits.unkept))) return leaveSFTP(id, sftp, name)
           await within(6000, CloseSFTPTab(sftp), undefined) // Go takes at most 4 s
           removeSFTPTab(id, sftp)
-          setSftpClose(null)
         }}
         onCancel={() => setSftpClose(null)}
       />
@@ -2447,6 +2504,7 @@ function App(): React.ReactElement {
                       : `${sftpOpen} SFTP tabs to this server are open. They stay open, but they can't reconnect.`}
                   </span>
                 )}
+                {deleteEdits.map((line, i) => <span key={i} className="end-session__note">{line}</span>)}
               </>
             }
             confirmLabel="Delete Connection"
@@ -2488,6 +2546,7 @@ function App(): React.ReactElement {
           sessions={quitSessions}
           sharing={share.state.active}
           transfers={quitTransfers}
+          edits={quitEdits}
           onQuitGUI={() => { setShowQuitModal(false); void QuitGUIOnly() }}
           onQuitAll={() => { setShowQuitModal(false); void QuitAll() }}
           onCancel={() => setShowQuitModal(false)}

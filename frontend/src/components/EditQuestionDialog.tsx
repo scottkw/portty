@@ -70,10 +70,11 @@ export function uploadAsk(name: string, q: SFTPEditQuestion): EditAsk {
   }
 }
 
-/** What becomes of an edit whose tab closes. word is the editor's: edited, uploading, waiting or not uploaded. */
-export function closeAsk(name: string, server: string, { word, up, cut }: { word: string; up: boolean; cut: boolean }): EditAsk {
-  const [uploading, savable] = [word === 'uploading', word === 'edited' && up]
-  const text = uploading ? "The upload isn't finished. It goes on if you close the tab, and Portty keeps your changes on this Mac until it's done."
+/** What becomes of an edit whose tab closes. word is the editor's: edited, uploading, waiting or not uploaded; unsafe says why its newest text isn't on this Mac's disk, '' when it is. */
+export function closeAsk(name: string, server: string, { word, up, cut, unsafe }: { word: string; up: boolean; cut: boolean; unsafe: string }): EditAsk {
+  const [uploading, savable] = [!unsafe && word === 'uploading', word === 'edited' && up]
+  const text = unsafe ? `Your newest changes can't be kept on this Mac: ${unsafe}. They are lost if you go on.`
+    : uploading ? "The upload isn't finished. It goes on if you close the tab, and Portty keeps your changes on this Mac until it's done."
     : savable ? `Save uploads them to ${server}. If you don't save, they are deleted.`
     : `${word === 'waiting' ? 'Portty needs an answer before it can upload them.' : "They aren't uploaded yet."} Portty can keep them on this Mac so you can upload them later. If you don't save, they are deleted.`
   return {
@@ -82,7 +83,7 @@ export function closeAsk(name: string, server: string, { word, up, cut }: { word
     buttons: [
       { label: 'Cancel', action: 'cancel' },
       ...(uploading ? [] : [{ label: "Don't Save", action: 'discard' }]),
-      savable ? { label: 'Save', action: 'save' } : { label: 'Keep for Later', action: 'keep' },
+      ...(unsafe ? [] : [savable ? { label: 'Save', action: 'save' } : { label: 'Keep for Later', action: 'keep' }]),
     ],
   }
 }

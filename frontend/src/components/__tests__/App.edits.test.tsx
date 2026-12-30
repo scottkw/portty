@@ -396,7 +396,7 @@ describe('App: what ends while edits are not on their server', () => {
     expect(of(calls, 'SFTPEditCounts')).toEqual([['SFTPEditCounts', 'sftp-1', '', {}]])
     await press('Close Tab')
     await edits({})
-    expect([names(), rows()]).toEqual([['shop'], [['nginx.conf', `Edited ${DATE}, not uploaded`]]])
+    expect([names(), rows()]).toEqual([['shop 2'], [['nginx.conf', `Edited ${DATE}, not uploaded`]]])
   })
 
   it('a text that cannot be kept is lost only after the question said so', async () => {
@@ -432,7 +432,7 @@ describe('App: what ends while edits are not on their server', () => {
 
   it('no question waits longer than two seconds for a text, or for a Go that hangs', async () => {
     const never = () => new Promise(() => {})
-    const calls = await typing({ counts: null }, { DraftSFTPEdit: never })
+    const calls = await typing({ counts: null }, { DraftSFTPEdit: never, SFTPEditCounts: never })
     await edits({ ...mine, state: 'edited' }, { id: 'e2', key: 'k2' })
     vi.useFakeTimers()
     try {
