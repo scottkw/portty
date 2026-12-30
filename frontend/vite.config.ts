@@ -2,6 +2,14 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
+// The development server puts an inline script into the page, which script-src would stop.
+// The built page keeps it (31-01).
+export const devPage = {
+  name: 'dev-page-without-script-src',
+  apply: 'serve' as const,
+  transformIndexHtml: (html: string) => html.replace(/script-src [^;"]*; /, ''),
+}
+
 export default defineConfig({
   // Phase 120-06 Task 3 — relative base so the same built bundle works under
   // BOTH mount points: Wails desktop (served from `/`) and the webserver's
@@ -10,7 +18,7 @@ export default defineConfig({
   // the webserver's existing `/assets/` mount (legacy xterm/webfs assets).
   // Relative paths resolve correctly under either mount point.
   base: './',
-  plugins: [react()],
+  plugins: [react(), devPage],
   test: {
     environment: 'jsdom',
     globals: true,

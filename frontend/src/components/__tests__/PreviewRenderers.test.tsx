@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { ImagePreview } from '../ImagePreview'
 import { PdfPreview } from '../PdfPreview'
-import { devPage } from '../../../vite.config'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const fixtureDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../lib/__tests__/fixtures/preview')
@@ -207,7 +206,10 @@ describe('PdfPreview (PREV-02, PREV-04)', () => {
     expect([...doc.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).filter((n) => n.startsWith('on'))).toEqual([])
   })
 
-  it('desktop: only the development server, which needs an inline script, serves the page without script-src', () => {
+  it('desktop: only the development server, which needs an inline script, serves the page without script-src', async () => {
+    // A path in a variable: tsc checks vite.config.ts in a project of its own.
+    const config = resolve(dirname(fileURLToPath(import.meta.url)), '../../../vite.config.ts')
+    const { devPage } = await import(/* @vite-ignore */ config)
     expect(devPage.apply).toBe('serve')
     expect(policies(devPage.transformIndexHtml(page()))).toEqual([OTHERS])
   })

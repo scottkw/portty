@@ -2,10 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- 11-REVIEW CR-01: frames may load only blob: documents (the PDF preview), so a PDF link
-         can't navigate the iframe to a page that posts to Wails' frame-agnostic IPC handler.
-         Frames and workers only: no default-src or script-src, so Wails' injected scripts are untouched. -->
-    <meta http-equiv="Content-Security-Policy" content="frame-src blob:; child-src blob:; worker-src 'self'" />
+    <!-- This page can call every function of the app, so it runs only Portty's own scripts (31-01).
+         script-src: the bundle and Wails' two scripts; 'wasm-unsafe-eval' is for the terminal's image decoder.
+         object-src, base-uri, form-action: no plugins, no other base address, no form that leads away.
+         frame-src, child-src: frames load only blob: documents (the PDF preview), so a PDF link can't bring
+         a page into one that posts to Wails' frame-agnostic IPC handler (11-REVIEW CR-01). worker-src: own workers.
+         A policy can't stop this page itself from being led to another address: navigation_darwin.m does.
+         The share server sends its own, stricter header to browsers (internal/webserver/csp_mw.go). -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src blob:; child-src blob:; worker-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,11 @@ func launchMode(args []string) (int, []string, error) {
 }
 
 func runGUI() {
+	if guardNavigation() { // before wails.Run makes the web view
+		log.Print("navigation: guard installed")
+	} else {
+		log.Print("navigation: guard missing")
+	}
 	daemon.AugmentServicePath() // Put the Tailscale CLI on PATH when launched from Finder or the Dock (internal/daemon/path.go)
 	app := NewApp()
 

@@ -72,7 +72,7 @@ describe('index.html head tags', () => {
 
   it('leaves the Wails meta CSP untouched', () => {
     const csp = metas.find((t) => t['http-equiv'] === 'Content-Security-Policy')
-    expect(csp?.content).toBe("frame-src blob:; child-src blob:; worker-src 'self'")
+    expect(csp?.content).toMatch(/^script-src 'self' 'wasm-unsafe-eval'; .*; frame-src blob:; child-src blob:; worker-src 'self'$/) // the whole policy: PreviewRenderers.test.tsx
   })
 })
 
