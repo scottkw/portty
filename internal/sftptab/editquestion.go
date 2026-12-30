@@ -98,7 +98,7 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 		e.agreed, e.page.Question = e.about, nil
 	case action == "into" && q.Kind == "into":
 		e.into, e.page.Question = e.about.real, nil
-	case action == "server" && q.Kind == "changed" && q.Why == "":
+	case action == "server" && q.Kind == "changed" && q.Why == "" && e.page.App == "": // it would write to the copy
 		e.getting = question
 		if q.Problem != (Problem{}) {
 			next := *q

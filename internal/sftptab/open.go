@@ -58,55 +58,74 @@ type opening struct {
 	ctx  context.Context
 	stop context.CancelFunc
 	got  atomic.Int64
+	app  MacApp // and the row that shows it, when it is for one
+	row  *edit
 }
 
 // Open reads a file of the server's pane into memory; it is never on this Mac's disk. A link
 // gives the file it leads to. Another Open, StopOpening and closing the tab end it with "cancelled".
 // how is open, or edit for the text of a file that open shows as something else. Text becomes an
 // edit, and that is on this Mac's disk, unless the server doesn't let the user write to the file.
+// app opens a text in the Mac's app for that: see openInApp.
 func (t *Tab) Open(folder, item int, how string) Opened {
+	if how == "app" {
+		return t.openInApp(folder, item)
+	}
 	o := t.beginOpening(t.ctx)
 	defer t.endOpening(o)
-	p, f := t.kept(Server, folder)
-	if p == nil {
-		return Opened{Problem: failed(errLost, "")}
-	}
-	if f == nil {
-		return Opened{Problem: failed(errGone, "")}
-	}
-	it, ok := f.items[item]
-	if !ok {
-		return Opened{Problem: failed(errGone, "")}
+	in, it, err := t.itemOf(folder, item)
+	if err != nil {
+		return Opened{Problem: failed(err, "")}
 	}
 	if it.kind != "file" {
 		it.size = 0 // a link's own
 	}
 	t.showOpening(o, it.name, it.size)
-	type answer struct {
-		Opened
-		text *textFile
-	}
-	done := make(chan answer, 1) // a call can hang until the link ends
-	go func() {
-		opened, text := t.read(o, p.side.(remote), f.path, it.name, how == "edit")
-		done <- answer{opened, text}
-	}()
-	var a answer
-	select {
-	case <-o.ctx.Done():
-	case a = <-done:
-	}
+	opened, text := t.readFor(o, in, it.name, how == "edit")
 	if o.ctx.Err() != nil {
 		return Opened{Problem: named("cancelled", it.name)}
 	}
-	if a.text != nil { // only now: an opening that was given up leaves no edit
-		opened, err := t.begin(*a.text, a.Key)
-		if err != nil {
+	if text != nil { // only now: an opening that was given up leaves no edit
+		if opened, err = t.begin(*text, opened.Key); err != nil {
 			return Opened{Problem: failed(err, it.name)}
 		}
-		return opened
 	}
-	return a.Opened
+	return opened
+}
+
+// itemOf is an item of a folder of the server's pane, and that folder.
+func (t *Tab) itemOf(folder, item int) (in serverPlace, it entry, err error) {
+	p, f := t.kept(Server, folder)
+	if p == nil {
+		return in, it, errLost
+	}
+	if f == nil {
+		return in, it, errGone
+	}
+	it, ok := f.items[item]
+	if !ok {
+		return in, it, errGone
+	}
+	return serverPlace{remote: p.side.(remote), dir: f.path}, it, nil
+}
+
+// readFor is read, until o ends: a call can hang as long as the link does. Then both are empty.
+func (t *Tab) readFor(o *opening, in serverPlace, name string, asText bool) (Opened, *textFile) {
+	type answer struct {
+		opened Opened
+		text   *textFile
+	}
+	done := make(chan answer, 1)
+	go func() {
+		opened, text := t.read(o, in, name, asText)
+		done <- answer{opened, text}
+	}()
+	select {
+	case <-o.ctx.Done():
+		return Opened{}, nil
+	case a := <-done:
+		return a.opened, a.text
+	}
 }
 
 // StopOpening ends the opening that is under way, if there is one.
@@ -150,6 +169,15 @@ func (t *Tab) showOpening(o *opening, name string, size int64) {
 	next := Opening{Name: name, Size: max(0, size)}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if o.row != nil {
+		t.tabs.edits.mu.Lock()
+		defer t.tabs.edits.mu.Unlock()
+		if o.row.page.Size != next.Size {
+			o.row.page.Size = next.Size
+			t.tabs.tell()
+		}
+		return
+	}
 	if t.opening != o || t.state.Opening != nil && *t.state.Opening == next {
 		return
 	}
@@ -157,10 +185,14 @@ func (t *Tab) showOpening(o *opening, name string, size int64) {
 	t.watch()
 }
 
-// read is a file for the page, or what of it begin needs. asText: whatever else it could be.
-func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Opened, *textFile) {
+// read is a file for the page, or what of it begin and copyOut need. asText: whatever else it could be. An app gets
+// any text there is, so for one it is refused only as a file that is none.
+func (t *Tab) read(o *opening, in serverPlace, name string, asText bool) (Opened, *textFile) {
 	no := func(p Problem) (Opened, *textFile) { return Opened{Problem: p}, nil }
-	in := serverPlace{remote: server, dir: dir}
+	server, forApp, got := in.remote, o.row != nil, &o.got
+	if forApp {
+		got = &o.row.got
+	}
 	was, err := in.lstat(name)
 	if err != nil {
 		return no(failed(err, name))
@@ -180,7 +212,17 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 		return no(failed(err, name))
 	}
 	key := fileKey(server.identity, real)
-	if asText || !markdownName(real) { // Markdown has a preview too
+	if forApp {
+		t.tabs.edits.mu.Lock()
+		used, ok := t.tabs.inUse(key)
+		t.tabs.edits.mu.Unlock()
+		if ok {
+			return used, nil
+		}
+		if o.app.rewrites(real) {
+			return no(named("would_rewrite", name))
+		}
+	} else if asText || !markdownName(real) { // Markdown has a preview too
 		t.tabs.edits.mu.Lock()
 		opened, ok := t.tabs.opened(key)
 		t.tabs.edits.mu.Unlock()
@@ -204,13 +246,20 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 	data := make([]byte, firstPart)
 	n, err := file.ReadAt(data, 0) // asks again until it is full
 	data = data[:n]
+	noText := func() bool {
+		kind, _ := kindOf(path.Base(real), data)
+		return forApp && (kind == "image" || kind == "pdf" || bytes.IndexByte(data, 0) >= 0)
+	}
+	if err == nil && noText() {
+		return no(named("not_text", name))
+	}
 	if err == nil { // there can be more
 		if kind, _ := kindOf(path.Base(real), data); (asText || kind == "text") && bytes.IndexByte(data, 0) >= 0 {
 			return no(named("not_viewable", name))
 		}
 		// What arrives counts, not the size it says: a file of /proc says 0, a liar anything.
 		var all bytes.Buffer
-		c := &counted{ctx: o.ctx, w: &all, size: maxOpen, progress: o.got.Store}
+		c := &counted{ctx: o.ctx, w: &all, size: maxOpen, progress: got.Store}
 		if _, err = file.WriteTo(c); errors.Is(c.err, errMoved) {
 			return tooLarge("too_large", max(was.size, maxOpen+1))
 		}
@@ -220,6 +269,9 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 		return no(failed(said(err), name))
 	}
 
+	if noText() {
+		return no(named("not_text", name))
+	}
 	kind, mime := kindOf(path.Base(real), data)
 	if asText {
 		kind = "text"
@@ -235,12 +287,15 @@ func (t *Tab) read(o *opening, server remote, dir, name string, asText bool) (Op
 		}
 	case "text":
 		_, form, code := readText(data)
-		if code != "" {
+		if code != "" && !forApp {
 			return tooLarge(code, int64(len(data)))
 		}
 		text := &textFile{server: server, full: in.at(name), real: real, mode: bits(info.Mode()), data: data, form: form}
 		if text.readOnly, err = (serverPlace{remote: server, dir: path.Dir(real)}).readOnly(path.Base(real)); err != nil {
 			return no(failed(err, name))
+		}
+		if text.readOnly && forApp {
+			return no(named("read_only", name))
 		}
 		return Opened{Key: key}, text
 	}

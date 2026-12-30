@@ -296,7 +296,7 @@ func TestAppCopy_BadName(t *testing.T) {
 	if e, copy := d.opened(t, "fine.txt"); e.State != EditOpen || content(t, copy) != "this is fine.txt" {
 		t.Errorf("%+v", e)
 	}
-	o := tab.Open(d.folder.ID, find(t, d.folder, `caf\xE9.txt`).ID, "open") // the other editor's copy has a name of its own
+	o := tab.Open(d.folder.ID, find(t, d.folder, long).ID, "open") // the other editor's copy has a name of its own
 	if o.Edit == nil || o.Problem.Code != "" {
 		t.Errorf("%+v", o)
 	}

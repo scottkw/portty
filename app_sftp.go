@@ -39,6 +39,8 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 		a.sftp.Service = func(tab string) sshconn.Service { return sftpService{a, tab} }
 		a.sftp.EditsDir = editsDir()
 		a.sftp.Downloads = downloadsDir
+		a.sftp.App = textApp
+		a.sftp.OpenIn = func(app sftptab.MacApp, file string) error { return openInAppFunc(app.Path, file) }
 		a.sftp.EmitEdits = func(all []sftptab.Edit) { a.emitEvent("edits:state", all) }
 	})
 	return &a.sftp
@@ -402,7 +404,7 @@ func (a *App) DeleteSFTPItems(tab string, count int) sftptab.Problem {
 
 // OpenSFTPFile reads a file of the server's pane for the page to show. Nothing of a server gets
 // there while the window could be led to a stranger's page, which could call all of this. how is
-// open, or edit for the text of a file that has a preview.
+// open, edit for the text of a file that has a preview, or app for the Mac's app for texts.
 func (a *App) OpenSFTPFile(tab string, folder, item int, how string) sftptab.Opened {
 	if !navigationGuarded.Load() {
 		return sftptab.Opened{Problem: sftptab.Problem{Code: "failed", Reason: "Portty's window isn't protected. Restart Portty"}}

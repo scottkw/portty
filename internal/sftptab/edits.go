@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -115,6 +116,8 @@ type edits struct {
 	all   []*edit
 	asked int // the last question's ID: of two questions the one with the lower ID came first
 
+	watched bool // watchCopies runs
+
 	reading sync.Mutex // the first lock of all, for load
 	read    bool       // what earlier runs left is in all
 }
@@ -143,6 +146,13 @@ type edit struct {
 	getting int    // the question to which the server's version is on its way
 	into    string // the file that the user agreed to write into; another one needs its own answer
 	writing bool   // and that is being written into: whatever ends the link now leaves it cut short
+
+	got atomic.Int64 // bytes of it on their way, from or to the server; tick puts them into page
+
+	// In a Mac app:
+	copy        string // the name of its working copy; it never changes once there is one
+	stop        func() // ends its opening
+	known, seen stamp  // the copy as it was read last, and as it was at the last look, for watchCopies alone
 }
 
 // turn puts e into a state, which ends its question. edits.mu is held.
@@ -225,7 +235,11 @@ func readEdit(dir string) *edit {
 			return err
 		}
 		e.form = textForm{crlf: e.rec.CRLF, bom: e.rec.BOM}
-		e.content, err = readRegular(dir, "text")
+		if e.copy = string(e.rec.Copy); e.rec.App != "" {
+			e.content, _, err = e.readCopy()
+		} else {
+			e.content, err = readRegular(dir, "text")
+		}
 		if e.hash = hashOf(e.content); errors.Is(err, fs.ErrNotExist) && e.rec.Edited == 0 {
 			e.hash, err = e.rec.Quiet, nil // the app ended while it was opened
 		}
@@ -270,7 +284,7 @@ func (r record) usable() error {
 	case r.Version > recordVersion:
 		return errNewer
 	case r.Version != recordVersion, r.Conn == "", r.Server == "", !path.IsAbs(string(r.Path)), !path.IsAbs(string(r.Real)),
-		!isHash(r.Baseline), !isHash(r.Quiet), r.Sending != nil && !isHash(r.Sending.Hash):
+		!isHash(r.Baseline), !isHash(r.Quiet), r.Sending != nil && !isHash(r.Sending.Hash), r.App != "" && check(string(r.Copy)) != nil:
 		return errDamaged
 	}
 	return nil
@@ -322,9 +336,13 @@ type textFile struct {
 }
 
 // opened answers with the edit of the file key that is open in an editor, if there is one: with the
-// text as this Mac has it, so the server isn't asked for it. t.edits.mu is held.
+// text as this Mac has it, so the server isn't asked for it. What a Mac app has isn't opened here. t.edits.mu is
+// held.
 func (t *Tabs) opened(key string) (Opened, bool) {
 	for _, e := range t.edits.all {
+		if e.page.Key == key && e.page.App != "" {
+			return t.inUse(key)
+		}
 		if e.page.Tab != "" && e.page.Key == key {
 			return e.opened(), true
 		}
@@ -361,16 +379,24 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	return o, nil
 }
 
+// blank is a new edit of the server's file full, on no disk and in no list yet.
+func (t *Tab) blank(full, key string) *edit {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id) // it can't fail
+	e := &edit{tab: t}
+	e.page = Edit{ID: hex.EncodeToString(id), Key: key, Conn: t.key, Tab: t.ID, Server: t.State().Server, State: EditOpen}
+	e.page.Name, _ = shown(path.Base(full))
+	e.page.Path, _ = shown(full)
+	e.dir = filepath.Join(t.tabs.EditsDir, e.page.ID)
+	return e
+}
+
 // make is a new edit of f, on the disk and in no list yet. One that is only read is on no disk.
 func (t *Tab) make(f textFile, key string) (*edit, error) {
 	tabs := t.tabs
-	id := make([]byte, 16)
-	_, _ = rand.Read(id) // it can't fail
-	now := time.Now().UnixMilli()
-	e := &edit{form: f.form, tab: t, content: f.data, saved: f.data, hash: hashOf(f.data)}
-	e.page = Edit{ID: hex.EncodeToString(id), Key: key, Conn: t.key, Tab: t.ID, Server: t.State().Server, State: EditOpen, ReadOnly: f.readOnly, Size: int64(len(f.data))}
-	e.page.Name, _ = shown(path.Base(f.full))
-	e.page.Path, _ = shown(f.full)
+	e := t.blank(f.full, key)
+	e.form, e.content, e.saved, e.hash = f.form, f.data, f.data, hashOf(f.data)
+	e.page.ReadOnly, e.page.Size = f.readOnly, int64(len(f.data))
 	if f.readOnly { // nothing will change, so nothing is kept
 		return e, nil
 	}
@@ -378,27 +404,34 @@ func (t *Tab) make(f textFile, key string) (*edit, error) {
 		return nil, errNoPlace
 	}
 	tabs.load() // or it would take this one for one of an earlier run
-	e.dir = filepath.Join(tabs.EditsDir, e.page.ID)
-	if err := os.MkdirAll(tabs.EditsDir, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.Mkdir(e.dir, 0o700); err != nil {
-		return nil, err
-	}
-	err := e.note(func(r *record) {
-		*r = record{
-			Version: recordVersion, Conn: t.key, Server: f.server.identity, ServerName: e.page.Server, Path: []byte(f.full), Real: []byte(f.real),
-			Opened: now, Mode: f.mode, CRLF: f.form.crlf, BOM: f.form.bom, Baseline: e.hash, Quiet: e.hash,
-		}
-	})
-	if err == nil {
-		err = e.write("text", f.data)
-	}
-	if err != nil {
-		_ = os.RemoveAll(e.dir) // nothing was typed yet
+	if err := e.lay(f, func() error { return e.write("text", f.data) }); err != nil {
 		return nil, err
 	}
 	return e, nil
+}
+
+// lay puts e, a new edit of f, on the disk: its record, and then its content. After an error nothing of it is there.
+func (e *edit) lay(f textFile, content func() error) error {
+	if err := os.MkdirAll(filepath.Dir(e.dir), 0o700); err != nil {
+		return err
+	}
+	if err := os.Mkdir(e.dir, 0o700); err != nil {
+		return err
+	}
+	err := e.note(func(r *record) {
+		*r = record{
+			Version: recordVersion, Conn: e.page.Conn, Server: f.server.identity, ServerName: e.page.Server, Path: []byte(f.full), Real: []byte(f.real),
+			App: e.page.App, Copy: []byte(e.copy), Opened: time.Now().UnixMilli(),
+			Mode: f.mode, CRLF: f.form.crlf, BOM: f.form.bom, Baseline: hashOf(f.data), Quiet: hashOf(f.data),
+		}
+	})
+	if err == nil {
+		err = content()
+	}
+	if err != nil {
+		_ = os.RemoveAll(e.dir) // nobody has changed anything yet
+	}
+	return err
 }
 
 // register makes e one of the open edits, unless its file was opened from another tab meanwhile, or
@@ -456,6 +489,9 @@ func (t *Tabs) put(e *edit, text string) error {
 	}
 	if e.bad != nil {
 		return e.bad
+	}
+	if e.page.App != "" { // only its app writes to it
+		return errInApp
 	}
 	content := e.form.bytes(text)
 	hash := hashOf(content)
@@ -554,8 +590,18 @@ func (t *Tab) upload(e *edit) {
 	case !t.queue.closing && e.tab == t: // else it was closed just now
 		e.busy = true
 		e.turn(EditUploading, "")
+		t.watchUpload(e)
 		tabs.tell()
 		t.queue.working.Go(func() { t.uploads(e) })
+	}
+}
+
+// watchUpload lets tick follow the upload of a working copy; its row has a bar. Both locks are held.
+func (t *Tab) watchUpload(e *edit) {
+	if e.page.App != "" {
+		e.got.Store(0)
+		e.page.Got = 0
+		t.watch()
 	}
 }
 
@@ -577,6 +623,7 @@ func (t *Tab) uploadWanted() {
 		default:
 			e.tab, e.busy = t, true
 			e.turn(EditUploading, "")
+			t.watchUpload(e)
 			next = append(next, e)
 		}
 	}
@@ -838,7 +885,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	if missing {
 		was = nil
 	}
-	err = writeEdit(t.saving, src, f.at, f.name, was, edited{known: f.hash, mode: (&sftp.FileStat{Mode: uint32(rec.Mode)}).FileMode()}, nil)
+	err = writeEdit(t.saving, src, f.at, f.name, was, edited{known: f.hash, mode: (&sftp.FileStat{Mode: uint32(rec.Mode)}).FileMode()}, e.got.Store)
 	var left leftError
 	if errors.As(err, &left) {
 		t.mu.Lock()
@@ -903,7 +950,7 @@ func (t *Tab) writeInto(e *edit, f there, src *os.File, cause string) error {
 		defer edits.mu.Unlock()
 		e.writing = false
 	}()
-	err := writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash, into: true}, nil)
+	err := writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash, into: true}, e.got.Store)
 	var cut cutError
 	if err != nil && !was && !errors.As(err, &cut) { // it wasn't touched
 		_ = note(false) // else it is said without need
@@ -926,14 +973,14 @@ func (e *edit) confirm(hash string) {
 
 // CloseEdit closes the editor of an edit. With keep, what the server hasn't got stays on this
 // Mac; without, it is gone. An upload that runs goes on to its end first, and then it counts as keep: it can
-// leave the server's file cut short, which nobody knew who threw the edit away.
+// leave the server's file cut short, which nobody knew who threw the edit away. A Mac app isn't closed by this.
 func (t *Tabs) CloseEdit(id string, keep bool) {
 	e := t.edit(id)
 	if e == nil {
 		return
 	}
 	t.edits.mu.Lock()
-	if e.page.Tab == "" {
+	if e.page.Tab == "" || e.page.App != "" {
 		t.edits.mu.Unlock()
 		return
 	}
@@ -950,7 +997,8 @@ func (t *Tabs) CloseEdit(id string, keep bool) {
 	}
 }
 
-// closeEdits closes the editors of a tab, and keeps what its server hasn't got. The tab is closing, so there will
+// closeEdits closes the editors of a tab, and watches its Mac apps' copies no longer, and keeps what its server
+// hasn't got. The tab is closing, so there will
 // be no new one, and no upload and no question goes on without it.
 func (t *Tabs) closeEdits(tab *Tab) {
 	var idle []*edit
@@ -958,6 +1006,9 @@ func (t *Tabs) closeEdits(tab *Tab) {
 	for _, e := range t.edits.all {
 		if e.tab != tab {
 			continue
+		}
+		if e.stop != nil {
+			e.stop()
 		}
 		if e.page.Tab != "" {
 			e.keep, e.page.Tab, e.page.Unsafe = true, "", ""
@@ -977,7 +1028,8 @@ func (t *Tabs) closeEdits(tab *Tab) {
 var errInUse = errors.New("it's open in an editor, or on its way to the server")
 
 // settle is what becomes of an edit that has no editor and isn't being uploaded: it is kept when the server hasn't
-// got it. discard: it goes all the same, also one that couldn't be read. It is the only one that removes an edit.
+// got it. discard: it goes all the same, also one that couldn't be read. It is the only one that removes an edit. The
+// copy of a Mac app stays without discard: the app can still have it open.
 func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
@@ -1002,6 +1054,9 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 	t.tell()
 	t.edits.mu.Unlock()
 	if kept {
+		return nil
+	}
+	if e.page.App != "" && !discard {
 		return nil
 	}
 	err := os.RemoveAll(e.dir) // without discard what stays holds nothing that the server hasn't got

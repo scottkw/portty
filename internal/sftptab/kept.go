@@ -73,6 +73,18 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 	}
 	t.markGone()
 	t.edits.mu.Lock()
+	unwatched := e.page.App != "" && e.page.Tab == "" && e.bad == nil
+	t.edits.mu.Unlock()
+	if unwatched { // the app can have saved since it was read
+		content, _, err := e.readCopy()
+		if err != nil {
+			return ""
+		}
+		e.disk.Lock()
+		t.take(e, content)
+		e.disk.Unlock()
+	}
+	t.edits.mu.Lock()
 	if e.page.Tab != "" || e.page.Gone || e.bad != nil {
 		t.edits.mu.Unlock()
 		return ""
@@ -136,7 +148,16 @@ func (t *Tabs) saveCopy(id, dir, name string) error {
 	if e.bad != nil {
 		return e.bad
 	}
-	src, err := os.Open(e.file("text")) // whole: a newer text would be another file
+	var src *os.File
+	var err error
+	if e.page.App == "" {
+		src, err = os.Open(e.file("text")) // whole: a newer text would be another file
+	} else {
+		var content []byte
+		if content, _, err = e.readCopy(); err == nil { // an app can write into its copy at any time
+			src, err = e.asFile(content)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -175,7 +196,7 @@ func (t *Tabs) DiscardEdit(id string) Problem {
 func (t *Tabs) asksFor(key, name string) (Opened, bool) {
 	var kept []Edit
 	for _, e := range t.edits.all {
-		if e.page.Tab == "" && e.page.Key == key {
+		if e.page.Tab == "" && e.page.Key == key && e.page.App == "" {
 			kept = append(kept, e.page)
 		}
 	}
@@ -229,6 +250,8 @@ func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
 		return e.opened(), true, nil
 	case e.bad != nil:
 		return o, false, e.bad
+	case t.tabs.inApp(e.page.Key):
+		return o, false, errInApp
 	case p == nil || t.queue.closing:
 		return o, false, errLost
 	case p.side.(remote).identity != e.rec.Server:
@@ -292,7 +315,7 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 		case lost, e.page.Unsafe != "":
 			c.Unsafe++
 			c.Reason = cmp.Or(c.Reason, e.page.Unsafe, why)
-		case e.page.State == EditOpen:
+		case e.page.State == EditOpen, e.page.State == EditOpening:
 			continue
 		default:
 			files[cmp.Or(e.page.Key, e.page.ID)] = true // one file can have several

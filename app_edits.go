@@ -42,15 +42,27 @@ var downloadsDir = func() (string, error) {
 // The Mac's app for text files, and what opens a file in it. A test sets its own.
 var textAppFunc, openInAppFunc = findTextApp, openInApp
 
-func findTextApp() (sftptab.MacApp, error) { return sftptab.MacApp{}, nil }
+func findTextApp() (app sftptab.MacApp, err error) {
+	if app.Path, err = defaultTextApp(); err == nil {
+		app.Name, app.Bundle, err = appInfo(app.Path)
+	}
+	return app, err
+}
 
-func textApp() (sftptab.MacApp, sftptab.Problem) { return sftptab.MacApp{}, sftptab.Problem{} }
+// textApp is the app for texts of servers. The page has no say in it: it could be led to run something.
+func textApp() (sftptab.MacApp, sftptab.Problem) {
+	app, err := textAppFunc()
+	if err != nil {
+		return sftptab.MacApp{}, sftptab.Problem{Code: "no_app"}
+	}
+	return app, sftptab.Problem{}
+}
 
-// SFTPTextApp is what the Mac's app for texts of servers is called, "" for none.
-func (a *App) SFTPTextApp() string { return "" }
+// SFTPTextApp is what the app for texts of servers is called, "" for none.
+func (a *App) SFTPTextApp() string { return a.sftpTabs().TextApp() }
 
-// StopSFTPEdit ends the wait for a Mac app that is opening the file of an edit.
-func (a *App) StopSFTPEdit(id string) {}
+// StopSFTPEdit ends the opening of an edit in its Mac app.
+func (a *App) StopSFTPEdit(id string) { a.sftpTabs().StopEdit(id) }
 
 // SFTPEdits are all edits, for a page that has just mounted.
 func (a *App) SFTPEdits() []sftptab.Edit { return a.sftpTabs().Edits() }
@@ -122,7 +134,7 @@ const keepWait = time.Second
 
 // keepEdits asks the page to put the newest text of every editor on this Mac's disk, and waits for that a little.
 func (a *App) keepEdits() {
-	if !slices.ContainsFunc(a.sftpTabs().Edits(), func(e sftptab.Edit) bool { return e.Tab != "" }) {
+	if !slices.ContainsFunc(a.sftpTabs().Edits(), func(e sftptab.Edit) bool { return e.Tab != "" && e.App == "" }) {
 		return
 	}
 	kept := make(chan struct{})

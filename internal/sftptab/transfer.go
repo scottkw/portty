@@ -1287,6 +1287,9 @@ func (t *Tab) tick(now time.Time) bool {
 			news = true
 		}
 	}
+	if t.tabs.tick(t) {
+		more = true
+	}
 	if news {
 		t.changed()
 	}
