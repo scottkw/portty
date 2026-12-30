@@ -510,6 +510,15 @@ Texts join 30's questions; there is never a second dialog. With nothing edited a
 - **Quit GUI Only** hides the window: saves in Mac apps are still uploaded, and questions wait, with the notification.
 - Moving Portty to Applications says nothing about edits; they are listed afterwards. A save after an install began stays on this Mac and is listed after the restart.
 
+Added while building (31-06):
+
+- For one file: **1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it later.** (quit: **Quit Everything keeps it on this Mac for later.**; update: **… and you can upload it after the restart.**) · **1 edit can't be kept on this Mac: {reason}. It is lost if you go on.** · **1 edit for this server isn't uploaded. It stays on this Mac, but Portty can't upload it any more.**
+- An edit is in one line only: the ones that can't be kept aren't in the line about kept ones. {reason} is **it took too long** when a text isn't on the disk after a second and a half; with the counting no question waits longer than two seconds.
+- Closing an SFTP tab counts its editors, and the rows it uploads or has a question or failure of. A row that is only kept loses nothing with the tab, so nobody asks for it. Quit and update count all edits.
+- Several files being written into have a line each. Such a file isn't also said to be cut short.
+- Delete Connection leaves the editors open, so a text that can't be kept isn't lost by it: **1 edit can't be kept on this Mac: {reason}.** alone.
+- While an update is being installed a save says **Not uploaded: Portty is about to restart for an update.** If the install fails it goes up by itself.
+
 ---
 
 ## 10. Browser, iPhone, other Macs
