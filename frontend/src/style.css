@@ -2209,18 +2209,45 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .editor__bar .button[aria-disabled="true"] {
   opacity: var(--opacity-disabled);
 }
-.editor__text {
+.editor__body {
+  position: relative;
+  display: flex;
   flex: 1;
   min-height: 0;
+}
+/* The copy with the current match lies behind the text while Find is open; each line has to be where the text's is. */
+.editor__text,
+.editor__copy {
+  box-sizing: border-box;
+  margin: 0;
   padding: 12px 16px 28px;
   border: none;
-  outline: none; /* it fills the tab, and has the cursor */
-  resize: none;
-  background: var(--color-window);
-  color: var(--color-text);
   font-family: var(--hub-font-mono);
   font-size: 13px;
   line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.editor__text {
+  position: relative;
+  flex: 1;
+  outline: none; /* it fills the tab, and has the cursor */
+  resize: none;
+  background: transparent;
+  color: var(--color-text);
+}
+.editor__copy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  overflow: hidden;
+  color: transparent;
+}
+.editor__copy mark {
+  background: var(--color-selection-inactive);
+  outline: 1px solid var(--color-accent);
+  color: inherit;
 }
 .sftp-tab {
   display: flex;

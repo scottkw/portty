@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { DraftSFTPEdit, SaveSFTPEdit, type SFTPEdit, type SFTPProblem } from '../wailsjs/go/main/App'
+import { findAll } from '../lib/textFind'
 import { TextHistory, type Range } from '../lib/textHistory'
+import { FindBar } from './FindBar/FindBar'
 
 const times = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
@@ -21,6 +23,9 @@ interface RemoteEditorProps {
   onKeep: (keep: (() => Promise<boolean>) | null) => void
 }
 
+/** Find while its bar is open: what is asked for, and what was found in which text; at is the current one of hits, -1 for none. */
+interface Find { query: string; exact: boolean; text: string; length: number; hits: number[]; at: number }
+
 /** What bar, tab and Save say; of several states the first counts. dirty: the text isn't what the server got last. */
 function wordsOf(edit: SFTPEdit, dirty: boolean): { bar: string; tab: string; save?: 'on' | 'off'; spoken?: boolean } {
   if (edit.readOnly) return { bar: 'Read-only', tab: '' }
@@ -37,6 +42,7 @@ function wordsOf(edit: SFTPEdit, dirty: boolean): { bar: string; tab: string; sa
  * Go tells.
  */
 export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEditorProps): React.ReactElement {
+  const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const given = useRef(text) // what Go has on the disk
   const asked = useRef('') // what Save gave it last
@@ -49,17 +55,19 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
   // Go carries out calls side by side, so an older text could arrive after a newer one: one at a time.
   const line = useRef<Promise<unknown>>(Promise.resolve())
   const [calls, setCalls] = useState(0)
+  const [refused, setRefused] = useState('') // why the last text wasn't taken: Go's edit doesn't say it when Go doesn't know the edit, or didn't answer
   const give = (call: typeof DraftSFTPEdit): Promise<boolean> => {
     const now = area.current!.value
     setCalls((n) => n + 1)
     const done = line.current.then(() => call(edit.id, now)).then(
       (problem: SFTPProblem) => {
+        setRefused(problem.code && problem.reason)
         if (problem.code) return false
         given.current = now
         if (call === SaveSFTPEdit) asked.current = now
         return true
       },
-      (err) => { console.error('[RemoteEditor] an edit was not kept:', err); return false },
+      (err) => { console.error('[RemoteEditor] an edit was not kept:', err); setRefused('Portty made a mistake'); return false },
     ).then((ok) => {
       setCalls((n) => n - 1)
       if (!ok && area.current) steady.current ||= window.setTimeout(draft, STEADY)
@@ -80,6 +88,7 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
   }
   const typed = (e: React.FormEvent) => {
     compare()
+    if (find) later(recount)
     if (!stepping.current && !composing.current) remember(/^(insertText|deleteContent(Backward|Forward))$/.test((e.nativeEvent as InputEvent).inputType))
     clearTimeout(soon.current)
     soon.current = window.setTimeout(draft, PAUSE)
@@ -157,10 +166,90 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
       return true
     })
     area.current!.setSelectionRange(0, 0)
-    return () => { onKeep(null); stopClocks() }
+    return () => { onKeep(null); stopClocks(); clearTimeout(waiting.current?.timer) }
   }, [])
 
-  useEffect(() => { if (active) area.current!.focus({ preventScroll: true }) }, [active])
+  const last = useRef<HTMLElement>(null) // what had the keyboard here
+  useEffect(() => { if (active) (last.current?.isConnected ? last.current : area.current!).focus({ preventScroll: true }) }, [active])
+
+  // Find. A text area can't mark a match while another field has the keyboard, so a copy of the text lies behind it with the mark.
+  const [find, setFind] = useState<Find | null>(null)
+  const [asks, setAsks] = useState(0) // how often ⌘F was pressed
+  const copy = useRef<HTMLDivElement>(null)
+  const show = useRef(false) // the current match is to be scrolled to
+  useEffect(() => {
+    const field = asks > 0 && root.current!.querySelector<HTMLInputElement>('.find-bar__input')
+    if (field) { field.focus(); field.select() }
+  }, [asks])
+  const openFind = () => {
+    if (!find) setFind({ query: '', exact: false, text: '', length: 0, hits: [], at: -1 })
+    setAsks((n) => n + 1)
+  }
+  /** Counts, and takes the first match from this place on. */
+  const count = (f: Find, from: number): Find => {
+    const now = area.current!.value
+    const hits = findAll(now, f.query, f.exact)
+    return { ...f, text: now, length: f.query.length, hits, at: hits.length ? Math.max(0, hits.findIndex((h) => h >= from)) : -1 }
+  }
+  const search = (f: Find): Find => { show.current = true; return count(f, area.current!.selectionStart) }
+  /** The text changed: the current match stays the same one, wherever it is now. */
+  const recount = (f: Find): Find => {
+    const cursor = area.current!.selectionEnd
+    if (f.at < 0) return count(f, cursor)
+    const moved = area.current!.value.length - f.text.length
+    return count(f, f.hits[f.at] + (cursor <= f.hits[f.at] + Math.max(0, moved) ? moved : 0))
+  }
+  // Counting waits until typing pauses, as in the terminal.
+  const waiting = useRef<{ how: (f: Find) => Find; timer: number }>(null)
+  const later = (how: (f: Find) => Find) => {
+    clearTimeout(waiting.current?.timer)
+    waiting.current = { how, timer: window.setTimeout(() => { waiting.current = null; setFind((f) => f && how(f)) }, 100) }
+  }
+  /** What find is once nothing is waiting. */
+  const settled = (f: Find): Find => {
+    const w = waiting.current
+    if (!w) return f
+    clearTimeout(w.timer)
+    waiting.current = null
+    return w.how(f)
+  }
+  const go = (by: 1 | -1) => {
+    if (!find) return
+    const counted = !waiting.current
+    const f = settled(find)
+    show.current = true
+    setFind(counted && f.at >= 0 ? { ...f, at: (f.at + by + f.hits.length) % f.hits.length } : f)
+  }
+  const closeFind = () => {
+    const f = settled(find!)
+    if (f.at >= 0) area.current!.setSelectionRange(f.hits[f.at], f.hits[f.at] + f.length)
+    setFind(null)
+    area.current!.focus()
+  }
+  const follow = () => {
+    if (!copy.current) return
+    copy.current.style.width = `${area.current!.clientWidth}px` // without the scroll bar
+    copy.current.scrollTop = area.current!.scrollTop
+  }
+  useLayoutEffect(() => {
+    if (!find) return
+    follow()
+    const el = area.current!
+    const mark = copy.current!.querySelector('mark')
+    if (mark && show.current) {
+      const top = mark.offsetTop
+      if (top < el.scrollTop + 56 || top + mark.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top - el.clientHeight / 2 // 56: the bar
+      follow()
+    }
+    show.current = false
+  }, [find])
+  const finding = find !== null
+  useEffect(() => {
+    if (!finding) return
+    const sizes = new ResizeObserver(follow)
+    sizes.observe(area.current!)
+    return () => sizes.disconnect()
+  }, [finding])
 
   const saveRef = useRef<HTMLButtonElement>(null)
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -169,6 +258,9 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
     const key = e.key.toLowerCase()
     const act =
       e.metaKey && key === 's' && !e.shiftKey ? () => { if (words.save === 'on' || edit.state === 'uploading') void give(SaveSFTPEdit) } // Go does it after the one that runs
+      : e.metaKey && key === 'f' && !e.shiftKey ? openFind
+      : e.metaKey && key === 'g' ? () => go(e.shiftKey ? -1 : 1)
+      : find && !e.metaKey && key === 'escape' ? closeFind
       : inText && e.metaKey && key === 'z' ? () => step(e.shiftKey)
       : inText && !edit.readOnly && !e.metaKey && key === 'tab' ? () => { if (e.shiftKey) saveRef.current!.focus(); else document.execCommand('insertText', false, '\t') }
       : null
@@ -178,8 +270,12 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
   }
 
   const place = `${edit.path} on ${edit.server}`
+  const unsafe = edit.unsafe || refused
+  const hit = find && find.at >= 0 ? find.hits[find.at] : -1
   return (
-    <div className="editor" onKeyDown={onKeyDown}>
+    // A click on a button leaves the keyboard where it is.
+    <div ref={root} className="editor" onKeyDown={onKeyDown} onFocus={(e) => { last.current = e.target }}
+      onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault() }}>
       <div className="editor__bar">
         <span className="editor__path" title={place}>{place}</span>
         <span className="editor__state">
@@ -188,7 +284,7 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
           {words.spoken ? '' : words.bar}
         </span>
         {words.save && (
-          <button ref={saveRef} type="button" className="button button--primary" onMouseDown={(e) => e.preventDefault() /* the keyboard stays in the text */} aria-disabled={words.save === 'off' || undefined}
+          <button ref={saveRef} type="button" className="button button--primary" aria-disabled={words.save === 'off' || undefined}
             onClick={() => { if (words.save === 'on') void give(SaveSFTPEdit) }}>
             Save
           </button>
@@ -199,10 +295,26 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
           onDismiss={() => { setTold(false); area.current!.focus() }} />
       )}
       {edit.state === 'failed' && <Banner text={`Not uploaded: ${edit.reason}. Your edit is kept on this Mac.`} />}
-      {edit.unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${edit.unsafe}. Save soon.`} />}
-      <textarea ref={area} className="editor__text" aria-label={`${edit.name}, ${place}`} defaultValue={text} readOnly={edit.readOnly} onInput={typed}
-        onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; remember(true) }}
-        spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" />
+      {unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${unsafe}. Save soon.`} />}
+      <div className="editor__body">
+        {find && (
+          <div ref={copy} className="editor__copy" aria-hidden="true">
+            {/* The last line break makes an empty last line as high as the text area has it. */}
+            {hit >= 0 && <>{find.text.slice(0, hit)}<mark>{find.text.slice(hit, hit + find.length)}</mark>{`${find.text.slice(hit + find.length)}\n`}</>}
+          </div>
+        )}
+        {find && (
+          <FindBar label={`Find in ${edit.name}`} plain query={find.query} matchCount={find.hits.length} currentMatchIndex={find.at}
+            onQueryChange={(query) => { setFind({ ...find, query }); later(search) }}
+            searchOptions={{ caseSensitive: find.exact, regex: false, wholeWord: false }}
+            onSearchOptionsChange={(o) => setFind(search({ ...find, exact: o.caseSensitive }))}
+            onNext={() => go(1)} onPrev={() => go(-1)} onClose={closeFind} />
+        )}
+        <textarea ref={area} className="editor__text" aria-label={`${edit.name}, ${place}`} defaultValue={text} readOnly={edit.readOnly}
+          onInput={typed} onScroll={follow}
+          onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; remember(true) }}
+          spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" />
+      </div>
     </div>
   )
 }

@@ -52,6 +52,10 @@ export interface FindBarProps {
    * starting state.
    */
   exiting?: boolean
+  /** Portty 31: the bar's name; "Find in terminal" without it. */
+  label?: string
+  /** Portty 31: plain text only, so without the buttons for patterns and whole words. */
+  plain?: boolean
 }
 
 export function FindBar({
@@ -66,6 +70,8 @@ export function FindBar({
   onClose,
   focusSeq,
   exiting = false,
+  label = 'Find in terminal',
+  plain = false,
 }: FindBarProps): React.ReactElement {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -163,7 +169,7 @@ export function FindBar({
     <div
       className={className}
       role="search"
-      aria-label="Find in terminal"
+      aria-label={label}
       onKeyDown={handleContainerKeyDown}
     >
       <input
@@ -234,6 +240,7 @@ export function FindBar({
             Aa
           </span>
         </button>
+        {!plain && <>
         <button
           type="button"
           className={toggleClass(searchOptions.regex, 'regex')}
@@ -258,6 +265,7 @@ export function FindBar({
             [ab]
           </span>
         </button>
+        </>}
       </div>
       <button
         type="button"

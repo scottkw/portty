@@ -8,6 +8,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { RemoteEditor } from '../RemoteEditor'
 import type { SFTPEdit } from '../../wailsjs/go/main/App'
 
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const OK = { code: '', reason: '', name: '' }
 const TEXT = 'server {\n    listen 80;\n}\n'
 const AT = 1_800_000_000_000
@@ -379,6 +381,23 @@ describe('RemoteEditor: the safety copy', () => {
     expect(ed.banners()).toEqual([])
     await wait(20_000)
     expect(calls).toEqual(Array(3).fill(['draft', 'e1', 'mine']))
+  })
+
+  it('says so too when Go does not know the edit, or gives no answer', async () => {
+    const said = (why: string) => [`Portty can't keep a safety copy on this Mac: ${why}. Save soon.`]
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const ed = await mount()
+    await ed.type('mine')
+    answer = () => ({ ...OK, code: 'failed', reason: "it isn't there any more" })
+    await wait(1000)
+    expect(ed.banners()).toEqual(said("it isn't there any more"))
+    answer = () => Promise.reject(new Error('no'))
+    await wait(5000)
+    expect(ed.banners()).toEqual(said('Portty made a mistake'))
+    answer = () => OK
+    await wait(5000)
+    expect(ed.banners()).toEqual([])
+    vi.restoreAllMocks()
   })
 
   it('is made at once when the tab closes, and nothing comes after that', async () => {

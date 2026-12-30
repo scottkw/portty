@@ -8,6 +8,8 @@ import { RemoteEditor } from '../RemoteEditor'
 import { FindBar } from '../FindBar/FindBar'
 import type { SFTPEdit } from '../../wailsjs/go/main/App'
 
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
 const TEXT = 'Listen 80;\nlisten 8080;\n# a comment\nLISTEN 443;\n'
 const CMD = { metaKey: true }
 const BACK = { ...CMD, shiftKey: true }
@@ -45,7 +47,7 @@ const field = () => q<HTMLInputElement>('.find-bar__input')!
 const count = () => q('.find-bar__count')!.textContent
 const mark = () => q('.editor__copy mark')
 /** Where the marked match is in the text. */
-const at = () => (mark() ? mark()!.previousSibling!.textContent!.length : -1)
+const at = () => (mark() ? mark()!.previousSibling?.textContent!.length ?? 0 : -1)
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 async function key(on: Element, k: string, more: KeyboardEventInit = {}) {
   const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more })
@@ -81,6 +83,14 @@ describe('RemoteEditor: Find', () => {
     field().setSelectionRange(3, 3)
     await key(field(), 'f', CMD)
     expect([field().selectionStart, field().selectionEnd]).toEqual([0, 6])
+  })
+
+  it('takes keys only from its own editor', async () => {
+    await mount()
+    const other = document.body.appendChild(document.createElement('textarea'))
+    other.focus()
+    for (const [k, more] of [['f', CMD], ['g', CMD], ['s', CMD], ['z', CMD], ['Tab', {}]] as const) expect(await key(other, k, more)).toBe(false)
+    expect([q('.find-bar'), document.activeElement]).toEqual([null, other])
   })
 
   it('counts, goes to the first match from the cursor on, and around the ends', async () => {
