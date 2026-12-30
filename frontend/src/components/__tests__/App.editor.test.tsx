@@ -100,6 +100,9 @@ async function type(text: string) {
 }
 const clock = (ms: number) => new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(ms)
 
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
+const press = (label: string) => click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === label)!)
+
 describe('App: a text file on the server', () => {
   it('opens in an editor tab, is changed, and is saved on the server', async () => {
     const calls = await connected()
@@ -261,7 +264,9 @@ describe('App: a text file on the server', () => {
     problem = OK
     calls.length = 0
     await close()
-    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine'], ['CloseSFTPEdit', 'e1', true]])
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine']])
+    await press("Don't Save")
+    expect(calls.slice(1)).toEqual([['CloseSFTPEdit', 'e1', false]])
     expect(tabs()).toHaveLength(1)
     expect(document.activeElement!.getAttribute('role')).toBe('listbox')
   })
@@ -326,8 +331,6 @@ describe('App: the file changed on the server', () => {
     id: 3, kind: 'changed', cause: '', folder: '', why: '', server: { size: 7, time: 1_700_000_000 }, mine: { size: 5, time: 1_760_000_000 }, problem: OK, ...q,
   })
   const waits = (q: Partial<SFTPEditQuestion> = {}) => edits({ state: 'waiting', question: question(q) })
-  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')
-  const press = (label: string) => click(Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === label)!)
   const NOTHING: SFTPEditAnswer = { edit: null, text: '', copy: '' }
 
   /** An editor with typed text whose save has a question. reply gives Go's answers to it. */
@@ -478,5 +481,179 @@ describe('App: a browser', () => {
     expect([...wailsEvents.keys()]).not.toContain('edits:state')
     expect(called).toEqual([])
     expect(texts()).toHaveLength(0)
+  })
+})
+
+describe('App: closing an editor with changes', () => {
+  const link = (l: Partial<SFTPState>) => act(async () => { wailsEvents.get('sftp:state')!({ ...up, ...l }) })
+  const TITLE = 'Save your changes to “nginx.conf”?'
+  const EDITED = "Save uploads them to www@shop.example. If you don't save, they are deleted."
+  const KEEP = "Portty can keep them on this Mac so you can upload them later. If you don't save, they are deleted."
+  const UPLOADING = "The upload isn't finished. It goes on if you close the tab, and Portty keeps your changes on this Mac until it's done."
+  const CUT = ' The file on the server may be cut short.'
+  const LATER = ['Cancel', "Don't Save", 'Keep for Later']
+  const question = (kind: string) => ({ id: 1, kind, cause: 'owner', folder: 'nginx', why: '', server: { size: 1, time: 1 }, mine: { size: 1, time: 1 }, problem: OK })
+  const says = () => dialog() && [dialog()!.querySelector('h2')!.textContent, dialog()!.querySelector('.dialog__body')!.textContent, ...Array.from(dialog()!.querySelectorAll('button'), (b) => b.textContent)]
+  const byButton = () => click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
+  const byKey = async () => { await act(async () => { wailsEvents.get('menu:close-tab')!() }); await flush() }
+  const byMenu = async () => {
+    await act(async () => { front().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    await click(menu().find((i) => i.textContent!.startsWith('Close Tab'))!)
+  }
+
+  async function typed(more: Parameters<typeof mountApp>[0] = {}, draft: () => unknown = () => OK) {
+    const calls = await connected(undefined, more, draft)
+    await open('nginx.conf')
+    await type('mine')
+    calls.length = 0
+    return calls
+  }
+
+  it('asks nothing without changes', async () => {
+    for (const close of [byButton, byMenu, byKey]) {
+      const calls = await connected()
+      await open('nginx.conf')
+      await type('mine')
+      await type(TEXT)
+      await close()
+      expect(dialog()).toBeNull()
+      expect([tabs().length, calls.slice(-1)]).toEqual([1, [['CloseSFTPEdit', 'e1', true]]])
+      await unmountApp()
+    }
+  })
+
+  it.each([
+    ['edited', {}, {}, EDITED, ['Cancel', "Don't Save", 'Save']],
+    ['edited, link down', { state: 'edited' }, { link: 'lost' }, `They aren't uploaded yet. ${KEEP}`, LATER],
+    ['not uploaded', { state: 'failed', reason: 'the disk is full' }, {}, `They aren't uploaded yet. ${KEEP}`, LATER],
+    ['waiting', { state: 'waiting', question: question('changed') }, {}, `Portty needs an answer before it can upload them. ${KEEP}`, LATER],
+    ['uploading', { state: 'uploading' }, {}, UPLOADING, ['Cancel', 'Keep for Later']],
+  ] as const)('says what becomes of them: %s', async (_name, now, down, text, buttons) => {
+    for (const [close, cut] of [[byButton, false], [byMenu, true], [byKey, false]] as const) {
+      const calls = await typed()
+      await edits({ state: 'edited', ...now, cut } as Partial<SFTPEdit>)
+      await link(down)
+      await close()
+      expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine']])
+      expect(says()).toEqual([TITLE, text + (cut ? CUT : ''), ...buttons])
+      expect(document.activeElement!.textContent).toBe('Cancel')
+      expect(shown().hasAttribute('inert') || shown().inert).toBe(true)
+      if (close === byKey) await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      else await press('Cancel')
+      await flush()
+      expect(dialog()?.textContent ?? '').not.toContain(TITLE)
+      expect([tabs().length, calls.length, area().value]).toEqual([2, 1, 'mine'])
+      await unmountApp()
+    }
+  })
+
+  it('Save closes the tab once the server has it', async () => {
+    const calls = await typed()
+    await byKey()
+    await press('Save')
+    expect(calls.slice(1)).toEqual([['SaveSFTPEdit', 'e1', 'mine']])
+    await edits({ state: 'edited' }) // a late one of the safety copy
+    await edits({ state: 'uploading' })
+    expect([tabs().length, dialog()]).toEqual([2, null])
+    await edits({ saved: 1_800_000_000_000 })
+    expect([tabs().length, calls.slice(2)]).toEqual([1, [['CloseSFTPEdit', 'e1', true]]])
+  })
+
+  it.each([
+    ['it fails', { state: 'failed', reason: 'the disk is full' }],
+    ['it asks', { state: 'waiting', question: question('gone') }],
+    ['typing went on', { state: 'edited', saved: 1_800_000_000_000 }],
+  ] as const)('Save leaves the tab, now and later, when %s', async (_name, end) => {
+    const calls = await typed()
+    await byKey()
+    await press('Save')
+    await edits({ state: 'uploading' })
+    if (end.state === 'edited') await type('mine, newer')
+    await edits(end as Partial<SFTPEdit>)
+    expect(tabs()).toHaveLength(2)
+    await edits({ saved: 1_800_000_000_001 })
+    expect([tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([2, []])
+  })
+
+  it('Save leaves the tab when this Mac refuses the text', async () => {
+    const calls = await typed({ SaveSFTPEdit: () => ({ code: 'failed', reason: 'the disk is full', name: '' }) })
+    await byKey()
+    await press('Save')
+    expect(shown().textContent).toContain("Portty can't keep a safety copy on this Mac: the disk is full.")
+    await edits({})
+    expect([tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([2, []])
+  })
+
+  it('Keep for Later closes and keeps', async () => {
+    const calls = await typed()
+    await edits({ state: 'failed', reason: 'the disk is full' })
+    await byKey()
+    await press('Keep for Later')
+    expect([tabs().length, calls.slice(1)]).toEqual([1, [['CloseSFTPEdit', 'e1', true]]])
+  })
+
+  it('keeps the newest text first, and asks once for two quick closes', async () => {
+    let kept = (_: unknown) => {}
+    const calls = await typed({}, () => new Promise((r) => { kept = r }))
+    await byKey()
+    await byKey()
+    await byButton()
+    expect([dialog(), calls]).toEqual([null, [['DraftSFTPEdit', 'e1', 'mine']]])
+    await act(async () => { kept(OK) })
+    await flush()
+    expect(says()![0]).toBe(TITLE)
+    await byKey()
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    await press('Cancel')
+    expect([dialog(), tabs().length]).toEqual([null, 2])
+  })
+
+  it('steps aside for the quit question, and is still there after it', async () => {
+    await typed()
+    await byKey()
+    await act(async () => { wailsEvents.get('app:quit-requested')!() })
+    await flush()
+    expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
+    expect(document.body.textContent).not.toContain(TITLE)
+    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent === 'Cancel')!)
+    expect(says()![0]).toBe(TITLE)
+  })
+
+  it('goes with the tab when the upload ends well meanwhile', async () => {
+    const calls = await typed()
+    await click(save())
+    await edits({ state: 'uploading' })
+    await byKey()
+    await edits({ saved: 1_800_000_000_000 })
+    expect([dialog(), tabs().length, calls.slice(-1)]).toEqual([null, 1, [['CloseSFTPEdit', 'e1', true]]])
+  })
+
+  it('does not throw away what is not as the question said any more', async () => {
+    const calls = await typed()
+    await edits({ state: 'failed', reason: 'the connection was lost' })
+    await link({ link: 'reconnecting' })
+    await byKey()
+    await link({})
+    await edits({ state: 'uploading' })
+    expect(says()!.slice(2)).toEqual(LATER) // no button moves under the pointer
+    await press("Don't Save")
+    expect(says()!.slice(1)).toEqual([UPLOADING, 'Cancel', 'Keep for Later'])
+    expect([tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([2, []])
+  })
+
+  it('asks about a tab behind others in front of it', async () => {
+    await typed()
+    await click(tabs()[0])
+    await byButton()
+    expect([front().textContent, says()![0]]).toEqual(['nginx.conf · edited', TITLE])
+  })
+
+  it('has the question of a sign-in over the editor', async () => {
+    const answered: unknown[][] = []
+    await typed({ AnswerSFTPQuestion: (...args: unknown[]) => { answered.push(args) } })
+    await link({ link: 'reconnecting', question: { id: 7, kind: 'password', text: "www@shop.example's password: ", line: '', key: '', other: false } } as Partial<SFTPState>)
+    expect(dialog()).not.toBeNull()
+    await press('Cancel')
+    expect(answered[0].slice(0, 3)).toEqual(['sftp-1', 7, false])
   })
 })

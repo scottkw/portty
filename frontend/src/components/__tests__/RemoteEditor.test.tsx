@@ -6,7 +6,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 import { RemoteEditor } from '../RemoteEditor'
-import type { SFTPEdit } from '../../wailsjs/go/main/App'
+import type { SFTPEdit, SFTPState } from '../../wailsjs/go/main/App'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -29,7 +29,8 @@ beforeEach(() => {
     else change('insertText', text)
     return true
   })
-  ;(window as unknown as Record<string, unknown>).go = { main: { App: { DraftSFTPEdit: heard('draft'), SaveSFTPEdit: heard('save') } } }
+  ;(window as unknown as Record<string, unknown>).go = { main: { App: { DraftSFTPEdit: heard('draft'), SaveSFTPEdit: heard('save'),
+    ...Object.fromEntries(['ReconnectSFTP', 'ConnectSFTP', 'CancelSFTPConnect'].map((name) => [name, async (tab: string) => { calls.push([name, tab, '']) }])) } } }
 })
 afterEach(async () => {
   for (const r of roots) await act(async () => { r.unmount() })
@@ -56,11 +57,12 @@ async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) 
   const root = createRoot(host)
   roots.push(root)
   let word = ''
-  let keep: (() => Promise<boolean>) | null = null
+  let keep: ((save?: boolean) => Promise<boolean>) | null = null
+  let sftp: SFTPState | undefined
   let edit = editOf(first)
   let active = true
   const draw = () => act(async () => {
-    root.render(<RemoteEditor edit={edit} text={text} copy={copy} active={active} onWord={(w) => { word = w }} onKeep={(k) => { keep = k }} />)
+    root.render(<RemoteEditor edit={edit} text={text} copy={copy} sftp={sftp} active={active} onWord={(w) => { word = w }} onKeep={(k) => { keep = k }} />)
   })
   await draw()
   const q = <T extends HTMLElement>(css: string) => host.querySelector<T>(css)
@@ -68,6 +70,7 @@ async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) 
   return {
     host, area, q,
     tell: (e: Partial<SFTPEdit>) => { edit = editOf({ ...first, ...e }); return draw() },
+    link: (l: Partial<SFTPState>) => { sftp = { tab: 'sftp-1', link: 'up', error: '', reason: '', server: 'www@shop.example', notice: '', ...l } as SFTPState; return draw() },
     show: (on: boolean) => { active = on; return draw() },
     type: (value: string) => act(async () => { area.value = value; area.dispatchEvent(new Event('input', { bubbles: true })) }),
     save: () => q<HTMLButtonElement>('.editor__bar .button'),
@@ -78,7 +81,12 @@ async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) 
     },
     spoken: () => q('.editor__state [role="status"]')!.textContent,
     banners: () => Array.from(host.querySelectorAll('.banner__message')).map((b) => b.textContent),
-    keep: () => keep!(),
+    /** The banners with their buttons. */
+    told: () => Array.from(host.querySelectorAll('.banner')).map((b) => [b.querySelector('.banner__message')!.textContent, ...Array.from(b.querySelectorAll('button'), (x) => x.textContent)]),
+    press: (label: string, detail = 1) => act(async () => {
+      Array.from(host.querySelectorAll('.banner button')).find((b) => b.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    }),
+    keep: (save?: boolean) => keep!(save),
     close: () => act(async () => { root.unmount() }),
   }
 }
@@ -167,6 +175,115 @@ describe('RemoteEditor: a file that is cut short', () => {
     expect(ed.banners()).toEqual(cut('you chose Cancel'))
     await ed.tell({ state: 'edited', cut: false, saved: AT })
     expect(ed.banners()).toEqual([])
+  })
+})
+
+const LOST = ['SSH connection lost. You can go on editing. Saves are uploaded after you reconnect.', 'Reconnect']
+
+describe('RemoteEditor: failures and a lost link', () => {
+  it.each([
+    ['the disk is full', 'Not uploaded: the disk is full. Your edit is kept on this Mac.'],
+    ['this connection leads to another server now', 'Not uploaded: this connection leads to another server now. Your edit is kept on this Mac.'],
+  ])('%s: Upload Again saves what is there', async (reason, text) => {
+    const ed = await mount()
+    await ed.link({})
+    await ed.type('mine')
+    await ed.tell({ state: 'failed', reason })
+    expect(ed.told()).toEqual([[text, 'Upload Again']])
+    expect(ed.q('.banner')!.className).toBe('banner banner--warning')
+    await ed.type('mine, and more')
+    await ed.press('Upload Again', 2) // of a double-click for what was there before
+    expect(calls).toEqual([])
+    await ed.press('Upload Again')
+    expect(calls).toEqual([['save', 'e1', 'mine, and more']])
+    await ed.tell({ state: 'uploading' })
+    expect(ed.told()).toEqual([])
+  })
+
+  it('says how the link is, and has its buttons', async () => {
+    const ed = await mount()
+    for (const link of ['', 'up']) {
+      await ed.link({ link })
+      expect(ed.told()).toEqual([])
+    }
+    await ed.link({ link: 'lost' })
+    expect(ed.told()).toEqual([LOST])
+    expect(ed.q('.banner')!.className).toBe('banner banner--warning')
+    await ed.press('Reconnect')
+    await ed.link({ link: 'reconnecting', server: 'www@new.example' })
+    expect(ed.told()).toEqual([['Connecting to www@new.example…', 'Cancel']])
+    await ed.press('Cancel', 2)
+    await ed.link({ link: 'reconnecting', server: 'www@new.example', notice: 'Using the saved password.' })
+    expect(ed.told()).toEqual([['Connecting to www@new.example… Using the saved password.', 'Cancel']])
+    await ed.press('Cancel')
+    await ed.link({ link: 'lost', reason: 'Connection refused' })
+    expect(ed.told()).toEqual([["Couldn't reconnect: Connection refused.", 'Reconnect']])
+    await ed.press('Reconnect')
+    expect(calls).toEqual([['ReconnectSFTP', 'sftp-1', ''], ['CancelSFTPConnect', 'sftp-1', ''], ['ReconnectSFTP', 'sftp-1', '']])
+    // A server with another key, and what can follow in the SFTP tab: that isn't a reconnect any more for Go.
+    calls = []
+    await ed.link({ link: 'failed', error: 'hostkey' })
+    expect(ed.told()).toEqual([["Couldn't reconnect. The SFTP tab says why.", 'Reconnect']])
+    await ed.press('Reconnect')
+    await ed.link({ link: 'connecting' })
+    expect(ed.told()).toEqual([['Connecting to www@shop.example…', 'Cancel']])
+    await ed.link({ link: 'cancelled' })
+    expect(ed.told()).toEqual([LOST])
+    await ed.press('Reconnect')
+    expect(calls).toEqual([['ConnectSFTP', 'sftp-1', ''], ['ConnectSFTP', 'sftp-1', '']])
+  })
+
+  it('has no button when its connection was deleted', async () => {
+    const ed = await mount()
+    await ed.link({ link: 'gone' })
+    expect(ed.told()).toEqual([["SSH connection lost, and this tab can't reconnect."]])
+    await ed.type('mine')
+    expect(ed.told()).toEqual([["SSH connection lost, and this tab can't reconnect. Close it to keep your changes for later."]])
+  })
+
+  it('promises nothing for a file that is only read', async () => {
+    const ed = await mount({ readOnly: true })
+    await act(async () => { ed.q<HTMLButtonElement>('[aria-label="Dismiss"]')!.click() })
+    await ed.link({ link: 'lost' })
+    expect(ed.told()).toEqual([['SSH connection lost.', 'Reconnect']])
+  })
+
+  it('goes on while the link is down, and a save says that it was not uploaded', async () => {
+    const ed = await mount()
+    await ed.link({ link: 'lost' })
+    await ed.type('mine')
+    expect([ed.says(), ed.area.readOnly]).toEqual([['Edited', 'edited', 'on'], false])
+    await key(ed.area, 's', cmd)
+    expect(calls).toEqual([['save', 'e1', 'mine']])
+    await ed.tell({ state: 'failed', reason: 'the connection was lost' })
+    expect(ed.says()).toEqual(['Not uploaded', 'not uploaded', 'on'])
+    // Upload Again could only fail once more.
+    expect(ed.told()).toEqual([['Not uploaded: the connection was lost. Your edit is kept on this Mac.'], LOST])
+    await ed.link({})
+    await ed.tell({ state: 'uploading' })
+    expect(ed.told()).toEqual([])
+  })
+
+  it('takes Return only when it is let go, so that none of a held one reaches the text', async () => {
+    const ed = await mount({ state: 'failed', reason: 'the disk is full' })
+    const again = ed.q<HTMLButtonElement>('.banner__action')!
+    again.focus()
+    expect(await key(again, 'Enter')).toBe(true)
+    await key(again, 'Enter', { repeat: true })
+    expect([calls, document.activeElement]).toEqual([[], again])
+    await act(async () => { again.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true })) })
+    expect([calls, document.activeElement]).toEqual([[['save', 'e1', TEXT]], ed.area])
+  })
+
+  it('saves for a tab that closes', async () => {
+    const ed = await mount()
+    await ed.type('mine')
+    let ok: boolean | undefined
+    await act(async () => { ok = await ed.keep(true) })
+    expect([ok, calls]).toEqual([true, [['save', 'e1', 'mine']]])
+    answer = () => ({ code: 'failed', reason: 'the disk is full', name: '' })
+    await act(async () => { ok = await ed.keep(true) })
+    expect(ok).toBe(false)
   })
 })
 

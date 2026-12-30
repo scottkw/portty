@@ -75,12 +75,27 @@ func (a *asker) overwrite(t *testing.T, q EditQuestion) Edit {
 	return a.answer(t, q, "overwrite")
 }
 
-// again is a new connection to the same server, as after Reconnect.
-func (a *asker) again(t *testing.T, args ...string) {
+// again is a new connection to the same server, as after Reconnect: what was saved without one goes up.
+func (a *asker) again(t *testing.T, args ...string) Edit {
+	t.Helper()
+	return a.hooked(t, nil, args...)
+}
+
+// hooked is again with a hook from the first request on.
+func (a *asker) hooked(t *testing.T, on func(byte) verdict, args ...string) Edit {
 	t.Helper()
 	a.srv = startServer(t, args...)
 	a.srv.remote.identity = "me@one:22"
+	a.srv.hook(on)
 	a.up(a.srv.remote, nil)
+	return idle(t, a.tabs, a.id)
+}
+
+// lose ends the link.
+func (a *asker) lose(t *testing.T) {
+	t.Helper()
+	a.srv.kill()
+	a.over(false, errLost)
 }
 
 // others answers with everything but the answers of a question's own kind, which must do nothing.
@@ -1028,8 +1043,7 @@ func TestEditInto_Cut(t *testing.T) {
 		q := ofKind(t, save(t, a.tabs, a.id, first), "into")
 		a.srv.hook(nth(reqWrite, 3, sever))
 		e := a.answer(t, q, "into")
-		a.srv.kill()
-		a.over(false, errLost)
+		a.lose(t)
 		if e.State != EditFailed || e.Reason != errLost.Error() || !e.Cut || content(t, a.file) != first[:2*pieceSize] {
 			t.Fatalf("%+v, %d bytes", e, len(content(t, a.file)))
 		}
@@ -1050,44 +1064,43 @@ func TestEditInto_Cut(t *testing.T) {
 
 	t.Run("the next one repairs it", func(t *testing.T) {
 		t.Parallel()
-		for _, next := range []string{first, second} {
-			a := cut(t)
-			a.again(t)
-			whole(t, a, save(t, a.tabs, a.id, next), next)
-		}
+		a := cut(t)
+		whole(t, a, a.again(t), first)
+		a = cut(t)
+		save(t, a.tabs, a.id, second)
+		whole(t, a, a.again(t), second)
 	})
 	t.Run("cut again, before and in the middle", func(t *testing.T) {
 		t.Parallel()
 		a := cut(t)
-		a.again(t)
-		a.srv.hook(nth(reqOpen, 3, sever)) // to ask whether it may be written, to read it, and a part that its folder refuses
-		if e := save(t, a.tabs, a.id, second); e.State != EditFailed || !e.Cut || content(t, a.file) != first[:2*pieceSize] {
+		save(t, a.tabs, a.id, second)
+		e := a.hooked(t, nth(reqOpen, 3, sever)) // to ask whether it may be written, to read it, and a part that its folder refuses
+		if e.State != EditFailed || !e.Cut || content(t, a.file) != first[:2*pieceSize] {
 			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
 		}
-		a.again(t)
-		a.srv.hook(nth(reqWrite, 2, sever))
-		e := save(t, a.tabs, a.id, third)
-		a.srv.kill()
+		a.lose(t)
+		save(t, a.tabs, a.id, third)
+		e = a.hooked(t, nth(reqWrite, 2, sever))
+		a.lose(t)
 		if e.State != EditFailed || !e.Cut || content(t, a.file) != third[:pieceSize] {
 			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
 		}
-		a.again(t)
-		whole(t, a, save(t, a.tabs, a.id, second), second)
+		save(t, a.tabs, a.id, second)
+		whole(t, a, a.again(t), second)
 	})
 	t.Run("emptied, and nothing more", func(t *testing.T) {
 		t.Parallel()
 		a := cut(t)
 		must(t, os.Truncate(a.file, 0))
-		a.again(t)
-		whole(t, a, save(t, a.tabs, a.id, second), second)
+		save(t, a.tabs, a.id, second)
+		whole(t, a, a.again(t), second)
 	})
 	t.Run("somebody else wrote to it", func(t *testing.T) {
 		t.Parallel()
 		for _, theirs := range []string{"theirs\n", first[:2*pieceSize] + "\n", first + "and more\n"} {
 			a := cut(t)
 			write(t, a.file, theirs)
-			a.again(t)
-			q := a.question(t, save(t, a.tabs, a.id, first))
+			q := a.question(t, a.again(t))
 			if content(t, a.file) != theirs || !editOf(t, a.tabs, a.id).Cut {
 				t.Errorf("%d bytes", len(content(t, a.file)))
 			}
@@ -1104,8 +1117,7 @@ func TestEditInto_Cut(t *testing.T) {
 		must(t, os.Rename(filepath.Dir(a.file), filepath.Join(a.dir, "was")))
 		must(t, os.Chmod(filepath.Join(a.dir, "was"), 0o700)) // so that the test's folder can go
 		must(t, os.Symlink("other", filepath.Dir(a.file)))
-		a.again(t)
-		q := a.question(t, save(t, a.tabs, a.id, first))
+		q := a.question(t, a.again(t))
 		if e := a.overwrite(t, q); e.State != EditOpen || e.Cut || content(t, a.file) != first || content(t, filepath.Join(a.dir, "was", "a.conf")) != first[:2*pieceSize] {
 			t.Errorf("%+v", e)
 		}

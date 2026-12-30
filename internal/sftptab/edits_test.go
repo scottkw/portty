@@ -4,6 +4,7 @@ package sftptab
 // server is macOS's own sftp-server over a pipe.
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -975,7 +976,7 @@ func TestEdits_LinkLost(t *testing.T) {
 	tab.up(back.remote, nil)
 	testutil.WaitFor(t, 10*time.Second, func() bool { return len(parts(t, dir)) == 0 }, "the unfinished copy is still there")
 	if content(t, file) != "one\n" {
-		t.Error("it was uploaded by itself")
+		t.Error("it was uploaded by itself, although it had failed for another reason since")
 	}
 	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditOpen || content(t, file) != "mine\n" {
 		t.Errorf("%+v, %q", e, content(t, file))
@@ -1031,6 +1032,212 @@ func TestEdits_TabCloses(t *testing.T) {
 			}
 			if left := parts(t, dir); len(left) != c.part {
 				t.Errorf("left %q", left)
+			}
+		})
+	}
+}
+
+// What was saved while the link was down goes up once it is back, and nothing else does.
+func TestEdits_AfterReconnect(t *testing.T) {
+	t.Parallel()
+	type desk struct {
+		*asker
+		ids map[string]string
+	}
+	at := func(d desk, name string) string { return filepath.Join(d.dir, name) }
+	// set is a tab with an editor for each name.
+	set := func(t *testing.T, names ...string) desk {
+		t.Helper()
+		d := desk{&asker{dir: t.TempDir()}, map[string]string{}}
+		for _, name := range names {
+			write(t, at(d, name), "one\n")
+		}
+		var f Folder
+		d.Tab, d.srv, f = opener(t, d.dir)
+		for _, name := range names {
+			d.ids[name] = openText(t, d.Tab, f, name).Edit.ID
+		}
+		d.id = d.ids[names[0]]
+		return d
+	}
+	draft := func(t *testing.T, d desk, name, text string) {
+		t.Helper()
+		if p := d.tabs.DraftEdit(d.ids[name], text); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+	}
+	state := func(t *testing.T, d desk, name, state, reason, there string) {
+		t.Helper()
+		if e := idle(t, d.tabs, d.ids[name]); e.State != state || e.Reason != reason || content(t, at(d, name)) != there {
+			t.Errorf("%s: %+v, %q; want %s %q, %q", name, e, content(t, at(d, name)), state, reason, there)
+		}
+	}
+
+	t.Run("one after the other", func(t *testing.T) {
+		t.Parallel()
+		d := set(t, "first", "second", "changed", "typed", "full", "cancelled", "asked")
+		d.srv.onRequest(reqWrite, refuse, nil)
+		d.srv.nothingFree()
+		if e := save(t, d.tabs, d.ids["full"], "mine\n"); e.State != EditFailed || e.Reason != "the disk is full" {
+			t.Errorf("%+v", e)
+		}
+		d.srv.hold(0xFF, "")
+		for _, name := range []string{"cancelled", "asked"} {
+			write(t, at(d, name), "theirs\n")
+			q := *save(t, d.tabs, d.ids[name], "mine\n").Question
+			if name == "cancelled" {
+				d.tabs.AnswerEdit(d.ids[name], q.ID, "cancel")
+			}
+		}
+		d.lose(t)
+		for _, name := range []string{"first", "second", "changed"} {
+			if e := save(t, d.tabs, d.ids[name], "mine\n"); e.State != EditFailed || e.Reason != errLost.Error() {
+				t.Errorf("%s: %+v", name, e)
+			}
+		}
+		draft(t, d, "first", "mine, and typed since\n") // never saved
+		draft(t, d, "typed", "mine\n")
+		write(t, at(d, "changed"), "theirs\n")
+
+		var order []string
+		next := startServer(t)
+		next.remote.identity = "me@one:22"
+		next.keep = func(packet []byte) bool {
+			for name := range d.ids {
+				if bytes.Contains(packet, []byte("/"+name)) && (len(order) == 0 || order[len(order)-1] != name) {
+					order = append(order, name)
+				}
+			}
+			return false
+		}
+		d.up(next.remote, nil)
+		state(t, d, "first", EditEdited, "", "mine\n")
+		state(t, d, "second", EditOpen, "", "mine\n")
+		state(t, d, "changed", EditWaiting, "", "theirs\n")
+		state(t, d, "asked", EditWaiting, "", "theirs\n")
+		state(t, d, "typed", EditEdited, "", "one\n")
+		state(t, d, "full", EditFailed, "the disk is full", "one\n")
+		state(t, d, "cancelled", EditFailed, "you chose Cancel", "theirs\n")
+		next.mu.Lock()
+		defer next.mu.Unlock()
+		if want := []string{"first", "second", "changed", "asked"}; !slices.Equal(order, want) {
+			t.Errorf("asked about %q, want %q", order, want)
+		}
+	})
+
+	t.Run("cut in the middle", func(t *testing.T) {
+		t.Parallel()
+		for _, still := range []bool{false, true} { // the old upload ends only when the new link is there
+			d := set(t, "file")
+			d.srv.hold(reqWrite, "")
+			if p := d.tabs.SaveEdit(d.id, "mine\n"); p.Code != "" {
+				t.Fatalf("%+v", p)
+			}
+			d.srv.waiting(t, 1)
+			if !still {
+				d.lose(t)
+				state(t, d, "file", EditFailed, errLost.Error(), "one\n")
+			}
+			next := startServer(t)
+			next.remote.identity = "me@one:22"
+			d.up(next.remote, nil)
+			d.srv.kill()
+			state(t, d, "file", EditOpen, "", "mine\n")
+		}
+	})
+
+	t.Run("to another server", func(t *testing.T) {
+		t.Parallel()
+		d := set(t, "first", "second")
+		d.lose(t)
+		save(t, d.tabs, d.ids["first"], "mine\n")
+		save(t, d.tabs, d.ids["second"], "mine\n")
+		other := startServer(t)
+		other.remote.identity = "me@two:22"
+		asked := false
+		other.hook(func(byte) verdict { asked = true; return pass })
+		d.up(other.remote, nil)
+		for name := range d.ids {
+			state(t, d, name, EditFailed, "this connection leads to another server now", "one\n")
+		}
+		if other.hook(nil); asked {
+			t.Error("the other server was asked")
+		}
+		other.kill()
+		d.over(false, errLost)
+		d.again(t) // that failure waits for Upload Again
+		for name := range d.ids {
+			state(t, d, name, EditFailed, "this connection leads to another server now", "one\n")
+		}
+		if e := save(t, d.tabs, d.id, "mine\n"); e.State != EditOpen {
+			t.Errorf("%+v", e)
+		}
+	})
+
+	t.Run("taken back meanwhile", func(t *testing.T) {
+		t.Parallel()
+		d := set(t, "file")
+		d.lose(t)
+		save(t, d.tabs, d.id, "mine\n")
+		if e := save(t, d.tabs, d.id, "one\n"); e.State != EditOpen {
+			t.Errorf("%+v", e)
+		}
+		write(t, at(d, "file"), "theirs\n")
+		d.again(t)
+		state(t, d, "file", EditOpen, "", "theirs\n")
+	})
+}
+
+// An editor that is closed with Keep for Later while its upload runs.
+func TestEdits_KeepWhileUploading(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		newer  string
+		theirs bool
+		thrown bool // Don't Save was pressed before the page knew of the upload
+	}{"nothing newer": {}, "newer text": {newer: "mine, newer\n"}, "it can't end well": {theirs: true},
+		"thrown away, and it ends well": {thrown: true}, "thrown away, and it can't": {theirs: true, thrown: true}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAsker(t, "a.txt", "one\n")
+			a.srv.hold(reqWrite, "")
+			if p := a.tabs.SaveEdit(a.id, "mine\n"); p.Code != "" {
+				t.Fatalf("%+v", p)
+			}
+			a.srv.waiting(t, 1)
+			if c.newer != "" {
+				if p := a.tabs.DraftEdit(a.id, c.newer); p.Code != "" {
+					t.Errorf("%+v", p)
+				}
+			}
+			a.tabs.CloseEdit(a.id, !c.thrown)
+			if e := editOf(t, a.tabs, a.id); e.State != EditUploading || e.Tab != "" {
+				t.Errorf("%+v", e)
+			}
+			if c.theirs {
+				write(t, a.file, "theirs\n")
+			}
+			a.srv.hold(0xFF, "")
+			a.srv.release(t, "")
+			a.queue.working.Wait()
+			want, kept := "mine\n", c.newer
+			if c.theirs {
+				want, kept = "theirs\n", "mine\n"
+			}
+			if content(t, a.file) != want {
+				t.Errorf("%q", content(t, a.file))
+			}
+			if kept == "" {
+				if all := a.tabs.Edits(); len(all) != 0 || len(inside(t, a.tabs.EditsDir)) != 0 {
+					t.Errorf("%+v", all)
+				}
+				return
+			}
+			if e := editOf(t, a.tabs, a.id); e.State != EditKept || e.Question != nil {
+				t.Errorf("%+v", e)
+			}
+			if _, text := onDisk(t, a.tabs, a.id); text != kept {
+				t.Errorf("%q", text)
 			}
 		})
 	}
