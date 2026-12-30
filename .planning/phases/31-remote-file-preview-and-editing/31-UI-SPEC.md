@@ -412,6 +412,8 @@ Tab button, menu or ⌘W.
 
 If the server's file may be cut short, each of these texts adds **The file on the server may be cut short.**
 
+The question keeps its text and buttons while it is open, so none moves under the pointer. If the upload is confirmed meanwhile, the tab closes. If the edit's state is another one when **Don't Save** is pressed, nothing is deleted and the question comes anew (31-05).
+
 **Save** closes the tab once the upload is confirmed; if it fails or needs an answer the tab stays. After **Keep for Later** a running upload ends normally; once it is confirmed and nothing newer was typed, nothing is kept. Until then the edit has a row in the SFTP tab's bottom list, its icon named **Edit of {name}**, with section 5's **Uploading…**, **Waiting for your answer** or **Not uploaded** states and buttons, and its question opens there. Get Server's Version then opens an editor tab. If newer text is left after the upload, the row becomes section 5's **Kept edit** row.
 
 ---
@@ -429,8 +431,10 @@ The edit is always on this Mac first. The server's file stays whole, except when
 | The connection was changed to another server | **Not uploaded: this connection leads to another server now. Your edit is kept on this Mac.** | **Upload Again** |
 | Link lost | **SSH connection lost. You can go on editing. Saves are uploaded after you reconnect.** | **Reconnect** |
 | Can't reconnect (connection deleted) | **SSH connection lost, and this tab can't reconnect. Close it to keep your changes for later.** Without changes only the first half | |
+| Reconnect found another server key, or failed in the SFTP tab | **Couldn't reconnect. The SFTP tab says why.** | **Reconnect** |
 | Safety copy fails | **Portty can't keep a safety copy on this Mac: {reason}. Your newest text is only in this window, so copy it somewhere safe.** | |
 
+- While the link is down, a failed upload keeps its banner without **Upload Again**, which could only fail once more; the link's banner stands below it (31-05). A file that is only read says **SSH connection lost.** alone.
 - **Reconnect** is the SFTP tab's: one link for the SFTP tab and its editors. Sign-in questions may open over the editor. The banner shows **Connecting to {server}…** and **Couldn't reconnect: {reason}.** as in 30.
 - After **Reconnect**, everything saved while the link was down is uploaded by itself, after the changed-on-server check (default). You already pressed save. Transfers still wait for **Retry Failed**.
 - After a write that stopped partway, the changed-on-server question is skipped only if the server's content is exactly the beginning of what Portty was writing. Anything else is asked about.
