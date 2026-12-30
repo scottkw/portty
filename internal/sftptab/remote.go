@@ -20,10 +20,8 @@ import (
 // of the connection ends it.
 type remote struct {
 	client *sftp.Client
-	// first is the first file made here, as the server made it: it shows the
-	// server's umask, and which owner number is the signed-in user's.
-	first *atomic.Pointer[fs.FileInfo]
-	user  string // who is signed in
+	made   *atomic.Pointer[made]
+	user   string // who is signed in
 	// identity says whose files on which server these are: user@host:port, all as ssh itself
 	// evaluates them, so that another HostName behind an alias shows. Whatever outlives a
 	// connection and stands for something on the server keeps it, and goes on only with the
@@ -31,11 +29,19 @@ type remote struct {
 	identity string
 }
 
+// made is a file made here, as the server made it: it shows what the server withholds from new
+// files, and which owner number is the signed-in user's. Each disk can withhold something else,
+// as exFAT does, so the modes count for its own folder alone.
+type made struct {
+	dir  string
+	info fs.FileInfo
+}
+
 // newRemote starts SFTP on conn, which leads to a server.
 func newRemote(conn io.ReadWriteCloser) (remote, error) {
 	conn = &answers{ReadWriteCloser: conn, owed: map[uint32]bool{}}
 	client, err := sftp.NewClientPipe(conn, conn)
-	return remote{client: client, first: new(atomic.Pointer[fs.FileInfo])}, err
+	return remote{client: client, made: new(atomic.Pointer[made])}, err
 }
 
 // spelled is a path with its accents in the form that the folders have: a server's disk can take

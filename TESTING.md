@@ -1470,6 +1470,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-12 | internal/sftptab/remote_test.go | Go | Portty 30, review CR-02: `TestTab_ReconnectCancelled` (an alias that leads to another server now, over a real ssh: its folders and IDs are new ones) |
 | SFTP-10 | internal/sshconn/link_test.go | Go | Portty 30, review WR-01: `TestErrOut_HoldsTheLastOnly` (what a server writes to ssh's error output without end doesn't fill the memory) |
 | SFTP-09 | internal/sftptab/write_test.go | Go | Portty 30, review: `TestWrite_ShortReads` (a server that gives less for a read than was asked for; a file that did change is still noticed) |
+| SFTP-03 | internal/sftptab/write_test.go | Go | Portty 30-08 fixes: `TestWrite_ModesOfEachDisk` (what an exFAT disk gives new files takes no rights from files on another disk); on a real exFAT disk M-272 |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---

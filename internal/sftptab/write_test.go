@@ -39,6 +39,7 @@ const (
 	reqClose  = 4
 	reqWrite  = 6
 	reqLstat  = 7
+	reqFstat  = 8
 	reqRemove = 13
 	reqRename = 18
 )
@@ -809,6 +810,38 @@ func TestWrite_New(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+// Each disk of a server has its own idea of modes: exFAT gives all files 0700. What one gave
+// says nothing about the next.
+func TestWrite_ModesOfEachDisk(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), "x", 0o664)
+	must(t, os.Mkdir(w.at("exfat"), 0o755))
+	exfat, err := w.dst.sub("exfat")
+	must(t, err)
+	// Such a disk: a new file there has these modes when the server is asked about it.
+	w.srv.hook(func(kind byte) verdict {
+		if kind == reqFstat {
+			items, _ := os.ReadDir(w.at("exfat"))
+			for _, i := range items {
+				must(t, os.Chmod(filepath.Join(w.at("exfat"), i.Name()), 0o700))
+			}
+		}
+		return pass
+	})
+	for i, c := range []struct {
+		dst  place
+		dir  string
+		want fs.FileMode
+	}{{exfat, "exfat", 0o600}, {w.dst, "", 0o644}, {exfat, "exfat", 0o600}, {w.dst, "", 0o644}} {
+		name := fmt.Sprint("copy", i)
+		must(t, writeFile(t.Context(), w.open(t, "file"), c.dst, name, nil, "", nil))
+		if info, err := os.Lstat(filepath.Join(w.to, c.dir, name)); err != nil || info.Mode() != c.want {
+			t.Errorf("%s in %q has %v, %v; want %v", name, c.dir, info.Mode(), err, c.want)
 		}
 	}
 }

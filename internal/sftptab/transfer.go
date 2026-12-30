@@ -820,15 +820,15 @@ func (q *queue) open(b *batch) (n int) {
 }
 
 // others reports whether owner is another user than the one signed in, as far as
-// Portty can tell. SFTP never says who that is. The first file made on this
+// Portty can tell. SFTP never says who that is. A file made on this
 // connection shows it for certain. Before that the home folder's owner has to do,
 // but not root for anybody else: a server that locks users into a folder has root
 // own it. So there is no word where neither is known, or where the server sends no
-// owners; and until the first file is made it can be wrong where the home folder
+// owners; and until a file is made it can be wrong where the home folder
 // belongs to a third user.
 func (r remote) others(owner uint32) (bool, error) {
-	if first := r.first.Load(); first != nil {
-		return owner != lookAt(*first).owner, nil
+	if made := r.made.Load(); made != nil {
+		return owner != lookAt(made.info).owner, nil
 	}
 	home, err := r.home()
 	if err != nil {

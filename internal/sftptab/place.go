@@ -711,19 +711,19 @@ func (p serverPlace) create(name string, mode fs.FileMode, exact bool) (partFile
 		return nil, err
 	}
 	file := serverFile{f, p.flushes()}
-	first := p.first.Load()
-	if first == nil {
+	like := p.made.Load()
+	if like == nil || like.dir != p.dir {
 		info, err := file.Stat()
 		if err != nil {
 			return file, err
 		}
-		first = &info
-		p.first.CompareAndSwap(nil, first)
+		like = &made{p.dir, info}
+		p.made.Store(like)
 	}
 	if !exact {
 		// What it gave to a file it made with every read and write bit, and execute
 		// wherever that can be read.
-		allowed := permissions(*first)
+		allowed := permissions(like.info)
 		mode &= allowed | allowed&0o444>>2
 	}
 	return file, said(f.Chmod(mode.Perm()))
