@@ -414,6 +414,8 @@ If the server's file may be cut short, each of these texts adds **The file on th
 
 The question keeps its text and buttons while it is open, so none moves under the pointer. If the upload is confirmed meanwhile, the tab closes. If the edit's state is another one when **Don't Save** is pressed, nothing is deleted and the question comes anew (31-05).
 
+**When this Mac can't keep the newest text** (a full disk), closing an editor by itself still asks, instead of refusing to close (decided 2026-12-30, 31-06 Task 3). Title as above. Text **Your newest changes can't be kept on this Mac: {reason}. They are lost if you go on.**, and the sentence about a cut file where it applies. Buttons **Cancel** (focused, primary, Esc) · **Don't Save**. No **Save** and no **Keep for Later**: neither could keep its promise. **Don't Save** closes the tab and deletes the edit; if the newest text could be kept meanwhile, or the reason is another one, nothing is deleted and the question comes anew.
+
 **Save** closes the tab once the upload is confirmed; if it fails or needs an answer the tab stays. After **Keep for Later** a running upload ends normally; once it is confirmed and nothing newer was typed, nothing is kept. Until then the edit has a row in the SFTP tab's bottom list, its icon named **Edit of {name}**, with section 5's **Uploading…**, **Waiting for your answer** or **Not uploaded** states and buttons, and its question opens there. Get Server's Version then opens an editor tab. If newer text is left after the upload, the row becomes section 5's **Kept edit** row.
 
 ---
@@ -475,6 +477,8 @@ Title **Edits Not on the Server**. Text **They stay on this Mac until you upload
 | **Discard…** | `RegenerateKeyModal`, destructive. **Discard your edit of “{name}”?** · **Your changes from {date} are deleted from this Mac. The file on the server stays as it is. This can't be undone.** Made for a Mac app: **If it's still open in {app}, close it there without saving.** When it applies: **The file on the server may be cut short.** · **Cancel** (focused), **Discard Edit** (**Discarding…**) |
 
 An edit open in a built-in tab isn't listed; the tab shows it.
+
+Added while building (31-06): an edit that can't be read may have no name, and is then called **Unknown file**. The banner and the header **Editing** count files, not edits. While one is being uploaded, its **Upload** and **Discard…** are `aria-disabled`. **Couldn't discard the edit: {reason}.** in the question, which stays. A row whose copy can't be read says **Portty can't read this copy: {reason}** and has only **Details…**. If the edit is gone when **Open My Edit** is pressed, the pane says **Couldn't open “{name}”: the edit is no longer on this Mac.**
 
 ### Opening a file that has one
 

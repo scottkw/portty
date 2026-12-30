@@ -237,6 +237,18 @@ func TestSFTP_KeptEdits(t *testing.T) {
 		}
 	}
 
+	files := next.OpenSFTPFolder("sftp-1", "server", sftptab.Where{}).Folder
+	if o := next.OpenSFTPFile("sftp-1", files.ID, files.Items[1].ID, "open"); len(o.Kept) != 1 || o.Kept[0].ID != ids[1] || o.Edit != nil {
+		t.Errorf("%+v", o)
+	}
+	if o := next.OpenKeptSFTPEdit("sftp-1", ids[1]); o.Edit == nil || o.Edit.Tab != "sftp-1" || o.Text != "mine\n" {
+		t.Errorf("%+v", o)
+	}
+	next.CloseSFTPEdit(ids[1], true)
+	if o := next.OpenKeptSFTPEdit("nope", ids[1]); o.Problem.Code != "cancelled" {
+		t.Errorf("%+v", o)
+	}
+
 	if reason := next.DeleteConnection(box); reason != "" {
 		t.Fatal(reason)
 	}

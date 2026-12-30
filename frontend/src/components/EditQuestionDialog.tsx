@@ -1,7 +1,8 @@
-// Portty 31: the questions before anything is overwritten (31-UI-SPEC section 6). The first button is Cancel: it has
-// the keyboard and the primary look, so Return never costs anybody a version.
+// Portty 31: the questions before anything is overwritten (31-UI-SPEC section 6), and the one before a file is opened
+// that has an edit (section 8). The first button is Cancel: it has the keyboard and the primary look, so Return never
+// costs anybody a version.
 import React, { useRef } from 'react'
-import type { SFTPEditQuestion, SFTPProblem } from '../wailsjs/go/main/App'
+import type { SFTPEdit, SFTPEditQuestion, SFTPProblem } from '../wailsjs/go/main/App'
 import { shownDate } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -11,6 +12,8 @@ export interface EditAsk {
   body: React.ReactNode
   /** Cancel, with the action cancel, comes first. */
   buttons: { label: string; action: string }[]
+  /** The action of the primary button when it isn't Cancel: one that changes nothing. */
+  primary?: string
 }
 
 const WHY: Record<string, string> = {
@@ -84,6 +87,21 @@ export function closeAsk(name: string, server: string, { word, up, cut }: { word
   }
 }
 
+/** What to do about the edits that a file has on this Mac before it is opened. There is one at least. */
+export function openAsk(name: string, kept: SFTPEdit[]): EditAsk {
+  const [{ edited, unreadable }] = kept
+  const one = kept.length === 1 && !unreadable
+  const text = one ? `It was kept on this Mac on ${shownDate(edited / 1000)}. Open it to go on where you stopped. To start from the server's version, discard the edit first.`
+    : kept.length > 1 ? `There are ${kept.length.toLocaleString()} edits. Upload or discard them until one is left.`
+    : `Portty can't read the copy kept on this Mac: ${unreadable}.`
+  return {
+    title: `“${name}” has an edit that isn't on the server`,
+    body: <p>{text}</p>,
+    buttons: [{ label: 'Cancel', action: 'cancel' }, one ? { label: 'Open My Edit', action: 'open' } : { label: 'Show…', action: 'show' }],
+    primary: one ? 'open' : undefined,
+  }
+}
+
 /** Why the last answer changed nothing, '' when there is nothing to say. */
 export function answerProblem({ code, reason }: Pick<SFTPProblem, 'code' | 'reason'>): string {
   if (code === 'server') return `Couldn't get the server's version: ${reason}. Your version is unchanged.`
@@ -121,11 +139,12 @@ export function EditQuestionDialog({ ask, problem, busy, onAnswer }: EditQuestio
           {problem && <p className="dialog__error" role="alert">{problem}</p>}
         </div>
         <div className="dialog__buttons">
-          {ask.buttons.map(({ label, action }, i) => {
+          {ask.buttons.map(({ label, action }) => {
             const off = busy && action !== 'cancel'
+            const primary = action === (ask.primary ?? 'cancel')
             return (
-              <button key={action} type="button" className={i === 0 ? 'button button--primary' : 'button button--secondary'}
-                data-dialog-primary={i === 0 ? '' : undefined} aria-disabled={off || undefined}
+              <button key={action} type="button" className={primary ? 'button button--primary' : 'button button--secondary'}
+                data-dialog-primary={primary ? '' : undefined} aria-disabled={off || undefined}
                 // The second click of a double-click was meant for what was there before.
                 onClick={(e) => { if (e.detail < 2 && !off) onAnswer(action) }}>
                 {label}

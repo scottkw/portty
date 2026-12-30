@@ -218,17 +218,17 @@ describe('App: the question of an edit without an editor', () => {
   })
 
   it('waits for another dialog, and none that comes later takes its place', async () => {
-    const conflict = { id: 7, row: 1, kind: 'exists', up: true, name: 'big.iso', folder: '~', theirs: { size: 1, time: 1 }, mine: { size: 1, time: 1 }, more: 0, keepBoth: 'big 2.iso', into: '' }
+    const conflict = { id: 7, case: 'file', all: false, name: 'big.iso', new: 'big.iso', folder: '/srv', keepBoth: 'big 2.iso', now: { size: 1, time: 1 }, then: { size: 1, time: 1 }, sameName: false, link: '', owner: false, gap: '' }
     await start([])
     await openTab('sftp-1')
-    await link('sftp-1', { conflict } as unknown as Partial<SFTPState>)
+    await link('sftp-1', { conflict })
     const theirs = title()
     expect(theirs).toContain('big.iso')
     await edits(asking())
     expect(title()).toBe(theirs)
     await link('sftp-1')
     expect(title()).toBe('“nginx.conf” changed on the server')
-    await link('sftp-1', { conflict } as unknown as Partial<SFTPState>)
+    await link('sftp-1', { conflict })
     expect(title()).toBe('“nginx.conf” changed on the server')
     await edits()
     expect(title()).toBe(theirs)

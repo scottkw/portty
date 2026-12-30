@@ -333,8 +333,16 @@ func (e *edit) opened() Opened {
 	return Opened{Kind: "text", Name: page.Name, MIME: "text/plain", Key: page.Key, Size: page.Size, Edit: &page, Text: e.form.text(e.content)}
 }
 
-// begin opens an editor for f in this tab.
+// begin opens an editor for f in this tab, unless an edit of f waits for the user.
 func (t *Tab) begin(f textFile, key string) (Opened, error) {
+	t.tabs.load()
+	name, _ := shown(path.Base(f.full))
+	t.tabs.edits.mu.Lock()
+	asks, kept := t.tabs.asksFor(key, name)
+	t.tabs.edits.mu.Unlock()
+	if kept {
+		return asks, nil
+	}
 	e, err := t.make(f, key)
 	if err != nil {
 		return Opened{}, err
@@ -401,6 +409,9 @@ func (t *Tab) register(e *edit) (o Opened, mine bool) {
 		return Opened{Problem: Problem{Code: "cancelled"}}, false
 	}
 	if o, ok := tabs.opened(e.page.Key); ok {
+		return o, false
+	}
+	if o, ok := tabs.asksFor(e.page.Key, e.page.Name); ok { // closed just now
 		return o, false
 	}
 	tabs.edits.all = append(tabs.edits.all, e)

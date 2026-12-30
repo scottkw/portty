@@ -59,6 +59,14 @@ func (a *App) AnswerSFTPEdit(id string, question int, action string) sftptab.Edi
 	return a.sftpTabs().AnswerEdit(id, question, action)
 }
 
+// OpenKeptSFTPEdit opens an editor for an edit that has none, in a tab that leads to its server.
+func (a *App) OpenKeptSFTPEdit(tab, id string) sftptab.Opened {
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.OpenKept(id)
+	}
+	return sftptab.Opened{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
 // UploadSFTPEdit uploads an edit that has no editor, once its connection has a link, and says which connection that
 // is, as Edit.Conn: the page shows its SFTP tab or opens one. "" when it can't be uploaded.
 func (a *App) UploadSFTPEdit(id string) string { return a.sftpTabs().UploadEdit(id) }

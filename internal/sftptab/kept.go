@@ -2,6 +2,7 @@ package sftptab
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -78,7 +79,7 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 	conn = e.page.Conn
 	under := e.busy || e.page.Question != nil
 	if !under {
-		e.saved, e.wanted, e.tab = e.content, true, nil
+		e.saved, e.wanted, e.tab, e.into = e.content, true, nil, "" // whether to write into the file is asked anew
 	}
 	t.edits.mu.Unlock()
 	if under {
@@ -168,4 +169,83 @@ func (t *Tabs) DiscardEdit(id string) Problem {
 	return Problem{}
 }
 
-func (t *Tab) OpenKept(id string) Opened { return Opened{} }
+// asksFor answers with the edits of the file key that have no editor, if there are any: opening it anew beside
+// them would make a second version. t.edits.mu is held.
+func (t *Tabs) asksFor(key, name string) (Opened, bool) {
+	var kept []Edit
+	for _, e := range t.edits.all {
+		if e.page.Tab == "" && e.page.Key == key {
+			kept = append(kept, e.page)
+		}
+	}
+	return Opened{Kind: "text", Name: name, Key: key, Kept: kept}, kept != nil
+}
+
+var (
+	errEditGone = errors.New("the edit is no longer on this Mac")
+	errSeveral  = errors.New("there are several edits of it")
+)
+
+// OpenKept opens an editor in this tab for an edit that has none, with its text, its state and its question. What
+// it began with stays, so its next upload checks as ever. It goes by this tab's connection from now on, which leads
+// to the same server.
+func (t *Tab) OpenKept(id string) Opened {
+	e := t.tabs.edit(id)
+	if e == nil {
+		return Opened{Problem: failed(errEditGone, "")}
+	}
+	e.disk.Lock()
+	defer e.disk.Unlock()
+	o, open, err := t.takeKept(e, false)
+	if err == nil && !open {
+		if e.rec.Conn != t.key {
+			err = e.note(func(r *record) { r.Conn = t.key })
+		}
+		if err == nil {
+			o, _, err = t.takeKept(e, true)
+		}
+	}
+	if err != nil {
+		return Opened{Problem: failed(err, e.page.Name)}
+	}
+	return o
+}
+
+// takeKept says whether an editor of this tab can have e, and gives it one with take. open: it has one already,
+// also of another tab. e.disk is held.
+func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
+	p := t.pane(Server)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.tabs.edits.mu.Lock()
+	defer t.tabs.edits.mu.Unlock()
+	kept, _ := t.tabs.asksFor(e.page.Key, "")
+	q := e.page.Question
+	switch {
+	case !slices.Contains(t.tabs.edits.all, e):
+		return o, false, errEditGone
+	case e.page.Tab != "":
+		return e.opened(), true, nil
+	case e.bad != nil:
+		return o, false, e.bad
+	case p == nil || t.queue.closing:
+		return o, false, errLost
+	case p.side.(remote).identity != e.rec.Server:
+		return o, false, errOtherServer
+	case len(kept.Kept) > 1:
+		return o, false, errSeveral
+	case q != nil && q.ID == e.getting:
+		return o, false, errInUse
+	}
+	if take {
+		e.tab, e.keep, e.page.Tab, e.page.Conn, e.page.Gone = t, true, t.ID, t.key, false
+		if e.page.State == EditKept {
+			e.turn(EditEdited, "")
+		}
+		if !e.busy {
+			e.into = "" // that was agreed to until its last editor closed
+		}
+		t.tabs.tell()
+	}
+	return e.opened(), false, nil
+}

@@ -394,7 +394,7 @@ func TestEdit_Close(t *testing.T) {
 	if p := tabs.SaveEdit(changed, "mine\n"); p.Code == "" || content(t, filepath.Join(dir, "changed")) != "x\n" {
 		t.Errorf("saved without an editor: %+v", p)
 	}
-	if o := openText(t, second, g, "changed"); o.Edit.ID == changed || o.Text != "x\n" {
+	if o := second.Open(g.ID, find(t, g, "changed").ID, "open"); o.Edit != nil || len(o.Kept) != 1 || o.Kept[0].ID != changed {
 		t.Errorf("opened again: %+v", o)
 	}
 }

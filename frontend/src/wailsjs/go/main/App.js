@@ -34,6 +34,7 @@ export const DraftSFTPEdit           = (id, text) => Call('main.App.DraftSFTPEdi
 export const SaveSFTPEdit            = (id, text) => Call('main.App.SaveSFTPEdit', [id, text])
 export const CloseSFTPEdit           = (id, keep) => Call('main.App.CloseSFTPEdit', [id, keep])
 export const AnswerSFTPEdit          = (id, question, action) => Call('main.App.AnswerSFTPEdit', [id, question, action])
+export const OpenKeptSFTPEdit        = (tab, id) => Call('main.App.OpenKeptSFTPEdit', [tab, id])
 export const UploadSFTPEdit          = (id) => Call('main.App.UploadSFTPEdit', [id])
 export const SaveSFTPEditCopy        = (id) => Call('main.App.SaveSFTPEditCopy', [id])
 export const DiscardSFTPEdit         = (id) => Call('main.App.DiscardSFTPEdit', [id])

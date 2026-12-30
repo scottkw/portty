@@ -369,6 +369,8 @@ export interface SFTPOpened {
   edit: SFTPEdit | null
   /** For the editor: with LF alone. */
   text: string
+  /** The edits of this text that aren't on the server and have no editor, else null: then nothing was opened. */
+  kept: SFTPEdit[] | null
   problem: SFTPProblem // failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, cancelled
 }
 /** how: edit gives the text of a file that open shows as something else. */
@@ -438,6 +440,8 @@ export function SaveSFTPEdit(id: string, text: string): Promise<SFTPProblem>
 export function CloseSFTPEdit(id: string, keep: boolean): Promise<void>
 /** Answers a question once. server resolves when both versions are where they belong, or with a problem in the question. */
 export function AnswerSFTPEdit(id: string, question: number, action: string): Promise<SFTPEditAnswer>
+/** Opens an editor for an edit without one, in a tab that leads to its server; edit is null with a problem. */
+export function OpenKeptSFTPEdit(tab: string, id: string): Promise<SFTPOpened>
 /** Uploads an edit without an editor, once its connection has a link. Resolves to that connection, as SFTPEdit.conn; '' when it can't be uploaded. */
 export function UploadSFTPEdit(id: string): Promise<string>
 /** The user chooses the place in macOS's own panel. name and problem.code are '' when they cancelled. */
