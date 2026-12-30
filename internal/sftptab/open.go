@@ -35,6 +35,8 @@ type Opened struct {
 	Data []byte `json:"data"` // nil for text
 	Edit *Edit  `json:"edit"` // for text; the one that is open already, if there is one
 	Text string `json:"text"` // for the editor: with LF alone, and no mark
+	// Kept are the edits of this text that aren't on the server and have no editor: then nothing was opened.
+	Kept []Edit `json:"kept"`
 	// Problem is one of failed, too_large, text_too_large, not_utf8, mixed_lines, long_line,
 	// not_viewable, too_many_pixels, not_a_file and cancelled.
 	Problem Problem `json:"problem"`

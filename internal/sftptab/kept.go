@@ -167,3 +167,5 @@ func (t *Tabs) DiscardEdit(id string) Problem {
 	}
 	return Problem{}
 }
+
+func (t *Tab) OpenKept(id string) Opened { return Opened{} }
