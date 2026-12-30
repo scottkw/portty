@@ -249,12 +249,12 @@ Plans:
   4. If the file changed on the server since it was opened, the user is asked before anything is overwritten. A save keeps the file's permissions and symlink. An edit saved while the link is down, or when Portty quits before the upload finishes, is still there afterwards and can be uploaded. (FILE-05, FILE-06)
   5. Opening, previewing or editing a remote `.command` script, an app bundle, or an SVG or Markdown file with embedded script never runs it. (FILE-07)
 
-**Plans:** 1/10 plans executed
+**Plans:** 2/10 plans executed
 
 Plans:
 
 - [x] 31-01-PLAN.md — Facts in the VM, the page's two protections, first picture preview (wave 1, needs the external drive)
-- [ ] 31-02-PLAN.md — All previews, limits, progress and messages (wave 2)
+- [x] 31-02-PLAN.md — All previews, limits, progress and messages (wave 2)
 - [ ] 31-03-PLAN.md — Built-in editor: open and save, safe store, only to its own server (wave 3)
 - [ ] 31-04-PLAN.md — Undo, Find, read-only, states and safety copy (wave 4)
 - [ ] 31-05-PLAN.md — Questions before overwriting, failures, Reconnect (wave 5)
@@ -320,5 +320,5 @@ Plans:
 | 28. SSH Terminal from Saved Connections | v3.0 | 5/6 | In Progress | - |
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 9/9 | In Progress | - |
-| 31. Remote File Preview and Editing | v3.0 | 1/10 | In Progress | - |
+| 31. Remote File Preview and Editing | v3.0 | 2/10 | In Progress | - |
 | 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/12 | Not started | - |

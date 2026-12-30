@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 31-01-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-30T11:20:57.234Z"
+stopped_at: "Completed 31-02-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-30T11:44:50.931Z"
 last_activity: 2026-12-30
-last_activity_desc: 31-01 done; sixteen facts measured, script policy and navigation rule, first picture preview
-state_head: a601a019f868324854e906360e130a370346fb9d
+last_activity_desc: 31-02 done; every preview from a server, limits, progress and Cancel, messages
+state_head: 91db51031c2dcfebd2cb2e67b548144c14753cd6
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 27
+  completed_plans: 28
   percent: 17
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
-Plan: 2 of 10 next, 31-01 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Plan: 3 of 10 next, 31-01 and 31-02 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
-Last activity: 2026-12-30 — 31-01 done: sixteen facts (undo, big text, SVG and .command need their fallback), the page's two walls, first picture preview; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
+Last activity: 2026-12-30 — 31-02 done: every preview from a server, pixel and text limits, progress and Cancel, a sentence for each refusal; text opens nothing until 31-03; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 
@@ -195,6 +195,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 30 P08 | 298min | 3 tasks | 11 files |
 | Phase 30 P09 | 285min | 3 tasks | 13 files |
 | Phase 31 P01 | 76min | 3 tasks | 26 files |
+| Phase 31 P02 | 18min | 3 tasks | 25 files |
 
 ## Accumulated Context
 
@@ -498,6 +499,8 @@ Recent decisions affecting current work:
 - [Phase 31]: Text of a server opens up to 500,000 bytes, not 1 MB: typing at 1 MB was too slow in the VM (31-RESULTS big-text)
 - [Phase 31]: No preview for SVG from a server, it opens as text: a 1.6 KB file stopped the window for 72 s; other pictures up to 100 million pixels (31-RESULTS image-bomb)
 - [Phase 31]: The page runs only Portty's scripts, and a navigation rule added to Wails' delegate keeps the window on Portty's page; without the rule no file of a server opens
+- [Phase 31]: SVG from a server is text for Go, and the page refuses it as a picture too (31-02)
+- [Phase 31]: One preview per file of a server for all its SFTP tabs; it outlives link, tab and service (31-02)
 
 ### Pending Todos
 
@@ -677,8 +680,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-30T11:20:56.233Z
-Stopped at: Completed 31-01-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-30T11:44:49.936Z
+Stopped at: Completed 31-02-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
