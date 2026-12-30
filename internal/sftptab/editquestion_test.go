@@ -593,3 +593,27 @@ func TestEditChanged_TabCloses(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Portty is killed when the server's version is here and the user's isn't in Downloads yet.
+func TestEditChanged_Crash(t *testing.T) {
+	t.Parallel()
+	a := newAsker(t, "a.txt", "one\n")
+	write(t, a.file, "theirs\n")
+	q := a.asked(t, "mine\n")
+	left := t.TempDir()
+	a.tabs.Downloads = func() (string, error) {
+		must(t, os.CopyFS(left, os.DirFS(a.tabs.EditsDir)))
+		return a.down, nil
+	}
+	if got := a.tabs.AnswerEdit(a.id, q.ID, "server"); got.Edit == nil || len(inside(t, left)) != 2 {
+		t.Fatalf("%+v, %q", got, inside(t, left))
+	}
+	next := &Tabs{EditsDir: left}
+	all := next.Edits()
+	if len(all) != 1 || all[0].ID != a.id || all[0].State != EditKept || all[0].Question != nil || all[0].Unreadable != "" {
+		t.Fatalf("%+v", all)
+	}
+	if r, text := onDisk(t, next, a.id); text != "mine\n" || r.Baseline != hashOf([]byte("one\n")) {
+		t.Errorf("%+v, %q", r, text)
+	}
+}
