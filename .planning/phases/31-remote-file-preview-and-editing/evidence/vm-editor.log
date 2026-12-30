@@ -1,0 +1,297 @@
+Phase 31, plan 09, M-280: the built-in editor in a real window. Signed 2.9.19 in portty-test, 2026-12-30. Times in [] are this Mac's clock.
+A line with a checksum: name | app | bytes | the first 16 digits of the copy's SHA-256 on this Mac, "server" the same of the file there.
+
+== undo-tabs: PASS (dictation wasn't tried: it needs a microphone and a download)
+tabs: • main | × | + | copies: ~/p31/esum.sh:4: no matches found: */
+## M-280 undo-tabs [13:37:27]
+   file 1 on the server: fd938c0419bb9162 41704 bytes -rw-r--r-- user:staff inode 612320
+   typing before: row 12 alpha beta gamma, find
+   file 1's copy: 8df7ab find-long.txt |  | 41714 bytes | ed10e9f4835d9c81
+   file 2's copy after typing: 18c7c3 two.txt |  | 24 bytes | 59bcd10290aa3e28 | ~/p31/text/two.txt on server | Edited | Save
+   after 15 times cmd+Z: ~/p31/text/two.txt on server | Save | 18c7c3 two.txt |  | 12 bytes | f957b19529906961  text: second file
+   file 1's copy: 8df7ab find-long.txt |  | 41714 bytes | ed10e9f4835d9c81
+   Edit menu: E main / No shared sessions on other
+   Edit menu: Undo | 8 Z / Redo | £ 86 Z / Cut
+   after 8 times Edit, Undo: ~/p31/text/two.txt on server | Save | 18c7c3 two.txt |  | 12 bytes | f957b19529906961  text: second file
+   file 1's copy: 8df7ab find-long.txt |  | 41714 bytes | ed10e9f4835d9c81 SAME
+   back in file 1, picture against before: (0, None)
+   cmd+Z in file 1: ~/p31/text/find-long.txt on server | Save | 8df7ab find-long.txt |  | 41704 bytes | fd938c0419bb9162
+   shift+cmd+Z: ~/p31/text/find-long.txt on server | Edited | Save | 8df7ab find-long.txt |  | 41714 bytes | ed10e9f4835d9c81
+   all taken back: ~/p31/text/find-long.txt on server | Save | 8df7ab find-long.txt |  | 41704 bytes | fd938c0419bb9162
+The Edit menu was read at the first and at the eighth time only: the first was hit a moment too early, the eighth had Undo in it. How many of the six between opened wasn't recorded.
+The first file's copy is ed10e9f4835d9c81 before and after 15 times cmd+Z and the Undos of the Edit menu in the second file. The picture of the first file is the same
+to the pixel after coming back: text, selection over four lines, scroll position.
+## M-280 undo-tabs: dead key [13:39:33]
+   before                                         second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   alt+E, E                                       second file | [' 14 bytes ', ' a12e473d523ef183']  Edited | Save
+   and x                                          second file / éx | [' 15 bytes ', ' ae1c98c7077d513f']  Edited | Save
+   cmd+Z once                                     second file | [' 14 bytes ', ' a12e473d523ef183']  Edited | Save
+   cmd+Z 3 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+## accent menu of a held key [13:39:49]
+   held: ~/p31/text/two.txt on server | Edited | Save / esecond file
+   then 2                                         ésecond file | [' 14 bytes ', ' 0ebbe35e91f8d88f']  Edited | Save
+   cmd+Z once                                     esecond file | [' 13 bytes ', ' 53a7c9cdce0c3d08']  Edited | Save
+   cmd+Z 3 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+## a word dragged to another place [13:40:02]
+   dragged to the end                             alpha beta gammasecond file | [' 28 bytes ', ' 342ee09410c5c43b']  Edited | Save
+   cmd+Z once                                     second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   cmd+Z twice                                    second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   cmd+Z 6 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   shift+cmd+Z                                    alpha beta gammasecond file | [' 28 bytes ', ' 342ee09410c5c43b']  Edited | Save
+(The third part of this run was a triple click, not a drag, and is done again here:)
+   before                                         second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+## a word dragged to another place [13:40:52]
+   alpha dragged behind gamma                     beta gamma salphaecond file | [' 28 bytes ', ' eca8c190c404be89']  Edited | Save
+   cmd+Z once                                     alpha beta gamma second file | [' 29 bytes ', ' e8c996ff60b8b4f2']  Edited | Save
+   cmd+Z twice                                    second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   cmd+Z 6 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   shift+cmd+Z                                    alpha beta gamma second file | [' 29 bytes ', ' e8c996ff60b8b4f2']  Edited | Save
+   shift+cmd+Z                                    beta gamma salphaecond file | [' 28 bytes ', ' eca8c190c404be89']  Edited | Save
+   shift+cmd+Z                                    beta gamma salphaecond file | [' 28 bytes ', ' eca8c190c404be89']  Edited | Save
+   all back                                       second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+## an input method (Pinyin) [13:41:27]
+   enable com.apple.inputmethod.SCIM 0; enable com.apple.inputmethod.SCIM.ITABC 0; select 0; now com.apple.inputmethod.SCIM.ITABC
+   composing: ~/p31/text/two.txt on server | Edited | Save / nihaosecond file
+   chosen with Space                              nihao second file | [' 18 bytes ', ' a0bc3be9f7630fde']  Edited | Save
+   cmd+Z while composing, then Space              nihao second file | [' 19 bytes ', ' 0a690c8a3144b8c3']  Edited | Save
+   cmd+Z once                                     nihao second file | [' 18 bytes ', ' a0bc3be9f7630fde']  Edited | Save
+   cmd+Z 3 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   select com.apple.keylayout.US 0; disable com.apple.inputmethod.SCIM.ITABC 0; disable com.apple.inputmethod.SCIM 0; now com.apple.keylayout.US
+   file 1's copy: 8df7ab find-long.txt |  | 41704 bytes | fd938c0419bb9162
+(Pinyin didn't compose here, plain letters came, so it proves nothing. Japanese does:)
+com.apple.inputmethod.Kotoeri.RomajiTyping
+com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese.Katakana
+com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese.HalfWidthKana
+com.apple.inputmethod.Kotoeri.RomajiTyping.Roman
+com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese.FullWidthRoman
+com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+now com.apple.keylayout.US
+   enable com.apple.inputmethod.Kotoeri.RomajiTyping 0; enable com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese 0; select 0; now com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese
+## an input method (Japanese, Romaji) [13:42:09]
+   composing: ~/p31/text/two.txt on server | Edited | Save / EÆsecond file
+   Space: ~/p31/text/two.txt on server | Edited | Save / HÆEsecond file
+   chosen with Return                             EÆsecond file | [' 21 bytes ', ' bea4e27a9eeee98b']  Edited | Save
+   cmd+Z while composing                          EÆknsecond file | [' 28 bytes ', ' 6057738748d5d6c9']  Edited | Save
+   then Return                                    EÆklahsecond file | [' 30 bytes ', ' b75a0275b8c26619']  Edited | Save
+   cmd+Z once                                     second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   cmd+Z 4 more                                   second file | [' 12 bytes ', ' f957b19529906961'] (nothing) | Save
+   select com.apple.keylayout.US 0; disable com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese 0; disable com.apple.inputmethod.Kotoeri.RomajiTyping 0; disable com.apple.inputmethod.SCIM.ITABC 0; disable com.apple.inputmethod.SCIM 0; now com.apple.keylayout.US
+   file 1's copy: 8df7ab find-long.txt |  | 41704 bytes | fd938c0419bb9162
+ODD, seen once: in this run one cmd+Z took back two compositions, made seconds apart. Done again twice below, it takes one at a time. Not explained;
+steps join when less than a second lies between them by the clock, and the guest's clock jumps.
+## two compositions, nothing between [13:43:01]
+   first chosen                              21 bytes
+   second chosen                             30 bytes
+   cmd+Z once                                21 bytes
+   cmd+Z twice                               12 bytes
+   all back                                  12 bytes
+## two compositions, cmd+Z while the second is composed [13:43:17]
+   first chosen                              21 bytes
+   second chosen                             30 bytes
+   cmd+Z once                                21 bytes
+   cmd+Z twice                               12 bytes
+   all back                                  12 bytes
+   now com.apple.keylayout.US
+
+== find: PASS
+The mark's box is measured against the selection that macOS draws for the same match after Esc, in points from a corner of the text.
+"Always" (the regions of this first run begin inside the bar's shadow, so two lines in dark say DIFFERENT for the shadow; looked at, the mark is right):
+Always
+## M-280 find, scroll bars Always [13:51:27]
+   Always
+   appearance: ok
+   light, 1024 wide           10 of 400 ^    mark [212, 154, 326, 173] selection [213, 154, 326, 172] SAME
+   light, wrapped line        24 of 240 ^ v  mark [405, 402, 486, 421] selection [406, 402, 486, 420] SAME
+   light, over a line's edge  31 of 240 ^    mark [605, 222, 719, 241] selection [606, 222, 719, 240] SAME
+   appearance: ok
+   dark, 1024 wide            10 of 400      mark [212, 154, 326, 173] selection [213, 154, 326, 172] SAME
+   dark, wrapped line         24 of 240 ^    mark [405, 402, 486, 421] selection [406, 402, 486, 420] SAME
+   dark, over a line's edge   31 of 240      mark [351, 0, 719, 241] selection [606, 222, 719, 240] DIFFERENT
+   appearance: ok
+   window • main | @ find-long.txt | +
+   light, 800 x 600           10 of 400 ^    mark [212, 192, 326, 209] selection [213, 190, 325, 208] DIFFERENT
+   800 x 600, wrapped         58 of 240 ^    mark [11, 224, 502, 259] selection [12, 222, 533, 258] DIFFERENT
+   appearance: ok
+   dark, 800 x 600            ?              mark [11, 0, 502, 259] selection [12, 222, 533, 258] DIFFERENT
+   appearance: ok
+13:54  up 4 days, 21:10, 1 user, load averages: 18.59 12.01 11.83
+
+"When scrolling" at 1024 (this run says 800 x 600, but the window still was 1024 wide):
+## M-280 find, scroll bars WhenScrolling [13:57:18]
+   WhenScrolling
+   appearance: ok
+   window • main | @ find-long.txt
+   light, 800 x 600           ?              mark [212, 132, 326, 151] selection [213, 132, 326, 150] SAME
+   800 x 600, wrapped         ?              mark [244, 346, 398, 363] selection [245, 344, 397, 362] DIFFERENT
+   appearance: ok
+   dark, 800 x 600            ?              mark [244, 344, 398, 363] selection [245, 344, 398, 362] SAME
+   appearance: ok
+"When scrolling" at 800 x 600:
+## M-280 find, scroll bars WhenScrolling, 800 x 600 [14:01:28]
+   light, one line            10 of 400 ^    mark [212, 150, 326, 169] selection [213, 150, 326, 168] SAME
+   light, over a line's end   58 of 240 ^    mark [11, 202, 545, 237] selection [12, 200, 545, 236] DIFFERENT
+   appearance: ok
+   dark, one line             10 of 400 ^    mark [212, 150, 326, 169] selection [213, 150, 326, 168] SAME
+   appearance: ok
+## the width changes while Find is open [14:02:29]
+## cmd+F in a terminal afterwards [14:02:49]
+   < > | Search | $ marked.sh X / $ | marked.sh
+Code | File | Edit | Selection | View | Go | Run | Terminal | Window | Help | E з] | Pa 8 | Wed Dec 30 8:03 PM
+< > | Search | •
+= notes.txt | = plain.command | $ marked.sh X | ...
+Users > admin > p31 > ed-q > | $ | marked.sh
+The editor could not be opened because the file was not found.
+Create File
+30
+not found 'find-lon'
+(What this run did after its first drag went to another app's window; it is done again below.)
+A match that goes over a line's end says DIFFERENT each time: macOS draws its selection to the end of the line, the mark ends with the letters. Looked at enlarged: exact on both lines.
+Keys (a wrong click of the script closed Find before this run, so the next cmd+A and typing replaced the text; cmd+Z brought all 41,704 bytes back):
+## M-280 find: keys [13:59:57]
+   after my wrong click: c6246b find-long.txt |  | 7 bytes | e2bffc80b5f56655
+   cmd+Z: c6246b find-long.txt |  | 41704 bytes | fd938c0419bb9162 IA | JII | UUL
+   cmd+F                              row 1 alpha beta gamma, find me in row 1 | Find... | Aa X / row 2 alpha beta gamma, find me in row 2
+   find me                            1 of 400 ^ v
+   cmd+G                              2 of 400 ^ v
+   cmd+G                              3 of 400 ^ v
+   shift+cmd+G                        2 of 400 ^ v
+   Return                             3 of 400 ^ v
+   shift+Return                       2 of 400 ^
+   shift+Return twice (round)         400 of 400 ^ v
+   ROW 3                              row 1 alpha beta gamma, find me in row 1 | ROW 3 | 1of 222 ^ v | Aa X / row 2 alpha beta gamma, find me in row 2
+   Aa on                              0 of 0
+   row 3 a                            row 1 alpha beta gamma, find me in row 1 | row 3 al | 1of1^ v | Aa / row 2 alpha beta gamma, find me in row 2
+   Aa off                             row 1 alpha beta gamma, find me in row 1 | row 3 al | 1of1^ v | Aa / row 2 alpha beta gamma, find me in row 2
+   not there                          0 of 0
+   row 12 a                           row 1 alpha beta gamma, find me in row 1 | row 12 al | 1of1^ v | Aa / row 2 alpha beta gamma, find me in row 2
+   Esc: bar None
+   X typed over the selected match: []  Edited | Save
+   cmd+Z: (nothing) | Save c6246b find-long.txt |  | 41704 bytes | fd938c0419bb9162
+## find while the window changes its width [14:00:39]
+## cmd+F in a terminal afterwards [14:00:52]
+   • main | @ find-long.txt | + | Save / New Session | IIaS | LU WLap aL LIIe | cuye vl a / n | Working Directory | ne that has to wrap at the edge / er line that has to wrap at the
+   back in the editor: find bar narrow window because it has so many words in it, a longer l
+(The width didn't change in that run. Done again with one long drag over 800, 870, 940, 1000 and 840 points: the text wraps anew and the mark is on the words at every width.)
+## the width changes while Find is open, one long drag [14:04:44]
+## cmd+F in a terminal afterwards [14:05:02]
+   • main | • find-long.txt | shell 1 | + | (-)) Share | guest ~ / find mel | 1of 2 ^ v Aa * [ab] x / find me / guest ~ % U
+   back in the editor: 7e31d2 find-long.txt |  | 41704 bytes | fd938c0419bb9162
+
+== substitutions: PASS
+Switched on for the guest and for Portty: smart quotes, dashes, double-space full stop, capitals, spelling, text replacement ("omw"). TextEdit first, to see that they are really on.
+## M-280 substitutions: control in TextEdit [14:07:54]
+# config “main” — don’t touch
+Title = “it’s a ‘test’”
+Range = 1–5 — and 6…7
+Path = ‘C:\\x’. # two spaces.  Here. Now
+On my way! = true
+Teh = recieve
+Yes: no.  Maybe
+## the same in Portty's editor [14:08:22]
+   copy: d96653 typed.conf |  | 163 bytes | 0bace50aae58ff4e
+   ~/p31/text/typed.conf on server | Saved on the server at 8:08 PM | Save
+   typed:   163 bytes 0bace50aae58ff4e
+   server:  0bace50aae58ff4e 163 bytes -rw-r--r-- user:staff inode 628146
+# config "main" -- don't touch
+title = "it's a 'test'"
+range = 1--5 --- and 6...7
+path = 'C:\\x'  # two spaces.  here  now
+omw = true
+teh = recieve
+yes: no.  maybe
+   Edit menu: Undo | 96 Z / Redo | £ 86 Z / Cut | 96 X / Copy | 8 C / Paste | 96 V / Paste and Match Style | TD96V / Delete / Select All | 96 A / Speech | > / • AutoFill | > / 9 Start Dictation... / © Emoji & Symbols
+Afterwards all settings were put back and compared with what was saved before: the same.
+
+== read-only: as specified
+## M-280 read-only [14:09:51]
+   root.conf:  shell 1 | • main | Z root.conf | + | ~/p31/rights/root.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only. / root file
+     after typing and cmd+S: ~/p31/rights/root.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only. / root file | folders in edits before and now 0 0 | 2555f1bdecf31cb7 10 bytes -rw-r--r-- root:wheel inode 612125
+     copied from it: root file
+   ro.conf:  shell 1 | • main | C root.conf | @ ro.conf | + | ~/p31/rights/ro.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only. / ro file
+     after typing and cmd+S: ~/p31/rights/ro.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only. / ro file | folders in edits before and now 0 0 | 76e1235ac8fdd629 8 bytes -r--r--r-- user:staff inode 612128
+     copied from it: ro file
+O.0.1 / Permissions for "ro.conf" / Read | Write | Execute / Na | Owner / Group / Everyone / Number | 444 / Cancel | Change Permissions / ›nf / other.conf / own.conf / pipe / • ro.conf / root.conf / sgid.cont / sticky.cont / suid.conf / O text-link
+   number now: 12/30/26, 6:41 PM
+   76e1235ac8fdd629 8 bytes -rw-r--r-- user:staff inode 612128
+   opened again: ~/p31/rights/ro.conf on server | Save / ro file
+   ~/p31/rights/ro.conf on server | Saved on the server at 8:11 PM | Save | 77f268bd017aa317 12 bytes -rw-r--r-- user:staff inode 628342
+
+== killed: as specified
+## M-280 killed: one second after the last key [14:11:08]
+   killed
+gone
+ro file
+moreone
+typed before the kill
+   server: 2c8b08da5ce60398 4 bytes -rw-r--r-- user:staff inode 612330
+   copy: a1611b crash.txt |  | 25 bytes | 827b13e1a05fa261
+   after the start: 1 "crash.txt" has an edit that isn't on the server. | Show... X / guest ~ % echo find me / find me / guest ~ %
+   copy: a1611b crash.txt |  | 25 bytes | 827b13e1a05fa261 SAME
+## killed in the middle of 20 seconds of typing [14:11:30]
+folder text doesn't open
+(The start banner had moved the list down, so the second half was done again:)
+## killed in the middle of 20 seconds of typing [14:12:11]
+   typed to 83 in 22 s; kept up to 75; missing: the last 0.0 to 2.2 s before the kill; whole up to there: True
+   1 062 063 064 065 066 067 068 069 070 071 072 073 074 075 07
+The three digits and the space are four keys, about 15 keys a second. At most 2.2 s of 5 were missing.
+
+== saving, by the way
+   0: before 'Edited', then [(0.5, 'Uploading...'), (2.8, 'Saved on the server at 8:20 PM')]; file Dec 30 20:20:33 2026
+   1: before 'Edited', then [(0.5, 'Uploading...'), (1.4, 'Edited'), (1.9, 'Saved on the server at 8:20 PM')]; file Dec 30 20:20:39 2026
+   2: before 'Edited', then [(0.5, 'Uploading...'), (2.6, 'Saved on the server at 8:20 PM')]; file Dec 30 20:20:44 2026
+   3: before 'Edited', then [(0.4, 'Uploading...'), (1.4, 'Saved on the server at 8:20 PM')]; file Dec 30 20:20:49 2026
+   4: before 'Edited', then [(0.4, 'Uploading...'), (1.4, 'Saved on the server at 8:20 PM')]; file Dec 30 20:20:53 2026
+20:20  up 7 mins, 1 user, load averages: 5.26 4.13 2.04
+Wed Dec 30 20:20:55 UTC 2026
+"Edited" for a moment between "Uploading..." and "Saved" (once in five): Go says that the upload is done a moment before its answer to the save arrives.
+
+== big-text: NOT DECIDED, still PENDING
+This Mac was busy with other work (a load of 14 to 28 on 8 cores), so no time from today counts. The same sum took 584 ms in the guest at best and up to 1,375 ms.
+Seen through the screen connection, which itself adds about 50 ms to each key; so beside the time stands the page process's own CPU for a key.
+## M-280 big-text: find-long.txt, 90 keys at 8 a second each [13:26:39]
+   ~/p31/text/find-long.txt on server | Edited | Save load { 2.03 5.85 4.39 }
+   at the start                                 90 keys: median 58, 95% 73, most 90 ms
+      page process: 10 ms of CPU for each key
+   in the middle                                90 keys: median 59, 95% 106, most 175 ms
+      page process: 12 ms of CPU for each key
+   near the end                                 90 keys: median 51, 95% 126, most 259 ms
+      page process: 11 ms of CPU for each key
+## M-280 big-text: big.txt, 90 keys at 8 a second each [13:27:49]
+   ~/p31/text/big.txt on server | Save load { 2.08 5.06 4.20 }
+   at the start                                 90 keys: median 158, 95% 685, most 1580 ms
+      page process: 143 ms of CPU for each key
+   in the middle                                30 keys: median 135, 95% 284, most 297 ms, 60 keys not seen
+      page process: 220 ms of CPU for each key
+   near the end                                 90 keys: median 84, 95% 121, most 216 ms
+      page process: 52 ms of CPU for each key
+
+Later, busier: the small file alone already takes four times the CPU of before.
+   small file, middle                           48 keys: median 152, 95% 357, most 925 ms
+      page process 41 ms of CPU a key; before: sum in the guest 1346 ms, this Mac's load 21.7; after: sum in the guest 993 ms, this Mac's load 28.1
+      taken back: uS 111 141
+"60 keys not seen": the script looked at the wrong line after a Return.
+Where the time goes (a sample of the page process while typing at the start of 500,000 bytes): 35% laying out all lines, 18% what WebKit does after each typed step, 12% styles; the only part without a WebKit name,
+which the page's own scripts would be, has 3.8%. In 31-01 a key at the start of 512 KB took 22 ms. So a calm Mac has to show whether 143 ms of CPU a key was the load alone. If it isn't, that is a finding (bound: median 50 ms, no key over 200).
+
+== beeps
+The guest's sound went to this Mac's speakers until 14:13:08. Since then it runs with --no-audio, and on.sh doesn't start it without.
+Which keys make macOS's sound, by the guest's audio power assertion after each step (a rough sign: it missed the one beep that was made on purpose in Terminal):
+## which key beeps: the suspects, 3 s of listening each [14:26:41]
+   cmd+S, nothing to save, 3 times                  silent
+   cmd+Z, nothing left, 5 times                     silent
+   letters, taken back                              silent
+   cmd+S, nothing to save, 3 times                  silent
+   cmd+Z, nothing left, 5 times                     silent
+   letters, taken back                              silent
+   after the Edit menu: cmd+Z                       silent
+   5 letters in a read-only file                    SOUND    pid 393(coreaudiod): [0x000003660001820d] 00:00:00 PreventUserIdleSystemSleep named: "com.apple.audio.AVIODevice.context.preventuseridles
+   nothing                                          silent
+   5 letters in a read-only file                    SOUND    pid 393(coreaudiod): [0x0000036e0001820d] 00:00:00 PreventUserIdleSystemSleep named: "com.apple.audio.AVIODevice.context.preventuseridles
+   nothing                                          silent
+   Backspace in a read-only file, 3 times           silent
+   cmd+S in a read-only file                        silent
+Letters typed into a read-only file: macOS's usual refusal, two times of two. Letters, cmd+S and cmd+Z with nothing to do, and Find in an editable file were silent there; one step with Find sounded once in an
+earlier run and not again. No defect of Portty was found. The check typed into read-only files only a few times, so this doesn't explain a constant noise; other keys of the script went to windows of other apps
+or to closed dialogs meanwhile, which may beep too. Not known for certain.
+
+guest on 13:16:03, off 14:13:08; on 14:14:55 (without sound), off 14:32:44.

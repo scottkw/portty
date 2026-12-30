@@ -39,10 +39,10 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=lying-server item=M-279 result=PENDING evidence=- note=
 - check=hostile-in-app item=M-279 result=PENDING evidence=- note=
 - check=hostile-in-vscode item=M-279 result=PENDING evidence=- note=
-- check=big-text item=M-280 result=PENDING evidence=- note=
-- check=undo-tabs item=M-280 result=PENDING evidence=- note=
-- check=find item=M-280 result=PENDING evidence=- note=
-- check=substitutions item=M-280 result=PENDING evidence=- note=
+- check=big-text item=M-280 result=PENDING evidence=evidence/vm-editor.log note=measured on a Mac too busy with other work to decide: 500,000 bytes at the start 143 ms of CPU a key and a median of 158 ms (small file 10 and 58), in 31-01 22 ms. Measure again when this Mac is calm; if it stays, a finding. Pasting, select all and over 1 MB not done yet
+- check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
+- check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
+- check=substitutions item=M-280 result=PASS evidence=evidence/vm-editor.log note=163 bytes typed, the same 163 on the server; TextEdit changed the same keys in seven ways. The guest's settings are back
 - check=look-light item=M-285 result=PENDING evidence=- note=
 - check=look-dark item=M-285 result=PENDING evidence=- note=
 - check=voiceover item=M-285 result=PENDING evidence=- note=
@@ -82,12 +82,12 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-Go on with the first PENDING line. Versions 2.9.19 and 2.9.20 (81b12238) are used up; 2.9.19 is installed in portty-test. Helpers, servers and files: 31-09-NOTES.md and evidence/vm-setup.log.
+Go on with the first PENDING line. Versions 2.9.19 and 2.9.20 (81b12238) are used up; 2.9.19 is installed in portty-test. Helpers, servers and files: 31-09-NOTES.md and evidence/vm-setup.log. big-text needs a calm Mac: look at `uptime` first, and at the sum that 31-09-NOTES.md names. Of M-280, read-only and killed are done.
 
 ## Unproven
 
 - Macs older than macOS 27.3, and typing speed on a real Mac: the limit for text was measured in the VM, which draws more slowly than a Mac. A Mac may hold more.
-- WebP pictures: none was tried. The pixel limit is taken over from the other kinds.
+- WebP pictures: only one of 5 by 3 pixels was tried (31-09). The pixel limit is taken over from the other kinds.
 - SVGs that multiply by other means than `use`.
 - Mac editors other than TextEdit, VS Code and vim; files left open for hours.
 - Terminal apps other than Terminal. None was installed in the guest.

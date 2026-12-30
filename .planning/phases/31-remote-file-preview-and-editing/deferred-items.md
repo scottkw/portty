@@ -7,3 +7,6 @@
 - **31-08:** MarkdownPreview.test.tsx, "autoFocus focuses the article once rendered", failed once in a full run beside the Go tests. Its `render` waits until the article is there, but the focus comes in an effect after that. Fix: wait for the focus in the test.
 
 - **31-09:** after ⌘T, or **Create Session**, the new terminal has no keyboard until it is clicked: what is typed goes nowhere. Seen in portty-test in 2.9.19, 2.9.18 and the released 2.1.0, with keys sent over the guest's screen connection. Not from this phase; whether a real keyboard shows it too is not known.
+
+- **31-09:** after **Quit GUI Only** Portty's window is hidden, and `open -a Portty` didn't bring it back in portty-test (waited two minutes, twice); after a SIGTERM and a new start it was there. Not checked in an older version, and not with a click in Finder or in the menu bar.
+- **31-09:** between **Uploading…** and **Saved on the server at …** the bar can say **Edited** for a moment (once in five saves).
