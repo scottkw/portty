@@ -416,7 +416,7 @@ func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
 // EditCounts is what the questions before an end say of edits.
 type EditCounts struct {
 	Unsent  int      `json:"unsent"`  // files whose edits aren't on their server, and are kept on this Mac
-	InApps  int      `json:"inApps"`  // files that are open in Mac apps
+	InApps  int      `json:"inApps"`  // files that are open in Mac apps, also those of Unsent
 	App     string   `json:"app"`     // the app, when it is one
 	Writing []string `json:"writing"` // the files that are being written into right now, as shown
 	Cut     []string `json:"cut"`     // the others that may be cut short on their server
@@ -444,12 +444,21 @@ func (t *Tabs) CountEdits(tab, conn string, unkept map[string]string) EditCounts
 // countEdits is CountEdits; t.edits.mu is held.
 func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCounts {
 	c := EditCounts{Writing: []string{}, Cut: []string{}}
-	files, unkept := map[string]bool{}, maps.Clone(unkept)
+	files, inApps, unkept := map[string]bool{}, map[string]bool{}, maps.Clone(unkept)
 	for _, e := range t.edits.all {
 		why, lost := unkept[e.page.ID]
 		delete(unkept, e.page.ID)
 		if of != nil && e.tab != of || conn != "" && e.page.Conn != conn {
 			continue
+		}
+		file := cmp.Or(e.page.Key, e.page.ID)
+		if e.page.App != "" && e.page.Tab != "" && e.page.State != EditOpening {
+			if len(inApps) == 0 {
+				c.App = e.page.App
+			} else if c.App != e.page.App {
+				c.App = ""
+			}
+			inApps[file] = true
 		}
 		switch {
 		case lost, e.page.Unsafe != "":
@@ -458,7 +467,7 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 		case e.page.State == EditOpen && !e.ahead, e.page.State == EditOpening:
 			continue
 		default:
-			files[cmp.Or(e.page.Key, e.page.ID)] = true // one file can have several
+			files[file] = true // one file can have several
 		}
 		if e.writing {
 			c.Writing = append(c.Writing, e.page.Name)
@@ -466,7 +475,7 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 			c.Cut = append(c.Cut, e.page.Name)
 		}
 	}
-	c.Unsent = len(files)
+	c.Unsent, c.InApps = len(files), len(inApps)
 	for _, why := range unkept { // text of an edit that isn't there any more
 		c.Unsafe++
 		c.Reason = cmp.Or(c.Reason, why)
@@ -475,4 +484,4 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 }
 
 // any reports whether there is something to say.
-func (c EditCounts) any() bool { return c.Unsent > 0 || c.Unsafe > 0 }
+func (c EditCounts) any() bool { return c.Unsent+c.Unsafe+c.InApps > 0 }

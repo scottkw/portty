@@ -520,3 +520,112 @@ func TestSFTP_AppNeverFromThePage(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A failure or a question of a file in a Mac app, while Portty isn't in front: a notification that names the file and
+// nothing else, and that can only show Portty.
+func TestEditNotice(t *testing.T) {
+	const name = "a\u202e\nb.conf" // as Phase 30 shows it
+	app, _ := sftpApp(t)
+	var mu sync.Mutex
+	var sent, events []string
+	var front atomic.Bool
+	shown := 0
+	app.appActiveFunc = front.Load
+	app.showWindowFunc = func() { mu.Lock(); defer mu.Unlock(); shown++ }
+	app.emitEventFunc = func(name string, _ any) { mu.Lock(); defer mu.Unlock(); events = append(events, name) }
+	app.sendNotificationFunc = func(id, title, body string) {
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, id+"|"+title+"|"+body)
+	}
+	tab, dir, _, _ := editing(t, app)
+	file := filepath.Join(dir, name)
+	if err := os.WriteFile(file, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	macDefault(t, inventedApp(t, t.TempDir(), "Macs", "com.example.macs", kinds("Editor", "public.text")))
+	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: dir}).Folder
+	o := app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID, "app")
+	if o.Edit == nil {
+		t.Fatalf("%+v", o)
+	}
+	id := o.Edit.ID
+	saves := func(text, state string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(editsDir(), id, "copy", name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		size := int64(len(text)) // each is longer than the last
+		editIs(t, app, id, "never "+state, func(e sftptab.Edit) bool { return e.Size == size && e.State == state })
+	}
+	hears := func(when, want string) {
+		t.Helper()
+		testutil.WaitFor(t, 10*time.Second, func() bool { mu.Lock(); defer mu.Unlock(); return len(sent) > 0 }, "%s: nothing was sent", when)
+		time.Sleep(50 * time.Millisecond) // for one too many
+		mu.Lock()
+		defer mu.Unlock()
+		if len(sent) != 1 || sent[0] != "portty.edit."+id+"|"+want {
+			t.Errorf("%s: %q", when, sent)
+		}
+		for _, private := range []string{dir, "box", "permission", editsDir()} {
+			if strings.Contains(strings.Join(sent, ""), private) {
+				t.Errorf("%s: it says %q", when, private)
+			}
+		}
+		sent = nil
+	}
+	nothing := func(when string) {
+		t.Helper()
+		time.Sleep(50 * time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		if len(sent) != 0 {
+			t.Errorf("%s: %q", when, sent)
+		}
+	}
+	shownName := o.Edit.Name
+	if strings.ContainsAny(shownName, "\u202e\n") {
+		t.Fatalf("%q", shownName)
+	}
+	failed := "“" + shownName + "” wasn't uploaded|Your edit is kept on this Mac. Open Portty to upload it again."
+	saves("two, longer\n", sftptab.EditOpen)
+	nothing("a success")
+	if err := os.Chmod(file, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	saves("three, longer\n", sftptab.EditFailed)
+	hears("a failure", failed)
+	saves("four, longer still\n", sftptab.EditFailed)
+	hears("the next one", failed)
+	front.Store(true)
+	saves("five, longer than that\n", sftptab.EditFailed)
+	nothing("in front")
+	front.Store(false)
+	if err := os.Chmod(file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saves("six, the longest one of all\n", sftptab.EditWaiting)
+	hears("a question", "“"+shownName+"” needs an answer|It isn't uploaded yet. Open Portty to answer.")
+
+	mu.Lock()
+	events = nil
+	mu.Unlock()
+	before := app.SFTPEdits()
+	app.handleNotificationClick("portty.edit." + id)
+	mu.Lock()
+	if shown != 1 || len(events) != 0 {
+		t.Errorf("shown %d times, events %q", shown, events)
+	}
+	mu.Unlock()
+	if now := app.SFTPEdits(); !reflect.DeepEqual(now, before) {
+		t.Errorf("before %+v, after %+v", before, now)
+	}
+	if b, err := os.ReadFile(file); err != nil || string(b) != "theirs\n" {
+		t.Errorf("%q, %v", b, err)
+	}
+	app.AnswerSFTPEdit(id, before[0].Question.ID, "cancel")
+	nothing("Cancel")
+}

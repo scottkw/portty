@@ -830,11 +830,15 @@ function App(): React.ReactElement {
   const countEdits = useCallback(async (sftp: string, conn: string): Promise<CountedEdits> => {
     const unkept = await keepTexts(({ edit }) => (!sftp || edit!.first.tab === sftp) && (!conn || edit!.first.conn === conn))
     const lost = Object.values(unkept)
-    const counts = await within<SFTPEditCounts | null>(500, SFTPEditCounts(sftp, conn, unkept), null) ?? { // Go hangs: what the page knows has to do
-      unsent: fileCount(editsRef.current.filter((e) => e.state !== 'open' && e.state !== 'opening' && !(e.id in unkept) && (!sftp || e.tab === sftp) && (!conn || e.conn === conn))),
-      unsafe: lost.length, reason: lost[0] ?? '', writing: [], cut: [], inApps: 0, app: '',
+    const counts = await within<SFTPEditCounts | null>(500, SFTPEditCounts(sftp, conn, unkept), null)
+    if (counts) return { ...counts, unkept }
+    // Go hangs: what the page knows has to do.
+    const all = editsRef.current.filter((e) => e.state !== 'opening' && (!sftp || e.tab === sftp) && (!conn || e.conn === conn))
+    const inApps = all.filter((e) => e.app && e.tab)
+    return {
+      unsent: fileCount(all.filter((e) => e.state !== 'open' && !(e.id in unkept))), unsafe: lost.length, reason: lost[0] ?? '', writing: [], cut: [],
+      inApps: fileCount(inApps), app: inApps.every((e) => e.app === inApps[0].app) ? inApps[0]?.app ?? '' : '', unkept,
     }
-    return { ...counts, unkept }
   }, [keepTexts])
 
   const dropEditor = useCallback((tab: Tab, kept: boolean) => {

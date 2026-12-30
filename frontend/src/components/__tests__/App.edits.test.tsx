@@ -370,6 +370,10 @@ describe('App: what ends while edits are not on their server', () => {
     ['transfers too', { unsent: 2 }, 3, ["3 transfers aren't finished. Closing the tab cancels them. Files already copied stay.", TWO], 'Cancel Transfers and Close'],
     ['written into', { unsent: 2, writing: ['a.conf'] }, 0, [TWO, 'Portty is writing into “a.conf” right now. If you go on, that file stays cut short until you upload again.'], 'Close Tab'],
     ['not kept', { unsafe: 1, reason: 'the disk is full' }, 0, ["1 edit can't be kept on this Mac: the disk is full. It is lost if you go on."], 'Close Tab'],
+    ['open in an app', { inApps: 1, app: 'Nova' }, 0, ['1 file is open in Nova. After closing, later saves there stay on this Mac.'], 'Close Tab'],
+    ['several in it', { inApps: 1200, app: 'Nova' }, 0, ['1,200 files are open in Nova. After closing, later saves there stay on this Mac.'], 'Close Tab'],
+    ['open in several apps, and not uploaded', { inApps: 2, unsent: 2 }, 0, ['2 files are open in other apps. After closing, later saves there stay on this Mac.', TWO], 'Close Tab'],
+    ['open in an app, and transfers', { inApps: 2, app: 'Nova' }, 1, ["1 transfer isn't finished. Closing the tab cancels it. Files already copied stay.", '2 files are open in Nova. After closing, later saves there stay on this Mac.'], 'Cancel Transfers and Close'],
     ['kept and not', { unsent: 2, unsafe: 2, reason: 'the disk is full', cut: ['a.conf'] }, 0, [TWO, "2 edits can't be kept on this Mac: the disk is full. They are lost if you go on.", '“a.conf”: The file on the server may be cut short.'], 'Close Tab'],
   ] as const)('closing the SFTP tab says what becomes of them: %s', async (_name, c, unfinished, lines, button) => {
     await typing({ counts: counts(c as Partial<SFTPEditCounts>), unfinished })
@@ -447,6 +451,30 @@ describe('App: what ends while edits are not on their server', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('a question names the files in Mac apps also when Go hangs', async () => {
+    const calls = await typing({ counts: null }, { SFTPEditCounts: () => new Promise(() => {}) })
+    const inApp = { tab: 'sftp-1', app: 'Nova' }
+    await edits({ ...inApp, state: 'open' }, { ...inApp, id: 'e2', key: 'k2', state: 'failed', reason: 'x' }, { ...inApp, id: 'e3', key: 'k3', state: 'opening' }, { id: 'e4', key: 'k4', app: 'Zed' })
+    await closeShop()
+    await act(async () => { await new Promise((r) => setTimeout(r, 600)) })
+    expect(says()).toEqual(['Close “shop”?', '2 files are open in Nova. After closing, later saves there stay on this Mac.',
+      "1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it later.", '|', 'Keep Open', 'Close Tab'])
+    await press('Close Tab')
+    expect(of(calls, 'StopSFTPEdit', 'DiscardSFTPEdit', 'CloseSFTPTab')).toEqual([['CloseSFTPTab', 'sftp-1']]) // Go ends the watching with the tab, and keeps the copies
+  })
+
+  it('quitting names the files in Mac apps, and Quit GUI Only ends nothing', async () => {
+    const calls = await typing({ counts: counts({ inApps: 2, app: 'Nova', unsent: 1 }) })
+    await fire('app:quit-requested')
+    expect(Array.from(dialog()!.querySelectorAll('.dialog__body > p'), (p) => p.textContent)).toEqual([
+      "1 file has an edit that isn't on the server. Quit Everything keeps it on this Mac for later.",
+      '2 files are open in other apps. After Quit Everything, later saves there stay on this Mac.',
+    ])
+    calls.length = 0
+    await press('Quit GUI Only')
+    expect(calls).toEqual([['QuitGUIOnly']])
+  })
+
   it('keeps every text when Go asks for that before an update, and says so', async () => {
     const calls = await typing({ counts: counts() })
     await fire('edits:keep', 7)
@@ -460,6 +488,7 @@ describe('App: what ends while edits are not on their server', () => {
     ['one', { unsent: 1 }, ["1 edit for this server isn't uploaded. It stays on this Mac, but Portty can't upload it any more."]],
     ['several', { unsent: 2, cut: ['a.conf'], writing: ['b.conf'] }, ["2 edits for this server aren't uploaded. They stay on this Mac, but Portty can't upload them any more."]],
     ['a full disk', { unsafe: 1, reason: 'the disk is full' }, ["1 edit can't be kept on this Mac: the disk is full."]],
+    ['open in an app, which goes on', { inApps: 1, app: 'Nova' }, []],
     ['none', {}, []],
   ] as const)('deleting the connection says what becomes of them, and keeps the editors: %s', async (_name, c, lines) => {
     const calls = await typing({ counts: counts(c as unknown as Partial<SFTPEditCounts>) }, { DeleteConnection: () => '' })

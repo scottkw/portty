@@ -398,6 +398,7 @@ func (t *Tab) mayWatch(e, next *edit) (o Opened, ok bool) {
 	next.page.Tab, next.page.Conn, next.page.Saved = t.ID, t.key, e.page.Saved
 	if next.turn(EditOpen, ""); !next.onServer() {
 		next.turn(EditFailed, cmp.Or(e.page.Reason, "you haven't uploaded it yet"))
+		next.news = false
 	}
 	tabs.tell()
 	tabs.watchCopies()

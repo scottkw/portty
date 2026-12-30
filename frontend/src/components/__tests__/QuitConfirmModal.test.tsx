@@ -155,6 +155,9 @@ describe('QuitConfirmModal behaviour (Portty 02-09, LOOK-01)', () => {
     const EDITS = "1,200 files have edits that aren't on the server. Quit Everything keeps them on this Mac for later."
     expect(body([], 0, none)).toEqual(body([]))
     expect(body([], 0, { ...none, unsent: 1200 })).toEqual([EDITS])
+    // Portty 31-08: and to files that are open in a Mac app.
+    expect(body([], 0, { ...none, inApps: 1, app: 'Nova' })).toEqual(['1 file is open in another app. After Quit Everything, later saves there stay on this Mac.'])
+    expect(body([], 0, { ...none, inApps: 1200, unsent: 1200 })).toEqual([EDITS, '1,200 files are open in other apps. After Quit Everything, later saves there stay on this Mac.'])
     expect(body([{ id: 'a', name: 'zsh' }], 1, { ...none, unsent: 1200, unsafe: 2, reason: 'the disk is full' }))
       .toEqual(['You have 1 active session running.', ONE, EDITS, "2 edits can't be kept on this Mac: the disk is full. They are lost if you go on."])
   })

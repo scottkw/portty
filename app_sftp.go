@@ -42,6 +42,7 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 		a.sftp.App = textApp
 		a.sftp.OpenIn = openIn
 		a.sftp.EmitEdits = func(all []sftptab.Edit) { a.emitEvent("edits:state", all) }
+		a.sftp.Notice = func(e sftptab.Edit) { go a.noticeEdit(e) } // it asks the main thread
 	})
 	return &a.sftp
 }

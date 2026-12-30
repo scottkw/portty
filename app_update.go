@@ -47,7 +47,7 @@ func (a *App) newUpdateService() *updater.Service {
 }
 
 // mayInstall lets an install of version begin, which ends every SFTP transfer and every editor: with
-// unfinished transfers, or edits that aren't on their server, only after the user says so. No answer,
+// unfinished transfers, edits that aren't on their server, or files open in other apps, only after the user says so. No answer,
 // or an alert that can't be shown, is a no.
 func (a *App) mayInstall(version string) bool {
 	a.keepEdits()
@@ -294,6 +294,10 @@ func (a *App) showWindow() {
 // brings Portty forward and asks the UI to show the update banner even if it was dismissed. It must
 // never start the update: the user presses the banner's button for that (CONTEXT decision 2026-11-22).
 func (a *App) handleNotificationClick(id string) {
+	if strings.HasPrefix(id, editNotificationID) {
+		a.showWindow() // and nothing more: the question, or the row, is there
+		return
+	}
 	switch id {
 	case desktopAdmitNotificationID, desktopJoinNotificationID, desktopLeaveNotificationID:
 		a.shareNotificationClicked() // a click only brings Portty forward; it never admits or denies

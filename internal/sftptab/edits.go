@@ -154,6 +154,7 @@ type edit struct {
 	app   MacApp // that has it; empty for an edit of an earlier run
 	copy  string // the name of its working copy; it never changes once there is one
 	stop  func() // ends its opening
+	news  bool   // it failed or has a question, and Notice hasn't heard of that
 	ahead bool   // the copy has something that isn't in content yet, as an end or a question found
 	odd   bool   // it failed because of the copy, which is no file now, or none that can be read
 
@@ -165,6 +166,7 @@ type edit struct {
 // turn puts e into a state, which ends its question. edits.mu is held.
 func (e *edit) turn(state, reason string) {
 	e.page.State, e.page.Reason, e.page.Question = state, reason, nil
+	e.news = state == EditFailed || state == EditWaiting
 }
 
 func hashOf(b []byte) string {
@@ -176,6 +178,12 @@ func hashOf(b []byte) string {
 func (t *Tabs) tell() {
 	if t.EmitEdits != nil {
 		t.EmitEdits(t.list())
+	}
+	for _, e := range t.edits.all {
+		if e.news && e.page.App != "" && e.tab != nil && t.Notice != nil { // without a tab the user has just closed it
+			t.Notice(e.page)
+		}
+		e.news = false
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1238,4 +1239,143 @@ func TestEditCounts(t *testing.T) { // it sets replaceFile
 	tabs.edits.mu.Unlock()
 	gone.Unsent = 4
 	count("two of one file", gone, same)
+}
+
+// Files that are open in Mac apps: of a tab, of a connection and of all, and with the app's name when it is one.
+func TestEditCounts_InApps(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	for _, name := range []string{"a", "b", "c", "here"} {
+		write(t, filepath.Join(dir, name), "one\n")
+	}
+	d := newAppDesk(t, dir)
+	first := d.Tab
+	count := func(when, tab, conn string, unsent, inApps int, app string) {
+		t.Helper()
+		want := EditCounts{Unsent: unsent, InApps: inApps, App: app, Writing: []string{}, Cut: []string{}}
+		if got := d.tabs.CountEdits(tab, conn, nil); !reflect.DeepEqual(got, want) || got.any() != (unsent+inApps > 0) {
+			t.Errorf("%s: %+v, want %+v", when, got, want)
+		}
+	}
+	openText(t, d.Tab, d.folder, "here") // Portty's own doesn't count
+	count("nothing", "", "", 0, 0, "")
+	starting, answer := make(chan bool), make(chan error)
+	d.open = func(string) error { starting <- true; return <-answer }
+	opened := make(chan Opened)
+	go func() { opened <- d.in(t, "a") }()
+	<-starting
+	count("not open yet", first.ID, "", 0, 0, "")
+	answer <- nil
+	a := (<-opened).Edit
+	d.open = nil
+	count("one", first.ID, "", 0, 1, "Editor")
+
+	d.sign(t, d.tabs, "id:c2", "me@one:22", dir)
+	d.inApp = func() (MacApp, Problem) {
+		return MacApp{Path: editor.Path, Bundle: "com.example.other", Name: "Other"}, Problem{}
+	}
+	b := d.in(t, "b").Edit
+	count("of the first tab", first.ID, "", 0, 1, "Editor")
+	count("of the second", d.ID, "", 0, 1, "Other")
+	count("of its connection", "", "id:c2", 0, 1, "Other")
+	count("of two apps", "", "", 0, 2, "")
+	d.in(t, "c")
+	count("of three files in two apps", "", "", 0, 3, "")
+	count("two in one", d.ID, "", 0, 2, "Other")
+
+	must(t, os.Chmod(filepath.Join(dir, "b"), 0o400))
+	write(t, filepath.Join(d.tabs.EditsDir, b.ID, "copy", "b"), "mine\n")
+	d.look(t, 2)
+	idle(t, d.tabs, b.ID)
+	count("not uploaded too", d.ID, "", 1, 2, "Other")
+	d.tabs.StopEdit(b.ID)
+	count("no longer watched", d.ID, "", 0, 1, "Other")
+	count("but not lost", "", "", 1, 2, "")
+	d.tabs.Close(d.ID)
+	d.tabs.Close(first.ID)
+	count("closed", "", "", 1, 0, "")
+	if text := content(t, filepath.Join(d.tabs.EditsDir, a.ID, "copy", "a")); text != "one\n" {
+		t.Errorf("%q", text)
+	}
+}
+
+// Each failure and each question of a file in a Mac app is told once, after the page has it.
+func TestNotice_Once(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	var mu sync.Mutex
+	var told []string
+	var page []string
+	w.tabs.edits.mu.Lock()
+	w.tabs.EmitEdits = func(all []Edit) {
+		mu.Lock()
+		defer mu.Unlock()
+		page = nil
+		for _, e := range all {
+			page = append(page, e.ID+e.State)
+		}
+	}
+	w.tabs.Notice = func(e Edit) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !slices.Contains(page, e.ID+e.State) {
+			t.Errorf("before the page: %+v", e)
+		}
+		told = append(told, e.Name+" "+e.State)
+	}
+	w.tabs.edits.mu.Unlock()
+	hears := func(when string, want ...string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if !slices.Equal(told, want) {
+			t.Errorf("%s: %q, want %q", when, told, want)
+		}
+		told = nil
+	}
+	saves := func(text string) Edit {
+		t.Helper()
+		write(t, w.copy, text)
+		w.look(t, 2)
+		return idle(t, w.tabs, w.id)
+	}
+	saves("two\n")
+	hears("a success")
+	must(t, os.Chmod(w.target, 0o400))
+	saves("three\n")
+	w.look(t, 2)
+	w.tabs.edits.mu.Lock()
+	w.tabs.tell() // something else changed
+	w.tabs.edits.mu.Unlock()
+	hears("a failure", "a.conf failed")
+	saves("four\n")
+	hears("the next one", "a.conf failed")
+	must(t, os.Chmod(w.target, 0o600))
+	write(t, w.target, "theirs\n")
+	q := ofKind(t, saves("five\n"), "changed")
+	w.look(t, 2)
+	hears("a question", "a.conf waiting")
+	w.tabs.AnswerEdit(w.id, q.ID, "cancel")
+	if e := editOf(t, w.tabs, w.id); e.State != EditFailed {
+		t.Errorf("%+v", e)
+	}
+	hears("Cancel")
+	q = ofKind(t, saves("six\n"), "changed")
+	hears("the next question", "a.conf waiting")
+	w.tabs.AnswerEdit(w.id, q.ID, "overwrite")
+	w.saved(t, w.id, 0)
+	hears("its answer")
+
+	write(t, filepath.Join(filepath.Dir(w.target), "here"), "one\n") // Portty's own editor says it in its tab
+	w.folder = goServer(t, w.Tab, Where{Typed: filepath.Dir(w.target)})
+	here := openText(t, w.Tab, w.folder, "here").Edit.ID
+	must(t, os.Chmod(filepath.Join(filepath.Dir(w.target), "here"), 0o400))
+	if e := save(t, w.tabs, here, "mine\n"); e.State != EditFailed {
+		t.Errorf("%+v", e)
+	}
+	hears("Portty's editor")
+	write(t, w.copy, "seven\n")
+	w.tabs.Close(w.ID)
+	hears("a tab that closes")
 }

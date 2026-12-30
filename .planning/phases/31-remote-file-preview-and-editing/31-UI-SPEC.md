@@ -317,6 +317,8 @@ A failed upload or an open question would go unseen while the user looks at `{ap
 
 No path, server or reason in it. Nothing for successful uploads. A click only brings Portty to the front.
 
+Added while building (31-08): the next notification of the same file takes the place of the one before. None for a question that ended with Cancel, or for a tab that closes.
+
 ### Can't open: pane message, no other app is used instead
 
 | Case | Text | Button |
@@ -360,7 +362,7 @@ Refused, in `.settings-sheet__error`: **{app} can't edit text files. Choose a te
 
 **Remove Copies…:** `RegenerateKeyModal`, destructive. **Remove {n} unchanged copies?** · **Edits that aren't on the server stay. If a copy is still open in an app, close it there first, or later saves to it are lost.** · **Cancel** (focused), **Remove Copies** (**Removing…**). It covers only copies that aren't watched, and compares each once more right before removing it.
 
-Added while building (31-08): for one copy **1 unchanged copy of server files, {size}, is on this Mac.** and **Remove 1 unchanged copy?** · **Couldn't remove all copies: {reason}.** below the group, with what is left counted anew; one that changed in the meantime is no failure and is listed as an edit. An old copy that is missing isn't counted and isn't an edit: the app may be saving it. After **Open My Edit** the row of a copy says **Not uploaded: you haven't uploaded it yet**. **Upload** of an edit whose copy can't be read leaves its entry with **Portty can't read this copy: {reason}.**
+Added while building (31-08): for one copy **1 unchanged copy of server files, {size}, is on this Mac.** and **Remove 1 unchanged copy?** · **Couldn't remove all copies: {reason}.** below the group, with what is left counted anew; one that changed in the meantime is no failure and is listed as an edit. An old copy that is missing isn't counted and isn't an edit: the app may be saving it. One with another file beside it isn't counted and stays: **Save As** in an app offers that folder, so the file can be the user's own. After **Open My Edit** the row of a copy says **Not uploaded: you haven't uploaded it yet**. **Upload** of an edit whose copy can't be read leaves its entry with **Portty can't read this copy: {reason}.**
 
 ---
 
@@ -518,6 +520,7 @@ Added while building (31-06):
 - An edit is in one line only: the ones that can't be kept aren't in the line about kept ones. {reason} is **it took too long** when a text isn't on the disk after a second and a half; with the counting no question waits longer than two seconds.
 - Closing an SFTP tab counts its editors, and the rows it uploads or has a question or failure of. A row that is only kept loses nothing with the tab, so nobody asks for it. Quit and update count all edits.
 - Several files being written into have a line each. Such a file isn't also said to be cut short.
+- (31-08) For one file open in an app: **1 file is open in {app}. After closing, later saves there stay on this Mac.** Quit: **1 file is open in another app. After Quit Everything, later saves there stay on this Mac.** Update: **1 file is open in another app. After the restart, later saves there stay on this Mac.** On closing a tab that line comes before the one about edits, else after it. A file that is still opening isn't counted. Delete Connection says nothing about them: their tab stays.
 - Delete Connection leaves the editors open, so a text that can't be kept isn't lost by it: **1 edit can't be kept on this Mac: {reason}.** alone.
 - While an update is being installed a save says **Not uploaded: Portty is about to restart for an update.** If the install fails it goes up by itself.
 

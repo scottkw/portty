@@ -874,6 +874,7 @@ func TestNotificationClick_IgnoresOtherIDs(t *testing.T) {
 	h := newUpdateHarness(t)
 	h.app.handleNotificationClick("portty.quit-gui-only")
 	h.app.handleNotificationClick("")
+	h.app.handleNotificationClick("portty.edit")
 	if n := h.showCount(); n != 0 {
 		t.Errorf("shows = %d, want 0", n)
 	}
@@ -1069,11 +1070,69 @@ func TestEditLines(t *testing.T) {
 		"1 edit can't be kept on this Mac: the disk is full. It is lost if you go on.":                                       {Unsafe: 1, Reason: "the disk is full"},
 		"2 edits can't be kept on this Mac: the disk is full. They are lost if you go on.":                                   {Unsafe: 2, Reason: "the disk is full"},
 		"Portty is writing into “a” right now. If you go on, that file stays cut short until you upload again.":              {Writing: []string{"a"}},
+		"1 file is open in another app. After the restart, later saves there stay on this Mac.":                              {InApps: 1, App: "Nova"},
+		"4 files are open in other apps. After the restart, later saves there stay on this Mac.":                             {InApps: 4},
 	} {
 		if got := strings.Join(editLines(c), "|"); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}
+}
+
+// A file that is open in a Mac app is a reason to ask, by itself and beside edits and transfers.
+func TestUpdate_AppsAsk(t *testing.T) {
+	sftpApp(t)
+	h := newUpdateHarness(t)
+	t.Cleanup(h.app.closeSFTP)
+	h.app.appActiveFunc = func() bool { return true }
+	h.answers(func() {})
+	tab, dir, _, _ := editing(t, h.app, "a.conf")
+	macDefault(t, inventedApp(t, t.TempDir(), "Macs", "com.example.macs", kinds("Editor", "public.text")))
+	folder := h.app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: dir}).Folder
+	o := h.app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID, "app")
+	if o.Edit == nil {
+		t.Fatalf("%+v", o)
+	}
+	h.gh.set("9.9.9", 0)
+	if _, err := h.app.updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h.app.updates.Bundle = filepath.Join(t.TempDir(), "Portty.app")
+	installs := 0
+	h.app.updates.StartInstaller = func(updater.Job) error { installs++; return errors.New("no") }
+	asks := func(when, answer, want string) {
+		t.Helper()
+		if err := os.RemoveAll(h.app.updates.Dir); err != nil {
+			t.Fatal(err)
+		}
+		was := len(h.dialogList())
+		h.answer = answer
+		h.app.DownloadUpdate()
+		if d := h.dialogList()[was:]; len(d) != 1 || d[0] != "Install Portty 9.9.9 now?|"+want {
+			t.Errorf("%s: %q, want %q", when, d, want)
+		}
+	}
+	const (
+		open    = "1 file is open in another app. After the restart, later saves there stay on this Mac."
+		edit    = "1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it after the restart."
+		buttons = "|Not Now Install and Restart|Not Now|Not Now"
+	)
+	asks("alone", "Not Now", open+buttons)
+	if err := os.Chmod(filepath.Join(dir, "a.conf"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(editsDir(), o.Edit.ID, "copy", "a.conf"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	editIs(t, h.app, o.Edit.ID, "it didn't fail", inState(sftptab.EditFailed))
+	asks("with an edit", "Not Now", edit+"\n\n"+open+buttons)
+	if installs != 0 {
+		t.Errorf("%d installs", installs)
+	}
+	_, release := downloads(t, h.app, func() string { home, _ := sftpHome(); return home }(), 2)
+	defer release()
+	text, rest, _ := strings.Cut(strings.TrimPrefix(transfersAlert, "Install Portty 9.9.9 now?|"), "|")
+	asks("with transfers too", "Not Now", text+"\n\n"+edit+"\n\n"+open+"|"+rest)
 }
 
 // The page has up to a second of typing that nobody else has. It gets the time to put it on the disk, and no more.

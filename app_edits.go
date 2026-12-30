@@ -144,6 +144,23 @@ func (a *App) SFTPEditsKept(n int) {
 	}
 }
 
+// editNotificationID begins the identifier of a notification about an edit; the edit's ID follows, so that the next one
+// of the same file takes its place.
+const editNotificationID = "portty.edit."
+
+// noticeEdit says that a file in a Mac app wasn't uploaded, or needs an answer, when Portty isn't in front. It names
+// the file and nothing else: others may see the screen. A click only shows Portty (handleNotificationClick).
+func (a *App) noticeEdit(e sftptab.Edit) {
+	if a.appActiveAndVisible() {
+		return
+	}
+	title, body := "“"+e.Name+"” wasn't uploaded", "Your edit is kept on this Mac. Open Portty to upload it again."
+	if e.State == sftptab.EditWaiting {
+		title, body = "“"+e.Name+"” needs an answer", "It isn't uploaded yet. Open Portty to answer."
+	}
+	a.sendNotificationFunc(editNotificationID+e.ID, title, body)
+}
+
 // editLines is what an update's question says of edits. The page's own are in keptEdits.ts.
 func editLines(c sftptab.EditCounts) (lines []string) {
 	switch {
@@ -151,6 +168,12 @@ func editLines(c sftptab.EditCounts) (lines []string) {
 		lines = append(lines, "1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it after the restart.")
 	case c.Unsent > 1:
 		lines = append(lines, fmt.Sprintf("%d files have edits that aren't on the server. They're kept on this Mac, and you can upload them after the restart.", c.Unsent))
+	}
+	switch {
+	case c.InApps == 1:
+		lines = append(lines, "1 file is open in another app. After the restart, later saves there stay on this Mac.")
+	case c.InApps > 1:
+		lines = append(lines, fmt.Sprintf("%d files are open in other apps. After the restart, later saves there stay on this Mac.", c.InApps))
 	}
 	switch {
 	case c.Unsafe == 1:

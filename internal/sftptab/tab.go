@@ -99,6 +99,9 @@ type Tabs struct {
 	// change of one, with all of them; it must not call back.
 	EditsDir  string
 	EmitEdits func([]Edit)
+	// Notice is told once of each failure and each question of a file in a Mac app, right after EmitEdits: the user may
+	// be looking at that app. It must not call back, and must not take long.
+	Notice    func(Edit)
 	Downloads func() (string, error) // the user's Downloads folder; nil for none
 	// App is the Mac app for texts of servers, or why there is none: no_app or app_gone. OpenIn opens one file in it,
 	// and returns once macOS said how that went, which can take long.
