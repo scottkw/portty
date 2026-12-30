@@ -115,8 +115,8 @@ func (a *App) RemoveSFTPCopies() EditorApp {
 // ChooseSFTPEditorApp lets the user pick the app in macOS's own panel.
 func (a *App) ChooseSFTPEditorApp() EditorApp {
 	path, err := a.openFileDialogFunc(a.ctx, runtime.OpenDialogOptions{
+		// No filter: Wails makes a type of "*.app" that no app has, and the panel would grey them all out.
 		Title: "Choose an App", DefaultDirectory: "/Applications", ResolvesAliases: true,
-		Filters: []runtime.FileFilter{{DisplayName: "Apps", Pattern: "*.app"}},
 	})
 	if err != nil {
 		log.Printf("choose an app for server files: %v", err)

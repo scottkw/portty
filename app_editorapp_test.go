@@ -71,7 +71,7 @@ func macDefault(t *testing.T, path string) (opened *[][2]string) {
 // picks lets the file panel answer with path.
 func picks(t *testing.T, app *App, path string, err error) {
 	app.openFileDialogFunc = func(_ context.Context, o wailsruntime.OpenDialogOptions) (string, error) {
-		if o.DefaultDirectory != "/Applications" || len(o.Filters) != 1 || o.Filters[0].Pattern != "*.app" || o.TreatPackagesAsDirectories {
+		if o.DefaultDirectory != "/Applications" || len(o.Filters) != 0 || o.TreatPackagesAsDirectories {
 			t.Errorf("the panel: %+v", o)
 		}
 		return path, err
@@ -191,6 +191,8 @@ func TestEditorApp_Choose(t *testing.T) {
 	is("a viewer", app.ChooseSFTPEditorApp(), EditorApp{Name: "Macs", Error: "Viewer can't edit text files. Choose a text editor."})
 	picks(t, app, terminal, nil)
 	is("a terminal", app.ChooseSFTPEditorApp(), EditorApp{Name: "Macs", Error: "Terminal can't edit text files. Choose a text editor."})
+	picks(t, app, filepath.Join(viewer, "Contents", "Info.plist"), nil)
+	is("a file that is no app", app.ChooseSFTPEditorApp(), EditorApp{Name: "Macs", Error: "Info can't edit text files. Choose a text editor."})
 	if _, err := os.Stat(editorAppFile()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a refused app was stored: %v", err)
 	}

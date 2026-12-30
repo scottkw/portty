@@ -224,14 +224,11 @@ textarea {
 }
 /* What an editor or SFTP tab waits for or hasn't done ("not uploaded"): it stays whole while the name can still be cut. */
 .tab__state {
-  min-width: 0;
+  flex: none;
+  max-width: calc(100% - 46px); /* what is left beside the icon and a letter or two of the name */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.tab__name--stated {
-  flex-shrink: 1000;
-  min-width: 24px; /* a letter or two and the ellipsis */
 }
 /* A Desktop tab whose sound is on (23-08): 16 px, 8 px from the name and from the peer dot (4 px gap plus 4 px margin). */
 .tab__sound {
