@@ -3590,7 +3590,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   4. Try to delete the home folder, a folder that it is in, both through a link, and items in `/`.
   5. Change the permissions of one item and of several that differ, with boxes and with the number, on items with setuid, setgid and sticky, and on one that belongs to another user. Look with `ls -l` on the server.
   PASS when: on the Mac everything is in the Trash or where it was; Put Back works; only the links went and what they point to is whole, on both sides; the disk without a Trash says so and keeps the items; the number in the question is right, or it says that there may be more; after Cancel and the cut only what the row says is gone, and nothing goes on after Reconnect; the home folder and those above it are refused without a question; and only the touched bits differ in `ls -l`.
-  - _Last run:_ not run yet (30-09).
+  - _Last run:_ 2026-12-30 (30-09), signed 2.9.17 (delete, permissions) and 2.9.18 (Trash) in portty-test: PASS, after a fix: only the first of several items could be put back. The network disk was the guest's own over NFS.
   - _Why not automatable:_ no test may put anything into the user's Trash or mount a disk, Put Back is Finder's, and other users' files and a home folder that may be risked exist only in the VM; the tests use a function in place of the Trash, macOS's own sftp-server below their own folder, and an invented server.
 
 - **M-276** Nothing of SFTP is seen from outside, no secret is left behind, and a lying server gets nothing (SFTP-10, SFTP-13, CRED-07; Claude runs it in the portty-test VM on a signed build).

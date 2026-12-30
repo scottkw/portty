@@ -45,3 +45,39 @@ names-and-moves  On this Mac, on the server, on the exFAT disk of this Mac, and 
               has one of that name: "Couldn't move "taken.txt": "dst" already has an item with that name.", both as before.
               A folder to another disk of this Mac: "Couldn't move "dst": "P30EXFAT" is on another disk. Use Finder for ...", still in place.
 Seen besides  Return in the path field on the path it already shows doesn't read the folder again; cmd R does.
+
+M-275  Guest on 02:00:28 to 02:13:56 (2.9.15), 02:19:19 to 02:41:39 (2.9.17), 02:43 to 02:52:14 (measuring only), 02:56:17 to 03:03:35 (2.9.18, commit 83b56ed2).
+       All builds signed. delete, delete-refused and permissions ran on 2.9.17; the code of those three is the same in 2.9.18. trash and trash-none are 2.9.18's.
+
+trash         Eight items at once with cmd Backspace: xa, xb, xc, "xd d", an accented name, a folder, a link to a file, a link to a folder.
+                link targets before   -rw-r--r-- 15 target.txt, drwxr-xr-x 96 tdir, -rw-r--r-- 15 tdir/inside.txt; "target-content", "inside-content"
+                after                 the same line for line; the folder is empty, all eight are in Finder's Trash, the links as links
+                Put Back              offered for the eight together; all eight back in place, links pointing where they did, Trash without them
+              A file from Documents, which macOS protects, goes too.
+  a defect    2.9.15: Finder offered no Put Back for five items. macOS writes down at once only the first item's way back while an app runs, keeps the
+              others' in memory and writes them with an item that comes 2 s or more after the one before. Ways back found in the Trash's own record:
+                all in the running app (2.9.15's way)                        1 of 10, every time
+                a process for each item (2.9.17)                             45 of 50; lost was mostly the second or third
+                the last item 1.5 s, 2.1 s, 2.5 s after the others           1 of 10; 110 of 110; 10 of 10 (small program, new names)
+                the same in Portty, 2.5 s (2.9.18)                           54 of 54 with new names, also with Finder's Trash window open
+              In those 2.5 s the pane already shows the others gone; opening another folder meanwhile is fine and stays open.
+trash-none    A disk image on which no Trash can be made:  3 of 3 items weren't moved to the Trash: "fold" couldn't be moved to the trash. They weren't deleted.
+              A network disk (NFS, served by the guest itself, after macOS's question about network volumes):
+                                                           This disk has no Trash, so 2 of 2 items weren't deleted.
+              Every item still there, none in this Mac's Trash.
+delete        small, with a hidden file and links to a file and a folder outside: "13 items, hidden ones included. Links are deleted, not what they point
+              to."; find: 13. Return is Cancel, 13 left. Then deleted, 13 items, 0 left. The folder and file outside: content as before.
+              noread, with a subfolder that can't be read: "Portty couldn't look into every folder: you don't have permission. It found 4 items; there
+              may be more." and Delete Anyway: 2 of 4 deleted, 2 failed; Details: noread it isn't empty, closed you don't have permission. closed/y is there.
+              large, find: 3,214, question: 3,214. Cancel while it counts: 3,214 left, no row. Cancel while it deletes: "Cancelled after 348 items", 2,866
+              left (348 + 2,866 = 3,214), the same 5 s later.
+              Packets dropped after 312 items: "Failed: the connection was lost" after 19 s, 2,892 left; after Reconnect and 11 s still 2,892.
+              Delete Again asks about 2,892 items and deletes them.
+delete-refused   No question, only "Portty doesn't delete your home folder on the server, or a folder that contains it.": /Users/sshcheck, /USERS/sshcheck,
+              /Users, through a link to /Users, /System/Volumes/Data/Users/sshcheck, /System/Volumes/Data/Users. / itself is never a row. Another item in /
+              (opt) gets the question; answered with Esc.
+permissions   ls -l on the server before and after:
+                single   644 by number 640 -> rw-r-----, then the box Everyone Execute -> rw-r----x; "89" -> Enter three digits from 0 to 7.
+                m1 600, m2 644, m3 751, all three: Number says Mixed; the box Group Write -> rw--w----, rw-rw-r--, rwxrwx--x: only that bit
+                setuid 4755, number 711 -> rws--x--x; setgid 2755, Everyone Read off -> rwxr-s--x; sticky 1777, number 755 -> rwxr-xr-t
+                another user's file, number 600: Couldn't change "theirs.txt": you don't have permission. As before.

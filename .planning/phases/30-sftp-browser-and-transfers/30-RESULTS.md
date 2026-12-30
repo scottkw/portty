@@ -67,11 +67,11 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=finder-drop item=M-274 result=PASS evidence=evidence/vm-manage.log note=files, folder, line break, accents equal byte for byte; items of a web page are taken nowhere
 - check=terminal-drop item=M-274 result=PASS evidence=evidence/vm-manage.log note=nothing happens, on 2.9.15 and on 2.1.0 alike
 - check=names-and-moves item=M-274 result=PASS evidence=evidence/vm-manage.log note=both sides, and both sides on exFAT; readme to README, a folder too
-- check=trash item=M-275 result=PENDING evidence=- note=
-- check=trash-none item=M-275 result=PENDING evidence=- note=
-- check=delete item=M-275 result=PENDING evidence=- note=
-- check=delete-refused item=M-275 result=PENDING evidence=- note=
-- check=permissions item=M-275 result=PENDING evidence=- note=
+- check=trash item=M-275 result=PASS evidence=evidence/vm-manage.log note=eight items with two links, Put Back for all; before 83b56ed2 only the first item of several could be put back
+- check=trash-none item=M-275 result=PASS evidence=evidence/vm-manage.log note=a disk image on which no Trash can be made, and a network disk
+- check=delete item=M-275 result=PASS evidence=evidence/vm-manage.log note=counts equal to find; Cancel after 348 of 3,214 and a cut after 312; nothing outside touched
+- check=delete-refused item=M-275 result=PASS evidence=evidence/vm-manage.log note=home folder in other capitals, through a link and the data volume, and its parents
+- check=permissions item=M-275 result=PASS evidence=evidence/vm-manage.log note=only the touched bits; setuid, setgid and sticky stay; another user's file refused
 - check=no-way-in item=M-276 result=PENDING evidence=- note=
 - check=no-secret item=M-276 result=PENDING evidence=- note=
 - check=hostile-server item=M-276 result=PENDING evidence=- note=
