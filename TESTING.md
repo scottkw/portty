@@ -1341,7 +1341,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | CRED-03 | internal/sshconn/key_test.go | Go | Portty 29-05: `TestKey_SSHNamesIt`, `TestKey_Offer` (the key ssh says the server accepted, and no other); the real Keychain is M-263 |
 | CRED-04 | internal/sshconn/key_test.go | Go | Portty 29-05: `TestKey_SignInWithoutFile`, `_CantOpen`, `_NeverOnDisk`, `_NoForwarding`, `_AgentOnlyForOurSSH`, `_Rejected`, `_Unusable`, `_FileChanged`, `_OtherDetails` |
 | CRED-05 | internal/sshconn/signin_test.go | Go | Portty 29-05: `TestSavedFor` (what is saved, from the notes alone) |
-| CRED-05 | app_ssh_test.go | Go | Portty 29-05: `TestSavedSignIn_OutdatedService`, `TestRemoveSavedSignIn`, `TestDeleteConnection_AllKinds`; a signed build is M-263 |
+| CRED-05 | app_ssh_test.go | Go | Portty 29-05: `TestSavedSignIn_OutdatedService`, `TestRemoveSavedSignIn`, `TestDeleteConnection_AllKinds` (after 30-08: a connection that can't be deleted keeps what is saved for it); a signed build is M-263 |
 | CRED-05 | internal/daemon/ssh_question_test.go | Go | Portty 29-05: `TestSaveQuestion_ConnectionDeleted`, `_Unusable` |
 | CRED-05 | frontend/src/components/__tests__/ConnectionSheet.test.tsx | vitest | Portty 29-05: what is saved, and Remove |
 | CRED-05 | frontend/src/components/__tests__/App.connections.test.tsx | vitest | Portty 29-05: what the delete confirm adds, and its refusal |

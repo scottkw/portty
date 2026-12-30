@@ -196,7 +196,10 @@ func knownOffer(offer string) string {
 // Delete turns the record into a tombstone: the ID, the times and unknown
 // fields stay, and the server's address does not. A record that is already
 // gone is left as it is.
-func (c *Catalog) Delete(id string) error {
+//
+// first runs once nothing but the file's replacement is left to do; its error
+// leaves the record.
+func (c *Catalog) Delete(id string, first ...func() error) error {
 	return c.change(func(records map[string]record) bool {
 		r := records[id]
 		if r == nil || deleted(r) {
@@ -208,7 +211,7 @@ func (c *Catalog) Delete(id string) error {
 		}
 		r["updatedAt"], r["deletedAt"] = at, at
 		return true
-	})
+	}, first...)
 }
 
 var (
@@ -219,7 +222,7 @@ var (
 // change reads the file under an exclusive lock, lets edit change the records
 // and writes the result. The lock is a sidecar, because the file itself is
 // replaced by each write.
-func (c *Catalog) change(edit func(map[string]record) bool) error {
+func (c *Catalog) change(edit func(map[string]record) bool, first ...func() error) error {
 	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
 		return err
 	}
@@ -246,7 +249,7 @@ func (c *Catalog) change(edit func(map[string]record) bool) error {
 	if err != nil {
 		return err
 	}
-	return replaceFile(c.path, append(b, '\n'))
+	return replaceFile(c.path, append(b, '\n'), first...)
 }
 
 // read returns the whole file: its top-level fields and its records.
@@ -400,8 +403,9 @@ func raw(v any) json.RawMessage {
 }
 
 // replaceFile writes a 0600 temp file beside path, syncs it and renames it
-// over path, so a crash leaves the old file or the new, never half of one.
-func replaceFile(path string, b []byte) error {
+// over path, so a crash leaves the old file or the new, never half of one. first
+// runs before the rename; its error keeps the old file.
+func replaceFile(path string, b []byte, first ...func() error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
@@ -416,6 +420,11 @@ func replaceFile(path string, b []byte) error {
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
+	}
+	for _, f := range first {
+		if err == nil {
+			err = f()
+		}
 	}
 	if err != nil {
 		return err
