@@ -5,7 +5,6 @@ package sshconn
 // in its Keychain item and in this process's memory, never in a file.
 
 import (
-	"bytes"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -124,8 +123,7 @@ func (s *signIn) keyCandidate(key acceptedKey, passphrase []byte) (typedSecret, 
 	}
 	bound := s.bound
 	bound.KeyFile, bound.Fingerprint = key.path, key.fingerprint
-	if got := s.saved[SecretKey]; got != nil && got.err == nil &&
-		got.item.Binding.equal(bound) && bytes.Equal(got.item.Secret, data) {
+	if got := s.saved[SecretKey]; got != nil && got.err == nil && got.item.holds(bound, data) {
 		return typedSecret{}, false
 	}
 	return typedSecret{kind: SecretKey, bound: bound, passphrase: slices.Clone(passphrase)}, true

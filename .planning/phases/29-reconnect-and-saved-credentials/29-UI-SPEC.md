@@ -179,7 +179,7 @@ The first answer from either Mac wins and the banner leaves both. It also leaves
 | Other write error | warning: **Couldn't save to the Keychain on {this Mac / mac}. Nothing was saved.** Save button stays |
 | Key Portty can't use from the Keychain | warning: **Portty can't use this kind of key from the Keychain, so the key wasn't saved.** |
 | Other Mac can't reach the host | warning: **Couldn't reach {mac}, so nothing was saved.** |
-| Question had already expired | **It's too late to save this one. Portty asks again at the next sign-in.** |
+| Question had already expired, or another sign-in was saved for the connection since: that one stays | **It's too late to save this one. Portty asks again at the next sign-in.** |
 
 While the save runs, the buttons are disabled. Error text from another Mac is never rendered; the banner picks fixed copy by code.
 

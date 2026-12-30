@@ -213,13 +213,22 @@ func (b binding) equal(o binding) bool {
 // keyName is a key file's path as ssh's passphrase question has it: "%.100s".
 func keyName(path string) string { return path[:min(len(path), 100)] }
 
+// holds: the item is this secret, used in this place.
+func (i savedItem) holds(b binding, secret []byte) bool {
+	return i.Binding.equal(b) && bytes.Equal(i.Secret, secret)
+}
+
 func readSaved(account string) (savedItem, error) {
-	var item savedItem
 	data, err := keychain.Read(account)
 	if err != nil {
-		return item, err
+		return savedItem{}, err
 	}
 	defer clear(data)
+	return parseSaved(data)
+}
+
+func parseSaved(data []byte) (savedItem, error) {
+	var item savedItem
 	// The decoder's error would quote the data.
 	if json.Unmarshal(data, &item) != nil || item.Version != itemVersion {
 		return savedItem{}, keychain.ErrUnusable
@@ -582,7 +591,7 @@ func (s *signIn) toSave(key acceptedKey) (q SaveQuestion, secrets []typedSecret)
 		got := s.saved[t.kind]
 		replaces := got != nil && got.err == nil
 		if never || t.kind != SecretKey && len(t.secret) == 0 ||
-			replaces && got.item.Binding.equal(t.bound) && bytes.Equal(got.item.Secret, t.secret) {
+			replaces && got.item.holds(t.bound, t.secret) {
 			forget([]typedSecret{t})
 			continue
 		}
@@ -647,6 +656,21 @@ func (s *signIn) offer(service Service, q SaveQuestion, secrets []typedSecret) {
 	}
 }
 
+// newer: what is saved for t now, data, is neither what this attempt found nor
+// what it would save: another tab saved it since.
+func (s *signIn) newer(t typedSecret, data []byte) bool {
+	now, err := parseSaved(data)
+	if err != nil { // a newer build's
+		return true
+	}
+	defer clear(now.Secret)
+	s.mu.Lock()
+	found := s.saved[t.kind]
+	s.mu.Unlock()
+	return !now.holds(t.bound, t.secret) &&
+		(found == nil || found.err != nil || !now.holds(found.item.Binding, found.item.Secret))
+}
+
 // save writes the items and says what became of it: all of them are written, or
 // the Keychain is left as it was. A key this build can't use is left out.
 func (s *signIn) save(secrets []typedSecret) string {
@@ -699,6 +723,11 @@ func (s *signIn) save(secrets []typedSecret) string {
 		}
 		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
 			return undo(err)
+		}
+		if err == nil && s.newer(t, old.data) {
+			clear(old.data)
+			_ = undo(nil)
+			return OutcomeExpired
 		}
 		note := s.note
 		if t.kind != SecretPassword {

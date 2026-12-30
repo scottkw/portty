@@ -1030,6 +1030,68 @@ func TestSaveQuestion_Partial(t *testing.T) {
 	}
 }
 
+// A question can stay open while another tab saves a sign-in: its Save must not
+// put the older one back.
+func TestSaveQuestion_NewerSaved(t *testing.T) {
+	const newer = "newer-Q7x"
+	for _, c := range []struct {
+		name      string
+		before    string // saved when the tab signs in
+		meanwhile func(t *testing.T, s *askScene)
+		outcome   string
+		after     string
+	}{
+		{"nothing before", "", func(_ *testing.T, s *askScene) { s.plant("password", "", newer) }, "expired", newer},
+		{"another one before", "out of date", func(_ *testing.T, s *askScene) { s.plant("password", "", newer) }, "expired", newer},
+		{"the same one", "", func(_ *testing.T, s *askScene) { s.plant("password", "", askSecret) }, "saved", askSecret},
+		{"removed", "out of date", func(t *testing.T, s *askScene) {
+			if err := sshconn.RemoveSaved(s.conn); err != nil {
+				t.Fatal(err)
+			}
+		}, "saved", askSecret},
+		{"by a newer Portty", "", func(t *testing.T, s *askScene) {
+			item := `{"version":2,"secret":"` + base64.StdEncoding.EncodeToString([]byte(newer)) + `"}`
+			if err := keychain.Write(s.conn+":password", "", []byte(item)); err != nil {
+				t.Fatal(err)
+			}
+		}, "expired", newer},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newAskScene(t, testutil.SSHDOptions{})
+			if c.before != "" {
+				s.plant("password", "", c.before)
+			}
+			id := s.open()
+			s.signIn(id)
+			q := waitQuestion(t, s.client, id)
+			c.meanwhile(t, s)
+			if got := answer(t, s.client, id, q.ID, "save"); got != c.outcome {
+				t.Errorf("outcome %q, want %q", got, c.outcome)
+			}
+			if got := storedKind(t, s.conn, "password"); got != c.after {
+				t.Errorf("saved now: %q, want %q", got, c.after)
+			}
+			waitNoQuestion(t, s.client, id)
+		})
+	}
+	t.Run("one of two", func(t *testing.T) {
+		s, _ := keyScene(t, true)
+		id := s.open()
+		s.unlock(id, phrase)
+		waitOutput(t, s.direct, id, "password:")
+		typeInto(t, s.api, id, askSecret+"\r")
+		waitOutput(t, s.direct, id, "ready")
+		q := waitQuestion(t, s.client, id)
+		s.plant("passphrase", "another key", newer)
+		if got := answer(t, s.client, id, q.ID, "save"); got != "expired" {
+			t.Errorf("outcome %q", got)
+		}
+		if password, passphrase := storedKind(t, s.conn, "password"), storedKind(t, s.conn, "passphrase"); password != "" || passphrase != newer {
+			t.Errorf("saved now: %q and %q, want only the newer passphrase", password, passphrase)
+		}
+	})
+}
+
 // Not Now silences this tab, also after Reconnect.
 func TestSaveQuestion_NotNowStays(t *testing.T) {
 	s := newAskScene(t, testutil.SSHDOptions{})

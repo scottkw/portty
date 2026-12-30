@@ -1324,6 +1324,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | CRED-07 | internal/keychain/keychain_test.go | Go | Portty 29-02: `TestKeychain_TestBinary` (no test reads or writes this Mac's Keychain) |
 | CRED-02 | internal/sshconn/signin_test.go | Go | Portty 29-04, the passphrase: `TestSignIn_SavedPassphrase`; the real Keychain and a signed build are M-261 |
 | CRED-02 | internal/daemon/ssh_question_test.go | Go | Portty 29-04: `TestSaveQuestion_Kinds`, `_PassphraseCertain`, `_LastAnswerWins`, `_Partial`, `_ViewersHear` |
+| CRED-02 | internal/daemon/ssh_question_test.go | Go | After 30-08: `TestSaveQuestion_NewerSaved`: an old question to save never replaces a sign-in that was saved after its tab had looked |
 | CRED-02 | internal/daemon/ssh_question_peer_test.go | Go | Portty 29-04, from the other Mac: `TestPeerQuestion_TwoMacs`, `_FirstWins`, `_OldHost`, `_HostGone` |
 | CRED-02 | app_ssh_test.go | Go | Portty 29-04: `TestSSHSaveQuestion_Binding` |
 | CRED-02 | internal/relay/link_test.go | Go | Portty 29-04: `TestHubLink_Repeat` |
