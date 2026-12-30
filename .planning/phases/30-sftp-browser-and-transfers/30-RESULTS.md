@@ -52,16 +52,16 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=conflicts item=M-272 result=PASS evidence=evidence/vm-transfers.log note=every case of UI-SPEC section 6, up and down
 - check=other-owner item=M-272 result=PASS evidence=evidence/vm-transfers.log note=also in fresh sign-ins that had made no file; ls -l after Replace
 - check=no-swap item=M-272 result=PASS evidence=evidence/vm-transfers.log note=cut right after the remove, twice; the kept file is whole after Reconnect, Cancel All, Retry and closing the tab
-- check=exfat item=M-272 result=FAIL evidence=evidence/vm-transfers.log note=down onto the Mac's disk all works, also the race; up onto an exFAT disk of a Mac server every new file fails, nothing is harmed
+- check=exfat item=M-272 result=PASS evidence=evidence/vm-rechecks.log note=2.9.13, after FAIL on 2.9.9; up onto the server's disk: new, folder, Keep Both, rename, move, two cuts; down as in vm-transfers.log
 - check=disk-full item=M-272 result=PASS evidence=evidence/vm-transfers.log note=both ways, old file whole, no copy left
 - check=changing-source item=M-272 result=PASS evidence=evidence/vm-transfers.log note=both ways; Retry works once the file is quiet
-- check=folder-up item=M-273 result=PENDING evidence=- note=
-- check=folder-down item=M-273 result=PENDING evidence=- note=
-- check=folder-retry item=M-273 result=PENDING evidence=- note=
-- check=close-tab item=M-273 result=PENDING evidence=- note=
-- check=quit item=M-273 result=PENDING evidence=- note=
-- check=update-ask item=M-273 result=PENDING evidence=- note=
-- check=logout item=M-273 result=PENDING evidence=- note=
+- check=folder-up item=M-273 result=PASS evidence=evidence/vm-folders.log note=3,001 files in 8 s, names and sha256 equal, 60 links named as skipped
+- check=folder-down item=M-273 result=PASS evidence=evidence/vm-folders.log note=the same, an unreadable folder named as failed
+- check=folder-retry item=M-273 result=PASS evidence=evidence/vm-folders.log note=676 and 671 files done before the cut, not opened again and unchanged; the rest finished; sha256 equal
+- check=close-tab item=M-273 result=PASS evidence=evidence/vm-folders.log note=button and cmd W, both answers
+- check=quit item=M-273 result=PASS evidence=evidence/vm-folders.log note=all three answers; Quit GUI Only goes on and the row is there again
+- check=update-ask item=M-273 result=PASS evidence=evidence/vm-folders.log note=from the menu bar icon with the window hidden and from the banner; the question had no keyboard on 2.9.13, fixed and seen on 2.9.15; Esc does nothing in it, see deferred-items.md
+- check=logout item=M-273 result=PASS evidence=evidence/vm-folders.log note=no half file and no part after logging out, nor after the next login
 - check=drag item=M-274 result=PENDING evidence=- note=
 - check=drag-fullscreen item=M-274 result=PENDING evidence=- note=
 - check=finder-drop item=M-274 result=PENDING evidence=- note=
@@ -79,9 +79,19 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=owner-iphone item=M-277 result=PENDING evidence=- note=
 - check=owner-finder item=M-277 result=PENDING evidence=- note=
 
+### Again on 2.9.13, after the fixes that followed 30-08
+
+- check=again-smoke item=M-269,M-270,M-271 result=PASS evidence=evidence/vm-rechecks.log note=password, a cut with Reconnect, 1 GB both ways
+- check=again-small-files item=M-271 result=PASS evidence=evidence/vm-rechecks.log note=1,000 files at 50 ms: 119 s up, 92 s down, scp -r 207 and 208 s; before 493 and 547 s; checksums equal
+- check=again-exfat-server item=M-272 result=PASS evidence=evidence/vm-rechecks.log note=new files, modes on another disk, cut during the upload and right after the empty file
+- check=again-merge item=M-272 result=PASS evidence=evidence/vm-rechecks.log note=eight rounds, each file as answered, no part copy
+- check=share-other-server item=M-259 result=PASS evidence=evidence/vm-rechecks.log note=port and user edited: the viewer loses the tab, the tab goes on; unchanged: the share stays, also after an update (vm-folders.log)
+- check=reload-with-transfer item=M-273 result=PASS evidence=evidence/vm-rechecks.log note=by WebKit's own reload after its page process ended; the error screen's button itself not seen
+- check=service-notice item=M-273 result=PASS evidence=evidence/vm-rechecks.log note=service stopped and continued
+
 ## Resume
 
-30-09 goes on at `check=folder-up`, the first PENDING line. Builds: 2.9.11 (installed in the guest) and 2.9.12 (for the update), both from 62ee737d, on the drive's image under `p30/a`. Versions 2.9.7 to 2.9.12 are used up. The guest has its servers, users, saved connections and files as in `evidence/vm-setup.log`.
+30-09 goes on at the first PENDING line. Builds: 2.9.13 and 2.9.14 (for the update), both from 830456ea, on the drive's image under `p30/a`, and 2.1.0 from its tag for terminal-drop. 2.9.15 and 2.9.16 have the fix of the update question. Versions 2.9.7 to 2.9.16 are used up. The guest has its servers, users, saved connections and files as in `evidence/vm-setup.log`.
 
 ## Unproven
 

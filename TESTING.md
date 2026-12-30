@@ -3559,7 +3559,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Download onto an exFAT disk image, over a name that differs only in capitals too. Upload to one that the server has: a new file, a folder, Keep Both; rename and move a file there; then upload a 0644 file to a folder on another disk in the same tab and look at its mode. Download onto a full disk and upload to one.
   4. Copy a file that another program is writing to.
   PASS when: nothing that existed is changed without Replace, Return skips, the texts are those of 30-UI-SPEC section 6, the kept new file is on the server with its whole content under the name that the row says, also after Reconnect, a full disk leaves the old file whole and no copy, and a file that changed meanwhile fails with **it changed while it was copied**.
-  - _Last run:_ 2026-12-29 (30-08), signed 2.9.9 in portty-test: PASS, but one thing fails that the item doesn't ask for: a new file can't be uploaded onto an exFAT disk of a server that is a Mac.
+  - _Last run:_ 2026-12-29 (30-08), signed 2.9.9 in portty-test: PASS. The exFAT disk of the server again on 2026-12-30 (30-09), signed 2.9.13, after the fix: PASS (evidence/vm-rechecks.log).
   - _Why not automatable:_ another disk has to be mounted and filled, and a file of another user on the server needs a second account; the tests do neither on the Mac they run on, and use macOS's own sftp-server without a network.
 
 - **M-273** Folders of many files, and what ends a transfer (SFTP-03, SFTP-04, SFTP-05, SFTP-09, SFTP-10; Claude runs it in the portty-test VM on two signed builds against a real sshd).
@@ -3570,7 +3570,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   5. During a transfer choose Log Out.
   After steps 3 to 5 list both folders with their hidden files, and look for ssh that still runs.
   PASS when: both sides are the same but for the links, which the row names; Retry copies only what is missing; nothing ends a transfer without its question but Log Out; the alert comes to the front with the window; Return means Not Now; after Not Now the transfer goes on and the update can be installed later; no half file has a real name; a hidden copy is at most left on the server, where its row named it or the app had ended; and the update and the logout go through. Write down what Esc does in the alert: it should mean Not Now, and Wails gives a button one key only.
-  - _Last run:_ not run yet (30-09).
+  - _Last run:_ 2026-12-30 (30-09), signed 2.9.13 updated to 2.9.14 in portty-test: PASS, the keys of the alert on 2.9.15 after a fix. Esc does nothing in the alert. The login after Log Out was the VM's own at its next start.
   - _Why not automatable:_ a real installer replaces the running app, a real logout ends the session, and the alert is macOS's own; the tests use a fake installer, a fake alert and no window.
 
 - **M-274** Dragging, dropping from Finder, and names (SFTP-02, SFTP-03, SFTP-06, SFTP-10; Claude runs it in the portty-test VM on a signed build with a real mouse drag).

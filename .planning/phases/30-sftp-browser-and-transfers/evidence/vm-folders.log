@@ -1,0 +1,46 @@
+Phase 30, M-273: whole folders, and what ends a transfer. portty-test, macOS 27.3, 2026-12-30, signed 2.9.13, updated to 2.9.14.
+Times are this Mac's clock. Guest on 00:20:48, off 00:29:06, on 00:30:34, off 00:55:17. (The first of the two runs gave no result: the script
+read the pane before it was ready.)
+The server: its own sshd on port 2227 with a log of every file it opens (sftp-server -f LOCAL0 -l INFO), for the retry; else port 22.
+"Parts" = search for *portty-part under the user's folders and the server user's home, after every step below: none, unless a line says so.
+
+folder-up    The tree: 3,001 files of about 1 KB in 151 folders with 60 links. Source and copy counted and compared.
+             8 s. "Done, 3,001 files, 3.4 MB, 60 links skipped". On the server 3,001 files, 151 folders, 0 links. sha256 of every file equal by name,
+             the lists of folders equal. Details names every link: "links aren't copied".
+folder-down  The same tree on the server plus a folder "locked" that the server user can't read. 10 s. "3,001 of 3,001 files copied, 1 failed". Details:
+             Failed, "locked", "you don't have permission"; Skipped, the 60 links. On this side 3,001 files, sha256 equal, nothing called "locked".
+folder-retry 10 ms per round trip, all packets dropped after 25 s, banner after 18 and 19 s, Reconnect, Retry Failed.
+               up:   676 files there after the cut, all whole under their names, 4 parts. Reconnect removes the 4 parts. Retry: the server opens 2,325
+                     files, 676 + 2,325 = 3,001. The 676 are the very same files as before (inode and birth time).
+               down: 671 files there, none half. Retry: the server opens 2,330, 671 + 2,330 = 3,001. The 671 are the same files as before.
+             At the end sha256 of all files equal to the source, both ways.
+
+close-tab    1 GB going up over a slowed link. The × of the tab and cmd W ask: Close "main"? "1 transfer isn't finished. Closing the tab cancels it. Files
+             already copied stay." Keep Open, and Esc: the part grows on (48 MB, 66 MB). Cancel Transfers and Close, by both ways: tab gone, no ssh, no part.
+quit         cmd Q: Quit Portty? "1 SFTP transfer isn't finished. Quit Everything cancels it. Quit GUI Only lets it go on." Keep Running: goes on.
+             Quit GUI Only: window gone, the part grows (72 MB, 88 MB); Open Portty in the menu bar menu: the row is there, 344 MB. Quit Everything: no process of
+             Portty and no ssh left, no part.
+             The app ended by SIGTERM during an upload: no part, no ssh. Once, by the rig, with the link standing still at that moment: the part
+             stayed on the server. Nothing can remove it over a dead link.
+
+update-ask   From the menu bar icon with the window hidden: Update Available..., the window comes by itself with "Version 2.9.14 is available.", Update,
+             download and check, then "Install Portty 2.9.14 now?" "1 SFTP transfer isn't finished. Installing restarts Portty and cancels it. Files already
+             copied stay." Not Now: the transfer goes on, still 2.9.13, the banner says "Portty 2.9.14 is available." Again, Cancel Transfers and Install:
+             18 s later 2.9.14 runs, app and service; no part, no SFTP ssh.
+             From the banner: the same question, Not Now by Return, then Cancel Transfers and Install: 2.9.14 after 13 s, no part.
+             While the question is open the transfer goes on at the same rate, 2.0 MB/s; sampled every 2 s for 16 s, and for 30 s after Not Now.
+             (One pair of samples 2 s apart in the round before showed no growth. Not seen again.)
+             The rig answered the notarization check, as in 30-08; the signature check is the real one.
+  keys, 2.9.13  The question opened without the keyboard: no button was blue, Return and Esc did nothing until it was clicked. Not good: the item wants
+             Return to mean Not Now. Cause: showing the window only queues its activation, and the alert then held the queue. Fixed in app_update.go.
+  keys, 2.9.15  Built with that fix, 2.9.16 on the feed. Guest on 00:59:04, off 01:09:11. Not Now is blue at once, with the window hidden before and open.
+             Return at once: Not Now, four times of four, the transfer goes on. In "Version 2.9.16 is available." Esc is Later. (Once the question was already
+             answered with Not Now before it was seen, probably a repeated key of the check itself.)
+             Esc in the install question still does nothing: Wails gives a button one key, and Return has it. UI-SPEC section 10 wants both.
+             The transfer with the window hidden for 75 s: 2.0 MB/s, as with the window open.
+  share      An SSH tab was shared during this update (recheck D): the same ssh and shell afterwards, still shared. The old link opens in Safari. All
+             packets dropped, Reconnect pressed in Safari: new shell, share still on.
+
+logout       1 GB going up, Log Out in the Apple menu, confirmed in macOS's own question. Portty doesn't ask. Four seconds later the server's folder is
+             empty: no half file, no part. Not logged in again by hand (that needs a password). At its next start
+             the guest logs in by itself: the folder is still empty.
