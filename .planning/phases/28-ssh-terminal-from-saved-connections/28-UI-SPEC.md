@@ -283,7 +283,13 @@ For an SSH session the popover has one extra caption line directly under the **S
 
 > **Viewers get a shell on {server}.**
 
-`{server}` is what the session connected to, captured at start (an edited connection doesn't change it). It wraps, never truncates. All other share copy is unchanged. The sidebar's one-click **Share** behaves as it does for a shell.
+`{server}` is what the session last connected to: an edited connection changes it at the next Reconnect. It wraps, never truncates. All other share copy is unchanged. The sidebar's one-click **Share** behaves as it does for a shell.
+
+A share belongs to the server it was turned on for (owner, 2026-12-29). When a Reconnect leads to another user, host or port, as ssh evaluates them, sharing stops before ssh starts. The tab goes on, and it can be shared again. Until then the popover says, first in its off state, also while Tailscale is off:
+
+> **Sharing stopped because this tab now connects to another server.**
+
+Viewers, the owner's other Mac among them, see what they see whenever a share is stopped.
 
 ---
 

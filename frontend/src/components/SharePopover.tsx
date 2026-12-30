@@ -10,6 +10,7 @@ import {
   COPY_FAILED,
   SHARE_DESCRIPTION,
   SHARE_STARTING,
+  SHARE_STOPPED_SERVER,
   SHARE_SWITCH_LABEL,
   SHARE_WARNING,
   shareCtLine,
@@ -32,6 +33,8 @@ export interface SharePopoverProps {
   tailscaleDomain: string
   /** Portty 28: what an SSH session connected to; absent for a shell. */
   server?: string
+  /** Its last share ended when the session went on to another server. */
+  serverChanged?: boolean
   onClose: () => void
   onSharedChange: (sessionId: string, shared: boolean) => void
 }
@@ -58,6 +61,7 @@ export function SharePopover({
   tailscaleOff,
   tailscaleDomain,
   server,
+  serverChanged,
   onClose,
   onSharedChange,
 }: SharePopoverProps): React.ReactPortal {
@@ -220,13 +224,14 @@ export function SharePopover({
   const errorLine = (kinds: Failure['kind'][]) =>
     error && kinds.includes(error.kind) ? <p className="share-popover__line share-popover__error">{error.text}</p> : null
 
+  const why = serverChanged && !shared && line(SHARE_STOPPED_SERVER)
   let body: React.ReactNode = null
   if (busy === 'starting') {
     body = line(SHARE_STARTING)
   } else if (busy === 'stopping') {
     body = null
   } else if (tailscaleOff) {
-    body = <>{errorLine(['start'])}{line(TAILSCALE_OFF_REASON, reasonId)}{errorLine(['stop'])}</>
+    body = <>{errorLine(['start'])}{why}{line(TAILSCALE_OFF_REASON, reasonId)}{errorLine(['stop'])}</>
   } else if (shared) {
     body = showLink ? (
       <>
@@ -261,6 +266,7 @@ export function SharePopover({
     body = (
       <>
         {errorLine(['start'])}
+        {why}
         {line(SHARE_DESCRIPTION)}
         {!ctAcked && tailscaleDomain && line(shareCtLine(tailscaleDomain))}
       </>

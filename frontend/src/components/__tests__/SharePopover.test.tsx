@@ -427,6 +427,19 @@ describe('SharePopover: SSH session', () => {
     underSwitchRow()
   })
 
+  // The daemon ended the share when a reconnect led to another server.
+  it('says why sharing ended, until it is shared again', async () => {
+    const why = 'Sharing stopped because this tab now connects to another server.'
+    await render({ server: 'me@build.example.com', serverChanged: true })
+    expect(state().textContent).toContain(why)
+    await render({ server: 'me@build.example.com', serverChanged: true, tailscaleOff: true })
+    expect(state().textContent).toContain(why)
+    await render({ server: 'me@build.example.com', serverChanged: true })
+    vi.mocked(SetSessionShared).mockResolvedValue(on)
+    await click(sw())
+    expect(document.body.textContent).not.toContain(why)
+  })
+
   it('adds nothing for a shell', async () => {
     await render()
     expect(serverLine()).toBeNull()

@@ -250,6 +250,13 @@ describe('App: connect from the sidebar', () => {
     expect(document.activeElement?.textContent).toBe('Cancel')
   })
 
+  it('says in the Share popover that a change of server ended the share', async () => {
+    const d = fakeDaemon([ssh('a', 'box', { ssh: { alias: 'box', name: 'box', server: 'new.example', link: 'up', shareStopped: true } })])
+    await mountApp(d.impl)
+    await click(document.querySelector<HTMLElement>('.toolbar-share')!)
+    expect(document.querySelector('.share-popover')!.textContent).toContain('Sharing stopped because this tab now connects to another server.')
+  })
+
   it('keeps the server wording while a tab is connecting', async () => {
     const d = fakeDaemon([ssh('a', 'box', { ssh: { alias: 'box', name: 'box', server: 'box', link: 'connecting' } })])
     await mountApp(d.impl)

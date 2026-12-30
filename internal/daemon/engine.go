@@ -36,9 +36,9 @@ type SessionEngine struct {
 	mu              sync.RWMutex
 	tabNames        map[string]string // sessionID -> display name
 	sessionWorkDirs map[string]string // sessionID -> EvalSymlinks-resolved absolute WorkDir (Phase 118 / FS-02)
-	// sshInfos holds what each SSH session connected to, set once when it
-	// starts or arrives in a handoff and never changed. Shell sessions have no
-	// entry.
+	// sshInfos holds what each SSH session connected to, from its start or its
+	// arrival in a handoff. An entry is replaced, never changed (changeSSHInfo).
+	// Shell sessions have no entry.
 	sshInfos map[string]*SSHInfo
 
 	startMinimized     bool           // persisted start-minimized preference

@@ -28,6 +28,11 @@ type SSHInfo struct {
 	// Link is the link state (sshconn.LinkUp and so on), filled when a list is
 	// made; "" = none reported.
 	Link string `json:"link,omitempty"`
+	// Identity is that server as ssh evaluated it, user@host:port; "" = not
+	// reported yet, or by an older build. ShareStopped: sharing ended because the
+	// tab went on to another server, and it hasn't been shared since.
+	Identity     string `json:"identity,omitempty"`
+	ShareStopped bool   `json:"shareStopped,omitempty"`
 }
 
 // SSHSessionRequest is the request body for POST /ssh-sessions. It names a

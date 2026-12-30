@@ -2021,6 +2021,7 @@ function App(): React.ReactElement {
             tailscaleOff={tailscaleOff}
             tailscaleDomain={tailscaleHealth?.domain ?? ''}
             server={session.ssh?.server}
+            serverChanged={session.ssh?.shareStopped}
             onClose={closeSharePopover}
             onSharedChange={setSessionWebEnabled}
           />

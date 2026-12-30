@@ -1302,6 +1302,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SSHT-06 | frontend/src/lib/__tests__/connections.test.ts | vitest | Portty 29-03: `isDisconnected` |
 | SSHT-06 | frontend/src/components/__tests__/App.connections.test.tsx | vitest | Portty 29-03: End Session on a lost or gone tab |
 | SSHT-07 | internal/daemon/ssh_test.go | Go | Portty 29-03: `TestSSHLink_TwoPressesAndReturn`, `_LatePress`, `_Route`, `_ProgramMissing` |
+| SSHT-07 | internal/daemon/ssh_test.go | Go | After 30-08: `TestSSHLink_ShareEndsAtAnotherServer`, `_ShareByReports`; `TestSSHSession_HandoffKeepsLockAndServer`: a share ends before ssh starts when a reconnect leads to another user, host or port, also when an older build can't say which, and an update doesn't forget the server |
+| SSHT-07 | frontend/src/components/__tests__/SharePopover.test.tsx | vitest | After 30-08: the popover says why sharing ended; `App.connections.test.tsx` has it in the real App |
 | SSHT-07 | internal/relay/link_test.go | Go | Portty 29-03: `TestHubLink_OnePress`, `TestRelay_ReconnectFrame` |
 | SSHT-07 | internal/webserver/ssh_link_test.go | Go | Portty 29-03: `TestWebShare_ReconnectFrame` |
 | SSHT-07 | internal/attach/loop_test.go | Go | Portty 29-06: `TestRun_BarKeepsScrollRegion` (the prompt after a lost link is not under the status bar of `portty attach`) |

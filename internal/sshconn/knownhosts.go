@@ -31,6 +31,9 @@ type hostConfig struct {
 	chain                              []string
 }
 
+// identity is the server and the user as ssh evaluates them: user@host:port.
+func (c hostConfig) identity() string { return c.user + "@" + c.hostName + ":" + c.port }
+
 // rejected is ssh's own refusal to evaluate the config; said is its message.
 type rejected struct{ said []byte }
 

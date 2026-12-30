@@ -86,7 +86,7 @@ Two people pressing, or typing Return, start one connection. Both see the same l
 
 ssh's prompts, saved sign-in lines (section 4) and errors appear in the terminal as usual. Any viewer who can type can answer. Ctrl-C gives up and returns to lost.
 
-On success the state is up, there is no banner, and the new shell is below. Rename, share and history are unchanged. `{server}` in the Share popover and in the End Session confirm is updated to what was just connected to.
+On success the state is up, there is no banner, and the new shell is below. Rename and history are unchanged, and so is the share unless the server is another one (28-UI-SPEC, section 5). `{server}` in the Share popover and in the End Session confirm is updated to what was just connected to.
 
 ### Failed again (default: offer it again)
 
@@ -102,7 +102,7 @@ Reconnect reads the saved connection (or `~/.ssh/config` host) at the moment of 
 
 | At the press | Terminal line | State after |
 |--------------|---------------|-------------|
-| Edited | only `Connecting to {server}…` with the new details | connecting |
+| Edited | only `Connecting to {server}…` with the new details. If that is another server, sharing stops first (28-UI-SPEC, section 5) | connecting |
 | Saved connection deleted | **Portty: this connection was deleted, so this tab can't reconnect.** | gone |
 | Config alias no longer listed (file read in full) | **Portty: {alias} is no longer in ~/.ssh/config, so this tab can't reconnect.** | gone |
 | Saved connections file can't be read | **Portty: couldn't read your saved connections. Press Return to try again.** | lost |

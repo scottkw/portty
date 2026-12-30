@@ -208,6 +208,7 @@ func (a *API) shareOn(ctx context.Context, id string) (ShareResponse, *ShareErro
 	ws.EnableSession(id)
 	ws.AddGrant(id, rec.grantID)
 	a.shares[id] = rec
+	a.engine.setShareStopped(id, false)
 
 	return ShareResponse{Shared: true, URL: shareURL(ws, id, rec.token), FirstShare: a.recordCTDisclosure()}, nil
 }

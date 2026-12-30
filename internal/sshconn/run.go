@@ -261,8 +261,10 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 	cmd.Args = slices.Insert(cmd.Args, 3, linkOptions(a.own, said.names)...)
 	cmd.WaitDelay = time.Second // a leftover child can hold the pipe open
 	if t.Reconnect {
-		// Said again here: an older build's supervisor came this way without it.
-		if !links.confirm(LinkReport{State: LinkConnecting, Server: t.Server()}, stop) {
+		// Said again here: an older build's supervisor came this way without it, and
+		// only now is it known where ssh goes. Once this is confirmed, nobody still
+		// has the tab through a share made for another server.
+		if !links.confirm(LinkReport{State: LinkConnecting, Server: t.Server(), Identity: a.own.identity()}, stop) {
 			return 0, false, true, nil
 		}
 		// Another viewer may press Return before the connecting state gets there;
@@ -296,7 +298,7 @@ func connect(t Target, notNow *atomic.Bool, said *errOut, service Service, links
 			}
 		case <-signedIn:
 			in = true
-			links.send(LinkReport{State: LinkUp})
+			links.send(LinkReport{State: LinkUp, Identity: a.own.identity()})
 			if ask != nil {
 				ask.signedIn(service, said.acceptedBy(cmd.Process.Pid))
 			}
