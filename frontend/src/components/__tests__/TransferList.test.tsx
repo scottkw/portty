@@ -5,12 +5,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-import type { SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
+import type { SFTPEdit, SFTPTotals, SFTPTransfer } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn() }))
+const api = vi.hoisted(() => ({ rows: vi.fn(), cancel: vi.fn(), retry: vi.fn(), clear: vi.fn(), upload: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', () => ({
-  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear,
+  SFTPTransfers: api.rows, CancelSFTPTransfers: api.cancel, RetrySFTPTransfers: api.retry, ClearSFTPTransfers: api.clear, UploadSFTPEdit: api.upload,
 }))
+import { shownDate } from '../../lib/fileList'
 import { TransferList } from '../TransferList'
 
 const PART = '.big.iso.a1b2c3.portty-part'
@@ -27,17 +28,21 @@ const RUNNING = { rows: 1, unfinished: 1 }
 let root: Root
 let box: HTMLDivElement
 let all: SFTPTransfer[]
+let edits: SFTPEdit[]
 const gone = vi.fn()
 const details = vi.fn()
 const again = vi.fn()
+const shownEdits = vi.fn()
 
 beforeEach(() => {
   all = []
+  edits = []
   gone.mockReset()
   details.mockReset()
   again.mockReset()
+  shownEdits.mockReset()
   api.rows.mockReset().mockImplementation(async (_tab: string, first: number, count: number) => all.slice(first, first + count))
-  for (const f of [api.cancel, api.retry, api.clear]) f.mockReset().mockResolvedValue(undefined)
+  for (const f of [api.cancel, api.retry, api.clear, api.upload]) f.mockReset().mockResolvedValue(undefined)
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -50,7 +55,7 @@ afterEach(async () => {
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(rows: SFTPTransfer[], totals: Partial<SFTPTotals>, connected = true) {
   all = rows
-  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} onDetails={details} onDeleteAgain={again} />) })
+  await act(async () => { root.render(<TransferList tab="sftp-1" totals={sums({ rows: rows.length, ...totals })} connected={connected} onGone={gone} onDetails={details} onDeleteAgain={again} edits={edits} onShowEdits={shownEdits} />) })
   await settle()
 }
 const section = () => box.querySelector('section')
@@ -319,5 +324,80 @@ describe('TransferList: many rows, focus and speech', () => {
     await show([transfer({ state: 'failed', reason: 'x' })], { failed: 2 })
     expect(said()).toBe('Transfers finished. 2 failed.')
     expect(box.querySelectorAll('[aria-live], [role="status"], [role="alert"]')).toHaveLength(1)
+  })
+})
+
+describe('TransferList: edits without an editor', () => {
+  const AT = 1_760_000_000_000
+  const edit = (e: Partial<SFTPEdit>): SFTPEdit => ({
+    id: 'e1', key: 'k1', conn: 'id:c1', tab: '', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop', app: '',
+    state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
+  })
+  const text = (el: Element) => el.querySelector('.sftp-row__detail')!.textContent
+  const title = (el: Element) => el.querySelector('.sftp-row__name')!.getAttribute('title')
+
+  it.each<[Partial<SFTPEdit>, string, string[]]>([
+    [{}, `Edited ${shownDate(AT / 1000)}, not uploaded`, ['Upload nginx.conf', 'Details nginx.conf']],
+    [{ state: 'uploading' }, 'Uploading…', []],
+    [{ state: 'waiting' }, 'Waiting for your answer', []],
+    [{ state: 'failed', reason: 'the connection was lost' }, 'Not uploaded: the connection was lost', ['Upload Again nginx.conf', 'Details nginx.conf']],
+    [{ gone: true }, `Edited ${shownDate(AT / 1000)}, not uploaded`, ['Details nginx.conf']],
+    [{ unreadable: 'the text is missing' }, "Portty can't read this copy: the text is missing", ['Details nginx.conf']],
+  ])('says how it is: %o', async (e, words, has) => {
+    edits = [edit(e)]
+    await show([], {})
+    const [row] = items()
+    expect([text(row), buttons(row)]).toEqual([words, has])
+    expect(row.querySelector('svg')!.getAttribute('aria-label')).toBe('Edit of nginx.conf')
+    expect(title(row)).toBe('/etc/nginx/nginx.conf')
+    expect(row.querySelector('.sftp-row__detail')!.getAttribute('title')).toBe(words)
+  })
+
+  it('has a header of its own without a transfer, and no button there', async () => {
+    edits = [edit({}), edit({ id: 'e2', edited: AT + 60_000 }), edit({ id: 'e3', key: 'k3', name: 'b', path: '/b' })]
+    await show([], {})
+    expect([section()!.querySelector('h2')!.textContent, header()]).toEqual(['Editing', '2 files'])
+    expect(buttons(box.querySelector('.sftp-transfers__header')!)).toEqual([])
+    expect(items().map(title)).toEqual([`/etc/nginx/nginx.conf, edited ${shownDate(AT / 1000)}`, `/etc/nginx/nginx.conf, edited ${shownDate(AT / 1000 + 60)}`, '/b'])
+    edits = [edit({})]
+    await show([], {})
+    expect(header()).toBe('1 file')
+    edits = []
+    await show([], {})
+    expect(section()).toBeNull()
+  })
+
+  it('stands above the transfers, which come and go without it', async () => {
+    edits = [edit({})]
+    await show([transfer({ state: 'failed', reason: 'x', retry: true })], { failed: 1, retry: 1 })
+    expect([section()!.querySelector('h2')!.textContent, header()]).toEqual(['Transfers', '0 of 1 done, 1 failed'])
+    expect(items().map((r) => r.querySelector('.sftp-row__name')!.textContent)).toEqual(['nginx.conf', 'big.iso'])
+    await press('Retry Failed')
+    await press('Clear List')
+    expect([api.retry.mock.calls, api.clear.mock.calls, api.upload.mock.calls]).toEqual([[['sftp-1', []]], [['sftp-1']], []])
+    await show([], {})
+    expect(items()).toHaveLength(1)
+  })
+
+  it('uploads with a link alone, and keeps the keyboard when the button goes', async () => {
+    edits = [edit({})]
+    await show([], {}, false)
+    expect(button('Upload nginx.conf').getAttribute('aria-disabled')).toBe('true')
+    await press('Upload nginx.conf')
+    expect(api.upload).not.toHaveBeenCalled()
+    await show([], {})
+    button('Upload nginx.conf').focus()
+    await press('Upload nginx.conf')
+    expect(api.upload.mock.calls).toEqual([['e1']])
+    edits = [edit({ state: 'uploading' })]
+    await show([], {})
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Edits')
+    edits = [edit({ state: 'failed', reason: 'x' })]
+    await show([], {})
+    await press('Details nginx.conf')
+    expect(shownEdits).toHaveBeenCalledTimes(1)
+    edits = []
+    await show([], {})
+    expect(gone).toHaveBeenCalled()
   })
 })

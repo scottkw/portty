@@ -45,7 +45,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, more: { active?: boolean; asks?: boolean } = {}) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active asks onDetails={() => {}} onOpenFile={async () => null} onAsk={() => {}} {...more} />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active asks onDetails={() => {}} edits={[]} onShowEdits={() => {}} onOpenFile={async () => null} onAsk={() => {}} {...more} />) })
   await settle()
 }
 const count = (c: Partial<SFTPCount>) => show({ count: { ...LOGS, ...c } })

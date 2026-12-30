@@ -48,7 +48,7 @@ function change(inputType: string, text: string) {
 }
 const editOf = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'k', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'open', reason: '', unsafe: '', unreadable: '', readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...e,
+  state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...e,
 })
 
 async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) {
