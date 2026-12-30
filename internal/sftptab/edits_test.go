@@ -77,8 +77,8 @@ func TestEdit_OpenSave(t *testing.T) {
 		return pass
 	})
 	o := openText(t, tab, f, "conf")
-	if reads != 1 {
-		t.Errorf("%d reads of the file", reads)
+	if reads != 2 { // one to read it, one to ask whether it may be written to
+		t.Errorf("the file was opened %d times", reads)
 	}
 	if o.Text != "server {\n\tlisten 80;\n}\n" || o.Name != "conf" {
 		t.Errorf("%+v", o)
@@ -332,6 +332,21 @@ func TestEdit_Meanwhile(t *testing.T) {
 	}
 	if e := over(); e.State != EditOpen || content(t, file) != "five\n" {
 		t.Errorf("%+v, %q", e, content(t, file))
+	}
+
+	// What is typed after the last save isn't uploaded: nobody asked for it.
+	begin("six\n")
+	if p := tab.tabs.SaveEdit(id, "seven\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	if p := tab.tabs.DraftEdit(id, "half a li"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	if e := over(); e.State != EditEdited || content(t, file) != "seven\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+	if _, text := onDisk(t, tab.tabs, id); text != "half a li" {
+		t.Errorf("on this Mac: %q", text)
 	}
 }
 
@@ -667,6 +682,11 @@ func TestEdits_Draft(t *testing.T) {
 		if _, got := onDisk(t, tabs, id); got != text || e.State != EditEdited || e.Unsafe != "" {
 			t.Errorf("%q, %+v", got, e)
 		}
+	}
+
+	was := tree(t, tabs.EditsDir)
+	if draft("abc"); !slices.Equal(tree(t, tabs.EditsDir), was) {
+		t.Error("the same text was written again")
 	}
 
 	refusal := map[string]error{}
@@ -1059,5 +1079,92 @@ func TestEdits_CloseClean(t *testing.T) {
 	again, _ := restart(t, tabs.EditsDir)
 	if e := editOf(t, again.tabs, id); e.State != EditKept {
 		t.Errorf("%+v", e)
+	}
+}
+
+// A file that the user may not write to is only shown, and nothing of it is on this Mac's disk.
+func TestEdits_ReadOnly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	must(t, os.Symlink("a.txt", filepath.Join(dir, "link")))
+	must(t, os.Chmod(file, 0o444)) // its folder would allow to replace it
+	tab, srv, f := opener(t, dir)
+	tabs := tab.tabs
+	was := snap(t, file)
+	for _, name := range []string{"a.txt", "link"} {
+		o := openText(t, tab, f, name)
+		e := *o.Edit
+		if !e.ReadOnly || e.State != EditOpen || e.Name != name || e.Path != filepath.Join(dir, name) || e.Server != "h" || e.Tab != tab.ID || e.Key != o.Key || o.Text != "one\n" {
+			t.Errorf("%+v", o)
+		}
+		asked := false
+		srv.hook(func(byte) verdict { asked = true; return pass })
+		for _, call := range []func(string, string) Problem{tabs.SaveEdit, tabs.DraftEdit} {
+			if p := call(e.ID, "mine\n"); p.Code == "" {
+				t.Error("no problem")
+			}
+		}
+		tabs.CloseEdit(e.ID, true)
+		if srv.hook(nil); asked {
+			t.Error("the server was asked")
+		}
+	}
+	if _, err := os.Stat(tabs.EditsDir); !errors.Is(err, fs.ErrNotExist) || len(tabs.Edits()) != 0 || snap(t, file) != was {
+		t.Errorf("%v, %+v, %s", err, tabs.Edits(), snap(t, file))
+	}
+
+	// Changed since, and now they may: opening it again shows that.
+	must(t, os.Chmod(file, 0o644))
+	write(t, file, "two\n")
+	o := openText(t, tab, f, "a.txt")
+	if o.Edit.ReadOnly || o.Text != "two\n" {
+		t.Errorf("%+v", o)
+	}
+	if e := save(t, tabs, o.Edit.ID, "mine\n"); e.State != EditOpen || content(t, file) != "mine\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
+	}
+
+	// No answer isn't a no.
+	other := filepath.Join(dir, "b.txt")
+	write(t, other, "one\n")
+	f = goServer(t, tab, Where{Typed: dir})
+	opens := 0
+	srv.hook(func(kind byte) verdict {
+		if kind == reqOpen {
+			if opens++; opens == 2 {
+				return lose
+			}
+		}
+		return pass
+	})
+	if o := tab.Open(f.ID, find(t, f, "b.txt").ID, "open"); o.Problem.Reason != errLost.Error() || o.Edit != nil {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestEdits_RightTakenAway(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	write(t, file, "one\n")
+	tab, _, f := opener(t, dir)
+	tabs := tab.tabs
+	id := openText(t, tab, f, "a.txt").Edit.ID
+	must(t, os.Chmod(file, 0o444))
+	was := snap(t, file)
+	if e := save(t, tabs, id, "mine\n"); e.State != EditFailed || e.Reason != "you don't have permission" || e.ReadOnly || snap(t, file) != was || len(parts(t, dir)) != 0 {
+		t.Errorf("%+v, %s", e, snap(t, file))
+	}
+	if p := tabs.DraftEdit(id, "mine, and more\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	if _, text := onDisk(t, tabs, id); text != "mine, and more\n" || editOf(t, tabs, id).State != EditFailed {
+		t.Errorf("%q, %+v", text, tabs.Edits())
+	}
+	must(t, os.Chmod(file, 0o640))
+	if e := save(t, tabs, id, "mine, and more\n"); e.State != EditOpen || e.Reason != "" || content(t, file) != "mine, and more\n" {
+		t.Errorf("%+v, %q", e, content(t, file))
 	}
 }

@@ -266,6 +266,20 @@ describe('App: a text file on the server', () => {
     expect(document.activeElement!.getAttribute('role')).toBe('listbox')
   })
 
+  it('opens a read-only file anew, in the place of its tab', async () => {
+    let next = opened({ id: 'r1', readOnly: true })
+    const calls = await connected(() => next)
+    await open('nginx.conf')
+    expect([state(), save(), front().textContent]).toEqual(['Read-only', null, 'nginx.conf'])
+    expect(front().getAttribute('aria-label')).toBe('nginx.conf, editing on shop')
+    await click(tabs()[0])
+    next = opened({ id: 'e2' }, 'new') // may be written to now
+    await open('nginx.conf')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'nginx.conf'])
+    expect([area().value, area().readOnly, texts().length]).toEqual(['new', false, 1])
+    expect(calls.filter(([name]) => name !== 'OpenSFTPFile')).toEqual([])
+  })
+
   it('belongs to the SFTP tab it was opened in, also when it is asked for from another', async () => {
     let id = 'e1'
     let owner = 'sftp-1'
