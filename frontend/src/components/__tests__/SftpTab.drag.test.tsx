@@ -64,7 +64,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, active = true) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active={active} onDetails={() => {}} onAsk={() => {}} asks />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...UP, ...state }} active={active} onDetails={() => {}} onOpenFile={async () => null} onAsk={() => {}} asks />) })
   await settle()
 }
 const pane = (side: 'mac' | 'server') => box.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]

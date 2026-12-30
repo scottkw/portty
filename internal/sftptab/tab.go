@@ -67,7 +67,7 @@ type Where struct {
 // Problem says why a pane stays where it is.
 type Problem struct {
 	// "", failed, no_folder, private (macOS refuses), broken_link, cancelled, installing;
-	// for a change also those in manage.go.
+	// for a change also those in manage.go, for a file those in open.go.
 	Code   string `json:"code"`
 	Reason string `json:"reason"` // why, as the end of a sentence
 	Name   string `json:"name"`   // the folder or path the message names

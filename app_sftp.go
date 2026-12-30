@@ -392,6 +392,18 @@ func (a *App) DeleteSFTPItems(tab string, count int) sftptab.Problem {
 	return sftptab.Problem{Code: "cancelled"}
 }
 
+// OpenSFTPFile reads a file of the server's pane for the page to show. Nothing of a server gets
+// there while the window could be led to a stranger's page, which could call all of this.
+func (a *App) OpenSFTPFile(tab string, folder, item int) sftptab.Opened {
+	if !navigationGuarded.Load() {
+		return sftptab.Opened{Problem: sftptab.Problem{Code: "failed", Reason: "Portty's window isn't protected. Restart Portty"}}
+	}
+	if t := a.sftpTabs().Get(tab); t != nil {
+		return t.Open(folder, item)
+	}
+	return sftptab.Opened{Problem: sftptab.Problem{Code: "cancelled"}}
+}
+
 // SFTPTransfers are the rows of the transfer list that are drawn. How many there
 // are is in the tab's state, whose event says that they changed.
 func (a *App) SFTPTransfers(tab string, first, count int) []sftptab.Row {

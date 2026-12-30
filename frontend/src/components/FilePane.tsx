@@ -212,6 +212,8 @@ interface FilePaneProps {
   onAsk: (q: PaneQuestion | null) => void
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
+  /** Opens a file, for the server's pane. Resolves to what went wrong, or null. */
+  onOpenFile?: (folder: number, item: number) => Promise<SFTPProblem | null>
   /** What a drag needs of this pane. */
   handle: React.RefObject<PaneHandle | null>
   /** What a drag that is over this pane would do here. */
@@ -224,7 +226,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -286,7 +288,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   // quiet: nobody asked for it, so nothing dims and a failure says nothing.
   // changed: the user changed something in the folder. A re-read that began before that doesn't count, and a failure is said;
   // the item with this ID is selected, 0 keeps the selection.
-  const go = async (to: Partial<SFTPWhere>, opts: { heading?: string; name?: string; quiet?: boolean; changed?: number } = {}) => {
+  // Resolves to the folder that is on show now, if it is this call's.
+  const go = async (to: Partial<SFTPWhere>, opts: { heading?: string; name?: string; quiet?: boolean; changed?: number } = {}): Promise<SFTPFolder | undefined> => {
     const change = opts.changed !== undefined
     if (down || (change && folder?.id !== to.folder)) return
     const r = reads.current
@@ -341,6 +344,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     }
     if (where.typed && document.activeElement === fieldRef.current) listRef.current?.focus()
     if (where.typed) setTyped(null)
+    return next
   }
   const goRef = useRef(go)
   goRef.current = go
@@ -469,10 +473,21 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     starting.current = false
   }
 
-  const openItem = (item: SFTPItem | undefined) => {
-    if (!folder || !item || (item.kind !== 'folder' && item.kind !== 'link')) return
+  const openFile = async (item: SFTPItem, folder: SFTPFolder) => {
+    if (!onOpenFile) return
+    const problem = await onOpenFile(folder.id, item.id).catch((err) => failure(err).problem)
+    // 31-02 brings the sentences for the others.
+    if (!problem) setMessage(null)
+    else if (problem.code === 'failed') setMessage(problemText(problem, problem.name || item.name))
+  }
+  const openItem = async (item: SFTPItem | undefined) => {
+    if (!folder || !item) return
+    if (item.kind === 'file') return openFile(item, folder)
+    if (item.kind !== 'folder' && item.kind !== 'link') return
     const inside = `${folder.path === '/' ? '' : folder.path}/${item.name}`
-    void go({ item: item.id, folder: folder.id }, { heading: item.kind === 'folder' ? inside : undefined, name: item.name })
+    const found = await go({ item: item.id, folder: folder.id }, { heading: item.kind === 'folder' ? inside : undefined, name: item.name })
+    // A link to a file only selects itself.
+    if (found?.id === folder.id && found.select === item.id) await openFile(item, found)
   }
   const atTop = folder?.path === '/'
   const up = () => {

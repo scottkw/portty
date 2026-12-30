@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPState,
+  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPProblem, type SFTPState,
 } from '../wailsjs/go/main/App'
 import { FilePane, type PaneQuestion } from './FilePane'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
@@ -25,6 +25,8 @@ interface SftpTabProps {
   onDetails: (row: number, name: string, deleted: number) => void
   /** Asks where to move items of a pane, or for their permissions; null takes the question back. */
   onAsk: (q: PaneQuestion | null) => void
+  /** Opens a file of the server beside this tab. Resolves to what went wrong, or null. */
+  onOpenFile: (folder: number, item: number) => Promise<SFTPProblem | null>
   /** No other dialog comes before the question of a delete. */
   asks: boolean
 }
@@ -117,7 +119,7 @@ function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionPr
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, asks }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, asks }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -192,6 +194,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, as
           {...pane}
           side="server"
           title={server}
+          onOpenFile={onOpenFile}
           front={front === 'server'}
           onFront={() => setFront('server')}
           onOther={() => focusList('mac')}

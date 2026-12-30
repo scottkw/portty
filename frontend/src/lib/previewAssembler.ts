@@ -6,7 +6,7 @@ export const PREVIEW_MAX_BYTES = 20_000_000
 export type PreviewKind = 'image' | 'svg' | 'pdf' | 'markdown'
 
 // The viewer's own MIME table (relay.PreviewMIMEs). The Blob type is taken from here, never the header.
-const PREVIEW_MIMES = [
+export const PREVIEW_MIMES = [
   ['image/png', 'image'],
   ['image/jpeg', 'image'],
   ['image/gif', 'image'],

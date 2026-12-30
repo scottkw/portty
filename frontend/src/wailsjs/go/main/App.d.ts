@@ -351,6 +351,20 @@ export function SFTPSaveQuestion(tab: string): Promise<SSHQuestion>
 export function AnswerSFTPSave(tab: string, id: string, action: 'save' | 'never' | 'not_now'): Promise<string>
 export function CloseSFTPTab(tab: string): Promise<void>
 export function OpenSFTPFolder(tab: string, side: string, where: SFTPWhere): Promise<SFTPFolderResult>
+/** A file of the server; without a problem all of it is in data. */
+export interface SFTPOpened {
+  kind: string // image
+  /** As shown; a link's own. */
+  name: string
+  mime: string
+  /** 32 hex digits: the same file of the same server has the same. */
+  key: string
+  size: number
+  /** Base64; null with a problem. */
+  data: string | null
+  problem: SFTPProblem // also not_viewable, and too_large with size
+}
+export function OpenSFTPFile(tab: string, folder: number, item: number): Promise<SFTPOpened>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */

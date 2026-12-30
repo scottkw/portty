@@ -128,7 +128,7 @@ describe('App: a picture on the server', () => {
     await open('latest.png', 'mac')
     await open('Sites')
     expect(asked).toEqual([])
-    expect(folders.at(-1)).toEqual(['sftp-1', 'server', { typed: '', up: false, item: 7, folder: 2 }])
+    expect(folders[folders.length - 1]).toEqual(['sftp-1', 'server', { typed: '', up: false, item: 7, folder: 2 }])
   })
 
   it('says why it failed, and shows a name as the text it is', async () => {

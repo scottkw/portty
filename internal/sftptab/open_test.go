@@ -4,11 +4,9 @@ package sftptab
 // sftp-server over a pipe, or pkg/sftp's where it has to lie.
 
 import (
-	"bytes"
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -202,7 +200,8 @@ func TestOpen_ClosingEndsIt(t *testing.T) {
 	}
 }
 
-// T-31-04: the file is in the app's memory alone.
+// T-31-04: the file is in the app's memory alone. That nothing which answers a browser or another
+// Mac can reach this package is TestSFTP_NotInTheService, in the app's own package.
 func TestOpen_NothingOnTheMac(t *testing.T) {
 	home, temp, dir := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -225,15 +224,6 @@ func TestOpen_NothingOnTheMac(t *testing.T) {
 	}
 	if after := strings.Join(files(), "\n"); after != before {
 		t.Errorf("before:\n%s\nafter:\n%s", before, after)
-	}
-
-	const root = "github.com/scottkw/portty/internal/"
-	var out bytes.Buffer
-	list := exec.Command("go", "list", "-deps", root+"daemon", root+"relay", root+"webserver", root+"tailnet")
-	list.Stdout = &out
-	must(t, list.Run())
-	if !strings.Contains(out.String(), root+"relay\n") || strings.Contains(out.String(), root+"sftptab\n") {
-		t.Error("the service, the share server or the way to other Macs can reach the files of a server")
 	}
 }
 

@@ -21,9 +21,11 @@ import {
   CreateSession,
   CreateSSHSession,
   OpenSFTPTab,
+  OpenSFTPFile,
   CloseSFTPTab,
   UnfinishedSFTPTransfers,
   SFTPState,
+  type SFTPProblem,
   AnswerSFTPQuestion,
   SFTPSaveQuestion,
   AnswerSFTPSave,
@@ -103,7 +105,7 @@ import { DEFAULT_TERMINAL_FONT_SIZE, terminalFontFamily, type TerminalFont } fro
 import { measureInitialGrid } from './lib/initialGrid'
 import { dropPeerSnapshot, peerSnapshotHost } from './lib/peerSnapshots'
 import { PreviewStore } from './lib/previewStore'
-import type { PreviewEvent } from './lib/previewAssembler'
+import { PREVIEW_MIMES, type PreviewEvent } from './lib/previewAssembler'
 import { PreviewPanel } from './components/PreviewPanel'
 
 
@@ -814,6 +816,27 @@ function App(): React.ReactElement {
       setFocusPreview(r.tabId)
     }
   }, [previewStore])
+
+  // Phase 31: a file of a server, as a preview beside its SFTP tab. Only this window gets it: it takes no
+  // way that a share or another Mac is on. A newer opening of the same tab ends an older one.
+  const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
+  const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number): Promise<SFTPProblem | null> => {
+    const o = fileOpeningRef.current
+    const id = o.of[ownerTabId] = ++o.last
+    const r = await OpenSFTPFile(sftp, folder, item)
+    if (o.of[ownerTabId] !== id || !tabsRef.current.some((t) => t.id === ownerTabId)) return null
+    if (r.problem.code) return r.problem
+    // The type is the page's own, as for a terminal's preview.
+    const known = PREVIEW_MIMES.find(([mime]) => mime === r.mime)
+    if (!known || r.data === null) return { code: 'not_viewable', reason: '', name: r.name }
+    const [mime, kind] = known
+    const text = atob(r.data)
+    const bytes = new Uint8Array(text.length)
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+    handlePreview(ownerTabId, { type: 'start', id, name: r.name, kind, mime, size: bytes.length, key: r.key, focus: activeIdRef.current === ownerTabId })
+    handlePreview(ownerTabId, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
+    return null
+  }, [handlePreview])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
   useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])
@@ -1995,6 +2018,7 @@ function App(): React.ReactElement {
               <ErrorBoundary label="sftp">
                 <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} asks={deleteFirst && !dialogOpen}
                   onDetails={(row, name, deleted) => setSftpDetails({ tab: id, row, name, deleted })}
+                  onOpenFile={(folder, item) => openSFTPFile(tab.id, id, folder, item)}
                   onAsk={(m) => setSftpAsk((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
               </ErrorBoundary>
             </div>

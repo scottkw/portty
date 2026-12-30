@@ -71,7 +71,7 @@ afterEach(async () => {
 
 const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() }) }
 async function show(state: Partial<SFTPState> = {}, more: { port?: number; active?: boolean } = {}) {
-  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} onAsk={onAsk} asks {...more} />) })
+  await act(async () => { root.render(<SftpTab tab="sftp-1" server="www@shop" state={{ ...CONNECTING, ...state }} active onDetails={() => {}} onOpenFile={async () => null} onAsk={onAsk} asks {...more} />) })
   await settle()
 }
 const list = () => box.querySelector<HTMLElement>('[role="listbox"]')!
@@ -146,7 +146,7 @@ describe('FilePane: what it shows', () => {
   })
 
   it('shows the folder when React mounts it twice, as it does in development', async () => {
-    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} onAsk={onAsk} asks /></StrictMode>) })
+    await act(async () => { root.render(<StrictMode><SftpTab tab="sftp-1" server="www@shop" state={CONNECTING} active onDetails={() => {}} onOpenFile={async () => null} onAsk={onAsk} asks /></StrictMode>) })
     await settle()
     expect(names()).toContain('Sites')
   })
