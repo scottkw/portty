@@ -58,3 +58,23 @@ disk-full    12 MB disk, 21 MB file, an old small file of the name, Replace. Up 
              space free again; a small file after it is done.
 changing-source  A loop appends to the file while it is copied (slowed to 40 Mbit/s). Up and down: "Failed: it changed while it was copied", no
              file and no part file. Retry with the loop still on: the same. Retry after it: done, sha1 equal.
+
+== More checks (asked for by the main session) ==
+Guest on 21:23:37, off 21:46:35 with 2.9.9; on 21:52:32, off 22:23:55 with 2.9.11.
+folder on a folder, Keep Both: the four files are in "fold 2", "fold" has its own.
+
+EXTRA 1      1,000 files of about 300 bytes in one folder, link delayed by 50 ms per round trip (dummynet on lo0), no other limit, 2.9.11.
+               up      493 s, 0.49 s a file    scp -r 220 s, 0.22 s a file     diff -r: equal
+               down    547 s, 0.55 s a file    scp -r 221 s, 0.22 s a file     diff -r: equal
+               count   1,001 items in 3 s
+               delete  109 s, 0.11 s an item   sftp's "rm *" 109 s
+EXTRA 2 a    2.9.9, 3 s per round trip. A file selected on the left, the right pane told to open a2 from a1, Upload pressed three times while
+             "Loading..." showed: the button is grey, nothing went to a1 or a2. Pressed when a2 was open: the file is in a2.
+             Found: the press took the focus from the path field, which then showed a1 again although a2 was being opened. Fixed in 62ee737d
+             with a test; 2.9.11, 2 s per round trip: the field keeps a2, before and after it opened.
+EXTRA 2 b    1,000,000,000 bytes down, source and target on a disk in the guest's memory, 2.9.9. Seconds, sha or cmp equal each time:
+               no delay            Portty 2.1  5.1  7.6    scp 3.9  4.2  8.7    sftp 3.2  4.3  10.9
+               50 ms a round trip  Portty 25.8  26.7       scp 27.3  27.0       sftp 28.2  27.5
+EXTRA 2 c    300 ms per round trip, 30 files each, 2.9.9. Move: Esc after 1.2 s closes the dialog, 7 were moved by then; it went on, and the pane said
+             "30 items were moved to ...". Permissions 644 to 600: closed with 8 changed; went on, "The permissions of 30 items were changed."
+At the end: no part file on either side.

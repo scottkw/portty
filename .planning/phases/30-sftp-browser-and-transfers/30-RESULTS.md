@@ -49,7 +49,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=big-cancel item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, no copy left, the next transfer goes on
 - check=big-cut item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, old file whole; Reconnect removes the copy on the server; Retry Failed finishes
 - check=quarantine item=M-271 result=PASS evidence=evidence/vm-transfers.log note=script, zipped app and app folder: macOS refuses each at its first start; 0444 kept
-- check=conflicts item=M-272 result=PASS evidence=evidence/vm-transfers.log note=every case but Keep Both for a folder, seen with the extra checks
+- check=conflicts item=M-272 result=PASS evidence=evidence/vm-transfers.log note=every case of UI-SPEC section 6, up and down
 - check=other-owner item=M-272 result=PASS evidence=evidence/vm-transfers.log note=also in fresh sign-ins that had made no file; ls -l after Replace
 - check=no-swap item=M-272 result=PASS evidence=evidence/vm-transfers.log note=cut right after the remove, twice; the kept file is whole after Reconnect, Cancel All, Retry and closing the tab
 - check=exfat item=M-272 result=FAIL evidence=evidence/vm-transfers.log note=down onto the Mac's disk all works, also the race; up onto an exFAT disk of a Mac server every new file fails, nothing is harmed
@@ -81,13 +81,24 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-Go on at the first PENDING line that isn't the owner's.
+30-09 goes on at `check=folder-up`, the first PENDING line. Builds: 2.9.11 (installed in the guest) and 2.9.12 (for the update), both from 62ee737d, on the drive's image under `p30/a`. Versions 2.9.7 to 2.9.12 are used up. The guest has its servers, users, saved connections and files as in `evidence/vm-setup.log`.
 
 ## Unproven
 
-- Home, End, Page Up and Page Down in the real web view: the screen helper couldn't send them. M-267 has them by hand.
-- Speed on the real MacBook Airs; the guest is slower to start but runs on the same kind of chip.
+- Allowing a folder in System Settings after it was refused: macOS asks for the user's password there. Allowing in the question itself works.
+- Why VoiceOver takes the list for a group and leaves out "n of N".
+- M-252 step after **Don't Allow** (macOS's Local Network question): it needs a fresh copy of the guest and a server on another machine.
+- Speed on the real MacBook Airs and over a real tailnet; the guest is slower to start but runs on the same kind of chip, and its links are delayed ones on one machine.
+- Other SFTP servers than macOS's own.
 
 ## Accepted limits, for the owner
 
+Not decided yet; each is described in `deferred-items.md`.
+
+- VoiceOver doesn't say the place of a row in a folder.
+- A folder of many small files takes about twice as long as with `scp -r`. Advice: copy several at once before the release.
+- New files can't be uploaded onto an exFAT disk of a server that is a Mac. The row says it failed, nothing is harmed. Downloads onto exFAT work.
+
 ## For later phases
+
+- A build that was opened while another process kept the disk busy for minutes showed an empty window until it was started again (`evidence/vm-transfers.log`, seen once).

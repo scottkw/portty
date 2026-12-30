@@ -27,3 +27,6 @@ launchd job app.portty.Portty.daemon running. Saved connections main (key), pw (
 otp (port 2223), jump (host behind, password), nosftp, noswap. main opened both panes at the first try.
 
 guest: on 17:35:28, off 17:42:53 (this Mac's clock); tart list has no running line.
+
+2.9.11 and 2.9.12: both from 62ee737d, built, signed and verified like the ones before, THIRD_PARTY_NOTICES.txt in both. CDHash 0845a999 and
+34ab89f7. 2.9.11 is installed in the guest, opened once from a terminal with open -a. 30-09 goes on with these two.
