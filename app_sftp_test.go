@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -413,6 +414,69 @@ func TestFilesOnPasteboard(t *testing.T) {
 	if got, want := filesOnPasteboard(name), []string{"/scratch/a b", "/scratch/two\nlines"}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
+}
+
+// T-31-02: a picture of the server reaches the page only while the window can't be led away.
+func TestSFTP_OpenFile(t *testing.T) {
+	app, _ := sftpApp(t)
+	if res := app.OpenSFTPFile("nope", 1, 1); res.Problem.Code == "" || res.Data != nil {
+		t.Errorf("an unknown tab: %+v", res)
+	}
+	serverHome, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const picture = "\x89PNG\r\n\x1a\nrest"
+	if err := os.WriteFile(filepath.Join(serverHome, "cat.png"), []byte(picture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked := new(atomic.Int64) // bytes that reached the server
+	serve := testutil.SFTPServer(serverHome)
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: func(c io.ReadWriteCloser) { serve(counting{c, asked}) }})
+	tab := app.OpenSFTPTab(saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto}), "").ID
+	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
+	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{}).Folder
+	if len(folder.Items) != 1 {
+		t.Fatalf("%+v", folder)
+	}
+
+	t.Cleanup(func() { navigationGuarded.Store(false) })
+	navigationGuarded.Store(false)
+	was := asked.Load()
+	res := app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID)
+	if res.Problem.Reason != "Portty's window isn't protected. Restart Portty" || res.Problem.Code != "failed" || res.Data != nil {
+		t.Errorf("without the navigation rule: %+v", res)
+	}
+	if asked.Load() != was {
+		t.Error("the server was asked")
+	}
+
+	navigationGuarded.Store(true)
+	res = app.OpenSFTPFile(tab, folder.ID, folder.Items[0].ID)
+	if res.Kind != "image" || string(res.Data) != picture || res.Problem.Code != "" || asked.Load() == was {
+		t.Errorf("%+v", res)
+	}
+	page, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"kind":"image"`, `"name":"cat.png"`, `"mime":"image/png"`, `"key":"`, `"size":12`, `"data":"iVBORw0KGgpyZXN0"`, `"problem":{"code":""`} {
+		if !strings.Contains(string(page), field) {
+			t.Errorf("no %s in %s", field, page)
+		}
+	}
+}
+
+// counting counts what is read from it.
+type counting struct {
+	io.ReadWriteCloser
+	n *atomic.Int64
+}
+
+func (c counting) Read(p []byte) (int, error) {
+	n, err := c.ReadWriteCloser.Read(p)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 // T-30-01: files are read and written by the app alone. Neither the service nor
