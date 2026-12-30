@@ -4,6 +4,7 @@ import { act } from 'react-dom/test-utils'
 import raw from '../QuitConfirmModal.tsx?raw'
 import appRaw from '../../App.tsx?raw'
 import { QuitConfirmModal } from '../QuitConfirmModal'
+import type { SFTPEditCounts } from '../../wailsjs/go/main/App'
 
 describe('QuitConfirmModal source inspection', () => {
   describe('APP-01: modal structure', () => {
@@ -132,11 +133,11 @@ describe('QuitConfirmModal behaviour (Portty 02-09, LOOK-01)', () => {
   })
 
   it('says what quitting does to unfinished SFTP transfers (Portty 30-05)', () => {
-    const body = (sessions: Array<{ id: string; name: string }> | null, transfers?: number) => {
+    const body = (sessions: Array<{ id: string; name: string }> | null, transfers?: number, edits?: SFTPEditCounts) => {
       container = document.createElement('div')
       root = createRoot(container)
       act(() => {
-        root.render(<QuitConfirmModal isOpen sessions={sessions} transfers={transfers} onQuitGUI={vi.fn()} onQuitAll={vi.fn()} onCancel={vi.fn()} />)
+        root.render(<QuitConfirmModal isOpen sessions={sessions} transfers={transfers} edits={edits} onQuitGUI={vi.fn()} onQuitAll={vi.fn()} onCancel={vi.fn()} />)
       })
       const text = Array.from(container.querySelectorAll('.dialog__body > p')).map((p) => p.textContent)
       act(() => root.unmount())
@@ -149,6 +150,13 @@ describe('QuitConfirmModal behaviour (Portty 02-09, LOOK-01)', () => {
     expect(body([], 1200)).toEqual([MANY])
     expect(body([], 0)).toEqual(body([]))
     expect(body([])).toEqual(['No active sessions.', 'No active sessions.'])
+    // Portty 31-06: and to edits that aren't on their server.
+    const none: SFTPEditCounts = { unsent: 0, inApps: 0, app: '', writing: [], cut: ['a'], unsafe: 0, reason: '' }
+    const EDITS = "1,200 files have edits that aren't on the server. Quit Everything keeps them on this Mac for later."
+    expect(body([], 0, none)).toEqual(body([]))
+    expect(body([], 0, { ...none, unsent: 1200 })).toEqual([EDITS])
+    expect(body([{ id: 'a', name: 'zsh' }], 1, { ...none, unsent: 1200, unsafe: 2, reason: 'the disk is full' }))
+      .toEqual(['You have 1 active session running.', ONE, EDITS, "2 edits can't be kept on this Mac: the disk is full. They are lost if you go on."])
   })
 
   describe('share warning (22-11)', () => {

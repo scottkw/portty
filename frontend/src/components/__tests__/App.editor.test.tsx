@@ -247,8 +247,8 @@ describe('App: a text file on the server', () => {
 
   it('closes with what was typed on this Mac, and only then', async () => {
     let problem = { code: 'failed', reason: 'the disk is full', name: '' }
-    const calls = await connected(undefined, {}, () => { // Go tells of the edit before it answers
-      if (!problem.code) wailsEvents.get('edits:state')!([edit({ state: 'edited' })])
+    const calls = await connected(undefined, { SFTPEditCounts: () => ({ unsent: 0, inApps: 0, app: '', writing: [], cut: [], unsafe: 1, reason: 'the disk is full' }) }, () => { // Go tells of the edit before it answers
+      wailsEvents.get('edits:state')!([edit(problem.code ? { state: 'open', unsafe: problem.reason } : { state: 'edited' })])
       return problem
     })
     await open('nginx.conf')
@@ -257,11 +257,14 @@ describe('App: a text file on the server', () => {
     const close = () => click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
     await close()
     expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine']])
-    await edits({ state: 'open', unsafe: 'the disk is full' })
+    await press('Cancel')
+    expect(calls).toHaveLength(1)
     expect(area().value).toBe('mine')
     expect(state()).toBe('Edited')
     expect(shown().querySelector('.banner__message')!.textContent).toBe("Portty can't keep a safety copy on this Mac: the disk is full. Your newest text is only in this window, so copy it somewhere safe.")
     await click(document.querySelector<HTMLElement>('[aria-label="Close shop, SFTP"]')!)
+    expect(dialog()!.textContent).toContain('It is lost if you go on.')
+    await press('Keep Open')
     expect([tabs().length, front().textContent]).toEqual([2, 'nginx.conf · edited'])
 
     problem = OK
@@ -611,6 +614,72 @@ describe('App: closing an editor with changes', () => {
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     await press('Cancel')
     expect([dialog(), tabs().length]).toEqual([null, 2])
+  })
+
+  describe('when this Mac cannot keep the newest text', () => {
+    const FULL = { code: 'failed', reason: 'the disk is full', name: '' }
+    const LOST = "Your newest changes can't be kept on this Mac: the disk is full. They are lost if you go on."
+    /** problem is Go's answer to each text, which it tells of the edit first; tests change it. */
+    async function full(e: Partial<SFTPEdit> = {}) {
+      const go = { problem: FULL }
+      const calls = await typed({}, () => {
+        wailsEvents.get('edits:state')!([edit({ state: 'edited', ...e, unsafe: go.problem.code && go.problem.reason })])
+        return go.problem
+      })
+      await byKey()
+      return { go, calls }
+    }
+
+    it('asks all the same, and Cancel changes nothing', async () => {
+      const { calls } = await full({ cut: true })
+      expect(says()).toEqual([TITLE, LOST + CUT, 'Cancel', "Don't Save"])
+      expect([document.activeElement!.textContent, document.activeElement!.className]).toEqual(['Cancel', 'button button--primary'])
+      await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      await flush()
+      expect([dialog(), tabs().length, area().value, calls]).toEqual([null, 2, 'mine', [['DraftSFTPEdit', 'e1', 'mine']]])
+    })
+
+    it("Don't Save closes the tab and deletes the edit", async () => {
+      const { calls } = await full()
+      expect(says()![1]).toBe(LOST)
+      await press("Don't Save")
+      expect([dialog(), tabs().length, calls.at(-1)]).toEqual([null, 1, ['CloseSFTPEdit', 'e1', false]])
+    })
+
+    it("Don't Save deletes nothing when the text could be kept meanwhile, or for another reason not", async () => {
+      const { go, calls } = await full()
+      go.problem = { ...FULL, reason: 'permission denied' }
+      await press("Don't Save")
+      expect(says()!.slice(1)).toEqual(["Your newest changes can't be kept on this Mac: permission denied. They are lost if you go on.", 'Cancel', "Don't Save"])
+      go.problem = OK
+      await press("Don't Save")
+      expect(says()!.slice(1)).toEqual([EDITED, 'Cancel', "Don't Save", 'Save'])
+      expect([tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([2, []])
+    })
+
+    it("Cancel counts while Don't Save looks once more", async () => {
+      let answer = (_: unknown) => {}
+      const { go, calls } = await full()
+      go.problem = new Promise((r) => { answer = r }) as unknown as typeof FULL
+      await press("Don't Save")
+      await press('Cancel')
+      await act(async () => { answer(FULL) })
+      await flush()
+      expect([dialog(), tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([null, 2, []])
+    })
+
+    it('Keep for Later comes back with that question when the disk filled up meanwhile', async () => {
+      const { go, calls } = await full({ state: 'failed', reason: 'the connection was lost' })
+      await press('Cancel')
+      go.problem = OK
+      await byKey()
+      expect(says()!.slice(2)).toEqual(LATER)
+      go.problem = FULL
+      area().value = 'mine, newer'
+      await press('Keep for Later')
+      expect(says()!.slice(1)).toEqual([LOST, 'Cancel', "Don't Save"])
+      expect(calls.filter(([name]) => name === 'CloseSFTPEdit')).toEqual([])
+    })
   })
 
   it('steps aside for the quit question, and is still there after it', async () => {

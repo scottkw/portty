@@ -532,6 +532,21 @@ describe('RemoteEditor: the safety copy', () => {
     expect(calls).toEqual(Array(3).fill(['draft', 'e1', 'mine']))
   })
 
+  it('is over once the text is again the one this Mac has, and Go hears of it', async () => {
+    const ed = await mount()
+    answer = () => ({ ...OK, code: 'failed', reason: 'the disk is full' })
+    await ed.type('mine')
+    await wait(1000)
+    answer = () => OK
+    await ed.type(TEXT)
+    let kept: boolean | undefined
+    await act(async () => { kept = await ed.keep() })
+    expect([kept, calls]).toEqual([true, [['draft', 'e1', 'mine'], ['draft', 'e1', TEXT]]])
+    expect(ed.banners()).toEqual([])
+    await wait(20_000)
+    expect(calls).toHaveLength(2)
+  })
+
   it('says so too when Go does not know the edit, or gives no answer', async () => {
     const said = (why: string) => [`Portty can't keep a safety copy on this Mac: ${why}. Your newest text is only in this window, so copy it somewhere safe.`]
     vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -8,7 +8,7 @@ import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
 import { shownDate } from '../../lib/fileList'
-import type { SavedConnection, SFTPEdit, SFTPEditAnswer, SFTPEditQuestion, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
+import type { SavedConnection, SFTPEdit, SFTPEditAnswer, SFTPEditCounts, SFTPEditQuestion, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => React.createElement('textarea', { className: 'xterm-helper-textarea' }) }))
 vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
@@ -313,5 +313,162 @@ describe('App: opening a file that has an edit', () => {
     expect(dialog()).toBeNull()
     await click(tabs()[0])
     expect(title()).toBe("“nginx.conf” has an edit that isn't on the server")
+  })
+})
+
+describe('App: what ends while edits are not on their server', () => {
+  const counts = (c: Partial<SFTPEditCounts> = {}): SFTPEditCounts => ({ unsent: 0, inApps: 0, app: '', writing: [], cut: [], unsafe: 0, reason: '', ...c })
+  const FULL = { code: 'failed', reason: 'the disk is full', name: '' }
+  const TWO = "2 files have edits that aren't on the server. They're kept on this Mac, and you can upload them later."
+  const mine = edit({ tab: 'sftp-1', state: 'open' })
+  /** What the dialog says, line by line, and its buttons. */
+  const says = () => dialog() && [title(), ...Array.from(dialog()!.querySelectorAll('.edits-line'), (l) => l.textContent), '|', ...Array.from(dialog()!.querySelectorAll('button'), (b) => b.textContent)]
+  const fire = async (event: string, ...args: unknown[]) => { await act(async () => { wailsEvents.get(event)!(...args) }); await flush() }
+  const closeShop = () => click(document.querySelector<HTMLElement>('[aria-label^="Close shop, SFTP"]')!)
+  const type = async (text: string) => { await act(async () => { area()!.value = text; area()!.dispatchEvent(new Event('input', { bubbles: true })) }) }
+  const of = (calls: unknown[][], ...names: string[]) => calls.filter(([name]) => names.includes(name as string))
+
+  /** An SFTP tab with an editor in front, in which something was typed. now is what Go answers; tests change it. */
+  async function typing(now: { counts: SFTPEditCounts | null; draft?: unknown; unfinished?: number }, more: Parameters<typeof mountApp>[0] = {}) {
+    const calls = await start([], {
+      OpenSFTPFile: () => ({ kind: 'text', name: 'nginx.conf', mime: 'text/plain', key: 'k1', size: 4, data: null, edit: mine, text: 'one', kept: null, problem: OK }),
+      DraftSFTPEdit: () => {
+        if (now.draft) wailsEvents.get('edits:state')!([edit({ ...mine, unsafe: FULL.reason })])
+        return now.draft ?? OK
+      },
+      SFTPEditCounts: () => now.counts, UnfinishedSFTPTransfers: () => now.unfinished ?? 0, CloseSFTPTab: () => null, SFTPEditsKept: () => null, ListSessionsChecked: () => [],
+      QuitAll: () => null, QuitGUIOnly: () => null, ...more,
+    })
+    await openTab('sftp-1')
+    const row = document.querySelectorAll('.sftp-panel:not(.sftp-panel--hidden) .sftp-pane')[1].querySelector<HTMLElement>('[role="option"]')!
+    await act(async () => { row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    await flush()
+    await type('mine')
+    calls.length = 0
+    return calls
+  }
+
+  it('closing the SFTP tab asks once, after the newest text is kept, and takes its editors with it', async () => {
+    const calls = await typing({ counts: counts({ unsent: 2 }) })
+    await closeShop()
+    expect(calls).toEqual([['UnfinishedSFTPTransfers', 'sftp-1'], ['DraftSFTPEdit', 'e1', 'mine'], ['SFTPEditCounts', 'sftp-1', '', {}]])
+    expect(says()).toEqual(['Close “shop”?', TWO, '|', 'Keep Open', 'Close Tab'])
+    expect(document.activeElement!.textContent).toBe('Keep Open')
+    expect(named(dialog()!, 'Close Tab').className).toBe('button button--primary')
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect([dialog(), tabs().length]).toEqual([null, 2])
+    await closeShop()
+    calls.length = 0
+    await press('Close Tab')
+    expect(calls).toEqual([['CloseSFTPEdit', 'e1', true], ['CloseSFTPTab', 'sftp-1']])
+    expect([dialog(), tabs()]).toEqual([null, []])
+  })
+
+  it.each([
+    ['one', { unsent: 1, cut: ['a.conf'] }, 0, ["1 file has an edit that isn't on the server. It's kept on this Mac, and you can upload it later.", 'The file on the server may be cut short.'], 'Close Tab'],
+    ['several, two cut short', { unsent: 2, cut: ['a.conf', 'b.conf'] }, 0, [TWO, '“a.conf”: The file on the server may be cut short.', '“b.conf”: The file on the server may be cut short.'], 'Close Tab'],
+    ['transfers too', { unsent: 2 }, 3, ["3 transfers aren't finished. Closing the tab cancels them. Files already copied stay.", TWO], 'Cancel Transfers and Close'],
+    ['written into', { unsent: 2, writing: ['a.conf'] }, 0, [TWO, 'Portty is writing into “a.conf” right now. If you go on, that file stays cut short until you upload again.'], 'Close Tab'],
+    ['not kept', { unsafe: 1, reason: 'the disk is full' }, 0, ["1 edit can't be kept on this Mac: the disk is full. It is lost if you go on."], 'Close Tab'],
+    ['kept and not', { unsent: 2, unsafe: 2, reason: 'the disk is full', cut: ['a.conf'] }, 0, [TWO, "2 edits can't be kept on this Mac: the disk is full. They are lost if you go on.", '“a.conf”: The file on the server may be cut short.'], 'Close Tab'],
+  ] as const)('closing the SFTP tab says what becomes of them: %s', async (_name, c, unfinished, lines, button) => {
+    await typing({ counts: counts(c as Partial<SFTPEditCounts>), unfinished })
+    await closeShop()
+    expect(says()).toEqual(['Close “shop”?', ...lines, '|', 'Keep Open', button])
+    expect(named(dialog()!, button).className).toBe(`button button--${unfinished || 'unsafe' in c ? 'destructive' : 'primary'}`)
+  })
+
+  it('closing the SFTP tab asks nothing when all is on the server, and its editors go with it', async () => {
+    const calls = await typing({ counts: counts() })
+    await closeShop()
+    expect([dialog(), tabs(), of(calls, 'CloseSFTPEdit', 'CloseSFTPTab')]).toEqual([null, [], [['CloseSFTPEdit', 'e1', true], ['CloseSFTPTab', 'sftp-1']]])
+  })
+
+  it('leaves the edit to the other tab of its server, as a row', async () => {
+    const calls = await typing({ counts: counts({ unsent: 1 }) })
+    await click(tabs()[0])
+    const row = Array.from(document.querySelectorAll<HTMLElement>('button[data-row-key]')).find((b) => b.textContent!.includes('shop'))!
+    await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent!.startsWith('Open SFTP in New Tab'))!)
+    await link('sftp-2')
+    await click(tabs()[0])
+    await closeShop()
+    expect(of(calls, 'SFTPEditCounts')).toEqual([['SFTPEditCounts', 'sftp-1', '', {}]])
+    await press('Close Tab')
+    await edits({})
+    expect([names(), rows()]).toEqual([['shop'], [['nginx.conf', `Edited ${DATE}, not uploaded`]]])
+  })
+
+  it('a text that cannot be kept is lost only after the question said so', async () => {
+    const now: Parameters<typeof typing>[0] = { counts: counts({ unsent: 1 }) }
+    const calls = await typing(now)
+    await closeShop()
+    now.draft = FULL // the disk is full while the question is open, and something was typed after all
+    now.counts = counts({ unsafe: 1, reason: 'the disk is full' })
+    area()!.value = 'mine, newer'
+    await press('Close Tab')
+    expect(of(calls, 'CloseSFTPEdit', 'CloseSFTPTab')).toEqual([])
+    expect(of(calls, 'SFTPEditCounts')[1]).toEqual(['SFTPEditCounts', 'sftp-1', '', { e1: 'the disk is full' }])
+    expect(says()![1]).toBe("1 edit can't be kept on this Mac: the disk is full. It is lost if you go on.")
+    await press('Close Tab')
+    expect([dialog(), tabs(), of(calls, 'CloseSFTPEdit', 'CloseSFTPTab')]).toEqual([null, [], [['CloseSFTPEdit', 'e1', true], ['CloseSFTPTab', 'sftp-1']]])
+  })
+
+  it('quitting keeps every text first, and says what becomes of the edits', async () => {
+    const calls = await typing({ counts: counts({ unsent: 1, unsafe: 1, reason: 'the disk is full', writing: ['a.conf'], cut: ['b.conf'] }) })
+    await fire('app:quit-requested')
+    expect(of(calls, 'DraftSFTPEdit', 'SFTPEditCounts')).toEqual([['DraftSFTPEdit', 'e1', 'mine'], ['SFTPEditCounts', '', '', {}]])
+    const text = Array.from(dialog()!.querySelectorAll('.dialog__body > p'), (p) => p.textContent)
+    expect(text).toEqual([
+      "1 file has an edit that isn't on the server. Quit Everything keeps it on this Mac for later.",
+      "1 edit can't be kept on this Mac: the disk is full. It is lost if you go on.",
+      'Portty is writing into “a.conf” right now. Quit Everything leaves that file cut short until you upload again.',
+    ])
+    expect(document.activeElement!.textContent).toBe('Keep Running')
+    await press('Quit GUI Only')
+    expect(of(calls, 'CloseSFTPEdit', 'CloseSFTPTab', 'QuitAll', 'QuitGUIOnly')).toEqual([['QuitGUIOnly']])
+    expect([tabs().length, area()!.value]).toEqual([2, 'mine'])
+  })
+
+  it('no question waits longer than two seconds for a text, or for a Go that hangs', async () => {
+    const never = () => new Promise(() => {})
+    const calls = await typing({ counts: null }, { DraftSFTPEdit: never })
+    await edits({ ...mine, state: 'edited' }, { id: 'e2', key: 'k2' })
+    vi.useFakeTimers()
+    try {
+      const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
+      await fire('app:quit-requested')
+      await wait(1900)
+      expect(dialog()).toBeNull()
+      await wait(200)
+      expect(of(calls, 'SFTPEditCounts')).toEqual([['SFTPEditCounts', '', '', { e1: 'it took too long' }]])
+      expect(dialog()!.textContent).toContain("1 edit can't be kept on this Mac: it took too long. It is lost if you go on.")
+      expect(dialog()!.textContent).toContain("1 file has an edit that isn't on the server. Quit Everything keeps it on this Mac for later.")
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps every text when Go asks for that before an update, and says so', async () => {
+    const calls = await typing({ counts: counts() })
+    await fire('edits:keep', 7)
+    expect(calls).toEqual([['DraftSFTPEdit', 'e1', 'mine'], ['SFTPEditsKept', 7]])
+    calls.length = 0
+    await fire('edits:keep', 8)
+    expect(calls).toEqual([['SFTPEditsKept', 8]])
+  })
+
+  it.each([
+    ['one', { unsent: 1 }, ["1 edit for this server isn't uploaded. It stays on this Mac, but Portty can't upload it any more."]],
+    ['several', { unsent: 2, cut: ['a.conf'], writing: ['b.conf'] }, ["2 edits for this server aren't uploaded. They stay on this Mac, but Portty can't upload them any more."]],
+    ['a full disk', { unsafe: 1, reason: 'the disk is full' }, ["1 edit can't be kept on this Mac: the disk is full."]],
+    ['none', {}, []],
+  ] as const)('deleting the connection says what becomes of them, and keeps the editors: %s', async (_name, c, lines) => {
+    const calls = await typing({ counts: counts(c as unknown as Partial<SFTPEditCounts>) }, { DeleteConnection: () => '' })
+    const row = Array.from(document.querySelectorAll<HTMLElement>('button[data-row-key]')).find((b) => b.textContent!.includes('shop'))!
+    await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent!.startsWith('Delete'))!)
+    expect(of(calls, 'DraftSFTPEdit', 'SFTPEditCounts')).toEqual([['DraftSFTPEdit', 'e1', 'mine'], ['SFTPEditCounts', '', 'id:c1', {}]])
+    expect(Array.from(dialog()!.querySelectorAll('.end-session__note'), (l) => l.textContent)).toEqual([expect.stringContaining('An SFTP tab to this server is open.'), ...lines])
+    await press('Delete Connection')
+    expect([dialog(), tabs().length, of(calls, 'CloseSFTPEdit')]).toEqual([null, 2, []])
   })
 })
