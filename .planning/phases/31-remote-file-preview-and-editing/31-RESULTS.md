@@ -1,0 +1,37 @@
+# Phase 31: Measured facts
+
+What WebKit, Mac editors and a real sshd do, measured on 2026-12-30 with a throwaway app in the test VM (macOS 27.3, 4 processors, 8 GB, Wails 2.10.2). `design=` says what follows and which plan reads it. PASS on a "without" line means that the attack works when the wall is missing.
+
+## Facts
+
+- fact=undo result=FAIL evidence=evidence/spike.log design=own history for each text area (31-04, `TextHistory`). macOS keeps one undo list for the window: the second ⌘Z in B took back everything typed in the hidden A, or took the keyboard away from B. ⌘Z and ⇧⌘Z at keydown reach only the text area with the keyboard. The menu's Undo: stop `beforeinput` `historyUndo` always, whichever text area it names, and undo in the one that has the keyboard. Write each step with `execCommand('insertText'/'delete')`, not `value`, or the menu's Undo is announced only while macOS's own list lasts. The menu's Redo is announced once at most; ⇧⌘Z always works
+- fact=undo-keeps result=PASS evidence=evidence/spike.log design=nothing to build for hiding, saving or the tab character (31-04): cursor, selection, scroll position and undo are kept, hidden with `display:none` or `visibility`, with macOS's undo and with the own history. The tab character goes in with `execCommand('insertText')`
+- fact=big-text result=FAIL evidence=evidence/spike.log design=lower limit, same messages (UI-SPEC's fallback; 31-02 and 31-03): text up to 500,000 bytes. At 1 MB typing near the end has a median of 85 ms at 8 keys a second (bound 50) and 601 ms at 16, over 200 ms for most keys. At 500,000 it is 48 ms, at most 76, also in an 800-point window. The 100,000-character line is no problem (32 ms at 1 MB, 23 ms at 512 KB). The comparison with the saved text and the own history cost next to nothing
+- fact=find-copy result=PASS evidence=evidence/spike.log design=the marked copy behind the text area (31-04), as wide as the text area's `clientWidth`, scrolled with it. Same places pixel for pixel at 800 and 1024 points with both scroll bar styles, and the same height at 581 widths; only the smoothing of emoji differs
+- fact=substitutions result=PASS evidence=evidence/spike.log design=spellcheck, autocorrect, autocapitalize and autocomplete off are enough (31-04), no code in `beforeinput`. With all of macOS's substitutions on nothing was changed, while a plain text area changed quotes, dashes, spaces, words and capitals
+- fact=image-bomb result=FAIL evidence=evidence/spike.log design=pixel limit 100 million for PNG, JPEG and GIF (31-02): held, at most 1.4 GB for a moment and 0.7 s without an answer; 200 million held too, with 2 GB. JPEG: WebKit draws the size of the LAST frame header, so a JPEG with a larger second one is refused, with and without a JFIF header. GIF: the screen counts, a huge frame isn't drawn. SVG failed: a 1.6 KB file with six levels of `use` stopped the whole window for 72 s, took 12 GB and ended in a reload of the page. So no preview for SVG from a server (UI-SPEC's fallback): it opens as text. The narrower way, for the main session to decide: preview an SVG only when it has no `use`, `pattern`, `mask`, `marker`, `filter` or `image`
+- fact=pdf-leads-away result=PASS evidence=evidence/spike.log design=nothing to add (31-02). No link, open action, page action, script, `javascript:` address, new-window or file link reached the listener or moved the page, already without the new walls: `frame-src blob:` stops the links and WebKit ignores the rest
+- fact=page-policy-without result=PASS evidence=evidence/spike.log design=the attack works today: an inline script, an `onerror` attribute, a `javascript:` link, `eval` and a script of another address each called a binding
+- fact=page-policy result=PASS evidence=evidence/spike.log design=the policy of 31-01 as planned. All five attacks and a form to another address are stopped; Wails' two scripts, xterm with the image add-on, WebAssembly, a module worker and the PDF frame work. It doesn't stop `location.href` or a refresh
+- fact=nav-guard-without result=PASS evidence=evidence/spike.log design=the attack works today: `location.href`, a refresh, links and frames that name the top window and a form led the page away, and the listener's page called a binding each time. A page from a blob address took the window too
+- fact=nav-guard result=PASS evidence=evidence/spike.log design=the delegate method added to `WailsContext` as planned. WebKit asks it for the page, a reload, `#x`, the PDF frame, `location.href`, a refresh, top-window links and new windows, and its no holds: no request reached the listener
+- fact=bridge result=PASS evidence=evidence/spike.log design=one answer with all bytes (31-01), no parts. 20,000,000 bytes are a finished Blob after 146 to 212 ms (bound 2 s); after 20 answers the web process is back at 57 MB
+- fact=app-saves result=PASS evidence=evidence/spike.log design=watch the path, not the file (31-07). TextEdit: a new file takes the old one's place, never missing; it saves by itself about a minute after typing; it follows a moved file. VS Code: writes into the file, which is empty for about 0.5 ms; no saving by itself. vim: the name is missing for 115 to 182 ms, then a new file; no saving by itself. After a move VS Code and vim make a new file at the old place with mode 0644 and without the mark. TextEdit rewrites a web page when it saves: textedit-html=rewrites
+- fact=quarantine-open result=FAIL evidence=evidence/spike.log design=no mark of a download on the working copy, the missing execute permission stays (UI-SPEC's fallback; 31-07, looked at again in 31-09). With the mark macOS refuses a `.command` in every app, TextEdit and VS Code too; `.txt`, `.conf`, `.sh` and `.html` open. Without the mark all open without a question, and Terminal doesn't run the `.command`, because it has no execute permission
+- fact=app-kinds result=PASS evidence=evidence/spike.log design=the role "Editor" for `public.plain-text` tells editors from the others here (31-08): TextEdit and VS Code have it; Script Editor, Safari and Notes don't, and Terminal claims no text at all. The fixed list of terminals stays, because an app decides for itself what it claims
+- fact=write-check result=PASS evidence=evidence/spike.log design=ask by opening for writing without create and truncate (31-03). Writable, also through a link: opens. Read-only or another user's: permission denied. Missing or a broken link: no such file. A folder: "Failure". Size, times of change, mode and content stay the same, on both servers
+
+## Unproven
+
+- Macs older than macOS 27.3, and typing speed on a real Mac: the limit for text was measured in the VM, which draws more slowly than a Mac. A Mac may hold more.
+- WebP pictures: none was tried. The pixel limit is taken over from the other kinds.
+- SVGs that multiply by other means than `use`.
+- Mac editors other than TextEdit, VS Code and vim; files left open for hours.
+- Terminal apps other than Terminal. None was installed in the guest.
+- Whether TextEdit asks for a page's pictures when the file has no mark of a download.
+
+## Accepted limits, for the owner
+
+## For later phases
+
+- `portty open` shows SVG files of this Mac in the same way, so a hostile SVG that the user opens himself can stop the window for a minute too. Sessions live in the background service and go on.

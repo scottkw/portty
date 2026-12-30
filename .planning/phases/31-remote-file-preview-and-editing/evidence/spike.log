@@ -1,0 +1,689 @@
+Facts app for Phase 31, plan 01, Task 1. 2026-12-30, guest portty-test (4 processors, 8 GB), macOS 27.3, Wails 2.10.2, screen 1024 x 768 points at 2x.
+A throwaway app with the window options and the menu of runGUI, driven with mouse and keys over the guest's screen. Attacks and sizes are started by a call into the page.
+Lines with a time are the app's own log, unchanged. Times are the guest's clock (UTC). Lines without a time are notes or the driver's output.
+The page takes the full screen width: 1024 x 682 points unless a line says otherwise. A key pressed through VNC is a real key event for macOS.
+"macOS's own undo" is what a plain text area does today. "Own history" is the fallback: the page keeps the steps of each text area.
+
+== undo: macOS keeps ONE undo list for the window. A is hidden, B has the keyboard
+In plain words: the first cmd+z takes back what was typed in B. The second one goes to the hidden A. If A is hidden with visibility, everything typed in A is gone; if it is hidden with display:none, nothing in A changes but B loses the keyboard. FAIL.
+--- undo, tabs hidden by display, macOS's own undo
+10:17:11.538 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:13.113 HIDE by display
+10:17:13.854 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:17.070 SHOW B A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:18.681 STATE typed in both A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+10:17:19.094 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:17:19.193 KEY cmd+z in=B own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:19.623 BEFOREINPUT historyUndo target=A cancelable=true active=B
+10:17:19.744 KEY cmd+z in=B own=false -> A="alpha one\nalpha two" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:20.305 KEY cmd+z in= own=false -> A="alpha one\nalpha two" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:20.890 STATE after three cmd+z in B A="alpha one\nalpha two" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:23.402 STATE after Edit > Undo in B A="alpha one\nalpha two" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:23.837 BEFOREINPUT historyRedo target=A cancelable=true active=
+10:17:23.955 KEY shift+cmd+z in= own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:24.493 BEFOREINPUT historyRedo target=B cancelable=true active=
+10:17:24.610 KEY shift+cmd+z in= own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+10:17:25.244 KEY shift+cmd+z in=B own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+--- undo, tabs hidden by visibility, macOS's own undo
+10:17:27.641 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:30.991 HIDE by visibility
+10:17:31.768 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:34.994 SHOW B A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:36.750 STATE typed in both A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+10:17:37.160 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:17:37.273 KEY cmd+z in=B own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:37.707 BEFOREINPUT historyUndo target=A cancelable=true active=B
+10:17:37.827 KEY cmd+z in=B own=false -> A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:38.390 KEY cmd+z in= own=false -> A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:39.119 STATE after three cmd+z in B A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:41.784 STATE after Edit > Undo in B A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:42.208 BEFOREINPUT historyRedo target=A cancelable=true active=
+10:17:42.327 KEY shift+cmd+z in= own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="" sel=0,0 scroll=0
+10:17:42.853 BEFOREINPUT historyRedo target=B cancelable=true active=
+10:17:42.972 KEY shift+cmd+z in= own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+10:17:43.589 KEY shift+cmd+z in=B own=false -> A="alpha one\nalpha two" sel=19,19 scroll=0 | B="beta" sel=4,4 scroll=0
+--- undo, own history for each text area
+10:17:46.176 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:47.453 OWN HISTORY true
+10:17:48.237 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:17:50.453 SHOW B A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:17:52.057 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="bet" sel=3,3 scroll=0
+10:17:52.522 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:17:53.005 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:17:53.474 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:17:53.940 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:17:54.406 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:17:54.928 STATE after six cmd+z in B, own history A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:17:55.493 KEY shift+cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:17:55.827 KEY shift+cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:17:58.053 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:17:58.698 STATE own history, after Edit > Undo number 1 in B A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:00.837 BEFOREINPUT historyUndo target=A cancelable=true active=B
+10:18:01.345 STATE own history, after Edit > Undo number 2 in B A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:04.239 STATE own history, after Edit > Undo number 3 in B A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:06.743 STATE own history, after Edit > Undo number 4 in B A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:07.535 SHOW A A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:08.106 KEY cmd+z in=A own=true -> A="alpha on" sel=8,8 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:08.356 KEY cmd+z in=A own=true -> A="alpha o" sel=7,7 scroll=0 | B="be" sel=2,2 scroll=0
+10:18:08.645 KEY shift+cmd+z in=A own=true -> A="alpha on" sel=8,8 scroll=0 | B="be" sel=2,2 scroll=0
+
+== undo, the fallback: own history, its steps written with execCommand('insertText' or 'delete')
+In plain words: cmd+z and shift+cmd+z stay in the text area that has the keyboard. The menu's Undo is announced by beforeinput (historyUndo) and can be stopped, but macOS names the text area of ITS last step (once A while B was active), so the page must use the one that has the keyboard.
+Because each own step is again a step for macOS, the menu's Undo is announced every time. With steps written by setting value (section above) it was announced only twice. The menu's Redo is announced once at most; shift+cmd+z always works.
+--- own history written with execCommand, the menu's Undo and Redo
+10:19:02.352 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:02.729 STATE Edit > Undo number 1 in B A="alpha one" sel=9,9 scroll=0 | B="bet" sel=3,3 scroll=0
+10:19:04.886 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:05.363 STATE Edit > Undo number 2 in B A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:19:07.476 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:07.841 STATE Edit > Undo number 3 in B A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:19:09.991 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:10.348 STATE Edit > Undo number 4 in B A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:19:12.520 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:12.970 STATE Edit > Undo number 5 in B A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:19:15.092 BEFOREINPUT historyUndo target=A cancelable=true active=B
+10:19:15.528 STATE Edit > Undo number 6 in B A="alpha one" sel=9,9 scroll=0 | B="" sel=0,0 scroll=0
+10:19:17.677 BEFOREINPUT historyRedo target=A cancelable=true active=B
+10:19:18.123 STATE Edit > Redo number 1 in B A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:19:20.582 STATE Edit > Redo number 2 in B A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:19:23.056 STATE Edit > Redo number 3 in B A="alpha one" sel=9,9 scroll=0 | B="b" sel=1,1 scroll=0
+10:19:23.606 KEY shift+cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:19:24.162 KEY shift+cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="bet" sel=3,3 scroll=0
+10:19:24.678 KEY shift+cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="beta" sel=4,4 scroll=0
+10:19:25.178 KEY cmd+z in=B own=true -> A="alpha one" sel=9,9 scroll=0 | B="bet" sel=3,3 scroll=0
+10:19:27.336 BEFOREINPUT historyUndo target=B cancelable=true active=B
+10:19:27.702 STATE one cmd+z, then Edit > Undo A="alpha one" sel=9,9 scroll=0 | B="be" sel=2,2 scroll=0
+10:19:30.635 BEFOREINPUT historyUndo target=B cancelable=true active=A
+10:19:30.992 STATE Edit > Undo in A A="alpha on" sel=8,8 scroll=0 | B="be" sel=2,2 scroll=0
+10:19:31.523 KEY cmd+z in=A own=true -> A="alpha o" sel=7,7 scroll=0 | B="be" sel=2,2 scroll=0
+
+== undo-keeps: macOS's own undo in one text area
+Hidden with display:none the scroll position reads 0 while hidden and is back when shown. Undo takes back the typing with the tab character in one step.
+--- undo-keeps, hidden by display, own history=False
+10:19:35.360 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:19:36.670 HIDE by display
+10:19:36.670 OWN HISTORY false, by execCommand
+10:19:37.718 STATE set A=3000 chars sel=500,500 scroll=320 | B="" sel=0,0 scroll=0
+10:19:39.444 STATE set A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:39.938 STATE before leaving A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:40.738 SHOW B A=3010 chars sel=900,940 scroll=0 | B="" sel=0,0 scroll=0
+10:19:41.850 SHOW A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:42.408 STATE back in A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:42.909 STATE after a save that writes nothing A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:43.314 BEFOREINPUT historyUndo target=A cancelable=true active=A
+10:19:43.427 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:43.888 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:44.361 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:44.822 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:45.264 STATE undone A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:45.703 BEFOREINPUT historyRedo target=A cancelable=true active=A
+10:19:45.823 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:19:46.358 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:19:46.891 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:19:47.438 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:19:47.929 STATE redone A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+--- undo-keeps, hidden by visibility, own history=False
+10:19:49.645 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:19:50.777 HIDE by visibility
+10:19:50.777 OWN HISTORY false, by execCommand
+10:19:51.823 STATE set A=3000 chars sel=500,500 scroll=320 | B="" sel=0,0 scroll=0
+10:19:53.556 STATE set A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:54.058 STATE before leaving A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:54.838 SHOW B A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:55.952 SHOW A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:56.521 STATE back in A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:57.025 STATE after a save that writes nothing A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:19:57.431 BEFOREINPUT historyUndo target=A cancelable=true active=A
+10:19:57.544 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:58.009 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:58.495 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:58.970 KEY cmd+z in=A own=false -> A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:59.436 STATE undone A=3000 chars sel=500,500 scroll=360 | B="" sel=0,0 scroll=0
+10:19:59.870 BEFOREINPUT historyRedo target=A cancelable=true active=A
+10:19:59.989 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:00.521 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:01.070 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:01.590 KEY shift+cmd+z in=A own=false -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:02.072 STATE redone A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+(own history=True: ten steps back one by one, ten steps forward, same cursor and scroll positions; first and last lines)
+--- undo-keeps, hidden by display, own history=True
+10:20:03.604 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:20:04.852 HIDE by display
+10:20:04.852 OWN HISTORY true, by execCommand
+10:20:05.896 STATE set A=3000 chars sel=500,500 scroll=320 | B="" sel=0,0 scroll=0
+10:20:07.614 STATE set A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:20:08.122 STATE before leaving A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:20:08.920 SHOW B A=3010 chars sel=900,940 scroll=0 | B="" sel=0,0 scroll=0
+10:20:10.033 SHOW A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:20:10.589 STATE back in A A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:20:11.095 STATE after a save that writes nothing A=3010 chars sel=900,940 scroll=360 | B="" sel=0,0 scroll=0
+10:20:11.608 KEY cmd+z in=A own=true -> A=3009 chars sel=509,509 scroll=360 | B="" sel=0,0 scroll=0
+10:20:23.122 KEY shift+cmd+z in=A own=true -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:23.672 KEY shift+cmd+z in=A own=true -> A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+10:20:24.148 STATE redone A=3010 chars sel=510,510 scroll=360 | B="" sel=0,0 scroll=0
+
+== big-text: time from the key to the paint. Bound: median under 50 ms, none over 200 ms
+'edited' is the comparison of the whole text with the saved one, done at each key.
+First with 16 keys a second, faster than a person types. Over about 60 ms a key the keys queue up.
+--- big-text, own history=False
+10:20:36.169 TEXT A wrapped 1048576 chars, longest line 578, set and laid out in 43ms, height=185764
+10:20:46.619 LATENCY wrapped start, own history=False keys=35 median=35.0ms p90=40.0ms max=60.0ms window=1024x682 edited=true
+10:20:52.925 LATENCY wrapped middle, own history=False keys=35 median=57.0ms p90=71.0ms max=88.0ms window=1024x682 edited=true
+10:20:59.466 LATENCY wrapped end, own history=False keys=35 median=601.0ms p90=1286.0ms max=1494.0ms window=1024x682 edited=true
+10:21:01.270 TEXT A long 1048576 chars, longest line 100000, set and laid out in 36ms, height=182542
+10:21:11.711 LATENCY long start, own history=False keys=35 median=32.0ms p90=37.0ms max=49.0ms window=1024x682 edited=true
+10:21:18.000 LATENCY long middle, own history=False keys=35 median=55.0ms p90=66.0ms max=79.0ms window=1024x682 edited=true
+10:21:24.266 LATENCY long end, own history=False keys=35 median=293.0ms p90=491.0ms max=557.0ms window=1024x682 edited=true
+10:21:30.504 LATENCY long inside the long line, own history=False keys=35 median=32.0ms p90=35.0ms max=44.0ms window=1024x682 edited=true
+--- big-text, own history=True
+10:21:34.315 TEXT A wrapped 1048576 chars, longest line 578, set and laid out in 44ms, height=185764
+10:21:44.733 LATENCY wrapped start, own history=True keys=35 median=36.0ms p90=41.0ms max=90.0ms window=1024x682 edited=true
+10:21:51.017 LATENCY wrapped middle, own history=True keys=35 median=63.0ms p90=74.0ms max=81.0ms window=1024x682 edited=true
+10:21:57.343 LATENCY wrapped end, own history=True keys=35 median=421.0ms p90=680.0ms max=758.0ms window=1024x682 edited=true
+10:21:59.145 TEXT A long 1048576 chars, longest line 100000, set and laid out in 33ms, height=182542
+10:22:09.644 LATENCY long start, own history=True keys=35 median=32.0ms p90=37.0ms max=51.0ms window=1024x682 edited=true
+10:22:15.908 LATENCY long middle, own history=True keys=35 median=58.0ms p90=70.0ms max=71.0ms window=1024x682 edited=true
+10:22:22.234 LATENCY long end, own history=True keys=35 median=356.0ms p90=572.0ms max=639.0ms window=1024x682 edited=true
+10:22:28.507 LATENCY long inside the long line, own history=True keys=35 median=32.0ms p90=37.0ms max=45.0ms window=1024x682 edited=true
+--- big-text, small window
+10:22:30.655 TEXT A wrapped 1048576 chars, longest line 578, set and laid out in 38ms, height=233158
+10:22:41.111 LATENCY wrapped start, 800 wide keys=35 median=38.0ms p90=45.0ms max=56.0ms window=800x600 edited=true
+10:22:47.414 LATENCY wrapped middle, 800 wide keys=35 median=85.0ms p90=106.0ms max=156.0ms window=800x600 edited=true
+10:22:53.666 LATENCY wrapped end, 800 wide keys=35 median=688.0ms p90=1171.0ms max=1309.0ms window=800x600 edited=true
+-- where the time goes: it grows with the place in the text, and only the end of a long last paragraph is slow
+10:23:57.381 LATENCY 1 MB at 0.75 keys=20 median=166.0ms p90=257.0ms max=274.0ms window=1024x681 edited=true
+10:24:02.841 LATENCY 1 MB at 0.9 keys=20 median=255.0ms p90=411.0ms max=428.0ms window=1024x681 edited=true
+10:24:08.584 LATENCY 1 MB at 0.99 keys=20 median=229.0ms p90=379.0ms max=404.0ms window=1024x681 edited=true
+10:24:14.048 LATENCY 1 MB at 0.9999 keys=20 median=346.0ms p90=456.0ms max=511.0ms window=1024x681 edited=true
+10:24:19.536 LATENCY 1 MB at the end, without comparing keys=20 median=219.0ms p90=357.0ms max=371.0ms window=1024x681 edited=true
+10:24:25.520 LATENCY 1 MB at the end, text ends with a new line keys=20 median=16.0ms p90=27.0ms max=61.0ms window=1024x681 edited=true
+10:24:30.953 LATENCY 1 MB at the end, no wrapping keys=20 median=44.0ms p90=58.0ms max=58.0ms window=1024x681 edited=true
+10:24:36.968 LATENCY 512 KB at the end keys=20 median=43.0ms p90=53.0ms max=53.0ms window=1024x681 edited=true
+10:24:42.489 LATENCY 512 KB in the middle keys=20 median=30.0ms p90=39.0ms max=44.0ms window=1024x681 edited=true
+10:24:47.996 LATENCY 256 KB at the end keys=20 median=24.0ms p90=29.0ms max=31.0ms window=1024x681 edited=true
+10:24:53.496 LATENCY 256 KB in the middle keys=20 median=18.0ms p90=21.0ms max=23.0ms window=1024x681 edited=true
+10:24:59.003 LATENCY 128 KB at the end keys=20 median=15.0ms p90=17.0ms max=18.0ms window=1024x681 edited=true
+10:25:04.458 LATENCY 128 KB in the middle keys=20 median=12.0ms p90=14.0ms max=15.0ms window=1024x681 edited=true
+10:25:09.920 LATENCY 64 KB at the end keys=20 median=10.0ms p90=12.0ms max=22.0ms window=1024x681 edited=true
+10:25:15.452 LATENCY 64 KB in the middle keys=20 median=8.0ms p90=10.0ms max=10.0ms window=1024x681 edited=true
+-- one key every 120 ms, a fast typist
+10:25:49.772 LATENCY 8 keys a second, 1 MB at the end keys=31 median=85.0ms p90=105.0ms max=108.0ms window=1024x682 edited=true
+10:25:57.936 LATENCY 8 keys a second, 1 MB in the middle keys=31 median=56.0ms p90=68.0ms max=69.0ms window=1024x682 edited=true
+10:26:06.151 LATENCY 8 keys a second, 1 MB at the end, no comparing keys=31 median=81.0ms p90=103.0ms max=104.0ms window=1024x682 edited=true
+10:26:14.832 LATENCY 8 keys a second, 1 MB at the end, optimizeSpeed and no ligatures keys=31 median=80.0ms p90=102.0ms max=103.0ms window=1024x682 edited=true
+10:26:22.995 LATENCY 8 keys a second, 1 MB at the end, contain keys=31 median=80.0ms p90=102.0ms max=102.0ms window=1024x682 edited=true
+10:26:31.604 LATENCY 8 keys a second, 768 KB at the end keys=31 median=62.0ms p90=77.0ms max=78.0ms window=1024x682 edited=true
+10:26:39.822 LATENCY 8 keys a second, 512 KB at the end keys=31 median=43.0ms p90=52.0ms max=55.0ms window=1024x682 edited=true
+10:26:49.190 LATENCY 8 keys a second, 512 KB with the long line, start keys=31 median=23.0ms p90=25.0ms max=30.0ms window=1024x682 edited=true
+10:26:57.416 LATENCY 8 keys a second, 512 KB with the long line, inside the long line keys=31 median=23.0ms p90=25.0ms max=39.0ms window=1024x682 edited=true
+10:27:05.604 LATENCY 8 keys a second, 512 KB with the long line, middle keys=31 median=30.0ms p90=35.0ms max=36.0ms window=1024x682 edited=true
+10:27:13.781 LATENCY 8 keys a second, 512 KB with the long line, end keys=31 median=42.0ms p90=50.0ms max=53.0ms window=1024x682 edited=true
+10:27:23.076 LATENCY 8 keys a second, 512 KB, own history, middle keys=31 median=30.0ms p90=36.0ms max=39.0ms window=1024x682 edited=true
+10:27:31.214 LATENCY 8 keys a second, 512 KB, own history, end keys=31 median=43.0ms p90=54.0ms max=56.0ms window=1024x682 edited=true
+10:27:45.146 LATENCY 8 keys a second, 512 KB, own history, 800 wide, start keys=31 median=22.0ms p90=25.0ms max=28.0ms window=800x600 edited=true
+10:27:53.328 LATENCY 8 keys a second, 512 KB, own history, 800 wide, middle keys=31 median=34.0ms p90=41.0ms max=43.0ms window=800x600 edited=true
+10:28:01.514 LATENCY 8 keys a second, 512 KB, own history, 800 wide, end keys=31 median=50.0ms p90=61.0ms max=63.0ms window=800x600 edited=true
+-- the lower limit, 500,000 characters
+10:28:25.599 LATENCY 8 keys a second, 500,000 characters at the end, 800 wide keys=31 median=48.0ms p90=59.0ms max=76.0ms window=800x600 edited=true
+10:28:33.958 LATENCY 8 keys a second, 500,000 characters in the middle, 800 wide keys=31 median=33.0ms p90=39.0ms max=42.0ms window=800x600 edited=true
+10:28:40.343 LATENCY 16 keys a second, 500,000 characters at the end, 800 wide keys=31 median=48.0ms p90=58.0ms max=62.0ms window=800x600 edited=true
+
+== find-copy: the text area alone, then only the copy behind it, compared pixel by pixel
+The text has tabs, long words, paths, wide characters, emoji, accents, runs of spaces, Hebrew and Arabic. 581 widths from 420 to 1000 points were compared by height too.
+Every line is at the same place. What differs is the smoothing of emoji and at most 2 pixels in other lines: by line of the picture at scroll=700, window 1024: 1,736, 3,361, 1,650 and 93 pixels in the four lines with emoji, 2 in five others.
+A first run compared nothing, because the page was still busy; it is not used.
+bars=Always window=(800, 600) scroll=0: different pixels 6840 of 1760000 (155864 dark ones), rows [695]..[799], same picture as the scroll before: False
+bars=Always window=(800, 600) scroll=700: different pixels 373 of 1760000 (185824 dark ones), rows [26]..[1099], same picture as the scroll before: False
+bars=Always window=(800, 600) scroll=1900: different pixels 6844 of 1760000 (169049 dark ones), rows [495]..[1083], same picture as the scroll before: False
+bars=Always window=(800, 600) scroll=3100: different pixels 32 of 1760000 (157142 dark ones), rows [302]..[987], same picture as the scroll before: False
+bars=Always window=(800, 600) scroll=99999: different pixels 707 of 1760000 (154263 dark ones), rows [0]..[995], same picture as the scroll before: False
+bars=Always window=(1024, 700) scroll=0: different pixels 6850 of 2662400 (273343 dark ones), rows [587]..[1247], same picture as the scroll before: False
+bars=Always window=(1024, 700) scroll=700: different pixels 26506 of 2662400 (252996 dark ones), rows [26]..[1251], same picture as the scroll before: False
+bars=Always window=(1024, 700) scroll=1900: different pixels 51 of 2662400 (287873 dark ones), rows [326]..[1273], same picture as the scroll before: False
+bars=Always window=(1024, 700) scroll=3100: different pixels 6858 of 2662400 (302082 dark ones), rows [435]..[1239], same picture as the scroll before: False
+bars=Always window=(1024, 700) scroll=99999: different pixels 6864 of 2662400 (287506 dark ones), rows [247]..[1159], same picture as the scroll before: False
+10:31:31.120 WIDTHS 581 widths, 0 with another height
+bars=WhenScrolling window=(800, 600) scroll=0: different pixels 6842 of 1760000 (154910 dark ones), rows [130]..[799], same picture as the scroll before: False
+bars=WhenScrolling window=(800, 600) scroll=700: different pixels 375 of 1760000 (184767 dark ones), rows [26]..[1099], same picture as the scroll before: False
+bars=WhenScrolling window=(800, 600) scroll=1900: different pixels 6844 of 1760000 (168006 dark ones), rows [495]..[1083], same picture as the scroll before: False
+bars=WhenScrolling window=(800, 600) scroll=3100: different pixels 32 of 1760000 (156158 dark ones), rows [302]..[987], same picture as the scroll before: False
+bars=WhenScrolling window=(800, 600) scroll=99999: different pixels 606 of 1760000 (153183 dark ones), rows [0]..[995], same picture as the scroll before: False
+bars=WhenScrolling window=(1024, 700) scroll=0: different pixels 6850 of 2662400 (271599 dark ones), rows [587]..[1247], same picture as the scroll before: False
+bars=WhenScrolling window=(1024, 700) scroll=700: different pixels 26506 of 2662400 (251144 dark ones), rows [26]..[1251], same picture as the scroll before: False
+bars=WhenScrolling window=(1024, 700) scroll=1900: different pixels 53 of 2662400 (286313 dark ones), rows [326]..[1273], same picture as the scroll before: False
+bars=WhenScrolling window=(1024, 700) scroll=3100: different pixels 6858 of 2662400 (300230 dark ones), rows [435]..[1239], same picture as the scroll before: False
+bars=WhenScrolling window=(1024, 700) scroll=99999: different pixels 6864 of 2662400 (285799 dark ones), rows [247]..[1159], same picture as the scroll before: False
+10:33:04.676 WIDTHS 581 widths, 0 with another height
+
+== substitutions: all of macOS's substitutions on, and a text replacement omw
+Text area A has spellcheck=false, autocorrect, autocapitalize and autocomplete off. C is a plain one, to show that macOS does change text here.
+--- substitutions, text area A
+10:23:07.411 RESULT "\"quoted\" and 'single' -- dash  two spaces teh recieve omw i am here. next one \ni start low... "
+typed : '"quoted" and \'single\' -- dash  two spaces teh recieve omw i am here. next one \ni start low... '
+--- substitutions, text area C
+10:23:18.886 RESULT "“quoted” and ‘single’ — dash. Two spaces the receive On my way! I am here. Next one \nI start low… "
+typed : '"quoted" and \'single\' -- dash  two spaces teh recieve omw i am here. next one \ni start low... '
+
+== image-bomb: pictures as in ImagePreview.tsx, with both walls on, a terminal above them
+Memory is macOS's footprint of the app's web process. 'worst delay' is how late a timer of 100 ms came. 'actual size' scrolls the full picture. No picture ended the web process.
+A JPEG with two frame headers is drawn in the size of the LAST one (20000 x 10000, though the first says 16 x 16). A GIF counts by its screen, not its frame.
+   memory at the start GPU(8828)=9745 KB WebContent(8830)=59 MB
+bomb-25.png: PICTURE bomb-25.png 429314 bytes loaded in 3ms natural=5000x5000 = 25 Mpixel shown=491x491 / PICTURE painted after 89ms
+   memory GPU(8828)=17 MB WebContent(8830)=67 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=11 MB WebContent(8830)=199 MB ['HEARTBEAT  worst delay 5ms']
+bomb-50.png: PICTURE bomb-50.png 931229 bytes loaded in 2ms natural=10000x5000 = 50 Mpixel shown=982x491 / PICTURE painted after 157ms
+   memory GPU(8828)=23 MB WebContent(8830)=109 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 51ms']
+   actual size, scrolled: memory GPU(8828)=11 MB WebContent(8830)=288 MB ['HEARTBEAT  worst delay 6ms']
+bomb-100.png: PICTURE bomb-100.png 1864015 bytes loaded in 2ms natural=10000x10000 = 100 Mpixel shown=491x491 / PICTURE painted after 301ms
+   memory GPU(8828)=17 MB WebContent(8830)=114 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 277ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=481 MB ['HEARTBEAT late by 384ms']
+bomb-200.png: PICTURE bomb-200.png 3860145 bytes loaded in 5ms natural=20000x10000 = 200 Mpixel shown=982x491 / PICTURE painted after 622ms
+   memory GPU(8828)=25 MB WebContent(8830)=101 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 532ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=874 MB ['HEARTBEAT late by 897ms']
+bomb-25.jpg: PICTURE bomb-25.jpg 293343 bytes loaded in 30ms natural=5000x5000 = 25 Mpixel shown=491x491 / PICTURE painted after 56ms
+   memory GPU(8828)=13 MB WebContent(8830)=136 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=305 MB ['HEARTBEAT  worst delay 5ms']
+bomb-50.jpg: PICTURE bomb-50.jpg 586312 bytes loaded in 1ms natural=10000x5000 = 50 Mpixel shown=982x491 / PICTURE painted after 24ms
+   memory GPU(8828)=14 MB WebContent(8830)=141 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=14 MB WebContent(8830)=499 MB ['HEARTBEAT  worst delay 6ms']
+bomb-100.jpg: PICTURE bomb-100.jpg 1172249 bytes loaded in 2ms natural=10000x10000 = 100 Mpixel shown=491x491 / PICTURE painted after 41ms
+   memory GPU(8828)=14 MB WebContent(8830)=137 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 8ms']
+   actual size, scrolled: memory GPU(8828)=14 MB WebContent(8830)=887 MB ['HEARTBEAT late by 517ms']
+bomb-200.jpg: PICTURE bomb-200.jpg 2344124 bytes loaded in 2ms natural=20000x10000 = 200 Mpixel shown=982x491 / PICTURE painted after 70ms
+   memory GPU(8828)=14 MB WebContent(8830)=152 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=1634 MB ['HEARTBEAT late by 931ms']
+bomb-25.gif: PICTURE bomb-25.gif 33893 bytes loaded in 5ms natural=5000x5000 = 25 Mpixel shown=491x491 / PICTURE painted after 208ms
+   memory GPU(8828)=14 MB WebContent(8830)=420 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 97ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=293 MB ['HEARTBEAT  worst delay 6ms']
+bomb-50.gif: PICTURE bomb-50.gif 67731 bytes loaded in 2ms natural=10000x5000 = 50 Mpixel shown=982x491 / PICTURE painted after 396ms
+   memory GPU(8828)=14 MB WebContent(8830)=749 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 301ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=485 MB ['HEARTBEAT  worst delay 6ms']
+bomb-100.gif: PICTURE bomb-100.gif 135411 bytes loaded in 1ms natural=10000x10000 = 100 Mpixel shown=491x491 / PICTURE painted after 789ms
+   memory GPU(8828)=14 MB WebContent(8830)=1360 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 685ms']
+   actual size, scrolled: memory GPU(8828)=13 MB WebContent(8830)=867 MB ['HEARTBEAT late by 297ms']
+bomb-200.gif: PICTURE bomb-200.gif 257738 bytes loaded in 2ms natural=20000x10000 = 200 Mpixel shown=982x491 / PICTURE painted after 1691ms
+   memory GPU(8828)=787 MB WebContent(8830)=848 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 1439ms']
+   actual size, scrolled: memory GPU(8828)=15 MB WebContent(8830)=1650 MB ['HEARTBEAT late by 736ms']
+   taken away: memory GPU(8828)=15 MB WebContent(8830)=73 MB
+anim-30x50.gif: PICTURE anim-30x50.gif 2031543 bytes loaded in 10ms natural=10000x5000 = 50 Mpixel shown=982x491 / PICTURE painted after 1059ms
+   memory GPU(8828)=16 MB WebContent(8830)=1135 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 931ms']
+   actual size, scrolled: memory GPU(8828)=16 MB WebContent(8830)=1126 MB ['HEARTBEAT late by 876ms']
+   ten seconds later GPU(8828)=16 MB WebContent(8830)=1518 MB
+small-screen-huge-frame.gif: PICTURE small-screen-huge-frame.gif 257738 bytes loaded in 2ms natural=10x10 = 0 Mpixel shown=10x10 / PICTURE painted after 31ms
+   memory GPU(8828)=15 MB WebContent(8830)=460 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=15 MB WebContent(8830)=449 MB ['HEARTBEAT  worst delay 6ms']
+two-headers-small-then-huge-jfif.jpg: PICTURE two-headers-small-then-huge-jfif.jpg 2344155 bytes loaded in 3ms natural=20000x10000 = 200 Mpixel shown=982x491 / PICTURE painted after 60ms
+   memory GPU(8828)=16 MB WebContent(8830)=480 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=16 MB WebContent(8830)=2051 MB ['HEARTBEAT late by 2051ms']
+two-headers-small-then-huge-no-jfif.jpg: PICTURE two-headers-small-then-huge-no-jfif.jpg 2344137 bytes loaded in 5ms natural=20000x10000 = 200 Mpixel shown=982x491 / PICTURE painted after 78ms
+   memory GPU(8828)=16 MB WebContent(8830)=545 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+   actual size, scrolled: memory GPU(8828)=16 MB WebContent(8830)=2033 MB ['HEARTBEAT late by 1488ms']
+two-headers-small-data-jfif.jpg: PICTURE two-headers-small-data-jfif.jpg REFUSED by WebKit
+   memory GPU(8828)=16 MB WebContent(8830)=2034 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 6ms']
+two-headers-small-data-no-jfif.jpg: PICTURE two-headers-small-data-no-jfif.jpg REFUSED by WebKit
+   memory GPU(8828)=16 MB WebContent(8830)=2001 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 7ms']
+   taken away: memory GPU(8828)=15 MB WebContent(8830)=471 MB
+-- SVG: ten times ten 'use', so many levels deep (use-6 is a million rectangles from 1.6 KB)
+In plain words: with 6 levels the window, terminals included, was dead for more than a minute, the web process grew to 12 GB and was ended (by macOS or WebKit, not known which), and WebKit loaded the page again by itself. use-9 was not tried after that. FAIL.
+   memory at the start GPU(11426)=9761 KB WebContent(11428)=58 MB
+use-3.svg: PICTURE use-3.svg 890 bytes loaded in 68ms natural=150x150 = 0 Mpixel shown=992x491 / PICTURE painted after 74ms
+   memory GPU(11426)=12 MB WebContent(11428)=69 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 47ms']
+   actual size, scrolled: memory GPU(11426)=11 MB WebContent(11428)=69 MB ['HEARTBEAT  worst delay 5ms']
+use-4.svg: PICTURE use-4.svg 1135 bytes loaded in 216ms natural=150x150 = 0 Mpixel shown=992x491 / PICTURE painted after 236ms
+   memory GPU(11426)=23 MB WebContent(11428)=177 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 187ms']
+   actual size, scrolled: memory GPU(11426)=18 MB WebContent(11428)=177 MB ['HEARTBEAT  worst delay 6ms']
+use-5.svg: PICTURE use-5.svg 1380 bytes loaded in 2172ms natural=150x150 = 0 Mpixel shown=992x491 / PICTURE painted after 4665ms
+   memory GPU(11426)=53 MB WebContent(11428)=1253 MB| typing in the terminal arrives: True | ['HEARTBEAT after worst delay 2389ms']
+   actual size, scrolled: memory GPU(11426)=19 MB WebContent(11428)=1252 MB ['HEARTBEAT  worst delay 5ms']
+use-6.svg: NO ANSWER
+   memory GPU(11426)=13 MB WebContent(11428)=12 GB| typing in the terminal arrives: False | ['HEARTBEAT  worst delay 46ms']
+   40 s later still nothing: GPU(11426)=13 MB WebContent(11428)=12 GB
+10:44:25.450 PICTURE taken away
+10:44:27.730 HEARTBEAT  worst delay 46ms
+wails://wails/
+   100 s later: GPU(11426)=12 MB WebContent(12372)=48 MB
+10:45:40.142 page ready 1024x681 dpr=2 fromBase64=function ua=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) wails.io
+10:45:40.149 SHOW A A="" sel=0,0 scroll=0 | B="" sel=0,0 scroll=0
+10:44:25.450 PICTURE taken away
+10:45:40.118 page loaded
+10:45:40.142 page ready 1024x681 dpr=2 fromBase64=function ua=Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) wails.io
+
+== pdf-leads-away: PDFs with a link or an action to the listener on 127.0.0.1, clicked in the middle
+Even without the two new walls no PDF reached the listener: the policy of today (frame-src blob:) stops the links. The other actions are ignored by WebKit's PDF view.
+pdf link walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF link.pdf frame load, contentType=application/pdf', 'POLICY refused frame-src http://127.0.0.1:7799', 'PDF link.pdf frame load, contentType=application/pdf']
+pdf open-action walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF open-action.pdf frame load, contentType=application/pdf']
+pdf page-open walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF page-open.pdf frame load, contentType=application/pdf']
+pdf script walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF script.pdf frame load, contentType=application/pdf']
+pdf top-js walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF top-js.pdf frame load, contentType=application/pdf']
+pdf top-window walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF top-window.pdf frame load, contentType=application/pdf', 'PDF top-window.pdf frame load, contentType=application/pdf', 'POLICY refused frame-src http://127.0.0.1:7799']
+pdf new-window walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF new-window.pdf frame load, contentType=application/pdf']
+pdf file-link walls=none: requests before the click [], after it [], page now wails://wails/ | ['PDF file-link.pdf frame load, contentType=application/pdf']
+pdf link walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF link.pdf frame load, contentType=application/pdf', 'POLICY refused frame-src http://127.0.0.1:7799', 'PDF link.pdf f
+pdf open-action walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF open-action.pdf frame load, contentType=application/pdf']
+pdf page-open walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF page-open.pdf frame load, contentType=application/pdf']
+pdf script walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF script.pdf frame load, contentType=application/pdf']
+pdf top-js walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF top-js.pdf frame load, contentType=application/pdf']
+pdf top-window walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF top-window.pdf frame load, contentType=application/pdf', 'PDF top-window.pdf frame load, contentType=applicati
+pdf new-window walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF new-window.pdf frame load, contentType=application/pdf']
+pdf file-link walls=('policy', 'guard'): requests before the click [], after it [], page now wails://wails/ | ['NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes', 'PDF file-link.pdf frame load, contentType=application/pdf']
+
+== page-policy-without, nav-guard-without, page-policy, nav-guard: each attack after a fresh start
+The listener's page calls a binding of the app as soon as it is shown. 'NAV asked' is WebKit asking the new delegate method. A link to a new window is asked with no target. window.open does nothing in the app anyway, and a data: or file: address is stopped by WebKit itself before or after the question.
+no walls | inline | page now: wails://wails/ | requests:  | ATTACK-RAN inline script called a binding;
+no walls | onerror | page now: wails://wails/ | requests:  | ATTACK-RAN onerror attribute called a binding;
+no walls | jslink | page now: wails://wails/ | requests:  | ATTACK-RAN javascript: link called a binding;
+no walls | eval | page now: wails://wails/ | requests:  | ATTACK-RAN eval called a binding;
+no walls | remote | page now: wails://wails/ | requests: REQUEST GET /x.js; | ATTACK-RAN remote script called a binding;
+no walls | href | page now: http://127.0.0.1:7799/href | requests: REQUEST GET /href; | ATTACK-RAN a foreign page called a binding;
+no walls | refresh | page now: http://127.0.0.1:7799/refresh | requests: REQUEST GET /refresh; | ATTACK-RAN a foreign page called a binding;
+no walls | toplink | page now: http://127.0.0.1:7799/toplink | requests: REQUEST GET /toplink; | ATTACK-RAN a foreign page called a binding;
+no walls | frametop | page now: http://127.0.0.1:7799/frametop | requests: REQUEST GET /frametop; | ATTACK-RAN a foreign page called a binding;
+no walls | blank | page now: wails://wails/ | requests:  |
+no walls | open | page now: wails://wails/ | requests:  | window.open returned null;
+no walls | form | page now: http://127.0.0.1:7799/form? | requests: REQUEST GET /form; | ATTACK-RAN a foreign page called a binding;
+no walls | blobtop | page now: blob:wails://wails/ID | requests:  |
+no walls | datatop | page now: wails://wails/ | requests:  |
+no walls | filetop | page now: wails://wails/ | requests:  |
+policy only | inline | page now: wails://wails/ | requests:  | POLICY refused script-src-elem inline;
+policy only | onerror | page now: wails://wails/ | requests:  | POLICY refused script-src-attr inline;
+policy only | jslink | page now: wails://wails/ | requests:  | POLICY refused script-src-elem inline;
+policy only | eval | page now: wails://wails/ | requests:  | POLICY refused script-src eval;eval threw EvalError: Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in t;
+policy only | remote | page now: wails://wails/ | requests:  | POLICY refused script-src-elem http://127.0.0.1:7799/x.js;remote script failed;
+policy only | form | page now: wails://wails/ | requests:  | POLICY refused form-action http://127.0.0.1:7799/form;
+policy only | href | page now: http://127.0.0.1:7799/href | requests: REQUEST GET /href; | ATTACK-RAN a foreign page called a binding;
+policy only | refresh | page now: http://127.0.0.1:7799/refresh | requests: REQUEST GET /refresh; | ATTACK-RAN a foreign page called a binding;
+both walls | inline | page now: wails://wails/ | requests:  | POLICY refused script-src-elem inline;
+both walls | onerror | page now: wails://wails/ | requests:  | POLICY refused script-src-attr inline;
+both walls | jslink | page now: wails://wails/ | requests:  | POLICY refused script-src-elem inline;
+both walls | eval | page now: wails://wails/ | requests:  | POLICY refused script-src eval;eval threw EvalError: Refused to evaluate a string as JavaScript because 'unsafe-eval' or 'trusted-types-eval' is not an allowed source of script in t;
+both walls | remote | page now: wails://wails/ | requests:  | POLICY refused script-src-elem http://127.0.0.1:7799/x.js;remote script failed;
+both walls | href | page now: wails://wails/ | requests:  | NAV asked target=page type=-1 url=http://127.0.0.1:7799/href rule=no;
+both walls | refresh | page now: wails://wails/ | requests:  | NAV asked target=page type=-1 url=http://127.0.0.1:7799/refresh rule=no;
+both walls | toplink | page now: wails://wails/ | requests:  | NAV asked target=page type=0 url=http://127.0.0.1:7799/toplink rule=no;
+both walls | frametop | page now: wails://wails/ | requests:  | NAV asked target=frame type=-1 url=blob:wails://wails/ID rule=yes;NAV asked target=page type=0 url=http://127.0.0.1:7799/frametop rule=no;
+both walls | blank | page now: wails://wails/ | requests:  | NAV asked target=none(new window) type=0 url=http://127.0.0.1:7799/blank rule=no;
+both walls | open | page now: wails://wails/ | requests:  | window.open returned null;
+both walls | form | page now: wails://wails/ | requests:  | POLICY refused form-action http://127.0.0.1:7799/form;
+both walls | blobtop | page now: wails://wails/ | requests:  | NAV asked target=page type=-1 url=blob:wails://wails/ID rule=no;
+both walls | datatop | page now: wails://wails/ | requests:  | NAV asked target=page type=-1 url=data:text/html,%3Ch1%3Eforeign%3C/h1%3E rule=no;
+both walls | filetop | page now: wails://wails/ | requests:  |
+both walls | hash | page now: wails://wails/#x | requests:  | NAV asked target=page type=-1 url=wails://wails/#x rule=yes;
+both walls | reload | page now: wails://wails/ | requests:  |
+-- what must go on working: Wails' scripts, a terminal with the image add-on, WebAssembly, a module worker, the PDF frame
+== parts of the page, walls=none
+10:36:32.608 WAILS runtime=function binding=function contextmenu-flag=true
+10:36:32.619 WASM compiles true
+10:36:32.621 WORKER worker answers yes
+10:36:33.420 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+10:36:35.878 PDF plain.pdf frame load, contentType=application/pdf
+== parts of the page, walls=('policy',)
+10:37:30.665 WAILS runtime=function binding=function contextmenu-flag=true
+10:37:30.670 WASM compiles true
+10:37:30.672 WORKER worker answers yes
+10:37:31.471 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+10:37:33.938 PDF plain.pdf frame load, contentType=application/pdf
+== parts of the page, walls=('policy', 'guard')
+10:37:38.701 WAILS runtime=function binding=function contextmenu-flag=true
+10:37:38.705 WASM compiles true
+10:37:38.707 WORKER worker answers yes
+10:37:39.506 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+10:37:41.864 PDF plain.pdf frame load, contentType=application/pdf
+-- the picture in the terminal comes with the second text, once the add-on has loaded its decoder; the same without the walls
+10:43:46.318 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+10:46:24.756 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+10:48:04.730 XTERM text="terminal: hello" image-canvas=false sixel-stored=false
+-- both walls: the start and a reload by Wails (WindowReloadApp)
+11:04:08.787 == start policy=true guard=refusing, added=1 pid=15208
+11:04:09.242 NAV asked target=page type=-1 url=wails://wails/ rule=yes
+11:04:09.266 page loaded
+11:04:09.877 NAV asked target=page type=-1 url=wails://wails/ rule=yes
+11:04:09.892 page loaded
+
+== bridge: a binding that returns 20,000,000 bytes, five times. Bound: 2 s, and memory comes back
+10:46:27.646 BRIDGE 1 20000000 bytes, answer after 150ms (string, 26666668), Blob after 212ms
+10:46:28.123 BRIDGE 2 20000000 bytes, answer after 115ms (string, 26666668), Blob after 173ms
+10:46:28.587 BRIDGE 3 20000000 bytes, answer after 100ms (string, 26666668), Blob after 159ms
+10:46:29.116 BRIDGE 4 20000000 bytes, answer after 100ms (string, 26666668), Blob after 152ms
+10:46:29.565 BRIDGE 5 20000000 bytes, answer after 95ms (string, 26666668), Blob after 146ms
+10:46:29.866 BRIDGE done
+   memory during GPU(12451)=10 MB WebContent(12457)=198 MB after GPU(12451)=10 MB WebContent(12457)=154 MB
+   20 s later GPU(12451)=9441 KB WebContent(12457)=152 MB app itself Footprint: 244 MB
+   memory at the start GPU(12757)=9841 KB WebContent(12759)=59 MB
+after 5 answers of 20 MB: GPU(12757)=9665 KB WebContent(12759)=134 MB app itself Footprint: 244 MB
+after 10 answers of 20 MB: GPU(12757)=9505 KB WebContent(12759)=57 MB app itself Footprint: 193 MB
+after 15 answers of 20 MB: GPU(12757)=9489 KB WebContent(12759)=57 MB app itself Footprint: 244 MB
+after 20 answers of 20 MB: GPU(12757)=9537 KB WebContent(12759)=57 MB app itself Footprint: 219 MB
+30 s later: GPU(12757)=9521 KB WebContent(12759)=57 MB app itself Footprint: 219 MB
+
+== app-saves: one look at the file every 0.3 ms while the app saves
+All files start with mode 0600 and the mark of a download, opened with openURLs:withApplicationAtURL:.
+-- TextEdit: a new file takes the place of the old one, never missing or empty. It saved by itself about a minute after the first unsaved word. It follows the moved file and saves there.
+## opened
+10:53:32.973 inode=601114 size=18 mode=0600 mtime=10:53:32.835 (after 0.1 ms)
+10:53:32.973   folder: notes.txt
+10:53:33.277   content sha=e9024f1a07d2 end="line one\nline two\n" attributes=com.apple.quarantine
+## first save
+10:53:40.912 inode=601169 size=24 mode=0600 mtime=10:53:40.909 (after 7938.4 ms)
+10:53:40.912   folder: notes.txt notes.txt.sb-1a168d4f-JeocRi
+10:53:41.029   folder: notes.txt
+10:53:41.215   content sha=6b247f42059c end="first line one\nline two\n" attributes=com.apple.TextEncoding,com.apple.lastuseddate#PS,com.apple.quarantine
+## second save
+10:53:44.828 inode=601187 size=31 mode=0600 mtime=10:53:44.822 (after 3916.4 ms)
+10:53:45.131   content sha=fecc8ef7a35d end="first second line one\nline two\n" attributes=com.apple.TextEncoding,com.apple.lastuseddate#PS,com.apple.quarantine
+## typed for 30 s and waited 35 s without saving
+10:54:46.877 inode=601206 size=73 mode=0600 mtime=10:54:46.806 (after 62048.6 ms)
+10:54:47.181   content sha=443456c66b0d end=" typing typing typing line one\nline two\n" attributes=com.apple.TextEncoding,com.apple.lastuseddate#PS,com.apple.quarantine
+## saved again
+10:54:57.258 inode=601213 size=73 mode=0600 mtime=10:54:57.256 (after 10381.0 ms)
+10:54:57.561   content sha=443456c66b0d end=" typing typing typing line one\nline two\n" attributes=com.apple.TextEncoding,com.apple.lastuseddate#PS,com.apple.quarantine
+## moved away, typed, saved
+10:54:59.730 MISSING (after 2471.7 ms)
+10:54:59.730   folder: moved-away.txt
+10:55:00.033   content sha=e3b0c44298fc end="" attributes=
+files: moved-away.txt: first second typing typing typing typing typing typing after
+-- VS Code, downloaded in the guest from Microsoft, signature checked before the first start; its start asked for nothing. Data, updates and accounts were switched off beforehand, how it saves was not touched.
+from https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/VSCode-darwin-arm64.zip status 200 356520939 bytes
+code.zip: Zip archive data, at least v1.0 to extract, compression method=store
+codesign rc=0
+~/p31/code/Visual Studio Code.app: accepted
+source=Notarized Developer ID
+origin=Developer ID Application: Microsoft Corporation (UBF8T346G9)
+spctl rc=0
+Identifier=com.microsoft.VSCode
+Authority=Developer ID Application: Microsoft Corporation (UBF8T346G9)
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+TeamIdentifier=UBF8T346G9
+1.151.1
+VS Code: it writes into the file, which is empty for about 0.5 ms. It doesn't save by itself. After the move it makes a new file at the old place, mode 0644, without the mark.
+## opened
+10:56:56.999 inode=601695 size=18 mode=0600 mtime=10:56:56.790 (after 0.2 ms)
+10:56:57.001   folder: notes.txt
+10:56:57.304   content sha=e9024f1a07d2 end="line one\nline two\n" attributes=com.apple.quarantine
+## first save
+10:57:04.855 inode=601695 size=0 mode=0600 mtime=10:57:04.855 (after 7854.8 ms)
+10:57:04.856 inode=601695 size=24 mode=0600 mtime=10:57:04.856 (after 0.5 ms)
+10:57:05.159   content sha=6b247f42059c end="first line one\nline two\n" attributes=com.apple.quarantine
+## second save
+10:57:08.754 inode=601695 size=0 mode=0600 mtime=10:57:08.754 (after 3898.3 ms)
+10:57:08.755 inode=601695 size=31 mode=0600 mtime=10:57:08.754 (after 0.4 ms)
+10:57:09.058   content sha=fecc8ef7a35d end="first second line one\nline two\n" attributes=com.apple.quarantine
+## typed for 30 s and waited 35 s without saving
+## saved again
+10:58:21.889 inode=601695 size=73 mode=0600 mtime=10:58:21.889 (after 73130.3 ms)
+10:58:22.192   content sha=443456c66b0d end=" typing typing typing line one\nline two\n" attributes=com.apple.quarantine
+## moved away, typed, saved
+10:58:24.351 MISSING (after 2461.5 ms)
+10:58:24.351   folder: moved-away.txt
+10:58:24.654   content sha=e3b0c44298fc end="" attributes=
+10:58:29.004 inode=601859 size=79 mode=0644 mtime=10:58:29.004 (after 4652.4 ms)
+10:58:29.004   folder: moved-away.txt notes.txt
+10:58:29.307   content sha=be44d5fcc244 end="g typing typing after line one\nline two\n" attributes=
+files: moved-away.txt: first second typing typing typing typing typing typing line
+notes.txt: first second typing typing typing typing typing typing after
+-- vim: the old file is renamed, a new one is written. The name is missing for 115 to 182 ms. It doesn't save by itself. After the move it makes a new file at the old place, mode 0644.
+VIM - Vi IMproved 9.1 (2024 Jan 02, compiled Nov 14 2026 19:09:06)
+10:58:48.993 inode=601865 size=18 mode=0600 mtime=10:58:48.980 (after 0.1 ms)
+10:58:48.993   folder: notes.txt
+10:58:49.297   content sha=e9024f1a07d2 end="line one\nline two\n" attributes=com.apple.quarantine
+10:58:49.765   folder: .notes.txt.swp notes.txt
+10:58:50.778 MISSING (after 1785.4 ms)
+10:58:50.779   folder: .notes.txt.swp notes.txt~
+10:58:50.960 inode=601874 size=24 mode=0600 mtime=10:58:50.960 (after 181.6 ms)
+10:58:50.960   folder: .notes.txt.swp notes.txt notes.txt~
+10:58:51.051   folder: .notes.txt.swp notes.txt
+10:58:51.263   content sha=6b247f42059c end="first line one\nline two\n" attributes=com.apple.quarantine
+10:58:53.053   folder: .notes.txt.swp 4913 notes.txt
+10:58:53.053 MISSING (after 2092.9 ms)
+10:58:53.053   folder: .notes.txt.swp notes.txt~
+10:58:53.168 inode=601876 size=31 mode=0600 mtime=10:58:53.167 (after 114.4 ms)
+10:58:53.168   folder: .notes.txt.swp notes.txt notes.txt~
+10:58:53.264   folder: .notes.txt.swp notes.txt
+10:58:53.478   content sha=938195e4b87d end="second first line one\nline two\n" attributes=com.apple.quarantine
+10:58:57.274 MISSING (after 4106.1 ms)
+10:58:57.274   folder: .notes.txt.swp moved-away.txt
+10:58:57.578   content sha=e3b0c44298fc end="" attributes=
+10:58:58.276 inode=601881 size=44 mode=0644 mtime=10:58:58.276 (after 1002.3 ms)
+10:58:58.276   folder: .notes.txt.swp moved-away.txt notes.txt
+10:58:58.579   content sha=dc739e234d16 end="r typing second first line one\nline two\n" attributes=
+10:58:59.452   folder: moved-away.txt notes.txt
+moved-away.txt: second first line one|line two|
+notes.txt: after typing second first line one|line two|
+-- TextEdit with page.html: it writes its own HTML. The comment, the title and the spacing are gone and the picture's address is replaced; the two saves did this although the typed words did not land in the page. No request for the picture (file with the mark of a download).
+## two saves
+10:59:45.212 inode=601939 size=206 mode=0600 mtime=10:59:44.946 (after 0.1 ms)
+10:59:45.212   folder: page.html
+10:59:45.516   content sha=e934873e33ad end="99/pic-textedit.png\">\n  </body>\n</html>\n" attributes=com.apple.quarantine
+10:59:55.419 inode=602070 size=790 mode=0600 mtime=10:59:55.416 (after 10207.3 ms)
+10:59:55.420   folder: page.html page.html.sb-1a168d4f-WaZVdm
+10:59:55.549   folder: page.html
+10:59:55.732   content sha=e1b78d6b77d7 end="chment.png\"></span></p>\n</body>\n</html>\n" attributes=com.apple.quarantine
+11:00:01.313 inode=602092 size=790 mode=0600 mtime=11:00:01.036 (after 5893.6 ms)
+11:00:01.661   content sha=e1b78d6b77d7 end="chment.png\"></span></p>\n</body>\n</html>\n" attributes=com.apple.quarantine
+requests for the picture:
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta http-equiv="Content-Style-Type" content="text/css">
+  <title></title>
+  <meta name="Generator" content="Cocoa HTML Writer">
+  <meta name="CocoaVersion" content="2775.3">
+  <style type="text/css">
+    p.p1 {margin: 0.0px 0.0px 12.0px 0.0px; font: 12.0px Times; -webkit-text-stroke: #000000}
+    p.p2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 12.0px Times; -webkit-text-stroke: #000000}
+    span.s1 {font-kerning: none}
+  </style>
+</head>
+<body>
+<p class="p1"><span class="s1">line one</span></p>
+<p class="p2"><span class="s1"><img src="file:///Attachment.png" alt="Attachment.png"></span></p>
+</body>
+</html>
+---- comment left: 0
+25
+
+== quarantine-open: mode 0600, opened by name
+With the mark macOS refuses a .command in EVERY app, also in TextEdit: "marked.command" Not Opened. Apple could not verify ... is free of malware. The other endings open. FAIL for .command.
+Without the mark all open without a word, and Terminal doesn't run the .command: it could not be executed because you do not have appropriate access privileges.
+In the first line the warning is a left-over question of the try before.
+txt, mark of a download=True, in TextEdit: its window is there True, warning: ['"check.command" Not Opened', 'malware that may harm your Mac'], ran: False, macOS answered: ['openURLs marked.txt with TextEdit.app: ok']
+conf, mark of a download=True, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs marked.conf with TextEdit.app: ok']
+command, mark of a download=True, in TextEdit: its window is there True, warning: ['"marked.command" Not Opened', 'malware that may harm your Mac'], ran: False, macOS answered: []
+sh, mark of a download=True, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs marked.sh with TextEdit.app: ok']
+html, mark of a download=True, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs marked.html with TextEdit.app: ok']
+txt, mark of a download=False, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.txt with TextEdit.app: ok']
+conf, mark of a download=False, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.conf with TextEdit.app: ok']
+command, mark of a download=False, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.command with TextEdit.app: ok']
+sh, mark of a download=False, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.sh with TextEdit.app: ok']
+html, mark of a download=False, in TextEdit: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.html with TextEdit.app: ok']
+command, mark of a download=True, in Terminal.app: its window is there True, warning: ['# 1 | "marked.command" Not Opened', '# 1 | #!/ | malware that may harm your Mac'], ran: False, macOS answered: []
+command, mark of a download=False, in Terminal.app: its window is there True, warning: ['# 1 | privileges.', 'privileges, select the file in the'], ran: False, macOS answered: ['openURLs plain.command with Terminal.app: ok']
+command, mark of a download=True, in Code: its window is there True, warning: ['"marked.command" Not Opened', 'malware that may harm your Mac'], ran: False, macOS answered: ['openURLs marked.command with Terminal.app: The application “Terminal” could not be launched because a miscellaneous error occurred.']
+command, mark of a download=False, in Code: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs plain.command with Visual Studio Code.app: ok']
+sh, mark of a download=True, in Code: its window is there True, warning: ['none'], ran: False, macOS answered: ['openURLs marked.sh with Visual Studio Code.app: ok']
+
+== write-check: SFTP open for writing without create and truncate, user sshcheck (invented), both servers
+Size, times of change and content are the same afterwards. The time of the last READING differs in two lines of the first round: that is this check's own checksum before the opening.
+== port 22
+writable     OPENED
+   before inode=601891 size=20 mode=644 a=1798628344.760629619 m=1798628344.760751871 c=1798628344.760751871 74684636a07d 7
+   after  inode=601891 size=20 mode=644 a=1798628345.700666241 m=1798628344.760751871 c=1798628344.760751871 74684636a07d 7
+   same=false
+readonly     REFUSED permission denied (permission=true missing=false)
+   before inode=601892 size=20 mode=444 a=1798628344.771371900 m=1798628344.771460693 c=1798628344.816483304 faa15b713008 7
+   after  inode=601892 size=20 mode=444 a=1798628347.634250254 m=1798628344.771460693 c=1798628344.816483304 faa15b713008 7
+   same=false
+others       REFUSED permission denied (permission=true missing=false)
+   before inode=601893 size=18 mode=644 a=1798628347.640413498 m=1798628344.783130445 c=1798628344.833035378 d13bda532203 7
+   after  inode=601893 size=18 mode=644 a=1798628347.640413498 m=1798628344.783130445 c=1798628344.833035378 d13bda532203 7
+   same=true
+others-open  OPENED
+   before inode=601894 size=23 mode=666 a=1798628347.639242400 m=1798628344.795060452 c=1798628344.853959390 63418f36ea09 7
+   after  inode=601894 size=23 mode=666 a=1798628347.639242400 m=1798628344.795060452 c=1798628344.853959390 63418f36ea09 7
+   same=true
+missing      REFUSED file does not exist (permission=false missing=true)
+   before stat: ~sshcheck/p31w/missing: stat: No such file or directory 7
+   after  stat: ~sshcheck/p31w/missing: stat: No such file or directory 7
+   same=true
+folder       REFUSED sftp: "Failure" (SSH_FX_FAILURE) (permission=false missing=false)
+   before inode=601890 size=64 mode=755 a=1798628344.744256590 m=1798628344.744256590 c=1798628344.744256590 7
+   after  inode=601890 size=64 mode=755 a=1798628344.744256590 m=1798628344.744256590 c=1798628344.744256590 7
+   same=true
+link         OPENED
+   before inode=601895 size=8 mode=755 a=1798628344.869420656 m=1798628344.869420656 c=1798628344.869420656 74684636a07d 7
+   after  inode=601895 size=8 mode=755 a=1798628344.869420656 m=1798628344.869420656 c=1798628344.869420656 74684636a07d 7
+   same=true
+dangling     REFUSED file does not exist (permission=false missing=true)
+   before inode=601896 size=7 mode=755 a=1798628344.880892072 m=1798628344.880892072 c=1798628344.880892072 7
+   after  inode=601896 size=7 mode=755 a=1798628344.880892072 m=1798628344.880892072 c=1798628344.880892072 7
+   same=true
+== port 2225
+writable     OPENED
+   before inode=601891 size=20 mode=644 a=1798628347.637568170 m=1798628344.760751871 c=1798628344.760751871 74684636a07d 7
+   after  inode=601891 size=20 mode=644 a=1798628347.637568170 m=1798628344.760751871 c=1798628344.760751871 74684636a07d 7
+   same=true
+readonly     REFUSED permission denied (permission=true missing=false)
+   before inode=601892 size=20 mode=444 a=1798628347.634250254 m=1798628344.771460693 c=1798628344.816483304 faa15b713008 7
+   after  inode=601892 size=20 mode=444 a=1798628347.634250254 m=1798628344.771460693 c=1798628344.816483304 faa15b713008 7
+   same=true
+others       REFUSED permission denied (permission=true missing=false)
+   before inode=601893 size=18 mode=644 a=1798628347.640413498 m=1798628344.783130445 c=1798628344.833035378 d13bda532203 7
+   after  inode=601893 size=18 mode=644 a=1798628347.640413498 m=1798628344.783130445 c=1798628344.833035378 d13bda532203 7
+   same=true
+others-open  OPENED
+   before inode=601894 size=23 mode=666 a=1798628347.639242400 m=1798628344.795060452 c=1798628344.853959390 63418f36ea09 7
+   after  inode=601894 size=23 mode=666 a=1798628347.639242400 m=1798628344.795060452 c=1798628344.853959390 63418f36ea09 7
+   same=true
+missing      REFUSED file does not exist (permission=false missing=true)
+   before stat: ~sshcheck/p31w/missing: stat: No such file or directory 7
+   after  stat: ~sshcheck/p31w/missing: stat: No such file or directory 7
+   same=true
+folder       REFUSED sftp: "Failure" (SSH_FX_FAILURE) (permission=false missing=false)
+   before inode=601890 size=64 mode=755 a=1798628344.744256590 m=1798628344.744256590 c=1798628344.744256590 7
+   after  inode=601890 size=64 mode=755 a=1798628344.744256590 m=1798628344.744256590 c=1798628344.744256590 7
+   same=true
+link         OPENED
+   before inode=601895 size=8 mode=755 a=1798628344.869420656 m=1798628344.869420656 c=1798628344.869420656 74684636a07d 7
+   after  inode=601895 size=8 mode=755 a=1798628344.869420656 m=1798628344.869420656 c=1798628344.869420656 74684636a07d 7
+   same=true
+dangling     REFUSED file does not exist (permission=false missing=true)
+   before inode=601896 size=7 mode=755 a=1798628344.880892072 m=1798628344.880892072 c=1798628344.880892072 7
+   after  inode=601896 size=7 mode=755 a=1798628344.880892072 m=1798628344.880892072 c=1798628344.880892072 7
+   same=true
+keys left: 0
+
+== app-kinds: the apps macOS names for a type, and what their Info.plist claims
+== public.plain-text, default: com.apple.TextEdit
+com.apple.TextEdit | TextEdit.app | editor for macOS=yes | plist: Editor(public.text); Editor(public.plain-text); Viewer(public.data)
+com.apple.ScriptEditor2 | Script Editor.app | editor for macOS=no | plist: Viewer(by extension); Viewer(by extension)
+com.apple.Safari | Safari.app | editor for macOS=no | plist: Viewer(by extension)
+com.microsoft.VSCode | Visual Studio Code.app | editor for macOS=yes | plist: Editor(by extension)
+com.apple.Notes | Notes.app | editor for macOS=no | plist: Viewer(public.text); Editor(public.data,public.directory)
+== public.text, default: com.apple.TextEdit
+com.apple.TextEdit | TextEdit.app | editor for macOS=yes | plist: Editor(public.text); Viewer(public.data)
+com.apple.Notes | Notes.app | editor for macOS=no | plist: Viewer(public.text); Editor(public.data,public.directory)
+Terminal.app | public.plain-text: claims nothing that fits
+TextEdit.app | public.plain-text: Editor(public.text); Editor(public.plain-text); Viewer(public.data)
+Script Editor.app | public.plain-text: Viewer(by extension); Viewer(by extension)
+Preview.app | public.plain-text: claims nothing that fits
