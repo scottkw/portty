@@ -262,6 +262,9 @@ func (a *App) dialog(opts runtime.MessageDialogOptions) string {
 	if a.ctx == nil {
 		return ""
 	}
+	// showWindow only queues the activation (setDockVisible: up to 150 ms later). An alert that opens
+	// before it is done never gets the keyboard: it holds the main queue until it is answered.
+	time.Sleep(400 * time.Millisecond)
 	choice, err := runtime.MessageDialog(a.ctx, opts)
 	if err != nil {
 		log.Printf("update: alert failed: %v", err)
