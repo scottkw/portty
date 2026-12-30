@@ -49,12 +49,12 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=big-cancel item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, no copy left, the next transfer goes on
 - check=big-cut item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, old file whole; Reconnect removes the copy on the server; Retry Failed finishes
 - check=quarantine item=M-271 result=PASS evidence=evidence/vm-transfers.log note=script, zipped app and app folder: macOS refuses each at its first start; 0444 kept
-- check=conflicts item=M-272 result=PENDING evidence=- note=
-- check=other-owner item=M-272 result=PENDING evidence=- note=
-- check=no-swap item=M-272 result=PENDING evidence=- note=
-- check=exfat item=M-272 result=PENDING evidence=- note=
-- check=disk-full item=M-272 result=PENDING evidence=- note=
-- check=changing-source item=M-272 result=PENDING evidence=- note=
+- check=conflicts item=M-272 result=PASS evidence=evidence/vm-transfers.log note=every case but Keep Both for a folder, seen with the extra checks
+- check=other-owner item=M-272 result=PASS evidence=evidence/vm-transfers.log note=also in fresh sign-ins that had made no file; ls -l after Replace
+- check=no-swap item=M-272 result=PASS evidence=evidence/vm-transfers.log note=cut right after the remove, twice; the kept file is whole after Reconnect, Cancel All, Retry and closing the tab
+- check=exfat item=M-272 result=FAIL evidence=evidence/vm-transfers.log note=down onto the Mac's disk all works, also the race; up onto an exFAT disk of a Mac server every new file fails, nothing is harmed
+- check=disk-full item=M-272 result=PASS evidence=evidence/vm-transfers.log note=both ways, old file whole, no copy left
+- check=changing-source item=M-272 result=PASS evidence=evidence/vm-transfers.log note=both ways; Retry works once the file is quiet
 - check=folder-up item=M-273 result=PENDING evidence=- note=
 - check=folder-down item=M-273 result=PENDING evidence=- note=
 - check=folder-retry item=M-273 result=PENDING evidence=- note=

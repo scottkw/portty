@@ -3542,7 +3542,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Download onto an exFAT disk image, over a name that differs only in capitals too. Download onto a full disk and upload to one.
   4. Copy a file that another program is writing to.
   PASS when: nothing that existed is changed without Replace, Return skips, the texts are those of 30-UI-SPEC section 6, the kept new file is on the server with its whole content under the name that the row says, also after Reconnect, a full disk leaves the old file whole and no copy, and a file that changed meanwhile fails with **it changed while it was copied**.
-  - _Last run:_ not run yet (30-08).
+  - _Last run:_ 2026-12-29 (30-08), signed 2.9.9 in portty-test: PASS, but one thing fails that the item doesn't ask for: a new file can't be uploaded onto an exFAT disk of a server that is a Mac.
   - _Why not automatable:_ another disk has to be mounted and filled, and a file of another user on the server needs a second account; the tests do neither on the Mac they run on, and use macOS's own sftp-server without a network.
 
 - **M-273** Folders of many files, and what ends a transfer (SFTP-03, SFTP-04, SFTP-05, SFTP-09, SFTP-10; Claude runs it in the portty-test VM on two signed builds against a real sshd).

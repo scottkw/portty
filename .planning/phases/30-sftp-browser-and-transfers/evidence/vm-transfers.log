@@ -24,3 +24,37 @@ quarantine   Downloaded: a script (.command, 0755), an app in a zip, an app as a
              app with the mark. No process of the three ran.
 Seen once, not Portty's doing alone: Portty was opened while another process kept the guest's disk busy for minutes. macOS needed 282 s to
 start WebKit's page process, and the window stayed empty until Portty was started again.
+
+== M-272 ==
+Guest on 20:53:17, off 21:21:22, 8 GB of memory again. Folders made anew before each round; what the files hold and ls -l read on both sides.
+conflicts    Up, real sshd, one name each; texts are those of UI-SPEC section 6:
+             Return: Skipped, old file. Skip: the same. Keep Both: "keep 2.txt" new, "keep.txt" old. Replace: new. Esc: Cancelled, old file.
+             Replace on a 0600 file: new content, still 0600. Replace while a program held the old file open: the program read the old content
+             to its end, the name has the new one. File on folder, folder on file, file on a broken link, folder on a link: no Replace, Skip.
+             File on a link to a file: names the target; Replace changed the target, the link is a link.
+             Folder on folder: Merge asks for the first file in it, Replace with Apply to all did the other two; a file only the server had stayed.
+             A 0444 file went up as 0444.
+             Down: "Caps.txt" onto "caps.txt": "This disk treats ... as the same name". Replace on a link: the link is a file now, its target
+             unchanged. Replace on a 0600 file: still 0600. "A" beside "a" in one folder of a case-sensitive disk: asked for "A", Keep Both, both
+             contents there as "a" and "A 2".
+other-owner  Line for the file of the second user ("It belongs to another user on the server. The new file will belong to you."), none for an
+             own one; the same in two fresh sign-ins that had made no file, one with the own file first, one with the other first. Replace:
+             ls -l shows the signed-in user as the owner.
+no-swap      Port 2225. The warning names the copy, the button is Replace Anyway, a file without a cut is replaced and keeps its mode.
+             Cut: 20 MB, link with one second per round trip, all packets dropped the moment the old file was gone. Two rounds. Row: "Failed: the
+             connection was lost. The new file is still there as <part>". The part is whole (sha1 equal) after the cut, after Reconnect, after
+             Clear List, after closing the tab and in a new tab (round 1); after Cancel All with another file going up, and after Retry
+             Failed, which made the file under its name as well (round 2). It was the only part file in the folder each time.
+exfat        On the Mac, down: new files, a folder in a folder, the name in other capitals, Keep Both and Replace all work; the mark is there.
+             Race: a loop made the same 200 names while a folder of 200 files came down: 18 files are Portty's, 182 the loop's,
+             "182 items skipped", none empty or mixed.
+             On the server (macOS's sshd), up: a new file fails, 'the server said "Failure"', nothing left behind; so does Keep Both.
+             New folders and Replace work. Cause: Portty gives a new file its name with SFTP's plain rename, so that nothing is ever
+             overwritten. macOS's server does that with a hard link, exFAT has none ("ln: Operation not supported"), and the server doesn't
+             fall back. The same without Portty: sftp's "rename -l" fails with "Failure", its "rename" (posix-rename, overwrites) works.
+             Side effect: the tab takes the modes a server allows from the first file it made. After a first file on exFAT, where all is 0700,
+             a 0644 file went up as 0600 in the same tab. Never wider, and right again in a new tab.
+disk-full    12 MB disk, 21 MB file, an old small file of the name, Replace. Up and down: "Failed: the disk is full", old file whole, no part file,
+             space free again; a small file after it is done.
+changing-source  A loop appends to the file while it is copied (slowed to 40 Mbit/s). Up and down: "Failed: it changed while it was copied", no
+             file and no part file. Retry with the loop still on: the same. Retry after it: done, sha1 equal.
