@@ -214,6 +214,17 @@ describe('RemoteEditor: typing', () => {
     expect(calls.slice(1)).toEqual([['draft', 'e1', '1\n two']])
   })
 
+  it('writes a long step at once but for its last character, for WebKit takes 30 ms a line', async () => {
+    const long = 'a line\n'.repeat(20_000) + '😀'
+    const ed = await mount({}, long)
+    ed.area.select()
+    await put('', 'deleteByCut')
+    await key(ed.area, 'z', cmd)
+    expect(ed.area.value === long).toBe(true)
+    expect([ed.area.selectionStart, ed.area.selectionEnd]).toEqual([0, long.length])
+    expect(vi.mocked(document.execCommand).mock.calls).toEqual([['insertText', false, '😀']])
+  })
+
   it('undoes in the text that has the keyboard, whichever one macOS names', async () => {
     const a = await mount({ id: 'a' }, '')
     await put('alpha')
