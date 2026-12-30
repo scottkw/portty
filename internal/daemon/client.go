@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -61,7 +60,7 @@ func NewDaemonClient(socketPath string) *DaemonClient {
 		// except StreamDesktopShareEvents, which copies the client and lifts the bound.
 		http: &http.Client{Transport: transport, Timeout: 30 * time.Second},
 		base: "http://daemon",
-		link: &lastLink{},
+		link: &lastLink{sending: make(chan struct{}, 1)},
 	}
 }
 
@@ -422,7 +421,11 @@ func (c *DaemonClient) doRetrying(hc *http.Client, deadline time.Time, newReq fu
 			return resp, nil
 		}
 		resp.Body.Close()
-		time.Sleep(wait)
+		select {
+		case <-time.After(wait):
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
 	}
 }
 
@@ -854,32 +857,49 @@ func (c *DaemonClient) AskToSave(ctx context.Context, q sshconn.SaveQuestion) (s
 	return reply.Action, err
 }
 
-// lastLink is shared by the copies of a client. mu is held while the report is
-// on its way, so a repeat of it can't land after a newer one.
+// lastLink is shared by the copies of a client. It is locked while the report is
+// on its way, so a repeat of it can't land after a newer one. That can take as
+// long as a service is waited for, so waiting for the lock ends with a context: a
+// session's end must not be held back by it.
 type lastLink struct {
-	mu     sync.Mutex
-	report *sshconn.LinkReport
+	sending chan struct{} // holds one while it is locked
+	report  *sshconn.LinkReport
 }
+
+func (l *lastLink) lock(ctx context.Context) error {
+	select {
+	case l.sending <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (l *lastLink) unlock() { <-l.sending }
 
 // ReportLink is sshconn.Service: the supervisor's word for the state of its
 // link. Any answer ends it, a 404 from a service without the route too.
 func (c *DaemonClient) ReportLink(ctx context.Context, r sshconn.LinkReport) error {
-	c.link.mu.Lock()
-	defer c.link.mu.Unlock()
+	if err := c.link.lock(ctx); err != nil {
+		return err
+	}
+	defer c.link.unlock()
 	c.link.report = &r
 	return c.sendLink(ctx)
 }
 
 // resendLink sends the last report again.
 func (c *DaemonClient) resendLink(ctx context.Context) {
-	c.link.mu.Lock()
-	defer c.link.mu.Unlock()
+	if c.link.lock(ctx) != nil {
+		return
+	}
+	defer c.link.unlock()
 	if c.link.report != nil {
 		_ = c.sendLink(ctx)
 	}
 }
 
-// sendLink puts the last report; the caller holds its mutex.
+// sendLink puts the last report; the caller holds its lock.
 func (c *DaemonClient) sendLink(ctx context.Context) error {
 	id := os.Getenv("PORTTY_SESSION_ID")
 	if id == "" {

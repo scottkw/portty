@@ -553,6 +553,75 @@ func TestSaveQuestion_Handoff(t *testing.T) {
 	}
 }
 
+// ssh's end ends the question, also while the link state, which goes first when
+// the question is asked again, is still on its way to a service that says nothing.
+func TestSaveQuestion_EndsBehindAReport(t *testing.T) {
+	t.Setenv("PORTTY_SESSION_ID", "s1")
+	reported, asked, cut, over := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	front := newLinkFront(t, "", func(w http.ResponseWriter, r *http.Request, _ []string) bool {
+		if strings.HasSuffix(r.URL.Path, "/link") {
+			close(reported)
+			<-over
+			w.WriteHeader(http.StatusNoContent)
+			return true
+		}
+		close(asked)
+		<-cut
+		hangUp(t, w)
+		return true
+	})
+	client := NewDaemonClient(front.path)
+	sent := make(chan error, 1)
+	go func() { sent <- client.ReportLink(context.Background(), sshconn.LinkReport{State: up}) }()
+	<-reported
+	ctx, end := context.WithCancel(context.Background())
+	defer end()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := client.AskToSave(ctx, sshconn.SaveQuestion{ID: "q"})
+		ended <- err
+	}()
+	<-asked
+	close(cut)
+	time.Sleep(time.Second) // it is on its way to asking again
+	end()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("ended with %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("still waits for the report")
+	}
+	close(over)
+	if err := <-sent; err != nil {
+		t.Errorf("the report: %v", err)
+	}
+	if got, want := front.seen(), []string{"PUT up", "POST /sessions/s1/ssh-question"}; !slices.Equal(got, want) {
+		t.Errorf("requests %q, want %q", got, want)
+	}
+}
+
+// A service that is handing its sessions over is waited for, and no longer than
+// the question lives.
+func TestSaveQuestion_EndsInAFreeze(t *testing.T) {
+	t.Setenv("PORTTY_SESSION_ID", "s1")
+	asked := make(chan struct{}, 9)
+	front := newLinkFront(t, "", func(w http.ResponseWriter, _ *http.Request, _ []string) bool {
+		w.Header().Set("Retry-After", "2")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		asked <- struct{}{}
+		return true
+	})
+	ctx, end := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, end)
+	began := time.Now()
+	_, err := NewDaemonClient(front.path).AskToSave(ctx, sshconn.SaveQuestion{ID: "q"})
+	if took := time.Since(began); len(asked) != 1 || !errors.Is(err, context.Canceled) || took > time.Second {
+		t.Errorf("ended after %v and %d requests with %v", took, len(asked), err)
+	}
+}
+
 func TestSaveQuestion_ConnectionCut(t *testing.T) {
 	asked := func(t *testing.T, budget string) (*askScene, string, sshconn.SaveQuestion) {
 		t.Helper()
