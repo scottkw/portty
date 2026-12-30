@@ -11,7 +11,7 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 - check=secrets-script item=M-288 result=PASS evidence=evidence/vm-baseline.log note=the right file accepted, four wrong ones and a wrong password refused in the guest, with a gh that only notes; the clicks in Keychain Access before it were not rehearsed
 - check=secrets-replaced item=M-288 result=PENDING evidence=- note=owner, Task 3 part A
 - check=notary-login item=M-288 result=PASS evidence=evidence/vm-baseline.log note=exit 0 on 2026-12-30 with the screen unlocked; the 69 of before came from the locked screen, so Task 3 part B is dropped
-- check=baseline-v210 item=M-247 result=PENDING evidence=evidence/vm-baseline.log note=the published v2.1.0 is installed in portty-v210, both permissions off; every click up to the password windows is rehearsed. Waits for the owner, Task 3 part C: three passwords, the third for "App Store & Known Developers", because the image comes with Gatekeeper off
+- check=baseline-v210 item=M-288 result=PASS evidence=evidence/vm-baseline.log note=both permissions granted by the owner on 2026-12-30, still there after a restart, Test Capture works, Gatekeeper is on
 
 ## Unproven
 

@@ -81,6 +81,8 @@ Before: this branch has to be joined, so that the script is in the project folde
 
 A step of part A that goes wrong before step 7 has changed nothing. After step 7 the old state comes back only by exporting the old certificate; the script refuses that one on purpose while the profile names the new one.
 
+**Part C is done** (2026-12-30, evidence/vm-baseline.log). It went as written; the window to choose the app came as in step 12. The kept guest `portty-v210` is the baseline for the update tests. Left of Task 3: part A.
+
 ## Part C, for the main session
 
 `portty-v210` has the published v2.1.0, downloaded with Safari and installed from its DMG. Both permissions are off. It is shut down and the image is detached. Details: evidence/vm-baseline.log.

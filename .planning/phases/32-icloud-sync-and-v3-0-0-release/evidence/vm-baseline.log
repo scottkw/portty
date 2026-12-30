@@ -96,3 +96,13 @@ restart: the service runs by itself with v2.1.0. Portty opened from Finder witho
   "Recently Requested".
 start with a window: System Settings was in front in the guest, permissions read, 2 min 47 s from the command to "ready". The picture of that window
   on this Mac was not seen: `screencapture` for it was refused by macOS and made it ask the user. Not tried again.
+
+== The owner's visit in portty-v210, 2026-12-30, 09:00 to 09:40
+Screen Recording, Accessibility and "App Store & Known Developers": set by the owner, one password each.
+/desktop/permissions after each step: {"sr":true,"ax":false}, then {"sr":true,"ax":true}
+spctl --status --verbose: assessments enabled, developer id enabled
+spctl -a -vv Portty.app: accepted, source=Notarized Developer ID
+After a restart: the same three. Settings, Sharing: Permissions "Granted".
+Test Capture: macOS asked once about the private window picker (Allow), then "Capture works." twice, the second time without a question.
+Shut down from inside, image detached.
+Seen: right after the start of the guest (load 13) Portty's window came only once its page had loaded, after more than two minutes; until then a click in the Dock did nothing, while Open Portty in the menu bar showed the empty window. Once it had loaded, closing the window and opening Portty again showed it within 8 seconds, by open and in the Dock.

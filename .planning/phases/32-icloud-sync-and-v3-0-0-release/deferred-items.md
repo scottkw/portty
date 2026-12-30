@@ -1,4 +1,4 @@
 # Phase 32: found on the way, not part of a plan yet
 
 - **The permission sheet says "turn on Portty"**, but on macOS 27.3 both lists are empty and Portty has to be added with **+** (seen in v2.1.0 in the guest, phase 27 and 32-01). Decide before the first v3.0 test build.
-- **After Quit GUI Only a double-click on Portty in Finder didn't bring the window back within 20 seconds** (v2.1.0 in the guest, tried once). 31-10 checks it with `check=reopen-after-quit-gui`.
+- **While Portty's page is still loading after a start, a click on Portty in the Dock or Finder does nothing** (v2.1.0 in the guest, 2026-12-30: more than two minutes right after the guest's start, at a load of 13). `domReady` shows the window only when the page has loaded, with no limit. Most likely this is also what was seen after **Quit GUI Only**. Closing the window and opening Portty again works. 31-10 checks it with `check=reopen-after-quit-gui`; if it shows on a guest that isn't busy, show the window after a few seconds even without the page.
