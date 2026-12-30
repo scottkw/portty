@@ -247,7 +247,10 @@ describe('App: a text file on the server', () => {
 
   it('closes with what was typed on this Mac, and only then', async () => {
     let problem = { code: 'failed', reason: 'the disk is full', name: '' }
-    const calls = await connected(undefined, {}, () => problem)
+    const calls = await connected(undefined, {}, () => { // Go tells of the edit before it answers
+      if (!problem.code) wailsEvents.get('edits:state')!([edit({ state: 'edited' })])
+      return problem
+    })
     await open('nginx.conf')
     await type('mine')
     calls.length = 0
@@ -466,6 +469,7 @@ describe('App: the file changed on the server', () => {
     await press("Get Server's Version")
     calls.length = 0
     await click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
+    await press('Keep for Later')
     await act(async () => { answer({ edit: edit({ id: 'e2' }), text: 'theirs', copy: 'x' }) })
     await flush()
     expect(calls).toEqual([['CloseSFTPEdit', 'e1', true], ['CloseSFTPEdit', 'e2', true]])
@@ -505,6 +509,7 @@ describe('App: closing an editor with changes', () => {
     const calls = await connected(undefined, more, draft)
     await open('nginx.conf')
     await type('mine')
+    await edits({ state: 'edited' })
     calls.length = 0
     return calls
   }
@@ -580,7 +585,7 @@ describe('App: closing an editor with changes', () => {
     await byKey()
     await press('Save')
     expect(shown().textContent).toContain("Portty can't keep a safety copy on this Mac: the disk is full.")
-    await edits({})
+    await edits({ state: 'edited', unsafe: 'the disk is full' })
     expect([tabs().length, calls.filter(([name]) => name === 'CloseSFTPEdit')]).toEqual([2, []])
   })
 
@@ -615,7 +620,7 @@ describe('App: closing an editor with changes', () => {
     await flush()
     expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
     expect(document.body.textContent).not.toContain(TITLE)
-    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent === 'Cancel')!)
+    await click(Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"] button, [role="alertdialog"] button')).find((b) => b.textContent === 'Keep Running')!)
     expect(says()![0]).toBe(TITLE)
   })
 

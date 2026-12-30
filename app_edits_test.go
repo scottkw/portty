@@ -147,7 +147,7 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 		t.Fatalf("no question: %+v", app.SFTPEdits())
 	}
 	mu.Lock()
-	if !strings.Contains(page, `"question":{"id":1,"kind":"changed","why":"","server":{"size":7,"time":`) {
+	if !strings.Contains(page, `"question":{"id":1,"kind":"changed","cause":"","folder":"","why":"","server":{"size":7,"time":`) {
 		t.Errorf("%s", page)
 	}
 	mu.Unlock()

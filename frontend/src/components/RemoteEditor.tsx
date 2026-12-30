@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
-import { DraftSFTPEdit, SaveSFTPEdit, type SFTPEdit, type SFTPProblem } from '../wailsjs/go/main/App'
+import { CancelSFTPConnect, ConnectSFTP, DraftSFTPEdit, ReconnectSFTP, SaveSFTPEdit, type SFTPEdit, type SFTPProblem, type SFTPState } from '../wailsjs/go/main/App'
 import { findAll } from '../lib/textFind'
 import { TextHistory, type Range } from '../lib/textHistory'
 import { FindBar } from './FindBar/FindBar'
@@ -17,12 +17,14 @@ interface RemoteEditorProps {
   text: string
   /** After Get Server's Version: what the user's own is called in Downloads. */
   copy?: string
+  /** The connection of its SFTP tab. */
+  sftp?: SFTPState
   /** Its tab is in front, and has no question open. */
   active: boolean
   /** The state for the tab, '' for none. */
   onWord: (word: string) => void
-  /** Takes the function that puts the newest text on this Mac's disk, and says whether it is there; null when the editor is gone. */
-  onKeep: (keep: (() => Promise<boolean>) | null) => void
+  /** Takes the function that puts the newest text on this Mac's disk, with save also on its way to the server, and says whether it is there; null when the editor is gone. */
+  onKeep: (keep: ((save?: boolean) => Promise<boolean>) | null) => void
 }
 
 /** Find while its bar is open: what is asked for, and what was found in which text; at is the current one of hits, -1 for none. */
@@ -38,12 +40,36 @@ function wordsOf(edit: SFTPEdit, dirty: boolean): { bar: string; tab: string; sa
   return { bar: edit.saved > 0 ? `Saved on the server at ${times.format(edit.saved)}` : '', tab: '', save: 'off', spoken: true }
 }
 
+interface Told { text: string; info?: boolean; button?: string; act?: () => void }
+
+/** What is wrong with the upload and with the link, and what to press (31-UI-SPEC section 7). */
+function troubles(edit: SFTPEdit, sftp: SFTPState | undefined, changed: boolean, save: () => void): Told[] {
+  const all: Told[] = []
+  const link = sftp?.link || 'up'
+  if (edit.state === 'failed') all.push({
+    text: `Not uploaded: ${edit.reason}.${edit.cut ? ' The file on the server is cut short until you upload again.' : ''} Your edit is kept on this Mac.`,
+    ...(link === 'up' && { button: 'Upload Again', act: save }),
+  })
+  if (!sftp || link === 'up') return all
+  if (link === 'gone') return [...all, { text: `SSH connection lost, and this tab can't reconnect.${changed ? ' Close it to keep your changes for later.' : ''}` }]
+  if (link === 'connecting' || link === 'reconnecting') return [...all, {
+    text: `Connecting to ${sftp.server}…${sftp.notice && ` ${sftp.notice}`}`, info: true, button: 'Cancel', act: () => void CancelSFTPConnect(sftp.tab),
+  }]
+  return [...all, {
+    text: link === 'failed' ? "Couldn't reconnect. The SFTP tab says why." // of a server with another key, which needs more than a sentence
+      : sftp.reason ? `Couldn't reconnect: ${sftp.reason}.`
+      : `SSH connection lost.${edit.readOnly ? '' : ' You can go on editing. Saves are uploaded after you reconnect.'}`,
+    button: 'Reconnect',
+    act: () => void (link === 'lost' ? ReconnectSFTP : ConnectSFTP)(sftp.tab),
+  }]
+}
+
 /**
  * Portty 31 (FILE-04): a text file of a server. The text area holds the text by itself, so that typing draws
  * nothing: React never writes it. This compares it with what the server got last, and has its undo; everything else
  * Go tells.
  */
-export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }: RemoteEditorProps): React.ReactElement {
+export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onKeep }: RemoteEditorProps): React.ReactElement {
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const given = useRef(text) // what Go has on the disk
@@ -164,7 +190,8 @@ export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }:
   const words = wordsOf(edit, dirty)
   useEffect(() => { onWord(words.tab) }, [words.tab])
   useEffect(() => {
-    onKeep(async () => {
+    onKeep(async (save) => {
+      if (save) return give(SaveSFTPEdit)
       do { if (!(await draft())) return false } while (area.current && area.current.value !== given.current)
       return true
     })
@@ -300,9 +327,10 @@ export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }:
         <Banner info text="The server doesn't let you change this file, so it's open for reading only."
           onDismiss={() => { setTold(false); area.current!.focus() }} />
       )}
-      {edit.state === 'failed' && (
-        <Banner text={`Not uploaded: ${edit.reason}.${edit.cut ? ' The file on the server is cut short until you upload again.' : ''} Your edit is kept on this Mac.`} />
-      )}
+      {/* Another button for each state: a press meant for the old one must not reach the next. */}
+      {troubles(edit, sftp, words.tab !== '', () => void give(SaveSFTPEdit)).map(({ act, ...told }) => (
+        <Banner key={`${told.button} ${told.text}`} {...told} onAct={act && (() => { act(); area.current!.focus() })} />
+      ))}
       {unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${unsafe}. Your newest text is only in this window, so copy it somewhere safe.`} />}
       <div className="editor__body">
         {find && (
@@ -327,12 +355,24 @@ export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }:
   )
 }
 
-function Banner({ text, info, onDismiss }: { text: string; info?: boolean; onDismiss?: () => void }): React.ReactElement {
+interface BannerProps { text: string; info?: boolean; button?: string; onAct?: () => void; onDismiss?: () => void }
+
+function Banner({ text, info, button, onAct, onDismiss }: BannerProps): React.ReactElement {
   const Icon = info ? InformationCircleIcon : ExclamationTriangleIcon
+  const down = useRef(false)
   return (
     <div className={info ? 'banner banner--info' : 'banner banner--warning'} role="status">
       <Icon className="banner__icon" aria-hidden="true" />
       <span className="banner__message" title={text}>{text}</span>
+      {onAct && (
+        <button type="button" className="banner__action"
+          // The keyboard goes to the text then, where a Return that is still held would make new lines.
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); down.current ||= !e.repeat } }}
+          onKeyUp={(e) => { if (e.key === 'Enter' && down.current) { down.current = false; onAct() } }}
+          onClick={(e) => { if (e.detail < 2) onAct() }}>
+          {button}
+        </button>
+      )}
       {onDismiss && (
         <button type="button" className="banner__dismiss" onClick={onDismiss} aria-label="Dismiss">
           <XMarkIcon aria-hidden="true" />

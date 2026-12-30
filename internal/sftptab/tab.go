@@ -402,6 +402,7 @@ func (t *Tab) up(server remote, opened func()) {
 	t.server = next
 	t.set(func(s *State) { *s = s.to(LinkUp) })
 	t.sweep()
+	t.uploadWanted()
 }
 
 // CancelConnect gives a running attempt up.

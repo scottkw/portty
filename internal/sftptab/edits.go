@@ -130,7 +130,8 @@ type edit struct {
 	hash    string // of content
 	saved   []byte // what goes up: content as it was at the last Save, or when e was made
 	busy    bool   // an upload runs
-	again   bool   // Save was asked for since it began
+	again   bool   // Save was asked for since it began, or there is a new link
+	wanted  bool   // a Save or an answer that wasn't carried out, for no other reason than a lost link
 	keep    bool   // what CloseEdit said, for the end of the upload
 	asked   int    // the last question's ID
 	about   about  // what the open question is about
@@ -504,9 +505,11 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	t.edits.mu.Lock()
 	e.saved = e.content
 	tab, done := e.tab, !e.busy && e.onServer()
-	if done && e.page.State != EditOpen {
-		e.turn(EditOpen, "")
-		t.tell()
+	if done {
+		if e.wanted = false; e.page.State != EditOpen {
+			e.turn(EditOpen, "")
+			t.tell()
+		}
 	}
 	t.edits.mu.Unlock()
 	switch {
@@ -526,6 +529,7 @@ func (t *Tab) upload(e *edit) {
 	defer t.mu.Unlock()
 	tabs.edits.mu.Lock()
 	defer tabs.edits.mu.Unlock()
+	e.wanted = true
 	switch {
 	case e.busy:
 		e.again = true
@@ -535,6 +539,38 @@ func (t *Tab) upload(e *edit) {
 		tabs.tell()
 		t.queue.working.Go(func() { t.uploads(e) })
 	}
+}
+
+// uploadWanted uploads what was saved while there was no link, one after the other, now that there is one.
+// Every other failure waits for the user. t.mu is held.
+func (t *Tab) uploadWanted() {
+	edits := &t.tabs.edits
+	edits.mu.Lock()
+	defer edits.mu.Unlock()
+	if t.queue.closing {
+		return
+	}
+	var next []*edit
+	for _, e := range edits.all {
+		switch {
+		case e.tab != t || !e.wanted || e.page.Question != nil:
+		case e.busy: // it may only now find out that the old link is gone
+			e.again = true
+		default:
+			e.busy = true
+			e.turn(EditUploading, "")
+			next = append(next, e)
+		}
+	}
+	if len(next) == 0 {
+		return
+	}
+	t.tabs.tell()
+	t.queue.working.Go(func() {
+		for _, e := range next {
+			t.uploads(e)
+		}
+	})
 }
 
 // uploads uploads e until nothing newer was saved.
@@ -570,10 +606,12 @@ func (t *Tab) uploads(e *edit) {
 		if more = e.again && (err != nil || hashOf(e.saved) != hash); !more {
 			e.busy = false
 			var ask asks
+			asked := errors.As(err, &ask)
+			e.wanted = asked || errors.Is(err, errLost)
 			switch {
-			case errors.As(err, &ask) && t.state.Link == LinkUp:
+			case asked && t.state.Link == LinkUp:
 				e.ask(ask)
-			case errors.As(err, &ask):
+			case asked:
 				e.turn(EditFailed, reason(errLost))
 			case err != nil:
 				e.turn(EditFailed, reason(err))
@@ -858,7 +896,8 @@ func (e *edit) confirm(hash string) {
 }
 
 // CloseEdit closes the editor of an edit. With keep, what the server hasn't got stays on this
-// Mac; without, it is gone. An upload that runs goes on to its end first.
+// Mac; without, it is gone. An upload that runs goes on to its end first, and then it counts as keep: it can
+// leave the server's file cut short, which nobody knew who threw the edit away.
 func (t *Tabs) CloseEdit(id string, keep bool) {
 	if e := t.edit(id); e != nil {
 		t.closeEdit(e, keep)
@@ -871,7 +910,7 @@ func (t *Tabs) closeEdit(e *edit, keep bool) {
 		t.edits.mu.Unlock()
 		return
 	}
-	e.tab, e.keep, e.page.Tab = nil, keep, ""
+	e.tab, e.keep, e.page.Tab = nil, keep || e.busy, ""
 	busy := e.busy
 	t.edits.mu.Unlock()
 	if !busy {

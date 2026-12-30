@@ -91,6 +91,7 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 	}
 	switch {
 	case action == "cancel":
+		e.wanted = false
 		e.turn(EditFailed, "you chose Cancel")
 		t.tell()
 	case action == "overwrite" && q.Kind == "changed", action == "create" && q.Kind == "gone":

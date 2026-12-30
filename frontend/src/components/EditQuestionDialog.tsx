@@ -67,6 +67,23 @@ export function uploadAsk(name: string, q: SFTPEditQuestion): EditAsk {
   }
 }
 
+/** What becomes of an edit whose tab closes. word is the editor's: edited, uploading, waiting or not uploaded. */
+export function closeAsk(name: string, server: string, { word, up, cut }: { word: string; up: boolean; cut: boolean }): EditAsk {
+  const [uploading, savable] = [word === 'uploading', word === 'edited' && up]
+  const text = uploading ? "The upload isn't finished. It goes on if you close the tab, and Portty keeps your changes on this Mac until it's done."
+    : savable ? `Save uploads them to ${server}. If you don't save, they are deleted.`
+    : `${word === 'waiting' ? 'Portty needs an answer before it can upload them.' : "They aren't uploaded yet."} Portty can keep them on this Mac so you can upload them later. If you don't save, they are deleted.`
+  return {
+    title: `Save your changes to “${name}”?`,
+    body: <p>{text}{cut && ' The file on the server may be cut short.'}</p>,
+    buttons: [
+      { label: 'Cancel', action: 'cancel' },
+      ...(uploading ? [] : [{ label: "Don't Save", action: 'discard' }]),
+      savable ? { label: 'Save', action: 'save' } : { label: 'Keep for Later', action: 'keep' },
+    ],
+  }
+}
+
 /** Why the last answer changed nothing, '' when there is nothing to say. */
 export function answerProblem({ code, reason }: Pick<SFTPProblem, 'code' | 'reason'>): string {
   if (code === 'server') return `Couldn't get the server's version: ${reason}. Your version is unchanged.`
