@@ -3533,7 +3533,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   3. Copy a read-only file in both directions.
   4. Download a shell script, a zipped app and an unpacked `.app` folder (folders come with plan 30-05), and start each from Finder.
   PASS when: the checksums match, memory stays level, a cancelled or cut copy never has the real name and its own copy is gone afterwards or named in the row, nothing starts by itself after Reconnect, Retry Failed copies the whole file, a read-only file arrives read-only, and macOS asks before the first start of all three downloads.
-  - _Last run:_ not run yet (30-08).
+  - _Last run:_ 2026-12-29 (30-08), signed 2.9.9 in portty-test: PASS, with a file of 5.7 GB and 4 GB of memory in the guest. A read-only file going up is under M-272.
   - _Why not automatable:_ macOS asks about a download only in the Finder, in front of a person; a file larger than memory and a dead network path need a machine of their own.
 
 - **M-272** Conflicts and disks that refuse (SFTP-05, SFTP-09; Claude runs it in the portty-test VM on a signed build).

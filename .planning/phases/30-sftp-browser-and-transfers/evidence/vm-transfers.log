@@ -1,0 +1,26 @@
+Phase 30, plan 08, M-271 and M-272. portty-test, signed 2.9.9 (commit 6c9bf440), 2026-12-29 evening, times are this Mac's clock.
+Driven and read as in vm-signin.log. "part" is a file named .<name>.<16 letters>.portty-part.
+
+== M-271 ==
+Guest on 19:56:24, off 20:51:18. For this item the guest had 4 GB of memory instead of 8 (hw.memsize 4294967296), because its disk has no
+room for a file larger than 8 GB, and a second disk (APFS, 24 GB, an image on the same external drive) for both sides.
+big-up       5,700,000,000 bytes of random data, server is the guest's own sshd. 347 s, 16 MB/s; sha256 equal. Memory of the app 37 MB at
+             the start, 40 MB at most, its ssh 2 and 5 MB, the service 10 MB.
+big-down     The same file back: 429 s, 13 MB/s; sha256 equal. App 40 MB at the start, 45 MB at most, ssh 5 and 6 MB.
+             The disk image set the speed in both, not Portty: writing the file there with openssl was about as slow. Compare EXTRA 2 b.
+big-cancel   600 MB, link slowed to 60 Mbit/s. Up: Cancel All at 59 MB: part gone on the server, no file of the name; the link stays up,
+             another file goes up at once. Down: the same at 53 MB, on the Mac. One try found the 600 MB done before the button was
+             pressed (without the slow link), and one cancelled a waiting question; both ended as they should.
+big-cut      600 MB, slowed, an old small file under the name on the other side, "already exists", Replace. All packets of the port
+             dropped after about 60 MB; "SSH connection lost" after 22 and 38 s (up) and 30 s (down).
+  up         Row: "Failed: the connection was lost. An unfinished copy may be left as <part>". Old file whole. Network back, 6 s later:
+             nothing started by itself. Reconnect: part gone, old file whole, row without the part. Retry Failed: asks about the
+             name again, Replace, done; sha1 equal.
+  down       Part gone on the Mac at once, old file whole, before and after Reconnect. Retry Failed as above; sha1 equal.
+  After all of it: no part file anywhere on both sides (find over the disk and both home folders: 0).
+quarantine   Downloaded: a script (.command, 0755), an app in a zip, an app as a folder, a 0444 file. All have the mark
+             "0081;...;Portty;", the app folder itself and each of its six files too. The 0444 file is 0444. Started from Finder, each:
+             "<name>" Not Opened, Apple could not verify ...; buttons Move to Trash and Done. The zip unpacked by Archive Utility gives an
+             app with the mark. No process of the three ran.
+Seen once, not Portty's doing alone: Portty was opened while another process kept the guest's disk busy for minutes. macOS needed 282 s to
+start WebKit's page process, and the window stayed empty until Portty was started again.

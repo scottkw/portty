@@ -44,11 +44,11 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=save-from-sftp item=M-270 result=PASS evidence=evidence/vm-signin.log note=a password; the banner's code is the same for a passphrase and a key
 - check=cut-reconnect item=M-270 result=PASS evidence=evidence/vm-signin.log note=drop: banner after 25 s; reset: after 20 and 24 s; folder and selection back after one press
 - check=edited-deleted item=M-270 result=PASS evidence=evidence/vm-signin.log note=edited to another port: signs in there, an old row's Retry is refused; deleted: can't reconnect
-- check=big-up item=M-271 result=PENDING evidence=- note=
-- check=big-down item=M-271 result=PENDING evidence=- note=
-- check=big-cancel item=M-271 result=PENDING evidence=- note=
-- check=big-cut item=M-271 result=PENDING evidence=- note=
-- check=quarantine item=M-271 result=PENDING evidence=- note=
+- check=big-up item=M-271 result=PASS evidence=evidence/vm-transfers.log note=5.7 GB with 4 GB of memory: checksum equal, the app 37 to 40 MB
+- check=big-down item=M-271 result=PASS evidence=evidence/vm-transfers.log note=checksum equal, the app 40 to 45 MB
+- check=big-cancel item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, no copy left, the next transfer goes on
+- check=big-cut item=M-271 result=PASS evidence=evidence/vm-transfers.log note=both ways, old file whole; Reconnect removes the copy on the server; Retry Failed finishes
+- check=quarantine item=M-271 result=PASS evidence=evidence/vm-transfers.log note=script, zipped app and app folder: macOS refuses each at its first start; 0444 kept
 - check=conflicts item=M-272 result=PENDING evidence=- note=
 - check=other-owner item=M-272 result=PENDING evidence=- note=
 - check=no-swap item=M-272 result=PENDING evidence=- note=
