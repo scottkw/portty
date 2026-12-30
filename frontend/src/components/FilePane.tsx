@@ -770,7 +770,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         setTyped(null)
         listRef.current?.focus()
       } else {
-        void go({ typed: text, folder: folder?.id ?? 0 })
+        void go({ typed: text, folder: folder?.id ?? 0 }, { heading: text })
       }
     }
   }

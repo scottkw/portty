@@ -442,6 +442,18 @@ describe('FilePane: the path', () => {
     expect(api.open).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the typed path while its folder opens, also when the field is left', async () => {
+    await show()
+    let answer!: (result: SFTPFolderResult) => void
+    api.open.mockReturnValue(new Promise<SFTPFolderResult>((resolve) => { answer = resolve }))
+    await type('~/nope')
+    await press('Enter')
+    await act(async () => { field().blur() })
+    expect(field().value).toBe('~/nope')
+    await act(async () => { answer(no('no_folder', '~/nope')) })
+    expect(field().value).toBe('~')
+  })
+
   it('keeps what was typed when there is no such folder', async () => {
     await show()
     api.open.mockResolvedValue(no('no_folder', '~/nope'))
