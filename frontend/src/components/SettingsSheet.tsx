@@ -15,7 +15,11 @@ import {
   GetDesktopPermissions,
   GetDaemonRepair,
   OpenLoginItems,
+  SFTPEditorApp,
+  ChooseSFTPEditorApp,
+  ResetSFTPEditorApp,
   type DesktopStatusResult,
+  type SFTPEditorAppInfo,
 } from '../wailsjs/go/main/App'
 import { ClipboardSetText } from '../wailsjs/wailsjs/runtime/runtime'
 import { Cog6ToothIcon, LockClosedIcon, SignalIcon } from '@heroicons/react/24/outline'
@@ -495,6 +499,19 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
   const tabRefs = useRef<Partial<Record<Pane, HTMLButtonElement | null>>>({})
   useDialogFocus(dialogRef, { onCancel: onClose, initialFocus: 'primary' })
 
+  // App for server files (Phase 31). Go answers every change with how it is then; null hides the row.
+  const [editorApp, setEditorApp] = useState<SFTPEditorAppInfo | null>(null)
+  const chooseAppRef = useRef<HTMLButtonElement>(null)
+  async function changeEditorApp(ask: () => Promise<SFTPEditorAppInfo>): Promise<void> {
+    try {
+      const now = await ask()
+      if (now) setEditorApp(now)
+    } catch (err) {
+      console.error('[SettingsSheet] the app for server files:', err)
+    }
+  }
+  useEffect(() => { void changeEditorApp(SFTPEditorApp) }, [])
+
   // Certificate Transparency acknowledgement (Security pane)
   const [ctDisclosed, setCTDisclosed] = useState(false)
   const [ctLoaded, setCTLoaded] = useState(false)
@@ -753,6 +770,20 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
                     />
                   </Row>
                 )}
+                {editorApp && (
+                  <Row
+                    label="App for server files"
+                    description="“Open in” in an SFTP tab uses this app. Each save there uploads the file. Some apps save by themselves while you type, so unfinished changes are uploaded too."
+                  >
+                    <span className="settings-row__value settings-row__value--app">
+                      {editorApp.name ? editorApp.name + (editorApp.missing ? ' (not found)' : editorApp.chosen ? '' : " (Mac's default)") : 'None'}
+                    </span>
+                    <button ref={chooseAppRef} type="button" className="button button--secondary" onClick={() => void changeEditorApp(ChooseSFTPEditorApp)}>Choose…</button>
+                    {editorApp.chosen && (
+                      <button type="button" className="button button--secondary" onClick={() => { chooseAppRef.current?.focus(); void changeEditorApp(ResetSFTPEditorApp) }}>Use Default</button>
+                    )}
+                  </Row>
+                )}
                 {toggleLoaded && (
                   <Row
                     label="Start hidden in the menu bar"
@@ -770,6 +801,7 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
               </div>
               {appearanceError && <p className="settings-sheet__error" role="alert">{appearanceError}</p>}
               {fontError && <p className="settings-sheet__error" role="alert">{fontError}</p>}
+              {editorApp?.error && <p className="settings-sheet__error" role="alert">{editorApp.error}</p>}
               {toggleError && <p className="settings-sheet__error" role="alert">{toggleError}</p>}
 
               {/* Plugins (Phase 92 PUI-01, Phase 99 PUI-02) */}

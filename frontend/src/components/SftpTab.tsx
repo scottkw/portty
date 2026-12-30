@@ -38,7 +38,9 @@ interface SftpTabProps {
   /** Goes to the editor, the list or the row that has the file of an edit. */
   onShowEdit?: (edit: SFTPEdit) => void
   /** The server's pane says it; a new object says it again. */
-  says?: { text: string }
+  says?: { text: string; settings?: boolean }
+  /** Opens Settings, where the app for texts is chosen. */
+  onSettings?: () => void
   /** The edit whose row is to be shown; a new object shows it again. */
   row?: { edit: string }
 }
@@ -131,7 +133,7 @@ function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionPr
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, app, asks, edits, onShowEdits, onShowEdit, says, row }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, app, asks, edits, onShowEdits, onShowEdit, onSettings, says, row }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -208,6 +210,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
           title={server}
           onOpenFile={onOpenFile}
           onShowEdit={onShowEdit}
+          onSettings={onSettings}
           says={says}
           app={app}
           coming={state?.opening}

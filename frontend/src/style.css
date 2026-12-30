@@ -947,6 +947,12 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .settings-row__value {
   color: var(--color-text-secondary);
 }
+/* Portty 31: an app's name can be long, and what follows it must show. */
+.settings-row__value--app {
+  max-width: 180px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 
 .settings-row__success {
   color: var(--color-success-text);

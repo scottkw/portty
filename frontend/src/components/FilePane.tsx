@@ -38,6 +38,8 @@ const PREVIEWED = /\.(png|jpe?g|gif|webp|pdf|md|markdown)$/i
 const NO_TEXT = /\.(png|jpe?g|gif|webp|pdf)$/i
 /** What Portty's editor can't have, and that app can. */
 const FOR_APP = ['text_too_large', 'not_utf8', 'mixed_lines', 'long_line']
+/** What another choice in Settings puts right. */
+export const TO_SETTINGS = ['app_gone', 'no_app', 'would_rewrite']
 const ODD_NAME = "This name has characters that can't be shown."
 
 const size = (item: SFTPItem) => { const n = shownSize(item); return n === null ? '—' : formatSize(n) }
@@ -269,9 +271,11 @@ interface FilePaneProps {
   /** The file that is being opened. */
   coming?: SFTPState['opening']
   /** What became of a question about an edit; a new object says it again. */
-  says?: { text: string }
+  says?: { text: string; settings?: boolean }
   /** Goes to what has a file that this pane couldn't open. */
   onShowEdit?: (edit: SFTPEdit) => void
+  /** Opens Settings, where the app is chosen. */
+  onSettings?: () => void
   /** What a drag needs of this pane. */
   handle: React.RefObject<PaneHandle | null>
   /** What a drag that is over this pane would do here. */
@@ -284,7 +288,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, app, coming, says, onShowEdit }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, app, coming, says, onShowEdit, onSettings }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -301,7 +305,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const [typed, setTyped] = useState<string | null>(null) // the path field while it is edited
   const [targets, setTargets] = useState<Record<number, string>>({})
   // What the message with this text has a button for, by default another opening
-  const offer = useRef<{ text: string; show?: boolean; run: () => void } | null>(null)
+  const offer = useRef<{ text: string; label?: string; run: () => void } | null>(null)
   const openIn = `Open in ${app || 'Mac Editor'}`
   const [said, setSaid] = useState('')
   const [view, setView] = useState({ top: 0, height: 0 })
@@ -544,13 +548,15 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const text = fileProblem(problem, problem.name || item.name)
     if (problem.code === 'failed') cutOff.current = text
     const other = problem.other
-    if (other) offer.current = { text, show: true, run: () => { setMessage(null); onShowEdit?.(other) } }
+    if (other) offer.current = { text, label: 'Show', run: () => { setMessage(null); onShowEdit?.(other) } }
+    else if (TO_SETTINGS.includes(problem.code)) offer.current = { text, label: 'Settings…', run: () => { setMessage(null); onSettings?.() } }
     else offer.current = FOR_APP.includes(problem.code) ? { text, run: () => void openFile(item, folder, 'app') } : null
     setMessage(text)
   }
   useEffect(() => {
     if (!says) return
     cutOff.current = says.text // it says what to do in another app: the loss of the link must not take that away
+    if (says.settings) offer.current = { text: says.text, label: 'Settings…', run: () => onSettings?.() }
     setMessage(says.text)
   }, [says])
   const stopFile = () => void StopOpeningSFTPFile(tab)
@@ -955,7 +961,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
           <span className="banner__message">{text}</span>
           {offer.current?.text === text && !down && (
-            <button type="button" className="banner__action" onClick={() => { listRef.current?.focus(); offer.current?.run() }}>{offer.current.show ? 'Show' : openIn}</button>
+            <button type="button" className="banner__action" onClick={() => { listRef.current?.focus(); offer.current?.run() }}>{offer.current.label ?? openIn}</button>
           )}
           <button type="button" className="banner__dismiss" aria-label="Dismiss" onClick={() => { dismiss(); listRef.current?.focus() }}>
             <XMarkIcon aria-hidden="true" />

@@ -94,7 +94,7 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
-import { fileProblem, type OpenHow, type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
+import { fileProblem, TO_SETTINGS, type OpenHow, type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
 import { MoveDialog } from './components/MoveDialog'
 import { PermissionsDialog } from './components/PermissionsDialog'
 import { RemoteEditor } from './components/RemoteEditor'
@@ -322,7 +322,7 @@ function App(): React.ReactElement {
   // By edit, its question once it is answered: on its way to Go, or held back (unsafe says why) since the newest text isn't on this Mac.
   const [editAnswers, setEditAnswers] = useState<Record<string, { question: SFTPEditQuestion; unsafe?: string }>>({})
   // What the pane of an SFTP tab has to say of an edit, and the row that is to be shown.
-  const [sftpSays, setSftpSays] = useState<Record<string, { text: string }>>({})
+  const [sftpSays, setSftpSays] = useState<Record<string, { text: string; settings?: boolean }>>({})
   const [sftpRow, setSftpRow] = useState<{ tab: string; edit: string } | undefined>()
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
@@ -999,10 +999,10 @@ function App(): React.ReactElement {
       }
       const r = await AnswerSFTPEdit(edit, question.id, action)
       const next = r?.edit
-      const say = (text: string) => { if (tab.sftp) setSftpSays((prev) => ({ ...prev, [tab.sftp!.id]: { text } })) }
+      const say = (text: string, settings?: boolean) => { if (tab.sftp) setSftpSays((prev) => ({ ...prev, [tab.sftp!.id]: { text, settings } })) }
       if (r?.problem.code) {
         const { app, problem, copy } = r
-        say(fileProblem({ ...problem, size: 0, app }, problem.name) + (copy ? ` Your version is also in Downloads, as “${copy}”.` : ''))
+        say(fileProblem({ ...problem, size: 0, app }, problem.name) + (copy ? ` Your version is also in Downloads, as “${copy}”.` : ''), TO_SETTINGS.includes(problem.code))
       } else if (next?.app) {
         say(`Your version is in Downloads as “${r.copy}”. The server's version is now open in ${next.app}. Close the older window: saves there no longer reach the server.`)
       } else if (next && !tabsRef.current.some((t) => t.id === tab.id)) void CloseSFTPEdit(next.id, true) // closed meanwhile
@@ -1498,12 +1498,12 @@ function App(): React.ReactElement {
   }, [])
   useEffect(() => {
     if (mode === 'web') return
-    // Finder can change it while Portty is behind.
+    // Finder can change it while Portty is behind, and Settings while that is open.
     const read = () => { SFTPTextApp().then((name) => setTextApp(name ?? '')).catch((err) => console.warn('[App] SFTPTextApp failed:', err)) }
     read()
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
-  }, [])
+  }, [showSettings])
   useEffect(() => {
     if (mode === 'web') return
     return EventsOn('sftp:save', (id: string) => {
@@ -2345,7 +2345,7 @@ function App(): React.ReactElement {
               <ErrorBoundary label="sftp">
                 <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} asks={turn === 'delete'}
                   app={textApp} edits={rowsOf(tab)} onShowEdits={() => setShowKept(true)}
-                  onShowEdit={showEdit} says={sftpSays[id]} row={sftpRow?.tab === id ? sftpRow : undefined}
+                  onShowEdit={showEdit} onSettings={() => setShowSettings(true)} says={sftpSays[id]} row={sftpRow?.tab === id ? sftpRow : undefined}
                   onDetails={(row, name, deleted) => setSftpDetails({ tab: id, row, name, deleted })}
                   onOpenFile={(folder, item, how) => openSFTPFile(tab.id, id, folder, item, how)}
                   onAsk={(m) => setSftpAsk((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
