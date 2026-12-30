@@ -1022,10 +1022,27 @@ function App(): React.ReactElement {
   // Phase 31: a file of a server, as a preview beside its SFTP tab, or as text to edit. Only this window gets it: it takes no
   // way that a share or another Mac is on. A newer opening of the same tab ends an older one.
   const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
+  // Whether the user goes on with the one edit that a file has. All of them can be shown instead.
+  const askKept = useCallback(async (tab: string, id: number, name: string, kept: SFTPEdit[]): Promise<boolean> => {
+    const action = await new Promise<string>((answer) => setKeptAsk((prev) => {
+      prev?.answer('cancel')
+      return { id, tab, name, kept, answer }
+    }))
+    if (action === 'show') setShowKept(true)
+    return action === 'open'
+  }, [])
   const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number, how: OpenHow): Promise<SFTPFileProblem | null> => {
     if (how === 'app') { // its edit is a row, and Go tells of that; a newer opening doesn't end it
       await keepTexts(() => true) // Go closes an editor of this file when it has no changes
-      const { problem, size, app, other, closed } = await OpenSFTPFile(sftp, folder, item, how)
+      let r = await OpenSFTPFile(sftp, folder, item, how)
+      if (r.kept) {
+        const { name, kept } = r
+        if (!(await askKept(ownerTabId, ++fileOpeningRef.current.last, name, kept))) return null
+        await keepTexts(() => true)
+        r = await OpenKeptSFTPEdit(sftp, kept[0].id)
+        r.problem.name ||= name
+      }
+      const { problem, size, app, other, closed } = r
       const editor = closed && tabsRef.current.find((t) => t.edit?.first.id === closed)
       if (editor && !(await keepText(editor))) { // else it has the only copy of what was typed right now, and says so
         removeTabState(editor.id)
@@ -1040,14 +1057,8 @@ function App(): React.ReactElement {
     if (r.problem.code) return { ...r.problem, size: r.size, other: r.other }
     if (r.kind === 'text' && r.edit) { showEditor(ownerTabId, r.edit, r.text); return null }
     if (r.kept) {
-      const kept = r.kept
-      const action = await new Promise<string>((answer) => setKeptAsk((prev) => {
-        prev?.answer('cancel')
-        return { id, tab: ownerTabId, name: r.name, kept, answer }
-      }))
-      if (action === 'show') setShowKept(true)
-      if (action !== 'open') return null
-      const mine = await OpenKeptSFTPEdit(sftp, kept[0].id)
+      if (!(await askKept(ownerTabId, id, r.name, r.kept))) return null
+      const mine = await OpenKeptSFTPEdit(sftp, r.kept[0].id)
       if (!mine.edit) return { ...mine.problem, name: r.name, size: 0 }
       if (tabsRef.current.some((t) => t.id === ownerTabId)) showEditor(ownerTabId, mine.edit, mine.text)
       else void CloseSFTPEdit(mine.edit.id, true) // closed meanwhile
@@ -1068,7 +1079,7 @@ function App(): React.ReactElement {
     handlePreview(owner, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
     if (old) setTabs((prev) => prev.map((t) => (t.id === old.tabId ? { ...t, name: r.name, previewKind: kind } : t)))
     return null
-  }, [handlePreview, previewStore, showEditor, keepText, keepTexts, removeTabState])
+  }, [handlePreview, previewStore, showEditor, keepText, keepTexts, removeTabState, askKept])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
   useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])

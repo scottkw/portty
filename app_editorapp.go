@@ -27,9 +27,9 @@ type EditorApp struct {
 	Name    string `json:"name"`    // "" for none
 	Chosen  bool   `json:"chosen"`  // else it is the Mac's default
 	Missing bool   `json:"missing"` // the chosen one isn't there any more, or is another app by now
-	Copies  int    `json:"copies"`
-	Bytes   int64  `json:"bytes"`
-	Error   string `json:"error"` // why what was asked for wasn't done, as whole sentences
+	Copies  int    `json:"copies"`  // unchanged copies of server files that nobody watches
+	Bytes   int64  `json:"bytes"`   // of those
+	Error   string `json:"error"`   // why what was asked for wasn't done, as whole sentences
 }
 
 // chosenApp is editor-app.json. An app at the path with another bundle ID is another app.
@@ -100,7 +100,16 @@ func openIn(app sftptab.MacApp, file string) error {
 // SFTPEditorApp is the app for texts of servers as Settings shows it.
 func (a *App) SFTPEditorApp() EditorApp {
 	app, chosen, p := editorApp()
-	return EditorApp{Name: app.Name, Chosen: chosen, Missing: p.Code == "app_gone"}
+	n, bytes := a.sftpTabs().OldCopies()
+	return EditorApp{Name: app.Name, Chosen: chosen, Missing: p.Code == "app_gone", Copies: n, Bytes: bytes}
+}
+
+// RemoveSFTPCopies deletes the copies that Settings counts. One that changed since stays, as an edit.
+func (a *App) RemoveSFTPCopies() EditorApp {
+	if err := a.sftpTabs().RemoveCopies(); err != nil {
+		return a.refused("Couldn't remove all copies: " + sftptab.Reason(err) + ".")
+	}
+	return a.SFTPEditorApp()
 }
 
 // ChooseSFTPEditorApp lets the user pick the app in macOS's own panel.

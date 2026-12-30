@@ -414,6 +414,9 @@ func (t *Tab) up(server remote, opened func()) {
 	t.set(func(s *State) { *s = s.to(LinkUp) })
 	t.sweep()
 	t.uploadWanted()
+	if !t.queue.closing {
+		t.queue.working.Go(func() { t.tabs.lookAtOld(func(r record) bool { return r.Server == server.identity }) })
+	}
 }
 
 // CancelConnect gives a running attempt up.

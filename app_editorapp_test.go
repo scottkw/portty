@@ -349,3 +349,53 @@ func TestEditorApp_File(t *testing.T) {
 		t.Errorf("%q, %v", left, err)
 	}
 }
+
+// Settings counts the copies that nobody watches, and removes them. What changed stays, as an edit.
+func TestEditorApp_Copies(t *testing.T) {
+	app, _ := sftpApp(t)
+	app.emitEventFunc = func(string, any) {}
+	tab, dir, _, _ := editing(t, app, "a.conf", "b.conf")
+	macDefault(t, inventedApp(t, t.TempDir(), "Macs", "com.example.macs", kinds("Editor", "public.text")))
+	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{Typed: dir}).Folder
+	copies := map[string]string{}
+	for _, item := range folder.Items {
+		o := app.OpenSFTPFile(tab, folder.ID, item.ID, "app")
+		if o.Edit == nil {
+			t.Fatalf("%+v", o)
+		}
+		copies[item.Name] = filepath.Join(editsDir(), o.Edit.ID, "copy", item.Name)
+		if now := app.SFTPEditorApp(); now.Copies != len(copies)-1 {
+			t.Errorf("%s is watched: %+v", item.Name, now)
+		}
+		app.StopSFTPEdit(o.Edit.ID)
+	}
+	want := EditorApp{Name: "Macs", Copies: 2, Bytes: 8}
+	if now := app.SFTPEditorApp(); now != want {
+		t.Errorf("%+v", now)
+	}
+	if err := os.WriteFile(copies["b.conf"], []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(copies["a.conf"]), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	now := app.RemoveSFTPCopies()
+	if err := os.Chmod(filepath.Dir(copies["a.conf"]), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if now.Error != "Couldn't remove all copies: you don't have permission." || now.Name != "Macs" {
+		t.Errorf("%+v", now)
+	}
+	if now := app.RemoveSFTPCopies(); now != (EditorApp{Name: "Macs"}) {
+		t.Errorf("%+v", now)
+	}
+	if b, err := os.ReadFile(copies["b.conf"]); err != nil || string(b) != "mine\n" {
+		t.Errorf("%q, %v", b, err)
+	}
+	if all := app.SFTPEdits(); len(all) != 1 || all[0].Name != "b.conf" || all[0].State != sftptab.EditKept {
+		t.Errorf("%+v", all)
+	}
+	if _, err := os.Stat(filepath.Dir(copies["a.conf"])); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%v", err)
+	}
+}

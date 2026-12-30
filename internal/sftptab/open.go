@@ -35,7 +35,8 @@ type Opened struct {
 	Data []byte `json:"data"` // nil for text
 	Edit *Edit  `json:"edit"` // for text; the one that is open already, if there is one
 	Text string `json:"text"` // for the editor: with LF alone, and no mark
-	// Kept are the edits of this text that aren't on the server and have no editor: then nothing was opened.
+	// Kept are the edits of this text that aren't on the server and have no editor, how app: that a Mac app left. Then
+	// nothing was opened.
 	Kept []Edit `json:"kept"`
 	App  string `json:"app"` // how app: what the app is called
 	// Other is what has the file already, with open_here (Portty's editor), edit_here (an edit of that one, which
@@ -214,9 +215,12 @@ func (t *Tab) read(o *opening, in serverPlace, name string, asText bool) (Opened
 		return no(failed(err, name))
 	}
 	key := fileKey(server.identity, real)
+	if forApp || asText || !markdownName(real) {
+		t.tabs.lookAtOld(func(r record) bool { return fileKey(r.Server, string(r.Real)) == key })
+	}
 	if forApp {
 		t.tabs.edits.mu.Lock()
-		used, ok := t.tabs.inUse(key)
+		used, ok := t.tabs.usedForApp(key, o.row.page.Name)
 		t.tabs.edits.mu.Unlock()
 		if ok {
 			return used, nil

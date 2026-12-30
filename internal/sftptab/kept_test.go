@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
@@ -752,6 +754,377 @@ func TestKept_TwoEdits(t *testing.T) {
 }
 
 // Every edit counts once, for what becomes of it when a tab, a connection or the app goes.
+// oldCopies are copies for a Mac app of these files, all "one\n", that nobody watches any more; the tabs are closed.
+func oldCopies(t *testing.T, names ...string) (d *appDesk, dir string, ids, copies map[string]string) {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	for _, name := range names {
+		write(t, filepath.Join(dir, name), "one\n")
+	}
+	d = newAppDesk(t, dir)
+	ids, copies = map[string]string{}, map[string]string{}
+	for _, name := range names {
+		e, copy := d.opened(t, name)
+		ids[name], copies[name] = e.ID, copy
+	}
+	d.tabs.Close(d.ID)
+	if all := d.tabs.Edits(); len(all) != 0 {
+		t.Fatalf("%+v", all)
+	}
+	return d, dir, ids, copies
+}
+
+// again is a new Portty over the same edits, with the same app and a tab of a connection.
+func (d *appDesk) again(t *testing.T, conn, identity, dir string) *appDesk {
+	t.Helper()
+	next := &appDesk{}
+	tabs := started(t, d.tabs.EditsDir)
+	next.serve(t, tabs)
+	tabs.Edits()
+	next.sign(t, tabs, conn, identity, dir)
+	return next
+}
+
+// sign gives d another tab.
+func (d *appDesk) sign(t *testing.T, tabs *Tabs, conn, identity, dir string) {
+	t.Helper()
+	d.Tab, d.server = signIn(t, tabs, conn, identity, nil)
+	d.folder = goServer(t, d.Tab, Where{Typed: dir})
+}
+
+func TestOldCopy_Found(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "same", "start", "tab", "file", "bad")
+	keptOnly := func(when string, tabs *Tabs, names ...string) {
+		t.Helper()
+		var want []string
+		for _, name := range names {
+			want = append(want, ids[name])
+		}
+		all := tabs.Edits()
+		if !slices.Equal(slices.Sorted(slices.Values(want)), slices.Sorted(func(yield func(string) bool) {
+			for _, e := range all {
+				if e.State != EditKept || e.Tab != "" || e.App != "Editor" || !yield(e.ID) {
+					return
+				}
+			}
+		})) {
+			t.Errorf("%s: %+v", when, all)
+		}
+	}
+	write(t, copies["start"], "mine\n")
+	next := &appDesk{}
+	tabs := started(t, d.tabs.EditsDir)
+	next.serve(t, tabs)
+	keptOnly("at the start", tabs, "start")
+
+	write(t, copies["tab"], "mine\n")
+	other, _ := signIn(t, tabs, "id:c1", "me@two:22", nil) // the same path on another server
+	other.queue.working.Wait()
+	keptOnly("another server's tab opens", tabs, "start")
+	if o := openHow(t, other, dir, "tab", "app"); o.Edit == nil || o.Kept != nil || len(tabs.Edits()) != 2 {
+		t.Errorf("another server's file: %+v", o)
+	} else {
+		tabs.StopEdit(o.Edit.ID)
+	}
+	next.sign(t, tabs, "id:c2", "me@one:22", dir)
+	testutil.WaitFor(t, 10*time.Second, func() bool { return len(tabs.Edits()) == 2 }, "not found when the tab opened")
+	keptOnly("a tab opens", tabs, "start", "tab")
+	next.queue.working.Wait()
+
+	write(t, copies["file"], "mine\n")
+	must(t, os.Remove(copies["bad"]))
+	must(t, os.Symlink(copies["same"], copies["bad"]))
+	keptOnly("nobody looked yet", tabs, "start", "tab")
+	if o := openHow(t, next.Tab, dir, "file", "open"); o.Problem.Code != "open_there" || o.Other.ID != ids["file"] {
+		t.Errorf("Portty's editor: %+v", o)
+	}
+	keptOnly("the file is opened", tabs, "start", "tab", "file")
+	if o := next.in(t, "bad"); len(o.Kept) != 1 || o.Kept[0].Unreadable != errNoFile.Error() {
+		t.Errorf("%+v", o)
+	}
+	if o := next.in(t, "file"); len(o.Kept) != 1 || o.Kept[0].ID != ids["file"] || o.Edit != nil || len(next.asked()) != 1 {
+		t.Errorf("%+v, opened %q", o, next.asked())
+	}
+	if listed(tabs, ids["same"]) || content(t, copies["same"]) != "one\n" {
+		t.Error("an unchanged one is shown, or isn't as it was")
+	}
+}
+
+// While an app saves, its copy can be missing for a moment. That is neither a change nor a reason to forget it.
+func TestOldCopy_Missing(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "a.conf")
+	must(t, os.Remove(copies["a.conf"]))
+	for _, next := range []*appDesk{d, d.again(t, "id:c1", "me@one:22", dir)} {
+		if next == d {
+			d.sign(t, d.tabs, "id:c1", "me@one:22", dir)
+		}
+		next.queue.working.Wait()
+		if n, _ := next.tabs.OldCopies(); n != 0 || len(next.tabs.Edits()) != 0 {
+			t.Errorf("%d, %+v", n, next.tabs.Edits())
+		}
+		must(t, next.tabs.RemoveCopies())
+		write(t, copies["a.conf"], "mine\n") // its folder is still there
+		next.tabs.lookAtOld(func(record) bool { return true })
+		if e := editOf(t, next.tabs, ids["a.conf"]); e.State != EditKept || e.Size != 5 {
+			t.Errorf("%+v", e)
+		}
+		must(t, os.Remove(copies["a.conf"]))
+	}
+}
+
+func TestOldCopy_New(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "a.conf")
+	before := tree(t, filepath.Join(d.tabs.EditsDir, ids["a.conf"]))
+	for _, next := range []*appDesk{d, d.again(t, "id:c1", "me@one:22", dir)} {
+		if next == d {
+			d.sign(t, d.tabs, "id:c1", "me@one:22", dir)
+		}
+		e, copy := next.opened(t, "a.conf")
+		if e.ID == ids["a.conf"] || copy == copies["a.conf"] || content(t, copy) != "one\n" {
+			t.Errorf("%+v, %s", e, copy)
+		}
+		if now := tree(t, filepath.Join(d.tabs.EditsDir, ids["a.conf"])); !slices.Equal(now, before) {
+			t.Errorf("%q, then %q", before, now)
+		}
+		next.tabs.StopEdit(e.ID)
+	}
+}
+
+func TestOldCopy_OpenMyEdit(t *testing.T) {
+	t.Parallel()
+	const name = "a.conf"
+	d, dir, ids, copies := oldCopies(t, name)
+	id, copy := ids[name], copies[name]
+	write(t, copy, "mine\n")
+	// The connection it was opened by is deleted; this one leads to the same server.
+	next := d.again(t, "id:c2", "me@one:22", dir)
+	today := MacApp{Path: editor.Path, Bundle: "com.example.today", Name: "Today"}
+	next.inApp = func() (MacApp, Problem) { return today, Problem{} }
+	o := next.in(t, name)
+	if len(o.Kept) != 1 || o.Kept[0].ID != id || len(next.asked()) != 0 {
+		t.Fatalf("%+v", o)
+	}
+
+	stays := func(when string, o Opened, code, why string) {
+		t.Helper()
+		if o.Problem.Code != code || o.Problem.Reason != why || o.Edit != nil {
+			t.Errorf("%s: %+v", when, o)
+		}
+		if e := editOf(t, next.tabs, id); e.State != EditKept || e.Tab != "" || content(t, copy) != "mine\n" {
+			t.Errorf("%s: %+v", when, e)
+		}
+	}
+	next.inApp = func() (MacApp, Problem) { return today, Problem{Code: "app_gone"} }
+	stays("the app is gone", next.OpenKept(id), "app_gone", "")
+	next.inApp = func() (MacApp, Problem) { return today, Problem{} }
+	next.open = func(string) error { return ErrAppGone }
+	stays("it goes in between", next.OpenKept(id), "app_gone", "")
+	next.open = func(string) error { return errors.New("it is damaged") }
+	stays("it fails", next.OpenKept(id), "app_failed", "it is damaged")
+	other, _ := signIn(t, next.tabs, "id:c3", "me@two:22", nil)
+	stays("another server", other.OpenKept(id), "failed", errOtherServer.Error())
+	asked := len(next.asked())
+	next.open = func(string) error { write(t, copy, "mine, later\n"); return nil } // before Portty watches again
+
+	o = next.OpenKept(id)
+	if o.Problem.Code != "" || o.App != "Today" || o.Edit == nil || o.Edit.ID != id || o.Text != "" || len(o.Kept) != 0 {
+		t.Fatalf("%+v", o)
+	}
+	if e := *o.Edit; e.State != EditFailed || e.Reason != "you haven't uploaded it yet" || e.Tab != next.ID || e.Conn != "id:c2" || e.App != "Today" || e.Gone {
+		t.Errorf("%+v", e)
+	}
+	if files := next.asked(); len(files) != asked+1 || files[asked] != copy {
+		t.Errorf("opened %q", files)
+	}
+	if r := readEdit(filepath.Join(next.tabs.EditsDir, id)).rec; r.Conn != "id:c2" || r.App != "Today" || r.Server != "me@one:22" {
+		t.Errorf("%+v", r)
+	}
+	if again := next.OpenKept(id); again.Edit == nil || again.Edit.Tab != next.ID || len(next.asked()) != asked+1 {
+		t.Errorf("once more: %+v", again)
+	}
+	next.look(t, 2)
+	next.saved(t, id, 0)
+	if got := content(t, filepath.Join(dir, name)); got != "mine, later\n" {
+		t.Errorf("%q", got)
+	}
+	write(t, filepath.Join(dir, name), "theirs\n") // the usual look at the server
+	write(t, copy, "more\n")
+	next.look(t, 2)
+	ofKind(t, idle(t, next.tabs, id), "changed")
+}
+
+// An edit that Portty's editor has too is never opened in the app beside it, and several are never chosen from.
+func TestOldCopy_OpenMyEditNot(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "clean", "typed", "web.html", "gone")
+	d.sign(t, d.tabs, "id:c1", "me@one:22", dir)
+	here := map[string]string{}
+	for _, name := range []string{"clean", "typed"} {
+		here[name] = openText(t, d.Tab, d.folder, name).Edit.ID
+	}
+	d.tabs.DraftEdit(here["typed"], "typed\n")
+	for _, copy := range copies {
+		write(t, copy, "mine\n")
+	}
+	d.tabs.lookAtOld(func(record) bool { return true })
+	if n := len(d.tabs.Edits()); n != 6 {
+		t.Fatalf("%d edits", n)
+	}
+	if o := d.OpenKept(ids["typed"]); o.Problem.Code != "open_here" || o.Other.ID != here["typed"] {
+		t.Errorf("%+v", o)
+	}
+	d.inApp = func() (MacApp, Problem) {
+		return MacApp{Path: editor.Path, Bundle: textEdit, Name: "TextEdit"}, Problem{}
+	}
+	if o := d.OpenKept(ids["web.html"]); o.Problem.Code != "would_rewrite" {
+		t.Errorf("%+v", o)
+	}
+	must(t, os.Remove(copies["gone"]))
+	if o := d.OpenKept(ids["gone"]); o.Problem.Code != "failed" || o.Problem.Reason != errGone.Error() {
+		t.Errorf("%+v", o)
+	}
+	if n := len(d.asked()); n != 4 { // from before
+		t.Errorf("opened %d", n)
+	}
+	d.inApp = nil
+	if o := d.OpenKept(ids["clean"]); o.Problem.Code != "" || o.Edit == nil || o.Closed != here["clean"] || listed(d.tabs, here["clean"]) {
+		t.Errorf("%+v", o)
+	}
+
+	e, copy := d.opened(t, "clean") // the same again
+	write(t, copy, "mine too\n")
+	d.tabs.StopEdit(e.ID)
+	must(t, os.CopyFS(filepath.Join(d.tabs.EditsDir, strings.Repeat("ab", 16)), os.DirFS(filepath.Join(d.tabs.EditsDir, e.ID))))
+	next := d.again(t, "id:c1", "me@one:22", dir)
+	if o := next.in(t, "clean"); len(o.Kept) != 2 {
+		t.Errorf("%+v", o)
+	}
+	if o := next.OpenKept(e.ID); o.Problem.Reason != errSeveral.Error() || len(next.asked()) != 0 {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestOldCopy_Remove(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "one", "two", "changed", "later", "unreadable", "moved", "link in it")
+	secret := t.TempDir()
+	write(t, filepath.Join(secret, "copy", "moved"), "one\n")
+	write(t, filepath.Join(secret, "edit.json"), content(t, filepath.Join(d.tabs.EditsDir, ids["moved"], "edit.json")))
+	outside := tree(t, secret)
+	d.sign(t, d.tabs, "id:c1", "me@one:22", dir)
+	watched, watchedCopy := d.opened(t, "one") // beside the old one
+	kept := openText(t, d.Tab, d.folder, "two").Edit.ID
+	d.tabs.DraftEdit(kept, "typed\n")
+	d.tabs.CloseEdit(kept, true)
+	if n, bytes := d.tabs.OldCopies(); n != 7 || bytes != 28 {
+		t.Errorf("%d, %d", n, bytes)
+	}
+
+	write(t, copies["changed"], "mine\n")
+	must(t, unix.Setxattr(copies["two"], "com.example.mark", []byte("x"), 0)) // no change of it
+	if n, bytes := d.tabs.OldCopies(); n != 6 || bytes != 24 {
+		t.Errorf("%d, %d", n, bytes)
+	}
+	was, err := os.Stat(copies["later"])
+	must(t, err)
+	write(t, copies["later"], "two\n") // after the count, and it can't be told by size and time
+	must(t, os.Chtimes(copies["later"], was.ModTime(), was.ModTime()))
+	must(t, os.Chmod(copies["unreadable"], 0))
+	moved := filepath.Join(d.tabs.EditsDir, ids["moved"])
+	must(t, os.RemoveAll(moved))
+	must(t, os.Symlink(secret, moved))
+	must(t, os.Symlink(secret, filepath.Join(d.tabs.EditsDir, ids["link in it"], "elsewhere"))) // the link goes, and nothing behind it
+	must(t, os.Mkdir(filepath.Join(d.tabs.EditsDir, "not mine"), 0o700))
+
+	must(t, d.tabs.RemoveCopies())
+	if n, bytes := d.tabs.OldCopies(); n != 0 || bytes != 0 {
+		t.Errorf("%d, %d", n, bytes)
+	}
+	must(t, os.Chmod(copies["unreadable"], 0o600))
+	left := inside(t, d.tabs.EditsDir)
+	want := []string{ids["changed"], ids["later"], ids["unreadable"], ids["moved"], watched.ID, kept, "not mine"}
+	if slices.Sort(want); !slices.Equal(left, want) {
+		t.Errorf("left %q, want %q", left, want)
+	}
+	if now := tree(t, secret); !slices.Equal(now, outside) {
+		t.Errorf("before %q, after %q", outside, now)
+	}
+	for name, text := range map[string]string{copies["changed"]: "mine\n", copies["later"]: "two\n", copies["unreadable"]: "one\n", watchedCopy: "one\n"} {
+		if got := content(t, name); got != text {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, name := range []string{"changed", "later"} { // now the user knows of them
+		if e := editOf(t, d.tabs, ids[name]); e.State != EditKept || e.Unreadable != "" {
+			t.Errorf("%+v", e)
+		}
+	}
+	if n, bytes := d.tabs.OldCopies(); n != 1 || bytes != 4 { // the list read the unreadable one again, and it is unchanged
+		t.Errorf("%d, %d", n, bytes)
+	}
+	write(t, watchedCopy, "two\n") // and that is still looked after
+	d.look(t, 2)
+	d.saved(t, watched.ID, 0)
+}
+
+// It can't be removed: it says so, and it is counted again.
+func TestOldCopy_RemoveFails(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := oldCopies(t, "a.conf")
+	must(t, os.Chmod(d.tabs.EditsDir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(d.tabs.EditsDir, 0o700) })
+	id := inside(t, d.tabs.EditsDir)[0]
+	must(t, os.Chmod(filepath.Join(d.tabs.EditsDir, id), 0o500))
+	must(t, os.Chmod(filepath.Join(d.tabs.EditsDir, id, "copy"), 0o500))
+	err := d.tabs.RemoveCopies()
+	if n, _ := d.tabs.OldCopies(); err == nil || n != 1 || len(d.tabs.Edits()) != 0 {
+		t.Errorf("%v, %d, %+v", err, n, d.tabs.Edits())
+	}
+	must(t, os.Chmod(filepath.Join(d.tabs.EditsDir, id), 0o700))
+	must(t, os.Chmod(filepath.Join(d.tabs.EditsDir, id, "copy"), 0o700))
+}
+
+// Upload of an edit whose copy can't be read says why, in the list.
+func TestOldCopy_UploadUnreadable(t *testing.T) {
+	t.Parallel()
+	for what, break_ := range map[string]func(copy string) error{
+		errGone.Error():             os.Remove,
+		"you don't have permission": func(copy string) error { return os.Chmod(copy, 0) },
+		errNoFile.Error():           func(copy string) error { return errors.Join(os.Remove(copy), os.Mkdir(copy, 0o700)) },
+	} {
+		d, dir, ids, copies := oldCopies(t, "a.conf")
+		id, copy := ids["a.conf"], copies["a.conf"]
+		write(t, copy, "mine\n")
+		next := d.again(t, "id:c1", "me@one:22", dir)
+		must(t, break_(copy))
+		if conn := next.tabs.UploadEdit(id); conn != "" {
+			t.Errorf("%s: %q", what, conn)
+		}
+		for range 2 { // each time the list opens
+			if e := editOf(t, next.tabs, id); e.State != EditKept || e.Unreadable != what {
+				t.Errorf("%s: %+v", what, e)
+			}
+		}
+		if got := content(t, filepath.Join(dir, "a.conf")); got != "one\n" {
+			t.Errorf("%s: the server has %q", what, got)
+		}
+		must(t, os.RemoveAll(copy))
+		write(t, copy, "mine\n") // it is back
+		testutil.WaitFor(t, 10*time.Second, func() bool { return editOf(t, next.tabs, id).Unreadable == "" }, "still unreadable")
+		if conn := next.tabs.UploadEdit(id); conn != "id:c1" {
+			t.Errorf("%s: %q", what, conn)
+		}
+		testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(next.tabs, id) }, "still a row")
+		if got := content(t, filepath.Join(dir, "a.conf")); got != "mine\n" {
+			t.Errorf("%s: %q", what, got)
+		}
+	}
+}
+
 func TestEditCounts(t *testing.T) { // it sets replaceFile
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)

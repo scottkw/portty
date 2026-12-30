@@ -532,8 +532,9 @@ describe('App: a file in a Mac app', () => {
   })
 
   /** An editor of the file, and the SFTP tab in front again. now is what Go answers to the next opening. */
-  async function beside(now: { next: Partial<SFTPOpened>; draft: unknown }) {
+  async function beside(now: { next: Partial<SFTPOpened>; draft: unknown }, more: Parameters<typeof start>[1] = {}) {
     const calls = await start([], {
+      ...more,
       OpenSFTPFile: (...args: unknown[]) => (args[3] === 'app' ? opened(now.next) : opened({ edit: edit({ tab: 'sftp-1', state: 'open' }), text: 'one', app: '' })),
       DraftSFTPEdit: () => now.draft,
     })
@@ -570,6 +571,36 @@ describe('App: a file in a Mac app', () => {
     await click(tabs()[0])
     await inTheApp()
     expect(names()).toEqual(['shop'])
+  })
+
+  it('goes on with an edit that the app left, in the app of today and without an editor', async () => {
+    const kept = [edit({ app: 'Nova' })]
+    let now: Partial<SFTPOpened> = { edit: edit({ ...inApp, app: 'Zed', state: 'failed', reason: "you haven't uploaded it yet" }), app: 'Zed' }
+    const calls = await start([kept[0]], { OpenSFTPFile: () => opened({ kept }), OpenKeptSFTPEdit: () => opened(now) })
+    await openTab('sftp-1')
+    await inTheApp()
+    expect([title(), document.activeElement!.textContent]).toEqual(["“nginx.conf” has an edit that isn't on the server", 'Open My Edit'])
+    calls.length = 0
+    await click(named(dialog()!, 'Open My Edit'))
+    expect([calls, dialog(), names(), message()]).toEqual([[['OpenKeptSFTPEdit', 'sftp-1', 'e1']], null, ['shop'], undefined])
+    await edits(now.edit!)
+    expect(rows()).toEqual([expect.stringMatching(/^nginx\.confNot uploaded: you haven't uploaded it yetUpload Again/)])
+
+    now = { app: 'Zed', problem: { code: 'app_gone', reason: '', name: '' } }
+    await edits(kept[0])
+    await inTheApp()
+    await click(named(dialog()!, 'Open My Edit'))
+    expect(message()).toBe("Zed isn't on this Mac any more. Choose another app in Settings.")
+  })
+
+  it('closes the editor that Go closed for that edit', async () => {
+    const calls = await beside({ next: { kept: [edit({ id: 'e2', app: 'Nova' })] }, draft: OK }, { OpenKeptSFTPEdit: () => opened({ edit: edit({ ...inApp, id: 'e2' }), closed: 'e1' }) })
+    await type('mine')
+    await click(tabs()[0])
+    await inTheApp()
+    calls.length = 0
+    await click(named(dialog()!, 'Open My Edit'))
+    expect([calls.map(([name]) => name), names()]).toEqual([['OpenKeptSFTPEdit'], ['shop']])
   })
 
   it('Show goes to the editor tab', async () => {

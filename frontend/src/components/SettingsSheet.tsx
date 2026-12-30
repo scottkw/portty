@@ -18,6 +18,7 @@ import {
   SFTPEditorApp,
   ChooseSFTPEditorApp,
   ResetSFTPEditorApp,
+  RemoveSFTPCopies,
   type DesktopStatusResult,
   type SFTPEditorAppInfo,
 } from '../wailsjs/go/main/App'
@@ -37,6 +38,7 @@ import {
   SHARE_DESKTOP_ACTION,
   sharedWithPeople,
 } from '../lib/shareDesktopCopy'
+import { formatSize } from '../lib/formatSize'
 import { TAILSCALE_OFF_REASON, USERSPACE_SENTENCE, type TailscaleHealth } from '../lib/tailscale'
 import { shortHost } from '../lib/sidebarPeers'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -511,6 +513,11 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
     }
   }
   useEffect(() => { void changeEditorApp(SFTPEditorApp) }, [])
+  const [removingCopies, setRemovingCopies] = useState(false)
+  useEffect(() => {
+    if (!removingCopies && document.activeElement === document.body) chooseAppRef.current?.focus() // its button is gone
+  }, [removingCopies])
+  const copies = editorApp?.copies ?? 0
 
   // Certificate Transparency acknowledgement (Security pane)
   const [ctDisclosed, setCTDisclosed] = useState(false)
@@ -784,6 +791,11 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
                     )}
                   </Row>
                 )}
+                {editorApp && copies > 0 && (
+                  <Row label={copies === 1 ? `1 unchanged copy of server files, ${formatSize(editorApp.bytes)}, is on this Mac.` : `${copies.toLocaleString()} unchanged copies of server files, ${formatSize(editorApp.bytes)}, are on this Mac.`}>
+                    <button type="button" className="button button--secondary" onClick={() => setRemovingCopies(true)}>Remove Copies…</button>
+                  </Row>
+                )}
                 {toggleLoaded && (
                   <Row
                     label="Start hidden in the menu bar"
@@ -880,6 +892,21 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
         onConfirm={handleRegenerateSigningKey}
         onCancel={() => setShowRegenModal(false)}
         destructive
+      />
+      <RegenerateKeyModal
+        isOpen={removingCopies}
+        titleId="remove-copies-title"
+        title={copies === 1 ? 'Remove 1 unchanged copy?' : `Remove ${copies.toLocaleString()} unchanged copies?`}
+        body="Edits that aren't on the server stay. If a copy is still open in an app, close it there first, or later saves to it are lost."
+        confirmLabel="Remove Copies"
+        actingLabel="Removing…"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={async () => {
+          await changeEditorApp(RemoveSFTPCopies)
+          setRemovingCopies(false)
+        }}
+        onCancel={() => setRemovingCopies(false)}
       />
     </>
   )

@@ -404,6 +404,8 @@ export function SFTPEditorApp(): Promise<SFTPEditorAppInfo>
 export function ChooseSFTPEditorApp(): Promise<SFTPEditorAppInfo>
 /** Back to the Mac's default. */
 export function ResetSFTPEditorApp(): Promise<SFTPEditorAppInfo>
+/** Deletes the copies that it counts, for good. One that changed since stays, as an edit. */
+export function RemoveSFTPCopies(): Promise<SFTPEditorAppInfo>
 /** Ends the opening of an edit in its Mac app, or, once it is open there, the uploading of later saves. */
 export function StopSFTPEdit(id: string): Promise<void>
 /** Uploads what a Mac app saved once more, after a failure. */

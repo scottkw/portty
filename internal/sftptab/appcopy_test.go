@@ -640,7 +640,6 @@ func TestAppCopy_OneEditor(t *testing.T) {
 		{"app waiting", "open", "open_there", EditWaiting},
 		{"app uploading", "open", "open_there", EditUploading},
 		{"app kept", "open", "open_there", EditKept},
-		{"app kept", "app", "open_there", EditKept},
 		{"opening", "open", "open_there", EditOpening},
 		{"opening", "app", "open_there", EditOpening},
 	} {
@@ -648,6 +647,11 @@ func TestAppCopy_OneEditor(t *testing.T) {
 			if o.Problem != (Problem{Code: c.code, Name: c.name}) || o.Other == nil || o.Other.ID != ids[c.name] || o.Other.State != c.state || o.Edit != nil || o.Text != "" || o.Closed != "" {
 				t.Errorf("%d, %+v: %+v, %+v", at, c, o, o.Other)
 			}
+		}
+	}
+	for at, o := range []Opened{how(d.Tab, d.folder, "app kept", "app"), how(other, folder, "app kept", "app")} { // it asks
+		if len(o.Kept) != 1 || o.Kept[0].ID != ids["app kept"] || o.Problem.Code != "" || o.Edit != nil || o.Other != nil || o.App != "Editor" {
+			t.Errorf("%d: %+v", at, o)
 		}
 	}
 	if now := tree(t, d.tabs.EditsDir); !slices.Equal(now, was) || len(d.asked()) != asked {
@@ -760,11 +764,11 @@ func TestAppCopy_Stop(t *testing.T) {
 	if all := w.tabs.Edits(); len(all) != 0 || content(t, w.copy) != "one\n" {
 		t.Errorf("%+v", all)
 	}
-	write(t, w.copy, "later\n")
 	w.tabs.StopEdit(w.id) // twice does no harm
 
 	// It is opened anew, in a copy of its own.
 	e, copy := w.opened(t, "a.conf")
+	write(t, w.copy, "later\n")
 	if copy == w.copy || content(t, copy) != "one\n" || content(t, w.copy) != "later\n" {
 		t.Errorf("%s: %q, %q", copy, content(t, copy), content(t, w.copy))
 	}
@@ -792,6 +796,8 @@ func TestAppCopy_Stop(t *testing.T) {
 	if got := content(t, w.target); got != "two\n" || content(t, w.copy) != "two\n" || content(t, old) != "later\n" {
 		t.Errorf("%q", got)
 	}
+
+	write(t, old, "one\n") // and back again: no edit, so nothing is asked
 
 	// What was saved right before it is an edit.
 	e, copy = w.opened(t, "a.conf")

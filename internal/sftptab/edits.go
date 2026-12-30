@@ -114,7 +114,8 @@ func (r record) cut() bool { return r.Sending != nil && r.Sending.Into }
 type edits struct {
 	mu    sync.Mutex // the last lock of all, and never held while a server or the disk is asked
 	all   []*edit
-	asked int // the last question's ID: of two questions the one with the lower ID came first
+	old   []*edit // copies that a Mac app can still have and nobody watches: as on their servers, when they were read last
+	asked int     // the last question's ID: of two questions the one with the lower ID came first
 
 	watched bool // lookOn runs
 
@@ -220,6 +221,10 @@ func (t *Tabs) load() {
 	t.edits.mu.Unlock()
 	t.edits.read = true
 	for _, e := range clean {
+		if e.page.App != "" && e.missing() { // settle would take that for a save that is under way
+			t.unlist(e)
+			continue
+		}
 		_ = t.settle(e, false)
 	}
 }
@@ -368,7 +373,7 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	t.tabs.load()
 	name, _ := shown(path.Base(f.full))
 	t.tabs.edits.mu.Lock()
-	asks, kept := t.tabs.asksFor(key, name)
+	asks, kept := t.tabs.asksFor(key, name, false)
 	t.tabs.edits.mu.Unlock()
 	if kept {
 		return asks, nil
@@ -456,7 +461,7 @@ func (t *Tab) register(e *edit) (o Opened, mine bool) {
 	if o, ok := tabs.opened(e.page.Key); ok {
 		return o, false
 	}
-	if o, ok := tabs.asksFor(e.page.Key, e.page.Name); ok { // closed just now
+	if o, ok := tabs.asksFor(e.page.Key, e.page.Name, false); ok { // closed just now
 		return o, false
 	}
 	tabs.edits.all = append(tabs.edits.all, e)
@@ -1044,8 +1049,8 @@ var (
 
 // settle is what becomes of an edit that has no editor and isn't being uploaded: it is kept when the server hasn't
 // got it. discard: it goes all the same, also one that couldn't be read, and a failed one of a Mac app while that is
-// watched. It is the only one that removes an edit. The copy of a Mac app stays without discard: the app can still
-// have it open.
+// watched. It is the only one that removes an edit. The copy of a Mac app stays without discard, among the old ones: the
+// app can still have it open. Of those only RemoveCopies discards any.
 func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
@@ -1054,40 +1059,71 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 	}
 	t.edits.mu.Lock()
 	q, watched := e.page.Question, e.page.App != "" && e.page.Tab != ""
+	listed, old := slices.Contains(t.edits.all, e), slices.Contains(t.edits.old, e)
 	switch {
-	case !slices.Contains(t.edits.all, e):
+	case !listed && !(old && discard):
 		t.edits.mu.Unlock()
 		return nil
 	case e.page.Tab != "" && !(watched && discard && e.page.State == EditFailed), e.busy, discard && q != nil && q.ID == e.getting: // since it was decided
 		t.edits.mu.Unlock()
 		return errInUse
-	case watched && e.ahead && !e.odd: // the user didn't know of that
+	case (watched || old) && e.ahead && !e.odd: // the user didn't know of that
 		t.edits.mu.Unlock()
 		return errSavedAgain
 	}
 	kept := !discard && (e.bad != nil || e.keep && !e.onServer())
-	if kept {
+	aside := !kept && !discard && e.page.App != ""
+	switch {
+	case kept:
 		e.tab, e.wanted, e.into = nil, false, "" // the file is closed, so the next upload asks anew
 		e.turn(EditKept, e.page.Reason)
-	} else {
-		t.edits.all = slices.DeleteFunc(t.edits.all, func(other *edit) bool { return other == e })
+	case aside:
+		t.setAside(e)
+	default:
+		without := func(all []*edit) []*edit {
+			return slices.DeleteFunc(all, func(other *edit) bool { return other == e })
+		}
+		t.edits.all, t.edits.old = without(t.edits.all), without(t.edits.old)
 		e.over = true
 	}
-	t.tell()
+	if listed {
+		t.tell()
+	}
 	t.edits.mu.Unlock()
-	if kept {
+	if kept || aside {
 		return nil
 	}
-	if e.page.App != "" && !discard {
-		return nil
-	}
-	err := os.RemoveAll(e.dir) // without discard what stays holds nothing that the server hasn't got
+	err := removeFolder(e.dir) // without discard what stays holds nothing that the server hasn't got
 	if err != nil && discard {
 		left := readEdit(e.dir)
 		t.edits.mu.Lock()
-		t.edits.all = append(t.edits.all, left)
-		t.tell()
+		if old && (left.missing() || left.onServer()) {
+			t.edits.old = append(t.edits.old, left)
+		} else {
+			t.edits.all = append(t.edits.all, left)
+			t.tell()
+		}
 		t.edits.mu.Unlock()
 	}
 	return err
+}
+
+// removeFolder removes an edit's folder by a handle of the one it is in: a link in its place, or in it, goes alone.
+func removeFolder(dir string) error {
+	in, err := openMacPlace(filepath.Dir(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer in.close()
+	if e, err := in.into(filepath.Base(dir)); err == nil { // the record goes last: without it nobody knows whose copy this was
+		err = e.root.RemoveAll(copyFolder)
+		e.close()
+		if err != nil {
+			return err
+		}
+	}
+	return in.root.RemoveAll(filepath.Base(dir))
 }

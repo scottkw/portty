@@ -213,7 +213,9 @@ func (t *Tab) takeServers(e *edit, question int) EditAnswer {
 		o := next.opened()
 		return EditAnswer{Edit: o.Edit, Text: o.Text, Copy: name}
 	}
-	if next != nil && !asked { // else the app may have it
+	if asked { // the app may have it
+		tabs.setAside(next)
+	} else if next != nil {
 		_ = os.RemoveAll(next.dir)
 	}
 	if !open {

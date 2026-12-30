@@ -84,7 +84,9 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 		}
 		e.disk.Unlock()
 		if err != nil {
-			return ""
+			if e = t.unreadable(e, err); e == nil {
+				return ""
+			}
 		}
 	}
 	t.edits.mu.Lock()
@@ -112,6 +114,129 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 		tab.mu.Unlock()
 	}
 	return conn
+}
+
+// unreadable puts what the disk has of e now in its place, whose copy couldn't be read: the list then says why. It gives
+// what can be uploaded all the same: e, when that is on its way already, or what could be read this time.
+func (t *Tabs) unreadable(e *edit, why error) *edit {
+	e.disk.Lock()
+	defer e.disk.Unlock()
+	_ = e.note(func(r *record) { r.Edited = max(r.Edited, e.page.Edited) }) // or a missing copy counts as one that never was
+	next := readEdit(e.dir)
+	if next.missing() && next.bad == nil {
+		next.bad, next.page.Unreadable = why, reason(why)
+	}
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	i := slices.Index(t.edits.all, e)
+	switch {
+	case e.busy, e.page.Question != nil:
+		return e
+	case i < 0, e.page.Tab != "":
+		return nil
+	}
+	next.page.Gone = e.page.Gone
+	t.edits.all[i], e.over = next, true
+	t.tell()
+	if next.bad != nil {
+		return nil
+	}
+	return next
+}
+
+// setAside takes e out of the edits, and puts its copy among the old ones. t.edits.mu is held.
+func (t *Tabs) setAside(e *edit) {
+	t.edits.all = slices.DeleteFunc(t.edits.all, func(other *edit) bool { return other == e })
+	e.tab, e.wanted, e.into, e.page.Tab = nil, false, "", ""
+	e.content, e.saved = nil, nil // its hash is enough, and there can be many
+	if e.turn(EditKept, ""); e.copy != "" && !slices.Contains(t.edits.old, e) {
+		t.edits.old = append(t.edits.old, e)
+	}
+}
+
+// missing reports whether readEdit found no copy for a Mac app: there is none yet, somebody took it away, or the app is
+// saving it right now.
+func (e *edit) missing() bool { return e.known == (stamp{}) && (e.bad == nil || gone(e.bad)) }
+
+// lookAtOld reads those old copies again that is picks and that have changed since they were read. No lock is held.
+func (t *Tabs) lookAtOld(is func(record) bool) {
+	t.edits.mu.Lock()
+	old := slices.Clone(t.edits.old)
+	t.edits.mu.Unlock()
+	for _, e := range old {
+		e.disk.Lock()
+		changed := is(e.rec)
+		if changed {
+			now, err := e.stamp()
+			changed = err == nil && now != e.known || err != nil && !gone(err)
+		}
+		e.disk.Unlock()
+		if changed {
+			t.again(e)
+		}
+	}
+}
+
+// again reads an old copy anew, and gives what is in its place among the old ones then. nil: it isn't there any more, or
+// it has another content now, or can't be read, and is an edit from now on.
+func (t *Tabs) again(e *edit) *edit {
+	next := readEdit(e.dir)
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	i := slices.Index(t.edits.old, e)
+	switch {
+	case i < 0, next.missing():
+		return nil
+	case next.onServer():
+		next.content, next.saved = nil, nil
+		t.edits.old[i] = next
+		return next
+	}
+	t.edits.old = slices.Delete(t.edits.old, i, i+1)
+	t.edits.all = append(t.edits.all, next)
+	t.tell()
+	return nil
+}
+
+// OldCopies counts the copies for Mac apps that nobody watches and that were as on their servers when they were read
+// last. One that has changed since isn't counted; nothing is read for this.
+func (t *Tabs) OldCopies() (n int, bytes int64) {
+	t.load()
+	t.edits.mu.Lock()
+	old := slices.Clone(t.edits.old)
+	t.edits.mu.Unlock()
+	for _, e := range old {
+		e.disk.Lock()
+		is, err := e.stamp()
+		is.changed = e.known.changed // marks of macOS and of backups are no change
+		if err == nil && is == e.known {
+			n++
+			bytes += is.size
+		}
+		e.disk.Unlock()
+	}
+	return n, bytes
+}
+
+// RemoveCopies removes the copies that OldCopies counts, each read and compared once more right before. The others stay,
+// and those that changed are edits from now on. The error is the first copy's that couldn't be removed.
+func (t *Tabs) RemoveCopies() (first error) {
+	t.load()
+	t.edits.mu.Lock()
+	old := slices.Clone(t.edits.old)
+	t.edits.mu.Unlock()
+	for _, e := range old {
+		if e = t.again(e); e == nil {
+			continue
+		}
+		err := t.settle(e, true)
+		if errors.Is(err, errSavedAgain) { // in between
+			t.again(e)
+		} else if first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // GiveUp takes back what UploadEdit promised for a connection: its sign-in was given up. The edits stay as they
@@ -195,11 +320,11 @@ func (t *Tabs) DiscardEdit(id string) Problem {
 }
 
 // asksFor answers with the edits of the file key that have no editor, if there are any: opening it anew beside
-// them would make a second version. t.edits.mu is held.
-func (t *Tabs) asksFor(key, name string) (Opened, bool) {
+// them would make a second version. forApp: those of a Mac app, else those of Portty's editor. t.edits.mu is held.
+func (t *Tabs) asksFor(key, name string, forApp bool) (Opened, bool) {
 	var kept []Edit
 	for _, e := range t.edits.all {
-		if e.page.Tab == "" && e.page.Key == key && e.page.App == "" {
+		if e.page.Tab == "" && e.page.Key == key && (e.page.App != "") == forApp {
 			kept = append(kept, e.page)
 		}
 	}
@@ -218,6 +343,9 @@ func (t *Tab) OpenKept(id string) Opened {
 	e := t.tabs.edit(id)
 	if e == nil {
 		return Opened{Problem: failed(errEditGone, "")}
+	}
+	if e.page.App != "" {
+		return t.openKeptInApp(e)
 	}
 	e.disk.Lock()
 	defer e.disk.Unlock()
@@ -244,7 +372,7 @@ func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
 	defer t.mu.Unlock()
 	t.tabs.edits.mu.Lock()
 	defer t.tabs.edits.mu.Unlock()
-	kept, _ := t.tabs.asksFor(e.page.Key, "")
+	kept, _ := t.tabs.asksFor(e.page.Key, "", false)
 	q := e.page.Question
 	switch {
 	case !slices.Contains(t.tabs.edits.all, e):

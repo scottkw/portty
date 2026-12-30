@@ -360,6 +360,8 @@ Refused, in `.settings-sheet__error`: **{app} can't edit text files. Choose a te
 
 **Remove Copies…:** `RegenerateKeyModal`, destructive. **Remove {n} unchanged copies?** · **Edits that aren't on the server stay. If a copy is still open in an app, close it there first, or later saves to it are lost.** · **Cancel** (focused), **Remove Copies** (**Removing…**). It covers only copies that aren't watched, and compares each once more right before removing it.
 
+Added while building (31-08): for one copy **1 unchanged copy of server files, {size}, is on this Mac.** and **Remove 1 unchanged copy?** · **Couldn't remove all copies: {reason}.** below the group, with what is left counted anew; one that changed in the meantime is no failure and is listed as an edit. An old copy that is missing isn't counted and isn't an edit: the app may be saving it. After **Open My Edit** the row of a copy says **Not uploaded: you haven't uploaded it yet**. **Upload** of an edit whose copy can't be read leaves its entry with **Portty can't read this copy: {reason}.**
+
 ---
 
 ## 6. Questions before anything is overwritten

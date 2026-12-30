@@ -7,10 +7,10 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import type { SFTPEditorAppInfo } from '../../wailsjs/go/main/App'
 
-const api = vi.hoisted(() => ({ now: vi.fn(), choose: vi.fn(), reset: vi.fn() }))
+const api = vi.hoisted(() => ({ now: vi.fn(), choose: vi.fn(), reset: vi.fn(), remove: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>()
-  return { ...Object.fromEntries(Object.keys(mod).map((k) => [k, vi.fn().mockResolvedValue(undefined)])), SFTPEditorApp: api.now, ChooseSFTPEditorApp: api.choose, ResetSFTPEditorApp: api.reset }
+  return { ...Object.fromEntries(Object.keys(mod).map((k) => [k, vi.fn().mockResolvedValue(undefined)])), SFTPEditorApp: api.now, ChooseSFTPEditorApp: api.choose, ResetSFTPEditorApp: api.reset, RemoveSFTPCopies: api.remove }
 })
 // Wails-generated daemon.* constructors fail under jsdom.
 vi.mock('../../wailsjs/go/models', () => {
@@ -84,5 +84,44 @@ describe('SettingsSheet: App for server files', () => {
     api.choose.mockResolvedValueOnce(app({ name: 'Zed', chosen: true }))
     await press('Choose…')
     expect([value(), error()]).toEqual(['Zed', null])
+  })
+
+  const line = () => row().nextElementSibling as HTMLElement
+  const dialog = () => Array.from(box.querySelectorAll<HTMLElement>('[role="dialog"]'))[1]
+  it.each<[Partial<SFTPEditorAppInfo>, string, string]>([
+    [{ copies: 1, bytes: 1 }, '1 unchanged copy of server files, 1 byte, is on this Mac.', 'Remove 1 unchanged copy?'],
+    [{ copies: 1200, bytes: 3_400_000 }, '1,200 unchanged copies of server files, 3.4 MB, are on this Mac.', 'Remove 1,200 unchanged copies?'],
+  ])('counts old copies and asks before it removes them: %o', async (now, text, question) => {
+    await show(now)
+    expect(line().textContent).toBe(text + 'Remove Copies…')
+    const button = buttons(line())[0]
+    button.focus()
+    await press('Remove Copies…', line())
+    expect(dialog().querySelector('h2')!.textContent).toBe(question)
+    expect(dialog().querySelector('p')!.textContent).toBe("Edits that aren't on the server stay. If a copy is still open in an app, close it there first, or later saves to it are lost.")
+    expect([document.activeElement!.textContent, buttons(dialog())[1].className]).toEqual(['Cancel', 'button button--destructive'])
+    await press('Cancel', dialog())
+    expect([dialog(), document.activeElement, api.remove.mock.calls.length]).toEqual([undefined, button, 0])
+
+    let done = (_: SFTPEditorAppInfo) => {}
+    api.remove.mockReturnValue(new Promise((r) => { done = r }))
+    await press('Remove Copies…', line())
+    await press('Remove Copies', dialog())
+    expect(buttons(dialog()).map((b) => [b.textContent, b.disabled])).toEqual([['Cancel', true], ['Removing…', true]])
+    await act(async () => { done(app()) })
+    expect([dialog(), document.activeElement!.textContent, box.textContent!.includes('unchanged cop')]).toEqual([undefined, 'Choose…', false])
+  })
+
+  it('has no line without old copies, and says when some could not be removed', async () => {
+    await show({})
+    expect(box.textContent).not.toContain('unchanged cop')
+    act(() => root.unmount())
+    root = createRoot(box)
+    await show({ copies: 3, bytes: 12 })
+    const why = "Couldn't remove all copies: you don't have permission."
+    api.remove.mockResolvedValue(app({ copies: 1, bytes: 4, error: why }))
+    await press('Remove Copies…', line())
+    await press('Remove Copies', dialog())
+    expect([dialog(), error(), line().textContent]).toEqual([undefined, why, '1 unchanged copy of server files, 4 bytes, is on this Mac.Remove Copies…'])
   })
 })
