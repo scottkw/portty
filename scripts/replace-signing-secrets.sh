@@ -50,9 +50,9 @@ P12=$(base64 -i "$FILE") || stop "The file can't be read: export it again from K
 
 p12 -noout ||
   stop "This password doesn't open the file: run this command again, or export the file again with a password of plain letters and digits."
-RIGHT_ROW="export the row that expires $(until_date "$WANT") from Keychain Access, that row alone."
+RIGHT_ROW="export the row that expires $(until_date "$WANT") under My Certificates in Keychain Access, that row alone."
 case $(p12 -nocerts -nodes | grep -c '^-----BEGIN .*PRIVATE KEY-----') in
-  0) stop "The file holds no private key: choose My Certificates in Keychain Access and $RIGHT_ROW" ;;
+  0) stop "The file holds no private key: $RIGHT_ROW" ;;
   1) ;;
   *) stop "The file holds more than one certificate with its key: $RIGHT_ROW" ;;
 esac
