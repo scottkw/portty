@@ -1,0 +1,47 @@
+Phase 32, plan 01, task 2, steps 1, 2 and 4. 2026-12-30. Paths shown with ~.
+Step 3 (the published v2.1.0 and its two permissions) was NOT run: no download was made.
+
+guest: portty-v210, a clone of portty-base, macOS 27.3. On 07:01:34, off 07:29:53 (this Mac's clock); then no running line in tart
+list. The clone was deleted afterwards, so that step 3 starts from a clean one.
+Two throwaway certificates "Developer ID Application: Throwaway (TEST)", one name, ends 1 February 2027 ("old") and 10 January 2028 ("new"),
+both with their keys in the guest's login keychain (2 identities). An invented profile that names "new". A gh that only notes what it is given.
+
+== step 1: Keychain Access ==
+Spotlight finds nothing in this image, so the app was opened with: open -a "Keychain Access"
+1. A window: "Manage Your Passwords in the New Passwords App", box "Do not show this message again", buttons "Open Passwords" (blue) and
+   "Open Keychain Access". Clicked: Open Keychain Access.
+2. A window: "Keychain Access is trying to access information saved in your keychains. Enter the password for the user "…" to continue with
+   Keychain Access.", field "Password", buttons "OK" and "Cancel".
+   This is a password window of macOS: nothing was typed, Cancel. Keychain Access closed; no window of it was ever seen.
+NOT rehearsed, because of 2: the sidebar, the rows, the export and its two password windows.
+Labels below are READ from the files of the same app (Keychain Access 11.0) and of macOS, not seen on the screen:
+  "Default Keychains", "login" | "My Certificates" | columns "Name", "Kind", "Date Modified", "Expires", "Keychain"
+  menu "Export Items…", in a row's own menu "Export “(name)”…"
+  "File Format:" with "Certificate (.cer)", "Privacy Enhanced Mail (.pem)", "Personal Information Exchange (.p12)"
+  "Enter a password which will be used to protect the exported items:"
+  "Keychain Access wants to export key “(name)” from your keychain." "To allow this, enter the “login” keychain password."
+The app has no text of its own for the save window ("Save As:", "Where:", "Save" are macOS's), and the buttons of the last question weren't found.
+
+== step 2: the script, in the guest's Terminal ==
+Files written by `security export -f pkcs12` from the login keychain to ~/Downloads/portty-signing.p12, no window asked. Passwords made at run
+time, given to `security` on its standard input and pasted at the script's question. Command each time, in the project folder's copy:
+  bash scripts/replace-signing-secrets.sh ~/Downloads/portty-signing.p12
+The question: "Password of this file (nothing shows while you type):". Terminal shows a small key as the cursor. The paste showed nothing.
+  both certificates     "The file holds more than one certificate with its key: export the row that expires Jan 10 2028 …"   gh not called, file kept
+  only the old one      "This isn't the certificate Portty's profile names: export the row that expires Jan 10 2028 …"       gh not called, file kept
+  new, wrong password   "This password doesn't open the file: run this command again, or export the file again …"           gh not called, file kept
+  new, right password   "This is the certificate Portty's profile names, valid until Jan 10 2028."
+                        "Done. Both secrets are replaced and the file is deleted."
+                        gh was given, in this order: secret list --env release; secret set MACOS_CERTIFICATE_PWD --env release; secret set
+                        MACOS_CERTIFICATE --env release. What it got equals the exported file and the password (checksums). The file is gone.
+  the same again        "There is no file …: export it again from Keychain Access, or correct the name."
+  no key in the file    "The file holds no private key: …"                                                                  gh not called
+After this run the words "under My Certificates" went into the three sentences that name the row. Nothing else in the script changed.
+One slip: a `strings` command in the guest made macOS offer the developer tools. Cancelled, nothing was downloaded.
+
+== step 4: this Mac, names, dates and exit states only ==
+gh secret list --env release: exit 0, no secret at all in the environment.
+gh secret list (repository): MACOS_CERTIFICATE and MACOS_CERTIFICATE_PWD of 2026-11-20, and the five others of release.yml of the same day.
+notarytool history with the profile portty-notarize: exit 69. The reason was not read (its output is thrown away).
+The script on this Mac with Portty's real profile, a throwaway certificate and a gh that must not be called: refused as "isn't the certificate
+Portty's profile names", gh not called. The row it names expires in January 2028, as the owner's steps say.
