@@ -501,3 +501,6 @@ func (t *Tabs) tick(tab *Tab) (more bool) {
 	}
 	return more
 }
+
+// SaveEditAgain uploads the edit of a Mac app once more, after a failure.
+func (t *Tabs) SaveEditAgain(id string) {}

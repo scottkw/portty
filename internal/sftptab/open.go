@@ -41,6 +41,8 @@ type Opened struct {
 	// Other is what has the file already, with open_here (Portty's editor), edit_here (an edit of that one, which
 	// has no editor any more) and open_there (a Mac app, or an edit from one).
 	Other *Edit `json:"other"`
+	// Closed is the edit whose editor was closed for this, "" for none: it had no changes.
+	Closed string `json:"closed"`
 	// Problem is one of failed, too_large, text_too_large, not_utf8, mixed_lines, long_line,
 	// not_viewable, too_many_pixels, not_a_file, open_there and cancelled; how app: failed, too_large, not_a_file,
 	// not_text, read_only, bad_name, would_rewrite, no_app, app_gone, app_failed, cancelled and Other's.

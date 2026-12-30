@@ -546,40 +546,384 @@ func TestAppCopy_NoLink(t *testing.T) {
 	}
 }
 
-// One editor at a time. Task 3 goes on from here.
-func TestAppCopy_NotBoth(t *testing.T) {
+// One editor has a file at a time, and nothing of the one goes to the other.
+func TestAppCopy_OneEditor(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	for _, name := range []string{"here.conf", "kept.conf", "there.conf", "README.md"} {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	names := []string{"clean", "typed", "failed", "waiting", "uploading", "kept", "open", "saved", "app failed", "app waiting", "app uploading", "app kept", "opening", "README.md"}
+	for _, name := range names {
 		write(t, filepath.Join(dir, name), "one\n")
 	}
 	d := newAppDesk(t, dir)
-	here, kept := openText(t, d.Tab, d.folder, "here.conf").Edit.ID, openText(t, d.Tab, d.folder, "kept.conf").Edit.ID
-	if p := d.tabs.DraftEdit(kept, "mine\n"); p.Code != "" {
-		t.Fatalf("%+v", p)
+	how := func(tab *Tab, f Folder, name, how string) Opened { return tab.Open(f.ID, find(t, f, name).ID, how) }
+	ids, copies := map[string]string{}, map[string]string{}
+	for _, name := range names[:6] {
+		ids[name] = openText(t, d.Tab, d.folder, name).Edit.ID
 	}
-	d.tabs.CloseEdit(kept, true)
-	there, _ := d.opened(t, "there.conf")
-	page, _ := d.opened(t, "README.md")
-	was := tree(t, d.tabs.EditsDir)
-	for _, c := range []struct{ name, how, code, other string }{
-		{"here.conf", "app", "open_here", here},
-		{"kept.conf", "app", "edit_here", kept},
-		{"there.conf", "app", "open_there", there.ID},
-		{"there.conf", "open", "open_there", there.ID},
-		{"README.md", "edit", "open_there", page.ID},
-	} {
-		o := d.Tab.Open(d.folder.ID, find(t, d.folder, c.name).ID, c.how)
-		if o.Problem != (Problem{Code: c.code, Name: c.name}) || o.Other == nil || o.Other.ID != c.other || o.Edit != nil || o.Text != "" {
-			t.Errorf("%+v: %+v", c, o)
-		}
+	d.tabs.DraftEdit(ids["typed"], "mine\n")
+	must(t, os.Chmod(filepath.Join(dir, "failed"), 0o400))
+	save(t, d.tabs, ids["failed"], "mine\n")
+	d.tabs.DraftEdit(ids["kept"], "mine\n")
+	d.tabs.CloseEdit(ids["kept"], true)
+
+	// Without changes Portty's closes, and the app opens the server's version.
+	o := d.in(t, "clean")
+	if o.Problem.Code != "" || o.Edit == nil || o.Edit.App != "Editor" || o.Closed != ids["clean"] || listed(d.tabs, ids["clean"]) {
+		t.Fatalf("%+v", o)
 	}
-	if o := d.Tab.Open(d.folder.ID, find(t, d.folder, "README.md").ID, "open"); o.Kind != "markdown" { // a preview is no editor
+	if _, err := os.Lstat(filepath.Join(d.tabs.EditsDir, ids["clean"])); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%v", err)
+	}
+	if p := d.tabs.DraftEdit(ids["clean"], "late\n"); p.Code == "" { // so the page knows that nobody has this text
+		t.Error("the closed one took a text")
+	}
+	ids["clean"] = o.Edit.ID
+	if o = how(d.Tab, d.folder, "clean", "open"); o.Problem.Code != "open_there" || o.Other.ID != ids["clean"] || o.Other.State != EditOpen || o.Edit != nil {
 		t.Errorf("%+v", o)
 	}
-	if now := tree(t, d.tabs.EditsDir); !slices.Equal(now, was) || len(d.asked()) != 2 {
+
+	for _, name := range names[6:12] {
+		var e Edit
+		e, copies[name] = d.opened(t, name)
+		ids[name] = e.ID
+	}
+	write(t, copies["saved"], "two\n")
+	d.look(t, 2)
+	d.saved(t, ids["saved"], 0)
+	must(t, os.Chmod(filepath.Join(dir, "app failed"), 0o400))
+	write(t, copies["app failed"], "mine\n")
+	for _, name := range []string{"waiting", "app waiting"} {
+		write(t, filepath.Join(dir, name), "theirs\n")
+	}
+	write(t, copies["app waiting"], "mine\n")
+	d.look(t, 2)
+	ofKind(t, idle(t, d.tabs, ids["app waiting"]), "changed")
+	idle(t, d.tabs, ids["app failed"])
+	ofKind(t, save(t, d.tabs, ids["waiting"], "mine\n"), "changed")
+	write(t, copies["app kept"], "mine\n")
+	d.tabs.StopEdit(ids["app kept"])
+	if e := editOf(t, d.tabs, ids["app kept"]); e.State != EditKept {
+		t.Fatalf("%+v", e)
+	}
+	d.hold(reqWrite, "")
+	d.tabs.SaveEdit(ids["uploading"], "mine\n")
+	write(t, copies["app uploading"], "mine\n")
+	d.look(t, 2)
+	d.waiting(t, 2)
+	starting, answer := make(chan string, 1), make(chan error)
+	d.mu.Lock()
+	d.open = func(file string) error { starting <- file; return <-answer }
+	d.mu.Unlock()
+	opened := make(chan Opened, 1)
+	go func() { opened <- d.in(t, "opening") }()
+	<-starting
+	for _, e := range d.tabs.Edits() {
+		if e.State == EditOpening {
+			ids["opening"] = e.ID
+		}
+	}
+
+	// Another connection to the same server finds the same edits.
+	other, _ := signIn(t, d.tabs, "id:c2", "me@one:22", nil)
+	folder := goServer(t, other, Where{Typed: dir})
+	was, asked := tree(t, d.tabs.EditsDir), len(d.asked())
+	for _, c := range []struct{ name, how, code, state string }{
+		{"typed", "app", "open_here", EditEdited},
+		{"failed", "app", "open_here", EditFailed},
+		{"waiting", "app", "open_here", EditWaiting},
+		{"uploading", "app", "open_here", EditUploading},
+		{"kept", "app", "edit_here", EditKept},
+		{"open", "open", "open_there", EditOpen},
+		{"saved", "open", "open_there", EditOpen},
+		{"app failed", "open", "open_there", EditFailed},
+		{"app waiting", "open", "open_there", EditWaiting},
+		{"app uploading", "open", "open_there", EditUploading},
+		{"app kept", "open", "open_there", EditKept},
+		{"app kept", "app", "open_there", EditKept},
+		{"opening", "open", "open_there", EditOpening},
+		{"opening", "app", "open_there", EditOpening},
+	} {
+		for at, o := range []Opened{how(d.Tab, d.folder, c.name, c.how), how(other, folder, c.name, c.how)} {
+			if o.Problem != (Problem{Code: c.code, Name: c.name}) || o.Other == nil || o.Other.ID != ids[c.name] || o.Other.State != c.state || o.Edit != nil || o.Text != "" || o.Closed != "" {
+				t.Errorf("%d, %+v: %+v, %+v", at, c, o, o.Other)
+			}
+		}
+	}
+	if now := tree(t, d.tabs.EditsDir); !slices.Equal(now, was) || len(d.asked()) != asked {
 		t.Errorf("before %q, after %q", was, now)
 	}
+	answer <- nil
+	if o := <-opened; o.Edit == nil {
+		t.Errorf("%+v", o)
+	}
+	d.mu.Lock()
+	d.open = nil
+	d.mu.Unlock()
+	d.hold(0xFF, "")
+	d.release(t, "")
+
+	d.opened(t, "README.md")
+	if o := how(d.Tab, d.folder, "README.md", "open"); o.Kind != "markdown" { // a preview is no editor
+		t.Errorf("%+v", o)
+	}
+	if o := how(d.Tab, d.folder, "README.md", "edit"); o.Problem.Code != "open_there" {
+		t.Errorf("%+v", o)
+	}
+
+	// Its connection is gone, and its edits are still found.
+	d.tabs.Close(d.ID)
+	if o := how(other, folder, "app failed", "open"); o.Problem.Code != "open_there" || o.Other.ID != ids["app failed"] || o.Other.State != EditKept || o.Other.Conn != "id:c1" {
+		t.Errorf("%+v", o)
+	}
+	if o := how(other, folder, "typed", "app"); o.Problem.Code != "edit_here" || o.Other.ID != ids["typed"] {
+		t.Errorf("%+v", o)
+	}
+}
+
+// What is typed while the file is on its way to the app stays where it is.
+func TestAppCopy_TypedMeanwhile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.conf"), "one\n")
+	d := newAppDesk(t, dir)
+	id := openText(t, d.Tab, d.folder, "a.conf").Edit.ID
+	d.hold(reqOpen, "a.conf")
+	got := make(chan Opened, 1)
+	go func() { got <- d.in(t, "a.conf") }()
+	d.waiting(t, 1)
+	if p := d.tabs.DraftEdit(id, "mine\n"); p.Code != "" {
+		t.Errorf("%+v", p)
+	}
+	d.hold(0xFF, "")
+	d.release(t, "a.conf")
+	if o := <-got; o.Problem.Code != "open_here" || o.Other.ID != id || o.Closed != "" || len(d.asked()) != 0 {
+		t.Errorf("%+v", o)
+	}
+	if _, text := onDisk(t, d.tabs, id); text != "mine\n" || len(inside(t, d.tabs.EditsDir)) != 1 || len(d.tabs.Edits()) != 1 {
+		t.Errorf("%q, %q", text, inside(t, d.tabs.EditsDir))
+	}
+}
+
+func TestAppCopy_Twice(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	write(t, filepath.Join(dir, "a.conf"), "one\n")
+	must(t, os.Symlink("a.conf", filepath.Join(dir, "link")))
+	d := newAppDesk(t, dir)
+	e, copy := d.opened(t, "a.conf")
+	other, _ := signIn(t, d.tabs, "id:c2", "me@one:22", nil)
+	folder := goServer(t, other, Where{Typed: dir})
+	d.inApp = func() (MacApp, Problem) { return MacApp{Path: "/Applications/Other.app", Name: "Other"}, Problem{} } // chosen since
+	same := func(when string, tab *Tab, f Folder, name string) {
+		t.Helper()
+		was, asked := tree(t, d.tabs.EditsDir), len(d.asked())
+		o := tab.Open(f.ID, find(t, f, name).ID, "app")
+		if o.Problem.Code != "" || o.Edit == nil || o.Edit.ID != e.ID || o.App != "Editor" || o.Closed != "" {
+			t.Errorf("%s: %+v", when, o)
+		}
+		if all := d.asked(); len(all) != asked+1 || all[asked] != copy || !slices.Equal(tree(t, d.tabs.EditsDir), was) || len(d.tabs.Edits()) != 1 {
+			t.Errorf("%s: %q", when, all)
+		}
+	}
+	d.hook(func(kind byte) verdict { t.Errorf("the server was asked for %d", kind); return pass })
+	same("open", d.Tab, d.folder, "a.conf")
+	write(t, copy, "mine\n") // the app has it, whatever became of it
+	same("with a save on its way", d.Tab, d.folder, "a.conf")
+	d.hook(func(kind byte) verdict {
+		if kind == reqOpen {
+			t.Error("the server was asked for a file")
+		}
+		return pass
+	})
+	same("by a link", d.Tab, d.folder, "link")
+	same("in another tab", other, folder, "a.conf")
+	d.hook(nil)
+	d.look(t, 2)
+	d.saved(t, e.ID, 0)
+
+	d.open = func(string) error { return errors.New("it is damaged") }
+	if o := d.in(t, "a.conf"); o.Problem != (Problem{Code: "app_failed", Reason: "it is damaged", Name: "a.conf"}) || o.App != "Editor" || editOf(t, d.tabs, e.ID).State != EditOpen {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestAppCopy_Stop(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	next, nextCopy := w.opened(t, "a.conf") // the same one again
+	if next.ID != w.id || nextCopy != w.copy {
+		t.Fatalf("%+v", next)
+	}
+	w.tabs.StopEdit(w.id)
+	if all := w.tabs.Edits(); len(all) != 0 || content(t, w.copy) != "one\n" {
+		t.Errorf("%+v", all)
+	}
+	write(t, w.copy, "later\n")
+	w.tabs.StopEdit(w.id) // twice does no harm
+
+	// It is opened anew, in a copy of its own.
+	e, copy := w.opened(t, "a.conf")
+	if copy == w.copy || content(t, copy) != "one\n" || content(t, w.copy) != "later\n" {
+		t.Errorf("%s: %q, %q", copy, content(t, copy), content(t, w.copy))
+	}
+	old := w.copy
+	w.id, w.copy = e.ID, copy
+	w.states()
+	w.look(t, 3)
+	w.quiet(t, "after it was stopped")
+	if got := content(t, w.target); got != "one\n" {
+		t.Errorf("%q", got)
+	}
+
+	// An upload goes on to its end, and nothing that is saved later is uploaded.
+	w.hold(reqWrite, "")
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.waiting(t, 1)
+	w.tabs.StopEdit(w.id)
+	if e := editOf(t, w.tabs, w.id); e.State != EditUploading || e.Tab != "" {
+		t.Errorf("%+v", e)
+	}
+	w.hold(0xFF, "")
+	w.release(t, "two")
+	testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(w.tabs, w.id) }, "still a row")
+	if got := content(t, w.target); got != "two\n" || content(t, w.copy) != "two\n" || content(t, old) != "later\n" {
+		t.Errorf("%q", got)
+	}
+
+	// What was saved right before it is an edit.
+	e, copy = w.opened(t, "a.conf")
+	write(t, copy, "just now\n")
+	w.tabs.StopEdit(e.ID)
+	if e := editOf(t, w.tabs, e.ID); e.State != EditKept || e.Tab != "" || content(t, w.target) != "two\n" {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestAppCopy_Discard(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	gone := func(id string) bool {
+		_, err := os.Lstat(filepath.Join(w.tabs.EditsDir, id))
+		return errors.Is(err, fs.ErrNotExist) && !listed(w.tabs, id)
+	}
+	stays := func(when, want string) {
+		t.Helper()
+		if p := w.tabs.DiscardEdit(w.id); p.Code != "failed" || p.Reason != want || gone(w.id) {
+			t.Errorf("%s: %+v", when, p)
+		}
+	}
+	stays("open", errInUse.Error())
+	w.hold(reqWrite, "")
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.waiting(t, 1)
+	stays("uploading", errInUse.Error())
+	w.hold(0xFF, "")
+	w.release(t, "two")
+	w.saved(t, w.id, 0)
+	write(t, w.target, "theirs\n")
+	write(t, w.copy, "three\n")
+	w.look(t, 2)
+	q := ofKind(t, idle(t, w.tabs, w.id), "changed")
+	stays("a question", errInUse.Error())
+	w.tabs.AnswerEdit(w.id, q.ID, "cancel")
+
+	// The question was about what the row said. A later save is another edit.
+	write(t, w.copy, "four\n")
+	stays("saved just now", "the app has saved it again")
+	w.look(t, 2)
+	q = ofKind(t, idle(t, w.tabs, w.id), "changed")
+	w.tabs.AnswerEdit(w.id, q.ID, "cancel")
+	if p := w.tabs.DiscardEdit(w.id); p.Code != "" || !gone(w.id) || content(t, w.target) != "theirs\n" {
+		t.Errorf("%+v, %q", p, content(t, w.target))
+	}
+	if p := w.tabs.DiscardEdit(w.id); p.Code != "" {
+		t.Errorf("twice: %+v", p)
+	}
+
+	// So does one whose copy is no file any more.
+	e, copy := w.opened(t, "a.conf")
+	must(t, os.Remove(copy))
+	must(t, os.Symlink(w.target, copy))
+	w.look(t, 3)
+	if p := w.tabs.DiscardEdit(e.ID); p.Code != "" || !gone(e.ID) || content(t, w.target) != "theirs\n" {
+		t.Errorf("%+v", p)
+	}
+
+	// An uploaded one goes out of the list alone.
+	e, copy = w.opened(t, "a.conf")
+	write(t, copy, "mine\n")
+	w.tabs.StopEdit(e.ID)
+	if conn := w.tabs.UploadEdit(e.ID); conn != "id:c1" {
+		t.Errorf("%q", conn)
+	}
+	testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(w.tabs, e.ID) }, "still a row")
+	if content(t, w.target) != "mine\n" || content(t, copy) != "mine\n" {
+		t.Errorf("%q, %q", content(t, w.target), content(t, copy))
+	}
+}
+
+// Two servers have the same file under the same path, and the connection was changed to lead to the second.
+func TestAppCopy_OtherServer(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	w.lose()
+	write(t, w.copy, "mine\n")
+	w.look(t, 2)
+	w.failed(t, "the connection was lost")
+	w.server = startServer(t)
+	w.server.remote.identity = "me@two:22"
+	w.hook(func(kind byte) verdict { t.Errorf("the second server was asked for %d", kind); return pass })
+	w.up(w.server.remote, nil)
+	const other = "this connection leads to another server now"
+	w.failed(t, other)
+	for _, text := range []string{"mine too\n", "and more\n"} {
+		write(t, w.copy, text)
+		w.look(t, 2)
+		w.failed(t, other)
+	}
+	w.tabs.SaveEditAgain(w.id)
+	w.failed(t, other)
+	w.hook(nil)
+	if got := content(t, w.target); got != "one\n" {
+		t.Errorf("%q", got)
+	}
+
+	w.folder = goServer(t, w.Tab, Where{Typed: filepath.Dir(w.target)})
+	e, copy := w.opened(t, "a.conf")
+	if e.ID == w.id || copy == w.copy || content(t, copy) != "one\n" || content(t, w.copy) != "and more\n" || len(w.tabs.Edits()) != 2 {
+		t.Errorf("%+v, %s", e, copy)
+	}
+
+	w.kill()
+	w.over(false, errLost)
+	w.again(t) // it leads back
+	w.tabs.SaveEditAgain(w.id)
+	w.saved(t, w.id, 0)
+	if got := content(t, w.target); got != "and more\n" {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAppCopy_SaveAgain(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	w.tabs.SaveEditAgain(w.id)
+	w.quiet(t, "nothing failed")
+	must(t, os.Chmod(w.target, 0o400))
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.failed(t, "you don't have permission")
+	w.tabs.SaveEditAgain(w.id)
+	w.failed(t, "you don't have permission")
+	must(t, os.Chmod(w.target, 0o600))
+	w.states()
+	w.tabs.SaveEditAgain(w.id)
+	w.arrived(t, "two\n")
+	w.tabs.SaveEditAgain("nope")
 }
 
 // Every way an app can save (31-RESULTS.md, fact app-saves), each twice.

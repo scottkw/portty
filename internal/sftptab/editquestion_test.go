@@ -1232,3 +1232,296 @@ func TestEditInto_SpecialBits(t *testing.T) {
 		t.Errorf("%+v, %s", e, snap(t, a.file))
 	}
 }
+
+// The same questions for a file in an app of this Mac.
+
+func TestAppQuestion_Server(t *testing.T) {
+	t.Parallel()
+	const theirs, mine = "theirs, caf\xe9\r\n\n", "mine\n" // no text for Portty's editor
+	type both struct {
+		*watched
+		down string
+		q    EditQuestion
+	}
+	setUp := func(t *testing.T) *both {
+		t.Helper()
+		b := &both{watched: watching(t, "one\n"), down: t.TempDir()}
+		b.tabs.Downloads = func() (string, error) { return b.down, nil }
+		write(t, b.target, theirs)
+		write(t, b.copy, mine)
+		b.look(t, 2)
+		b.q = ofKind(t, idle(t, b.tabs, b.id), "changed")
+		if b.q.Why != "" {
+			t.Fatalf("%+v", b.q)
+		}
+		b.states()
+		return b
+	}
+	answer := func(b *both) EditAnswer { return b.tabs.AnswerEdit(b.id, b.q.ID, "server") }
+	// as before: the server has its version, and the app's copy the user's, which is still watched.
+	asBefore := func(t *testing.T, b *both) {
+		t.Helper()
+		if got := content(t, b.target); got != theirs || content(t, b.copy) != mine || len(b.tabs.Edits()) != 1 {
+			t.Errorf("%q, %q, %+v", got, content(t, b.copy), b.tabs.Edits())
+		}
+		write(t, b.copy, "next\n")
+		b.look(t, 2)
+		q := ofKind(t, idle(t, b.tabs, b.id), "changed")
+		b.tabs.AnswerEdit(b.id, q.ID, "overwrite")
+		if e := idle(t, b.tabs, b.id); e.State != EditOpen || content(t, b.target) != "next\n" {
+			t.Errorf("%+v, %q", e, content(t, b.target))
+		}
+	}
+
+	t.Run("both versions", func(t *testing.T) {
+		b := setUp(t)
+		was := snap(t, b.copy)
+		got := answer(b)
+		next := got.Edit
+		if next == nil || got.Copy != "a (your version).conf" || got.App != "Editor" || got.Text != "" || got.Problem != (Problem{}) {
+			t.Fatalf("%+v", got)
+		}
+		if next.ID == b.id || next.App != "Editor" || next.Tab != b.ID || next.State != EditOpen || next.Name != "a.conf" || next.Path != b.target || next.Edited != 0 || next.Size != int64(len(theirs)) {
+			t.Errorf("%+v", next)
+		}
+		if all := b.tabs.Edits(); len(all) != 1 || all[0] != *next {
+			t.Errorf("%+v", all)
+		}
+		down := filepath.Join(b.down, got.Copy)
+		if info, err := os.Lstat(down); err != nil || info.Mode()&0o111 != 0 || content(t, down) != mine || !marked(down) {
+			t.Errorf("%v, %v", info, err)
+		}
+		files := b.asked()
+		copy := files[len(files)-1]
+		if len(files) != 2 || copy == b.copy || content(t, copy) != theirs || len(inside(t, filepath.Dir(copy))) != 1 || snap(t, b.copy) != was || content(t, b.target) != theirs {
+			t.Errorf("%q, %s", files, snap(t, b.copy))
+		}
+		unmarked(t, copy)
+		if info, err := os.Lstat(copy); err != nil || info.Mode() != 0o600 {
+			t.Errorf("%v, %v", info, err)
+		}
+
+		write(t, b.copy, "in the older window\n")
+		b.look(t, 3)
+		b.states()
+		b.writes.Store(0)
+		b.quiet(t, "the older window")
+		write(t, copy, "in the newer one\n")
+		b.look(t, 2)
+		b.saved(t, next.ID, 0)
+		if got := content(t, b.target); got != "in the newer one\n" {
+			t.Errorf("%q", got)
+		}
+		later := started(t, b.tabs.EditsDir).Edits()
+		if len(later) != 1 || later[0].ID != b.id || later[0].State != EditKept || later[0].Size != int64(len("in the older window\n")) {
+			t.Errorf("after a new start: %+v", later)
+		}
+	})
+
+	t.Run("the app saves while the other one opens", func(t *testing.T) {
+		b := setUp(t)
+		b.open = func(string) error {
+			write(t, b.copy, "in the older window\n")
+			b.look(t, 2)
+			return nil
+		}
+		got := answer(b)
+		if got.Edit == nil || content(t, filepath.Join(b.down, got.Copy)) != mine {
+			t.Fatalf("%+v", got)
+		}
+		if e := editOf(t, b.tabs, b.id); e.State != EditKept || e.Tab != "" || content(t, b.target) != theirs {
+			t.Errorf("%+v", e)
+		}
+	})
+
+	t.Run("the app saves before that", func(t *testing.T) {
+		b := setUp(t)
+		b.tabs.Downloads = func() (string, error) {
+			write(t, b.copy, "mine too\n")
+			b.look(t, 2)
+			return b.down, nil
+		}
+		if got := answer(b); got != (EditAnswer{}) || len(b.asked()) != 1 {
+			t.Errorf("%+v, %q", got, b.asked())
+		}
+		e := editOf(t, b.tabs, b.id)
+		if q := ofKind(t, e, "changed"); q.Problem != (Problem{Code: "server", Reason: "your text changed meanwhile"}) && q.Problem != (Problem{Code: "downloads", Reason: "your text changed meanwhile"}) || q.ID != b.q.ID {
+			t.Errorf("%+v", q)
+		}
+		b.tabs.AnswerEdit(b.id, b.q.ID, "overwrite")
+		if e := idle(t, b.tabs, b.id); e.State != EditOpen || content(t, b.target) != "mine too\n" {
+			t.Errorf("%+v, %q", e, content(t, b.target))
+		}
+	})
+
+	t.Run("the app fails", func(t *testing.T) {
+		b := setUp(t)
+		b.open = func(string) error { return errors.New("it is damaged") }
+		got := answer(b)
+		if got != (EditAnswer{Copy: "a (your version).conf", App: "Editor", Problem: Problem{Code: "app_failed", Reason: "it is damaged", Name: "a.conf"}}) {
+			t.Errorf("%+v", got)
+		}
+		if e := editOf(t, b.tabs, b.id); e.State != EditFailed || e.Reason != "it changed on the server" || e.Tab != b.ID {
+			t.Errorf("%+v", e)
+		}
+		asBefore(t, b)
+	})
+
+	t.Run("Downloads fails", func(t *testing.T) {
+		b := setUp(t)
+		b.tabs.Downloads = func() (string, error) { return "", errors.New("macOS said no") }
+		if got := answer(b); got != (EditAnswer{}) || len(b.asked()) != 1 {
+			t.Errorf("%+v, %q", got, b.asked())
+		}
+		if q := ofKind(t, editOf(t, b.tabs, b.id), "changed"); q.ID != b.q.ID || q.Problem != (Problem{Code: "downloads", Reason: "macOS said no"}) || len(inside(t, b.tabs.EditsDir)) != 1 {
+			t.Errorf("%+v", q)
+		}
+		asBefore(t, b)
+	})
+
+	t.Run("no writing there any more", func(t *testing.T) {
+		b := setUp(t)
+		must(t, os.Chmod(b.target, 0o444))
+		if got := answer(b); got != (EditAnswer{}) || len(b.asked()) != 1 || len(inside(t, b.down)) != 0 {
+			t.Errorf("%+v, %q", got, b.asked())
+		}
+		if q := ofKind(t, editOf(t, b.tabs, b.id), "changed"); q.Problem.Code != "server" || q.Problem.Reason != "it lets you only read the file" {
+			t.Errorf("%+v", q)
+		}
+	})
+
+	for end, over := range map[string]func(b *both){
+		"Cancel":    func(b *both) { b.tabs.AnswerEdit(b.id, b.q.ID, "cancel") },
+		"the close": func(b *both) { b.tabs.Close(b.ID) },
+	} {
+		t.Run(end+" while macOS waits", func(t *testing.T) {
+			b := setUp(t)
+			starting, open := make(chan bool, 1), make(chan error, 1)
+			b.open = func(string) error { starting <- true; return <-open }
+			got := make(chan EditAnswer, 1)
+			go func() { got <- answer(b) }()
+			<-starting
+			began := time.Now()
+			over(b)
+			if took := time.Since(began); took > EndWithin+time.Second {
+				t.Errorf("took %v", took)
+			}
+			open <- nil
+			if a := <-got; a.Edit != nil || a.Problem.Code != "" {
+				t.Errorf("%+v", a)
+			}
+			e := editOf(t, b.tabs, b.id)
+			if end == "Cancel" && (e.State != EditFailed || e.Reason != "you chose Cancel") || end != "Cancel" && e.State != EditKept || content(t, b.target) != theirs || content(t, b.copy) != mine {
+				t.Errorf("%+v", e)
+			}
+			files := b.asked()
+			if got := content(t, files[len(files)-1]); got != theirs { // the app may have it
+				t.Errorf("%q", got)
+			}
+		})
+	}
+
+	t.Run("an edit of an earlier run", func(t *testing.T) {
+		b := setUp(t)
+		b.tabs.Close(b.ID)
+		tab, srv := restart(t, b.tabs.EditsDir)
+		d := &appDesk{Tab: tab, server: srv}
+		d.serve(t, tab.tabs)
+		tab.tabs.Downloads = func() (string, error) { return b.down, nil }
+		ask := func() EditQuestion {
+			t.Helper()
+			if conn := tab.tabs.UploadEdit(b.id); conn != "id:c1" {
+				t.Fatalf("%q", conn)
+			}
+			return ofKind(t, idle(t, tab.tabs, b.id), "changed")
+		}
+		q := ask()
+		d.inApp = func() (MacApp, Problem) { return MacApp{}, Problem{Code: "no_app"} }
+		if got := tab.tabs.AnswerEdit(b.id, q.ID, "server"); got.Edit != nil || got.Problem.Code != "no_app" || got.Copy != "" || editOf(t, tab.tabs, b.id).State != EditFailed {
+			t.Errorf("%+v", got)
+		}
+		d.inApp = nil
+		got := tab.tabs.AnswerEdit(b.id, ask().ID, "server")
+		if got.Edit == nil || got.Edit.Tab != tab.ID || got.App != "Editor" || len(tab.tabs.Edits()) != 1 {
+			t.Fatalf("%+v", got)
+		}
+		files := d.asked()
+		write(t, files[0], "next\n")
+		d.look(t, 2)
+		d.saved(t, got.Edit.ID, 0)
+		if got := content(t, b.target); got != "next\n" {
+			t.Errorf("%q", got)
+		}
+	})
+}
+
+func TestAppQuestion_Rest(t *testing.T) {
+	t.Parallel()
+	saves := func(t *testing.T, w *watched, text string) Edit {
+		t.Helper()
+		write(t, w.copy, text)
+		w.look(t, 2)
+		return idle(t, w.tabs, w.id)
+	}
+	t.Run("changed", func(t *testing.T) {
+		w := watching(t, "one\n")
+		write(t, w.target, "theirs\n")
+		q := ofKind(t, saves(t, w, "mine\n"), "changed")
+		if q.Mine.Size != 5 || q.Server.Size != 7 || q.Mine.Time == 0 {
+			t.Errorf("%+v", q)
+		}
+		w.tabs.AnswerEdit(w.id, q.ID, "cancel")
+		w.failed(t, "you chose Cancel")
+		w.look(t, 3)
+		w.failed(t, "you chose Cancel")
+		next := ofKind(t, saves(t, w, "mine\n"), "changed") // the same content, saved again
+		w.tabs.AnswerEdit(w.id, next.ID, "overwrite")
+		if e := idle(t, w.tabs, w.id); e.State != EditOpen || content(t, w.target) != "mine\n" {
+			t.Errorf("%+v, %q", e, content(t, w.target))
+		}
+	})
+	t.Run("what no text editor can have", func(t *testing.T) {
+		for text, why := range map[string]string{"a\x00b": "not_viewable", "%PDF-1.4\n": "not_viewable", "caf\xe9\r\n\n": "", strings.Repeat("x", 600_000): ""} {
+			w := watching(t, "one\n")
+			write(t, w.target, text)
+			if q := ofKind(t, saves(t, w, "mine\n"), "changed"); q.Why != why {
+				t.Errorf("%.9q: %+v", text, q)
+			}
+		}
+		w := watching(t, "one\n")
+		must(t, os.Truncate(w.target, maxOpen+1))
+		q := ofKind(t, saves(t, w, "mine\n"), "changed")
+		if got := w.tabs.AnswerEdit(w.id, q.ID, "server"); q.Why != "too_large" || got != (EditAnswer{}) || len(w.asked()) != 1 {
+			t.Errorf("%+v, %+v", q, got)
+		}
+	})
+	t.Run("gone", func(t *testing.T) {
+		w := watching(t, "one\n")
+		must(t, os.Remove(w.target))
+		q := ofKind(t, saves(t, w, "mine\n"), "gone")
+		w.tabs.AnswerEdit(w.id, q.ID, "create")
+		if e := idle(t, w.tabs, w.id); e.State != EditOpen || content(t, w.target) != "mine\n" {
+			t.Errorf("%+v", e)
+		}
+	})
+	t.Run("into", func(t *testing.T) {
+		w := watching(t, "one, and more\n")
+		locked(t, filepath.Dir(w.target))
+		info, err := os.Stat(w.target)
+		must(t, err)
+		q := ofKind(t, saves(t, w, "mine\n"), "into")
+		w.tabs.AnswerEdit(w.id, q.ID, "into")
+		idle(t, w.tabs, w.id)
+		if e := saves(t, w, "next\n"); e.State != EditOpen || content(t, w.target) != "next\n" { // it asks once
+			t.Errorf("%+v", e)
+		}
+		if now, err := os.Stat(w.target); err != nil || !os.SameFile(info, now) {
+			t.Errorf("%v", err)
+		}
+		w.tabs.StopEdit(w.id)
+		var e Edit
+		e, w.copy = w.opened(t, "a.conf")
+		w.id = e.ID
+		ofKind(t, saves(t, w, "after it was opened again\n"), "into")
+	})
+}

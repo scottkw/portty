@@ -32,6 +32,10 @@ type EditAnswer struct {
 	Edit *Edit  `json:"edit"`
 	Text string `json:"text"`
 	Copy string `json:"copy"`
+	// App is the Mac app that has Edit, "" for the editor. Problem is why it hasn't, as of Opened: then the asked
+	// edit is as it was, but Copy is there all the same.
+	App     string  `json:"app"`
+	Problem Problem `json:"problem"`
 }
 
 // about is one content of one file of the server.
