@@ -1541,13 +1541,14 @@ function App(): React.ReactElement {
     }
   }, []) // previewStore is a stable useState value
 
-  // Review IN-01: the poller brought the daemon back after an error. With no tabs, reload
-  // as Retry would; otherwise only clear the error, since retryInit replaces the tab list
-  // and would drop peer tabs and move focus (review it3 WR-02).
+  // Review IN-01: the poller brought the daemon back after an error. With no tabs, or
+  // only SFTP tabs (retryInit keeps those), reload as Retry would; otherwise only clear the
+  // error, since retryInit replaces the tab list and would drop peer tabs and move focus
+  // (review it3 WR-02).
   useEffect(() => {
     if (mode === 'web') return
     return EventsOn('daemon:recovered', () => {
-      if (tabsRef.current.length === 0) { void retryInit(); return }
+      if (tabsRef.current.every(isSFTP)) { void retryInit(); return }
       setDaemonError(null)
       GetRelayPort().then((p) => { if (p > 0) setRelayPort(p) }).catch(() => { /* keep the port */ })
     })
@@ -1770,6 +1771,20 @@ function App(): React.ReactElement {
             )}
           </div>
         )}
+        {/* An SFTP tab needs no service and says nothing about it. Its panel fills the container, so this is above. */}
+        {daemonError && tabs.every(isSFTP) && (
+          <div className="banner banner--warning" role="alert">
+            <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
+            <span className="banner__message">
+              <strong>Unable to connect to session daemon</strong>
+              <br />
+              {daemonError}
+            </span>
+            <button type="button" className="banner__action" onClick={retryInit}>
+              Retry Connection
+            </button>
+          </div>
+        )}
         <div className="terminal-container">
         {webLinkDead && <LinkNoLongerWorks />}
         {webOtherUser && <UserRefused />}
@@ -1901,19 +1916,6 @@ function App(): React.ReactElement {
         )}
         {showEmptyState && (
           <EmptyState onNewSession={() => setShowNewSessionModal(true)} />
-        )}
-        {daemonError && tabs.length === 0 && (
-          <div className="banner banner--warning" role="alert">
-            <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
-            <span className="banner__message">
-              <strong>Unable to connect to session daemon</strong>
-              <br />
-              {daemonError}
-            </span>
-            <button type="button" className="banner__action" onClick={retryInit}>
-              Retry Connection
-            </button>
-          </div>
         )}
         {relayPort != null && relayPort > 0 &&
           tabs.map((tab) => {

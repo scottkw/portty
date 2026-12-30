@@ -406,7 +406,7 @@ describe('BannerStack integration (BAN-01, BAN-02)', () => {
   })
 
   it('the daemon error notice is a warning banner keeping its message and Retry action', () => {
-    const start = raw.indexOf("{daemonError && tabs.length === 0 && (")
+    const start = raw.indexOf("{daemonError && tabs.every(isSFTP) && (")
     const block = raw.slice(start, raw.indexOf('Retry Connection', start))
     expect(block).toContain('className="banner banner--warning"')
     expect(block).toContain('<ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />')
