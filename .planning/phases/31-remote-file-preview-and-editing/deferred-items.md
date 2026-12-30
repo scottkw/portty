@@ -3,3 +3,5 @@
 - [31-05] `TestHandoff_HappyPath` (internal/daemon/handoff_test.go) fails about once in 1024 runs with "a wrong token got 302". It writes `xx` over the last two characters of the token, and the last base64 character has two bits that the decoder ignores: a signature that ends in `xw` stays the same one. Seen once on 2026-12-30. Fix: change a character in the middle of the signature. **Fixed on 2026-12-30.**
 
 - **31-07:** App.editor.test.tsx, `typed()` in "App: closing an editor with changes", clears the list of calls after typing. On a slow Mac the editor's safety copy (0.8 s after the last key) has come before that, and the test then waits for a second one. Wait for that copy there, or give the test a clock of its own. **Fixed on 2026-12-30 (31-08):** in that block time stands still, so no safety copy comes by itself.
+
+- **31-08:** MarkdownPreview.test.tsx, "autoFocus focuses the article once rendered", failed once in a full run beside the Go tests. Its `render` waits until the article is there, but the focus comes in an effect after that. Fix: wait for the focus in the test.
