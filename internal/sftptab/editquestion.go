@@ -76,8 +76,9 @@ func (t *Tabs) dropQuestions(tab *Tab) {
 	}
 }
 
-// AnswerEdit answers the question of an edit, once: cancel, overwrite, or server for the server's version.
-// Only the last one takes its time, and cancel ends it: then nothing changes, whatever was fetched.
+// AnswerEdit answers the question of an edit, once: cancel to all of them, overwrite or server, for the
+// server's version, to changed, create to gone, into to into. Only server takes its time, and cancel ends it:
+// then nothing changes, whatever was fetched.
 func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 	e := t.edit(id)
 	if e == nil {
@@ -92,9 +93,11 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 	case action == "cancel":
 		e.turn(EditFailed, "you chose Cancel")
 		t.tell()
-	case action == "overwrite":
+	case action == "overwrite" && q.Kind == "changed", action == "create" && q.Kind == "gone":
 		e.agreed, e.page.Question = e.about, nil
-	case action == "server" && q.Why == "":
+	case action == "into" && q.Kind == "into":
+		e.into, e.page.Question = e.about.real, nil
+	case action == "server" && q.Kind == "changed" && q.Why == "":
 		e.getting = question
 		if q.Problem != (Problem{}) {
 			next := *q
@@ -107,7 +110,7 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 	}
 	t.edits.mu.Unlock()
 	switch action {
-	case "overwrite":
+	case "overwrite", "create", "into":
 		tab.upload(e)
 	case "server":
 		done := make(chan EditAnswer, 1)

@@ -94,7 +94,7 @@ import { RemoteEditor } from './components/RemoteEditor'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
-import { EditQuestionDialog, answerProblem, changedOnServer } from './components/EditQuestionDialog'
+import { EditQuestionDialog, answerProblem, uploadAsk } from './components/EditQuestionDialog'
 import { TransferDetailsDialog } from './components/TransferDetailsDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -2220,7 +2220,7 @@ function App(): React.ReactElement {
       {askingEdit && (
         <EditQuestionDialog
           key={`${askingEdit.tab.id} ${askingEdit.question.id}`}
-          ask={changedOnServer(askingEdit.tab.name, askingEdit.question)}
+          ask={uploadAsk(askingEdit.tab.name, askingEdit.question)}
           problem={answerProblem(askingEdit.problem)}
           busy={askingEdit.busy}
           onAnswer={(action) => void answerEdit(askingEdit.tab, askingEdit.question, action)}

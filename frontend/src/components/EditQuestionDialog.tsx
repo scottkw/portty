@@ -22,7 +22,30 @@ const WHY: Record<string, string> = {
   long_line: 'it has a very long line',
 }
 
-export function changedOnServer(name: string, q: SFTPEditQuestion): EditAsk {
+const CAUSE: Record<string, (folder: string) => string> = {
+  owner: () => 'The file belongs to another user or group, and a new file would belong to you.',
+  folder: (folder) => `You can't add files to “${folder}”, so Portty can't put a new file in place.`,
+  no_swap: () => "This server can't swap a file in one step.",
+}
+
+/** What an upload can't decide by itself. */
+export function uploadAsk(name: string, q: SFTPEditQuestion): EditAsk {
+  if (q.kind === 'gone') return {
+    title: `“${name}” is no longer on the server`,
+    body: <p>It was deleted, renamed or moved after you opened it. Your edit is safe on this Mac.</p>,
+    buttons: [{ label: 'Cancel', action: 'cancel' }, { label: 'Create It Again', action: 'create' }],
+  }
+  if (q.kind === 'into') return {
+    title: `Write into “${name}”?`,
+    body: (
+      <>
+        <p>{CAUSE[q.cause](q.folder)}</p>
+        <p>Portty can write into the existing file instead. If the connection drops while it writes, the file on the server stays cut short until you save again. Your edit stays on this Mac.</p>
+        <p>Portty asks this once, until you close the file.</p>
+      </>
+    ),
+    buttons: [{ label: 'Cancel', action: 'cancel' }, { label: 'Write into File', action: 'into' }],
+  }
   return {
     title: `“${name}” changed on the server`,
     body: (

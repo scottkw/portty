@@ -300,7 +300,9 @@ export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }:
         <Banner info text="The server doesn't let you change this file, so it's open for reading only."
           onDismiss={() => { setTold(false); area.current!.focus() }} />
       )}
-      {edit.state === 'failed' && <Banner text={`Not uploaded: ${edit.reason}. Your edit is kept on this Mac.`} />}
+      {edit.state === 'failed' && (
+        <Banner text={`Not uploaded: ${edit.reason}.${edit.cut ? ' The file on the server is cut short until you upload again.' : ''} Your edit is kept on this Mac.`} />
+      )}
       {unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${unsafe}. Your newest text is only in this window, so copy it somewhere safe.`} />}
       <div className="editor__body">
         {find && (

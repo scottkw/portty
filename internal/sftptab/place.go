@@ -939,5 +939,8 @@ func (p serverPlace) free() (int64, error) {
 	if err != nil {
 		return 0, said(err)
 	}
+	if disk.Blocks == 0 { // some have no size, and say 0 to everything
+		return 0, errors.ErrUnsupported
+	}
 	return int64(disk.Bavail * disk.Frsize), nil
 }

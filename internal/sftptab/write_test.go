@@ -2241,7 +2241,7 @@ func TestWriteEdit_Into(t *testing.T) {
 	for name, nth := range map[string]struct {
 		kind byte
 		n    int
-	}{"write": {reqWrite, 3}, "flush": {flush, 1}, "close": {reqClose, 2}} { // the first close is of the look at the content
+	}{"write": {reqWrite, 3}, "flush": {flush, 2}, "close": {reqClose, 2}} { // the first are the question for free space and the look at the content
 		t.Run("full at the "+name, func(t *testing.T) {
 			w := crossing(t, true)
 			put(t, filepath.Join(w.from, "file"), long, 0o600)
@@ -2252,11 +2252,11 @@ func TestWriteEdit_Into(t *testing.T) {
 					return pass
 				}
 				if n++; n == nth.n {
+					w.srv.keep = w.srv.noneFree(1)
 					return refuse
 				}
 				return pass
 			})
-			w.srv.nothingFree()
 			err := w.edit(t, "name", "old", was, true)
 			var cut cutError
 			if !errors.Is(err, errFull) || !errors.As(err, &cut) {
@@ -2264,18 +2264,40 @@ func TestWriteEdit_Into(t *testing.T) {
 			}
 		})
 	}
+	// It is full before: nothing is touched. One that doesn't know its size is written to.
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), long, 0o600)
+	put(t, w.at("name"), "old", 0o644)
+	old := snap(t, w.at("name"))
+	w.srv.nothingFree()
+	err := w.edit(t, "name", "old", w.look(t, "name"), true)
+	var cut cutError
+	if !errors.Is(err, errFull) || errors.As(err, &cut) || snap(t, w.at("name")) != old {
+		t.Errorf("%v, %s", err, snap(t, w.at("name")))
+	}
+	w.srv.mu.Lock()
+	w.srv.keep = w.srv.noneFree(0)
+	w.srv.mu.Unlock()
+	must(t, w.edit(t, "name", "old", w.look(t, "name"), true))
+	w.has(t, "name", long, 0o644)
 }
 
 // nothingFree makes the server's disk one without a free byte, as far as it says.
 func (s *server) nothingFree() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.keep = func(packet []byte) bool {
+	s.keep = s.noneFree(1)
+}
+
+// noneFree answers the question for free space, for a disk with so many blocks.
+func (s *server) noneFree(blocks byte) func(packet []byte) bool {
+	return func(packet []byte) bool {
 		if packet[4] != reqExtend || !bytes.Contains(packet, []byte("statvfs@")) {
 			return false
 		}
 		body := append([]byte{201}, packet[5:9]...)
 		body = append(body, make([]byte, 11*8)...)
+		body[5+3*8-1] = blocks
 		go func() { _, _ = s.out.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)) }()
 		return true
 	}

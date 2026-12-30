@@ -465,7 +465,7 @@ func TestEdit_KeepsOrStops(t *testing.T) {
 	stops("you don't have permission")
 	must(t, os.Chmod(file, 0o755|fs.ModeSetgid))
 	must(t, os.Chmod(dir, 0o500))
-	stops("you can't add files to its folder")
+	stops("the server can't keep its special permissions") // it could only be written into, and that takes them away
 	must(t, os.Chmod(dir, 0o700))
 	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditOpen || content(t, file) != "mine\n" {
 		t.Errorf("%+v", e)

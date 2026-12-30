@@ -51,8 +51,8 @@ func (a *App) SaveSFTPEdit(id, text string) sftptab.Problem {
 // CloseSFTPEdit closes the editor of an edit. keep: what the server hasn't got stays on this Mac.
 func (a *App) CloseSFTPEdit(id string, keep bool) { a.sftpTabs().CloseEdit(id, keep) }
 
-// AnswerSFTPEdit answers an edit's question: cancel, overwrite or server. An answer to a question that
-// isn't open any more does nothing.
+// AnswerSFTPEdit answers an edit's question: cancel, overwrite, server, create or into. An answer to a
+// question that isn't open any more, or of another kind, does nothing.
 func (a *App) AnswerSFTPEdit(id string, question int, action string) sftptab.EditAnswer {
 	return a.sftpTabs().AnswerEdit(id, question, action)
 }

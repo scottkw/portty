@@ -251,6 +251,9 @@ func writeInto(ctx context.Context, src source, info fs.FileInfo, dst place, nam
 	if err != nil {
 		return err
 	}
+	if left, ferr := at.free(); ferr == nil && left < info.Size() {
+		return errFull // it would be cut short; what the old content gives back can be out of the user's reach
+	}
 	w, err := at.(serverPlace).into(as)
 	if err != nil && !mayBe(err) {
 		return full(at, err)

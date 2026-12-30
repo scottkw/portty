@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -8,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"math"
@@ -18,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/pkg/sftp"
 
 	"github.com/scottkw/portty/internal/sshconn"
 )
@@ -94,8 +99,11 @@ type record struct {
 
 type sending struct {
 	Hash string `json:"hash"`
-	Into bool   `json:"into"` // it is written into the file itself
+	Into bool   `json:"into"` // it, or an earlier one since the last that arrived, goes into the file itself
 }
+
+// cut reports whether the server's file may be cut short: until an upload is confirmed, nobody can say.
+func (r record) cut() bool { return r.Sending != nil && r.Sending.Into }
 
 // edits are the files that are being edited, and those that were and aren't on their server.
 type edits struct {
@@ -128,6 +136,7 @@ type edit struct {
 	about   about  // what the open question is about
 	agreed  about  // what the next upload may replace, although the edit didn't begin with it
 	getting int    // the question to which the server's version is on its way
+	into    string // the file that the user agreed to write into; another one needs its own answer
 }
 
 // turn puts e into a state, which ends its question. edits.mu is held.
@@ -218,7 +227,7 @@ func readEdit(dir string) *edit {
 	}()
 	e.saved = e.content
 	r := e.rec
-	e.page = Edit{ID: filepath.Base(dir), Conn: r.Conn, App: r.App, State: EditKept, Size: int64(len(e.content)), Edited: r.Edited}
+	e.page = Edit{ID: filepath.Base(dir), Conn: r.Conn, App: r.App, State: EditKept, Cut: r.cut(), Size: int64(len(e.content)), Edited: r.Edited}
 	if len(r.Path) > 0 {
 		e.page.Name, _ = shown(path.Base(string(r.Path)))
 	}
@@ -549,10 +558,13 @@ func (t *Tab) uploads(e *edit) {
 		case errors.Is(err, context.Canceled): // the tab closes
 			err = errLost
 		}
+		e.disk.Lock()
+		cut := e.rec.cut()
+		e.disk.Unlock()
 
 		t.mu.Lock()
 		tabs.edits.mu.Lock()
-		if err == nil {
+		if e.page.Cut = cut; err == nil {
 			e.page.Saved = time.Now().UnixMilli()
 		}
 		if more = e.again && (err != nil || hashOf(e.saved) != hash); !more {
@@ -591,7 +603,8 @@ type there struct {
 	data []byte // not of one that is too large to be opened here
 }
 
-// find is the file that the path of an edit leads to on this tab's server, if that is the edit's.
+// find is the file that the path of an edit leads to on this tab's server, if that is the edit's. With
+// errGone and a real there is no such file any more, and f is where it can be made again.
 func (t *Tab) find(rec record) (f there, err error) {
 	p := t.pane(Server)
 	if p == nil {
@@ -603,14 +616,19 @@ func (t *Tab) find(rec record) (f there, err error) {
 	}
 	at, as := serverPlace{remote: server, dir: path.Dir(string(rec.Path))}, path.Base(string(rec.Path))
 	was, err := at.lstat(as)
-	if err != nil {
+	switch {
+	case gone(err) || err == nil && was.kind == "link" && !was.leads:
+		if f.real, err = at.nowhere(as, was); err != nil {
+			return there{}, err
+		}
+	case err != nil:
 		return f, err
-	}
-	if !was.replaceable() {
+	case !was.replaceable():
 		return f, errNotAsBefore
-	}
-	if f.real, err = at.realOf(as, was); err != nil {
-		return f, err
+	default:
+		if f.real, err = at.realOf(as, was); err != nil {
+			return there{}, err
+		}
 	}
 	f.at, f.name = serverPlace{remote: server, dir: path.Dir(f.real)}, path.Base(f.real)
 	f.was, err = f.at.lstat(f.name)
@@ -618,6 +636,38 @@ func (t *Tab) find(rec record) (f there, err error) {
 		err = errNotAsBefore
 	}
 	return f, err
+}
+
+// nowhere is the full path of the file that name was or led to, although it isn't there: its folder is.
+// was is the zero value when nothing has the name, else a link.
+func (p serverPlace) nowhere(name string, was seen) (string, error) {
+	dir, real := p.dir, ""
+	var err error
+	if was.kind == "link" {
+		if real, err = p.client.RealPath(p.at(name)); err == nil {
+			dir = path.Dir(real)
+		} else if err = said(err); gone(err) { // most servers then miss a folder on the way
+			if dir = path.Dir(was.link); !path.IsAbs(dir) {
+				dir = path.Join(p.dir, dir)
+			}
+		} else {
+			return "", err
+		}
+	}
+	info, ferr := p.stat(dir)
+	switch {
+	case gone(ferr) || ferr == nil && !info.IsDir():
+		folder, _ := shown(path.Base(dir))
+		return "", fmt.Errorf("the folder “%s” is no longer there", folder)
+	case ferr != nil:
+		return "", ferr
+	case err != nil: // a link that leads to itself, for one
+		return "", err
+	case was.kind == "link":
+		return real, nil
+	}
+	real, err = p.client.RealPath(dir)
+	return path.Join(real, name), said(err)
 }
 
 // read reads the content, of a file of any size: an answer to overwrite it has to be about that one content.
@@ -630,6 +680,14 @@ func (f *there) read(ctx context.Context) (err error) {
 		return errNotAsBefore
 	}
 	return err
+}
+
+// leftSo reports whether f is as Portty's own write into it left it when it broke off: the beginning of what
+// was sent, or nothing yet. rec.cut() is true, and e.sent as rec.Sending says.
+func (e *edit) leftSo(f there, rec record) bool {
+	sent, err := os.ReadFile(e.file("sent"))
+	return f.now.size == 0 || err == nil && hashOf(sent) == rec.Sending.Hash &&
+		int64(len(f.data)) == f.now.size && bytes.HasPrefix(sent, f.data)
 }
 
 // send puts content on the server, in place of what the edit began with or what the user agreed to, and
@@ -646,31 +704,53 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	rec := e.rec
 	e.disk.Unlock()
 	f, err := t.find(rec)
-	if err == nil {
-		err = f.at.mayWrite(f.name)
-	}
-	if err == nil {
-		err = f.read(t.saving)
+	missing := gone(err) && f.real != ""
+	switch {
+	case missing && agreed != about{real: f.real}:
+		return asks{EditQuestion{Kind: "gone"}, about{real: f.real}}
+	case missing:
+		err = nil
+	case err == nil:
+		if err = f.at.mayWrite(f.name); err == nil {
+			err = f.read(t.saving)
+		}
+		if gone(err) { // just now
+			err = errChanged
+		}
 	}
 	if err != nil {
 		return err
 	}
 	moved := f.real != string(rec.Real) // whatever is in it: it isn't the file that was opened
+	cut := !moved && rec.cut()
 	switch {
-	case agreed == about{f.real, f.hash}:
+	case agreed == about{f.real, f.hash}: // an empty hash for a file that is gone
 	case !moved && (f.hash == hash || f.hash == rec.Baseline || rec.Sending != nil && f.hash == rec.Sending.Hash):
+	case cut && e.leftSo(f, rec):
 	default:
 		return f.asks()
 	}
-	if moved {
+	found := func(r *record) {
+		if r.Baseline = f.hash; missing {
+			r.Baseline = hashOf(nil)
+		} else {
+			r.Mode = bits(f.was.mode)
+		}
+		if r.Real = []byte(f.real); moved && r.Sending != nil { // that was about the other file
+			r.Sending = &sending{Hash: r.Sending.Hash}
+		}
+	}
+	if moved || cut { // before sent is another text: the next look goes by one of the two
 		e.disk.Lock()
-		err = e.note(func(r *record) { r.Real, r.Mode, r.Baseline = []byte(f.real), bits(f.was.mode), f.hash })
+		err = e.note(found)
 		e.disk.Unlock()
 		if err != nil {
 			return err
 		}
+	}
+	if moved {
 		t.tabs.edits.mu.Lock()
-		e.page.Key = fileKey(rec.Server, f.real)
+		e.page.Key, e.into = fileKey(rec.Server, f.real), ""
 		t.tabs.edits.mu.Unlock()
 	}
 	if f.hash == hash { // an earlier try got through after all
@@ -680,7 +760,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 
 	e.disk.Lock()
 	if err = e.write("sent", content); err == nil {
-		err = e.note(func(r *record) { r.Baseline, r.Sending = f.hash, &sending{Hash: hash} })
+		err = e.note(func(r *record) { found(r); r.Sending = &sending{hash, cut} })
 	}
 	e.disk.Unlock()
 	if err != nil {
@@ -692,15 +772,74 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	}
 	defer src.Close()
 	defer t.give(f.at.dir, f.name)() // no answer or question from before the save covers it
-	err = writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash}, nil)
+	was := &f.was
+	if missing {
+		was = nil
+	}
+	err = writeEdit(t.saving, src, f.at, f.name, was, edited{known: f.hash, mode: (&sftp.FileStat{Mode: uint32(rec.Mode)}).FileMode()}, nil)
 	var left leftError
 	if errors.As(err, &left) {
 		t.mu.Lock()
 		t.leave(f.at.remote, leftover{server: rec.Server, dir: f.at.dir, part: left.part})
 		t.mu.Unlock()
 	}
+	switch {
+	case missing && errors.Is(err, errExists):
+		err = errChanged
+	case missing:
+	case errors.Is(err, errOwner):
+		err = t.writeInto(e, f, src, "owner")
+	case errors.Is(err, errFolder):
+		err = t.writeInto(e, f, src, "folder")
+	case errors.Is(err, errNoSwap):
+		err = t.writeInto(e, f, src, "no_swap")
+	}
 	if err == nil {
 		e.confirm(hash)
+	}
+	return err
+}
+
+// writeInto writes src, what is being sent of e, into f itself, which for this cause can't be swapped for a new
+// file: only when the user agreed to that for this file, else the error is asks. What Portty found in f is
+// compared once more right before it is emptied.
+func (t *Tab) writeInto(e *edit, f there, src *os.File, cause string) error {
+	switch {
+	case f.was.bare:
+		return errNoMode
+	case f.was.mode&(fs.ModeSetuid|fs.ModeSetgid) != 0: // no answer could save them
+		return errBits
+	}
+	edits := &t.tabs.edits
+	edits.mu.Lock()
+	agreed := e.into == f.real
+	edits.mu.Unlock()
+	if !agreed {
+		folder, _ := shown(path.Base(f.at.dir))
+		return asks{EditQuestion{Kind: "into", Cause: cause, Folder: folder}, about{f.real, f.hash}}
+	}
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	note := func(into bool) error {
+		e.disk.Lock()
+		defer e.disk.Unlock()
+		return e.note(func(r *record) { r.Sending = &sending{r.Sending.Hash, into} })
+	}
+	e.disk.Lock()
+	was := e.rec.cut()
+	e.disk.Unlock()
+	if err := note(true); err != nil { // on the disk first: from here on the file may be short
+		return err
+	}
+	edits.mu.Lock()
+	e.page.Cut = true
+	t.tabs.tell()
+	edits.mu.Unlock()
+	err := writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash, into: true}, nil)
+	var cut cutError
+	if err != nil && !was && !errors.As(err, &cut) { // it wasn't touched
+		_ = note(false) // else it is said without need
 	}
 	return err
 }

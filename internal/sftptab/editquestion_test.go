@@ -35,9 +35,9 @@ func newAsker(t *testing.T, name, text string) *asker {
 	a := &asker{dir: dir, file: filepath.Join(dir, name), down: t.TempDir()}
 	write(t, a.file, text)
 	var f Folder
-	a.Tab, a.srv, f = opener(t, dir)
+	a.Tab, a.srv, f = opener(t, filepath.Dir(a.file))
 	a.tabs.Downloads = func() (string, error) { return a.down, nil }
-	a.id = openText(t, a.Tab, f, name).Edit.ID
+	a.id = openText(t, a.Tab, f, filepath.Base(name)).Edit.ID
 	return a
 }
 
@@ -1102,6 +1102,7 @@ func TestEditInto_Cut(t *testing.T) {
 		must(t, os.Mkdir(other, 0o700))
 		write(t, filepath.Join(other, "a.conf"), first[:100])
 		must(t, os.Rename(filepath.Dir(a.file), filepath.Join(a.dir, "was")))
+		must(t, os.Chmod(filepath.Join(a.dir, "was"), 0o700)) // so that the test's folder can go
 		must(t, os.Symlink("other", filepath.Dir(a.file)))
 		a.again(t)
 		q := a.question(t, save(t, a.tabs, a.id, first))
