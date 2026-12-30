@@ -1,0 +1,52 @@
+Phase 30, plan 09: checks again after the fixes that followed 30-08. portty-test, macOS 27.3, night of 2026-12-29 to 30, times are this Mac's clock.
+Builds: Portty 2.9.13 and 2.9.14, both from commit 830456ea, made and signed like the ones in vm-setup.log, not notarized.
+verify-bundle.sh --signed: exit 0 for both, THIRD_PARTY_NOTICES.txt in both. CDHash 2.9.13 cb0b6166, 2.9.14 d4f92b6e.
+2.9.13 was deployed and opened from Finder. Driven with the guest's mouse and keyboard, read by text recognition of its screen and on both disks.
+Guest on 23:25:00, off 00:18:54.
+
+smoke        Password: a wrong one is asked again, then signed in, one ssh, none after closing the tab. All packets dropped: "connection lost"
+             after 24 s, Reconnect brings the folder and its selection back. 1.0 GB up 31 s and down 32 s, sha256 equal on all three copies.
+
+A  1,000 files of about 300 bytes in one folder, link delayed by 50 ms per round trip (dummynet on lo0), over the real ssh and sshd.
+               up      119 s, 0.12 s a file    scp -r 207 s     before the change 493 s
+               down     92 s, 0.09 s a file    scp -r 208 s     before the change 547 s
+             The checksum over the names and sha256 of all 1,000 files is the same for the source, Portty's copy and scp's copy, both ways.
+             diff -r: equal. The mark for downloads is on the files that came down. No part file.
+
+B  exFAT disk image mounted in the guest, the server (its own sshd) writes to it as sshcheck.
+  new        A new file: done. A folder with a folder in it: done, 2 files. Keep Both: "two 2.txt" new, "two.txt" old. (All failed on 2.9.11.)
+  rename     "one.txt" to "renamed.txt", a folder to "dir-b", a move of the file to another folder of the disk: done, contents whole.
+  modes      After those, in the same tab, a 0644 file to a folder on the server's own disk: -rw-r--r--. (0600 on 2.9.11.)
+  cut        21 MB, link slowed, all packets dropped at 12.7 MB: part named in the row, no file of the name. Reconnect: part gone.
+             Retry Failed: done, cmp equal.
+  cut 2      One second per round trip, all packets dropped the moment the name was on the disk: the name was there with 0 bytes, the part whole
+             (20,971,520 bytes). Reconnect: part gone, the empty file stays. Retry Failed asks: "There now: 0 bytes", Replace: done, cmp equal.
+
+C  A folder with 15 files into one that has 12 of their names, 80 ms per round trip so that several files are under way at once.
+   Four rounds up and four down. One question at a time, the row says "Waiting for your answer" meanwhile.
+  one by one             12 questions, answered in turn with Replace, Skip and Keep Both. Contents of all files read afterwards: each as answered.
+  Apply to all           Skip, Keep Both, then Replace with Apply to all: 3 questions, the other 9 replaced. Replace, then Skip with Apply to all: 2
+                         questions, the other 10 as before. The answers given before kept their own result.
+  Cancel at the third    "Cancelled after 1 file". What was replaced stays, everything else as before, no later question.
+  The three files without a question were copied in each round but the cancelled ones. No part file after any round, on either side.
+
+D  An SSH tab of a saved connection, shared, open in Safari in the guest.
+  unchanged  All packets dropped, lost after 22 s, Reconnect pressed in Safari: new shell in the same tab, the share goes on, Safari stays connected.
+  port       The connection's port edited in the sheet, packets dropped, lost after 31 s, Reconnect pressed in Safari: Safari says "... stopped
+             sharing this session.", its last line is "Connecting to ...", no shell of the other server. The tab goes on in the app with a shell on the
+             other server (its log has the sign-in). Share popover: "Sharing stopped because this tab now connects to another server." The
+             old link no longer opens. The service: shared false, shareStopped.
+  user       The same with the user edited, to one that can't sign in: the share ended while ssh was still connecting, no sign-in needed.
+  update     See vm-folders.log, update-ask.
+
+E  Reload while a transfer runs. A signed build offers no reload to the user (the web view's menu and inspector are off) but WebKit does one by
+   itself: when the page's process ends, it loads the page again. So that process was ended (kill -9, in the guest) during a 1 GB transfer, once up
+   and once down, with an SSH tab open too. Portty stayed the same process. After the new page: the SFTP tab is gone, its ssh too, no part file on
+   either side, the SSH tab and its shell went on. A new SFTP tab opened as usual.
+   The button Reload on the error screen itself was not seen: no honest way to a render error was found in a signed build. It calls the page's
+   reload, which ends in the same place.
+
+F  Three SSH tabs, Portty's window program ended, its service stopped (kill -STOP), Portty opened: "Unable to connect to session daemon" after 91 s,
+   without tabs. An SFTP tab opened then: it signs in and shows both folders, the notice stands above the panes and covers nothing. Retry
+   Connection with the service still stopped: the notice comes back. Service continued: after 3 s the notice is gone, the three tabs are back beside
+   the SFTP tab, which stayed in front, and their shells are live.

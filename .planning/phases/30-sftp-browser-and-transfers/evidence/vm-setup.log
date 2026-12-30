@@ -30,3 +30,8 @@ guest: on 17:35:28, off 17:42:53 (this Mac's clock); tart list has no running li
 
 2.9.11 and 2.9.12: both from 62ee737d, built, signed and verified like the ones before, THIRD_PARTY_NOTICES.txt in both. CDHash 0845a999 and
 34ab89f7. 2.9.11 is installed in the guest, opened once from a terminal with open -a. 30-09 goes on with these two.
+
+2.9.13 and 2.9.14: both from 830456ea, after the fixes that followed 30-08; built, signed and verified the same way, notices in both. CDHash
+cb0b6166 and d4f92b6e. 2.1.0: from its tag v2.1.0, the last release, same signing, for terminal-drop only. 30-09 used these.
+2.9.15 and 2.9.16: the same commit plus the fix of the update question (app_update.go), committed right after they were seen to work. CDHash of 2.9.15
+c65cb13c.
