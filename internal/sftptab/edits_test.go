@@ -422,3 +422,49 @@ func TestEdit_NoPlace(t *testing.T) {
 		return nil
 	}))
 }
+
+// What a save can't keep of the file stops it, and says why.
+func TestEdit_KeepsOrStops(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "run.sh")
+	write(t, file, "one\n")
+	tab, srv, f := opener(t, dir)
+	id := openText(t, tab, f, "run.sh").Edit.ID
+	stops := func(why string) {
+		t.Helper()
+		was := snap(t, file)
+		if e := save(t, tab.tabs, id, "mine\n"); e.State != EditFailed || e.Reason != why {
+			t.Errorf("want %q: %+v", why, e)
+		}
+		if snap(t, file) != was || len(parts(t, dir)) != 0 {
+			t.Errorf("%s: %s, before %s", why, snap(t, file), was)
+		}
+	}
+	must(t, os.Chmod(file, 0o444))
+	stops("you don't have permission")
+	must(t, os.Chmod(file, 0o755|fs.ModeSetgid))
+	must(t, os.Chmod(dir, 0o500))
+	stops("you can't add files to its folder")
+	must(t, os.Chmod(dir, 0o700))
+	if e := save(t, tab.tabs, id, "mine\n"); e.State != EditOpen || content(t, file) != "mine\n" {
+		t.Errorf("%+v", e)
+	}
+	if info, err := os.Stat(file); err != nil || info.Mode() != 0o755|fs.ModeSetgid {
+		t.Errorf("%v, %v", info.Mode(), err)
+	}
+
+	// Changed in the very second, after the first look.
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	must(t, os.Chtimes(file, at, at))
+	theirs := ""
+	srv.onRequest(reqWrite, pass, func() { // the first byte of the part
+		must(t, os.WriteFile(file, []byte("your\n"), 0))
+		must(t, os.Chmod(file, 0o755|fs.ModeSetgid))
+		must(t, os.Chtimes(file, at, at))
+		theirs = snap(t, file)
+	})
+	if e := save(t, tab.tabs, id, "again\n"); e.State != EditFailed || e.Reason != "it changed on the server" || theirs == "" || snap(t, file) != theirs {
+		t.Errorf("%+v, %s", e, snap(t, file))
+	}
+}

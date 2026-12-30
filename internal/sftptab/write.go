@@ -1,6 +1,7 @@
 package sftptab
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -28,12 +29,62 @@ type leftError struct {
 
 func (e leftError) Unwrap() error { return e.error }
 
+// cutError says that a file of the server was opened to write into it, so it may be cut short.
+type cutError struct{ error }
+
+func (e cutError) Unwrap() error { return e.error }
+
 var (
 	errMoved = errors.New("it changed while it was copied")
 	errShort = errors.New("the copy isn't complete")
 	errFull  = errors.New("the disk is full")
 	errTaken = errors.New("something else has the name by now")
+
+	// Why an edit can't be put on the server as it should.
+	errOwner  = errors.New("the file belongs to another user or group, and a new file would belong to you")
+	errFolder = errors.New("you can't add files to its folder")
+	errBits   = errors.New("the server can't keep its special permissions")
 )
+
+// edited is what an edit asks of writeFile beyond a transfer: nothing of the file changes but its
+// content, or nothing at all.
+type edited struct {
+	known string      // the hash of the content that may be replaced
+	into  bool        // the user agreed to write into the file itself, which a cut leaves short
+	mode  fs.FileMode // of a file that is gone and made again; one that is there keeps its own
+}
+
+// still reports with errChanged that name in at hasn't the known content any more.
+func (e edited) still(ctx context.Context, at place, name string) error {
+	data, _, err := readAll(ctx, at, name, maxOpen)
+	if errors.Is(err, errMoved) || gone(err) || err == nil && hashOf(data) != e.known {
+		return errChanged
+	}
+	return err
+}
+
+// readAll is a file of at in memory, and what it was when it was opened. errMoved: it is no file, or
+// has more than limit or than at says.
+func readAll(ctx context.Context, at place, name string, limit int64) ([]byte, seen, error) {
+	file, info, err := at.open(name)
+	if errors.Is(err, errIsLink) || errors.Is(err, errNotAFile) {
+		err = errMoved
+	}
+	if err != nil {
+		return nil, seen{}, err
+	}
+	defer file.Close()
+	was := lookAt(info)
+	if was.size > limit {
+		return nil, was, errMoved
+	}
+	var all bytes.Buffer
+	c := &counted{ctx: ctx, w: &all, size: was.size}
+	if _, err = file.WriteTo(c); c.err != nil {
+		return nil, was, c.err
+	}
+	return all.Bytes(), was, said(err)
+}
 
 // beforeCommit is called between the last check of the copy and finish, in tests.
 var beforeCommit func()
@@ -51,6 +102,18 @@ var beforeCommit func()
 //
 // A leftError names a part file that may still be there.
 func writeFile(ctx context.Context, src source, dst place, name string, was *seen, gap string, progress func(n int64)) error {
+	return writeOne(ctx, src, dst, name, was, gap, nil, progress)
+}
+
+// writeEdit is writeFile for an edit. What it can't keep of the old file stops it, before that is
+// touched: errOwner, errFolder, errBits, errNoMode or errNoSwap. Other content than the known one gives
+// errChanged, whatever its size and time. A cutError says that the file itself was written into.
+func writeEdit(ctx context.Context, src source, dst serverPlace, name string, was *seen, edit edited, progress func(n int64)) error {
+	return writeOne(ctx, src, dst, name, was, "", &edit, progress)
+}
+
+// writeOne is both; edit is nil for a transfer.
+func writeOne(ctx context.Context, src source, dst place, name string, was *seen, gap string, edit *edited, progress func(n int64)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -62,9 +125,15 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 		return err
 	}
 	at, as, mode, exact := dst, name, permissions(info), false
+	if edit != nil {
+		mode, exact = edit.mode, true
+	}
 	if was != nil {
 		if !was.replaceable() {
 			return errChanged
+		}
+		if edit != nil && edit.into {
+			return writeInto(ctx, src, info, dst, name, *was, *edit, progress)
 		}
 		if at, as = dst.follow(name, *was); gap == "" && !at.swaps() {
 			return errNoSwap
@@ -72,17 +141,33 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 		if was.kind == "file" || was.file != "" { // else a link itself is replaced
 			mode, exact = was.mode.Perm(), true
 		}
+		if edit != nil { // whatever ran with setuid may still do so: it is the same file
+			if mode = was.mode; was.bare {
+				return errNoMode
+			}
+		}
 	}
 
-	part, w, err := newPart(at, as, gap, mode, exact)
+	part, w, err := newPart(at, as, gap, mode.Perm(), exact)
 	if w == nil {
 		if mayBe(err) {
 			return leftError{error: err, part: part}
 		}
-		return full(at, err)
+		err = full(at, err)
+		var words serverSaid
+		if edit != nil && (errors.Is(err, fs.ErrPermission) || errors.As(err, &words)) {
+			return errFolder
+		}
+		return err
+	}
+	if err == nil && edit != nil && was != nil {
+		err = w.(serverFile).own(*was)
 	}
 	if err == nil {
 		err = fill(ctx, w, src, info, progress)
+	}
+	if err == nil && edit != nil && mode != mode.Perm() {
+		err = w.(serverFile).special(mode, info.Size())
 	}
 	if err == nil && was != nil {
 		err = w.Sync()
@@ -90,8 +175,16 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 	if cerr := w.Close(); err == nil {
 		err = cerr // a full disk can show up only here
 	}
+	var now seen
 	if err == nil {
-		err = arrived(at, part, info.Size())
+		now, err = arrived(at, part, info.Size())
+	}
+	switch {
+	case err != nil || edit == nil:
+	case was != nil && (now.owner != was.owner || now.group != was.group):
+		err = errOwner
+	case now.mode != mode:
+		err = errBits
 	}
 	err = full(at, err)
 	if err == nil && beforeCommit != nil {
@@ -99,6 +192,9 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 	}
 	if err == nil {
 		err = ctx.Err()
+	}
+	if err == nil && edit != nil && was != nil {
+		err = edit.still(ctx, at, as) // a server's times are whole seconds, so finish alone can miss a change
 	}
 	if err == nil {
 		err = finish(dst, part, name, was, gap != "")
@@ -111,6 +207,55 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 		return leftError{error: err, part: part}
 	}
 	return err
+}
+
+// inOrder is a file of the server that is written front to back. The library's own way sends many
+// pieces at once.
+type inOrder struct{ partFile }
+
+func (f inOrder) ReadFromWithConcurrency(r io.Reader, _ int) (int64, error) {
+	return io.Copy(struct{ io.Writer }{f.partFile}, r)
+}
+
+// writeInto writes an edit into the file itself, front to back: a cut leaves the beginning of it.
+func writeInto(ctx context.Context, src source, info fs.FileInfo, dst place, name string, was seen, edit edited, progress func(n int64)) error {
+	if was.mode&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
+		return errBits // the system takes them away, and may not give them back
+	}
+	if beforeCommit != nil {
+		beforeCommit()
+	}
+	at, as := dst.follow(name, was)
+	err := edit.still(ctx, at, as)
+	if err == nil {
+		err = unchanged(dst, name, was)
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	w, err := at.(serverPlace).into(as)
+	if err != nil && !mayBe(err) {
+		return full(at, err)
+	}
+	if err == nil {
+		if err = fill(ctx, inOrder{w}, src, info, progress); err == nil {
+			err = w.Sync()
+		}
+		if cerr := w.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			_, err = arrived(at, as, info.Size())
+		}
+		err = full(at, err)
+	}
+	if err != nil {
+		return cutError{err}
+	}
+	return nil
 }
 
 // newPart makes the part file for name, called first unless that is "" or taken.
@@ -214,11 +359,20 @@ func (c *counted) add(n int) {
 	}
 }
 
-// arrived checks the part's size as the folder has it.
-func arrived(at place, part string, size int64) error {
+// arrived checks the part's size as the folder has it, and gives the rest of what that says.
+func arrived(at place, part string, size int64) (seen, error) {
 	now, err := at.lstat(part)
 	if err == nil && (now.kind != "file" || now.size != size) {
 		err = errShort
+	}
+	return now, err
+}
+
+// unchanged looks whether name is still what it was, as far as the folder tells.
+func unchanged(dst place, name string, was seen) error {
+	now, err := dst.lstat(name)
+	if gone(err) || err == nil && now != was {
+		return errChanged
 	}
 	return err
 }
@@ -242,11 +396,8 @@ func finish(dst place, part, name string, was *seen, gap bool) error {
 	if was == nil {
 		return dst.commitNew(part, name)
 	}
-	now, err := dst.lstat(name)
-	switch {
-	case gone(err), err == nil && now != *was:
-		return errChanged
-	case err != nil:
+	err := unchanged(dst, name, *was)
+	if err != nil {
 		return err
 	}
 	at, as := dst.follow(name, *was)

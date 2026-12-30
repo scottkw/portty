@@ -1675,3 +1675,725 @@ func TestWrite_BrokenAnswers(t *testing.T) {
 		t.Error("the test's text isn't always the same")
 	}
 }
+
+// What a transfer asks of a server, request by request: what an edit needs beyond it (31-03) costs a
+// transfer nothing.
+func TestWrite_Requests(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), "short", 0o644)
+	put(t, w.at("old"), "old", 0o644)
+	var sent []byte
+	for i, c := range []struct {
+		name string
+		was  *seen
+		want []byte
+	}{
+		{"new", nil, []byte{reqOpen, reqFstat, 10, reqWrite, reqClose, reqLstat, reqLstat, reqRename}}, // 10: the permissions
+		{"old", w.look(t, "old"), []byte{reqOpen, 10, reqWrite, reqExtend, reqClose, reqLstat, reqLstat, reqExtend}},
+	} {
+		w.srv.hook(func(kind byte) verdict { sent = append(sent, kind); return pass })
+		must(t, w.copy(t, c.name, c.was, ""))
+		w.srv.hook(nil)
+		if !bytes.Equal(sent, c.want) {
+			t.Errorf("%d: sent %v, want %v", i, sent, c.want)
+		}
+		sent = nil
+	}
+}
+
+// Phase 31 (FILE-05, FILE-06): what an edit asks of the write routine beyond a transfer.
+
+// edit puts the file "file" on the server as an edit of name, whose content was known.
+func (w *way) edit(t *testing.T, name, known string, was *seen, into bool) error {
+	t.Helper()
+	return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), name, was, edited{known: hashOf([]byte(known)), into: into}, nil)
+}
+
+// owned is a server with files of other users in one folder, all in memory. It does to modes what
+// systems do: a new owner or content takes setuid and setgid away.
+type owned struct {
+	mu    sync.Mutex
+	files map[string]*ownedFile
+	uid   uint32 // who is signed in, and gets new files
+	gid   uint32
+	// refuse is asked before each change: Open, Setstat with uid or mode, Write, PosixRename, Remove.
+	refuse func(what, path string) error
+	lies   bool   // it says yes to a new owner, and does nothing
+	drops  uint32 // permission bits that it takes away without a word
+	log    []string
+}
+
+type ownedFile struct {
+	data     []byte
+	mode     uint32
+	uid, gid uint32
+	at       time.Time
+}
+
+type ownedInfo struct {
+	sized
+	f ownedFile
+}
+
+func (i ownedInfo) Mode() fs.FileMode {
+	return (&sftp.FileStat{Mode: 0o100000 | i.f.mode}).FileMode()
+}
+func (i ownedInfo) ModTime() time.Time { return i.f.at }
+func (i ownedInfo) Uid() uint32        { return i.f.uid }
+func (i ownedInfo) Gid() uint32        { return i.f.gid }
+
+type ownedList []fs.FileInfo
+
+func (l ownedList) ListAt(to []fs.FileInfo, from int64) (int, error) {
+	if from >= int64(len(l)) {
+		return 0, io.EOF
+	}
+	return copy(to, l[from:]), nil
+}
+
+// ask notes a change, and says whether it is refused. o.mu is held.
+func (o *owned) ask(what, path string) error {
+	o.log = append(o.log, what)
+	if o.refuse == nil {
+		return nil
+	}
+	return o.refuse(what, path)
+}
+
+func (o *owned) Fileread(r *sftp.Request) (io.ReaderAt, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	f := o.files[r.Filepath]
+	if f == nil {
+		return nil, fs.ErrNotExist
+	}
+	return bytes.NewReader(bytes.Clone(f.data)), nil
+}
+
+func (o *owned) Filewrite(r *sftp.Request) (io.WriterAt, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	how, f := r.Pflags(), o.files[r.Filepath]
+	switch {
+	case f == nil && !how.Creat:
+		return nil, fs.ErrNotExist
+	case f != nil && how.Excl:
+		return nil, errors.New("Failure")
+	case f != nil && (f.uid != o.uid || f.mode&0o200 == 0):
+		return nil, sftp.ErrSSHFxPermissionDenied
+	}
+	if err := o.ask("open", r.Filepath); err != nil {
+		return nil, err
+	}
+	if f == nil {
+		f = &ownedFile{mode: 0o644, uid: o.uid, gid: o.gid, at: time.Unix(1e9, 0)}
+		o.files[r.Filepath] = f
+	}
+	if how.Trunc {
+		f.data = nil
+	}
+	return ownedWriter{o, r.Filepath, f}, nil
+}
+
+type ownedWriter struct {
+	*owned
+	path string
+	f    *ownedFile
+}
+
+func (w ownedWriter) WriteAt(p []byte, off int64) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err := w.ask("write", w.path); err != nil {
+		return 0, err
+	}
+	w.f.data = append(w.f.data, make([]byte, max(0, int(off)+len(p)-len(w.f.data)))...)
+	w.f.mode &= 0o1777
+	return copy(w.f.data[off:], p), nil
+}
+
+func (o *owned) Filelist(r *sftp.Request) (sftp.ListerAt, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	f := o.files[r.Filepath]
+	if f == nil {
+		return nil, fs.ErrNotExist
+	}
+	return ownedList{ownedInfo{sized{int64(len(f.data))}, *f}}, nil
+}
+
+func (o *owned) Filecmd(r *sftp.Request) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	f := o.files[r.Filepath]
+	if f == nil {
+		return fs.ErrNotExist
+	}
+	switch {
+	case r.Method == "Remove":
+		if err := o.ask("remove", r.Filepath); err != nil {
+			return err
+		}
+		delete(o.files, r.Filepath)
+	case r.Method == "Setstat" && r.AttrFlags().UidGid:
+		if err := o.ask("own", r.Filepath); err != nil || o.lies {
+			return err
+		}
+		f.uid, f.gid, f.mode = r.Attributes().UID, r.Attributes().GID, f.mode&0o1777
+	case r.Method == "Setstat" && r.AttrFlags().Permissions:
+		if err := o.ask("mode", r.Filepath); err != nil {
+			return err
+		}
+		f.mode = r.Attributes().Mode & 0o7777 &^ o.drops
+	default:
+		return errors.ErrUnsupported
+	}
+	return nil
+}
+
+func (o *owned) PosixRename(r *sftp.Request) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if err := o.ask("swap", r.Filepath); err != nil {
+		return err
+	}
+	o.files[r.Target] = o.files[r.Filepath]
+	delete(o.files, r.Filepath)
+	return nil
+}
+
+// edit writes long over /name, a file of 40:50 when nothing else is said, and gives what is there then.
+func (o *owned) edit(t *testing.T, old ownedFile) (now ownedFile, err error) {
+	t.Helper()
+	old.data, old.at = []byte("old"), time.Unix(1e9, 0)
+	o.uid, o.gid, o.files = 40, 50, map[string]*ownedFile{"/name": &old}
+	from := filepath.Join(t.TempDir(), "file")
+	put(t, from, long, 0o600)
+	src, err := os.Open(from)
+	must(t, err)
+	defer src.Close()
+	dst := serverPlace{remote: served(t, o), dir: "/"}
+	was, err := dst.lstat("name")
+	must(t, err)
+	err = writeEdit(t.Context(), src, dst, "name", &was, edited{known: hashOf([]byte("old"))}, nil)
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if len(o.files) != 1 {
+		t.Errorf("%d files are there", len(o.files))
+	}
+	return *o.files["/name"], err
+}
+
+// untouched says what of the old file isn't as before.
+func untouched(t *testing.T, now, old ownedFile) {
+	t.Helper()
+	if string(now.data) != "old" || now.mode != old.mode || now.uid != old.uid || now.gid != old.gid {
+		t.Errorf("the old file has %.20q, %o, %d:%d; before %o, %d:%d", now.data, now.mode, now.uid, now.gid, old.mode, old.uid, old.gid)
+	}
+}
+
+func TestWriteEdit_Bits(t *testing.T) {
+	t.Parallel()
+	modes := map[uint32]fs.FileMode{
+		0o4755: 0o755 | fs.ModeSetuid, 0o2755: 0o755 | fs.ModeSetgid, 0o1644: 0o644 | fs.ModeSticky, 0o6750: 0o750 | fs.ModeSetuid | fs.ModeSetgid,
+		0o640: 0o640, 0o600: 0o600,
+	}
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), long, 0o644)
+	for n, mode := range modes {
+		name := fmt.Sprintf("%o", n)
+		if put(t, w.at(name), "old", 0o644); os.Chmod(w.at(name), mode) != nil {
+			t.Logf("this Mac doesn't allow %s; the invented server has it", name)
+			continue
+		}
+		before := 0
+		w.srv.hook(func(byte) verdict {
+			for _, part := range parts(t, w.to) {
+				before++
+				if info, err := os.Lstat(w.at(part)); err == nil && info.Mode() != info.Mode().Perm() && info.Size() < int64(len(long)) {
+					t.Errorf("%s: %v with %d bytes", name, info.Mode(), info.Size())
+				}
+			}
+			return pass
+		})
+		if err := w.edit(t, name, "old", w.look(t, name), false); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		w.srv.hook(nil)
+		if w.has(t, name, long, mode); before == 0 {
+			t.Error("no part file was seen")
+		}
+		must(t, w.copy(t, name, w.look(t, name), "")) // a transfer brings something else
+		w.has(t, name, long, mode.Perm())
+	}
+	for n := range modes {
+		for _, old := range []ownedFile{{mode: n, uid: 40, gid: 50}, {mode: n, uid: 1, gid: 2}} {
+			now, err := new(owned).edit(t, old)
+			if err != nil || string(now.data) != long || now.mode != n || now.uid != old.uid || now.gid != old.gid {
+				t.Errorf("%o: %v; %d bytes, %o, %d:%d", n, err, len(now.data), now.mode, now.uid, now.gid)
+			}
+		}
+	}
+}
+
+// A file that is gone gets the mode it had, whatever the server withholds from new ones.
+func TestWriteEdit_NewFile(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true, "-u", "077")
+	put(t, filepath.Join(w.from, "file"), long, 0o600)
+	again := func() error {
+		return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), "name", nil, edited{mode: 0o664 | fs.ModeSetuid}, nil)
+	}
+	must(t, again())
+	w.has(t, "name", long, 0o664|fs.ModeSetuid)
+	if err := again(); !errors.Is(err, errExists) {
+		t.Error(err)
+	}
+	w.has(t, "name", long, 0o664|fs.ModeSetuid)
+}
+
+func TestWriteEdit_BitsRefused(t *testing.T) {
+	t.Parallel()
+	old := ownedFile{mode: 0o2755, uid: 40, gid: 50}
+	for name, o := range map[string]*owned{
+		"without a word":  {drops: 0o2000},
+		"an ordinary bit": {drops: 0o001},
+		"with an error":   {},
+	} {
+		if o.drops == 0 {
+			o.refuse = func(what, _ string) error { // the first gives the rwx bits
+				if what == "mode" && slices.Contains(o.log, "write") {
+					return sftp.ErrSSHFxPermissionDenied
+				}
+				return nil
+			}
+		}
+		now, err := o.edit(t, old)
+		if !errors.Is(err, errBits) || slices.Contains(o.log, "swap") {
+			t.Errorf("%s: %v, %v", name, err, o.log)
+		}
+		untouched(t, now, old)
+	}
+
+	// A server that sends no permissions: nobody can say what would change.
+	info := moded{mode: 0}
+	was := lookAt(info)
+	if !was.bare || lookAt(moded{mode: 0o100644}).bare {
+		t.Errorf("%+v", was)
+	}
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), long, 0o644)
+	put(t, w.at("name"), "old", 0o644)
+	was = *w.look(t, "name")
+	was.bare = true
+	if err := w.edit(t, "name", "old", &was, false); !errors.Is(err, errNoMode) {
+		t.Error(err)
+	}
+	w.has(t, "name", "old", 0o644)
+}
+
+func TestWriteEdit_Owner(t *testing.T) {
+	t.Parallel()
+	for name, old := range map[string]ownedFile{
+		"another owner": {mode: 0o640, uid: 7, gid: 50}, "another group": {mode: 0o664, uid: 40, gid: 8}, "both": {mode: 0o600, uid: 7, gid: 8},
+	} {
+		first := ""
+		o := &owned{}
+		o.refuse = func(what, path string) error {
+			if what == "write" && first == "" {
+				f := o.files[path]
+				first = fmt.Sprintf("%o %d:%d, %d bytes", f.mode, f.uid, f.gid, len(f.data))
+			}
+			return nil
+		}
+		now, err := o.edit(t, old)
+		if err != nil || string(now.data) != long || now.mode != old.mode || now.uid != old.uid || now.gid != old.gid {
+			t.Errorf("%s: %v; %d bytes, %o, %d:%d", name, err, len(now.data), now.mode, now.uid, now.gid)
+		}
+		if want := fmt.Sprintf("%o %d:%d, 0 bytes", old.mode, old.uid, old.gid); first != want {
+			t.Errorf("%s: before the first byte %s, want %s", name, first, want)
+		}
+		for how, o := range map[string]*owned{
+			"refused": {refuse: func(what, _ string) error {
+				if what == "own" {
+					return sftp.ErrSSHFxPermissionDenied
+				}
+				return nil
+			}},
+			"in the server's words": {refuse: func(what, _ string) error {
+				if what == "own" {
+					return errors.New("Failure")
+				}
+				return nil
+			}},
+			"only said": {lies: true},
+		} {
+			now, err := o.edit(t, old)
+			if !errors.Is(err, errOwner) || slices.Contains(o.log, "write") {
+				t.Errorf("%s, %s: %v, %v", name, how, err, o.log)
+			}
+			untouched(t, now, old)
+		}
+	}
+	if now, err := new(owned).edit(t, ownedFile{mode: 0o644, uid: 40, gid: 50}); err != nil || now.uid != 40 {
+		t.Errorf("the user's own: %v", err)
+	}
+
+	// The real server, and a group that the user is in.
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), long, 0o644)
+	put(t, w.at("name"), "old", 0o644)
+	group := func() uint32 {
+		info, err := os.Lstat(w.at("name"))
+		must(t, err)
+		return info.Sys().(*syscall.Stat_t).Gid
+	}
+	usual := group()
+	groups, err := os.Getgroups()
+	must(t, err)
+	at := slices.IndexFunc(groups, func(g int) bool { return uint32(g) != usual })
+	if at < 0 {
+		t.Log("this user is in one group only")
+		return
+	}
+	must(t, os.Chown(w.at("name"), -1, groups[at]))
+	must(t, os.Chmod(w.at("name"), 0o664|fs.ModeSetgid))
+	must(t, w.edit(t, "name", "old", w.look(t, "name"), false))
+	w.has(t, "name", long, 0o664|fs.ModeSetgid)
+	if got := group(); got != uint32(groups[at]) {
+		t.Errorf("group %d, want %d, usual %d", got, groups[at], usual)
+	}
+}
+
+func TestWriteEdit_Folder(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), long, 0o644)
+	put(t, w.at("name"), "old", 0o644)
+	old := snap(t, w.at("name"))
+	must(t, os.Chmod(w.to, 0o500))
+	err := w.edit(t, "name", "old", w.look(t, "name"), false)
+	must(t, os.Chmod(w.to, 0o700))
+	if !errors.Is(err, errFolder) || snap(t, w.at("name")) != old {
+		t.Error(err)
+	}
+	w.clean(t)
+
+	for _, words := range []error{sftp.ErrSSHFxPermissionDenied, errors.New("Failure")} {
+		o := &owned{refuse: func(what, _ string) error {
+			if what == "open" {
+				return words
+			}
+			return nil
+		}}
+		mine := ownedFile{mode: 0o644, uid: 40, gid: 50}
+		now, err := o.edit(t, mine)
+		if !errors.Is(err, errFolder) {
+			t.Errorf("%v: %v", words, err)
+		}
+		untouched(t, now, mine)
+	}
+
+	w = crossing(t, true, "-P", "posix-rename")
+	put(t, filepath.Join(w.from, "file"), long, 0o644)
+	put(t, w.at("name"), "old", 0o644)
+	was := w.look(t, "name")
+	w.srv.hook(func(kind byte) verdict { t.Errorf("request %d", kind); return pass })
+	if err := w.edit(t, "name", "old", was, false); !errors.Is(err, errNoSwap) {
+		t.Error(err)
+	}
+	w.srv.hook(nil)
+	w.has(t, "name", "old", 0o644)
+}
+
+func TestWriteEdit_SameSecond(t *testing.T) {
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, into := range []bool{false, true} {
+		w := crossing(t, true)
+		put(t, filepath.Join(w.from, "file"), long, 0o644)
+		must(t, os.Mkdir(w.at("sub"), 0o755))
+		put(t, w.at("sub/name"), "old", 0o644)
+		must(t, os.Symlink("sub/name", w.at("link")))
+		must(t, os.Chtimes(w.at("sub/name"), at, at))
+		was, theirs := w.look(t, "link"), ""
+		before(t, func() {
+			put(t, w.at("sub/name"), "new", 0o644)
+			must(t, os.Chtimes(w.at("sub/name"), at, at))
+			theirs = snap(t, w.at("sub/name"))
+			if now := w.look(t, "link"); *now != *was {
+				t.Errorf("it shows without the content: %+v, %+v", now, was)
+			}
+		})
+		if err := w.edit(t, "link", "old", was, into); !errors.Is(err, errChanged) {
+			t.Errorf("into %v: %v", into, err)
+		}
+		if now := snap(t, w.at("sub/name")); theirs == "" || now != theirs {
+			t.Errorf("into %v: %s, theirs was %s", into, now, theirs)
+		}
+		if left := parts(t, w.to); left != nil {
+			t.Errorf("left %q", left)
+		}
+		// And what shows without the content.
+		before(t, func() { must(t, os.Remove(w.at("link"))); must(t, os.Symlink("nowhere", w.at("link"))) })
+		if err := w.edit(t, "link", "new", w.look(t, "link"), into); !errors.Is(err, errChanged) || snap(t, w.at("sub/name")) != theirs {
+			t.Errorf("into %v, the link was turned: %v", into, err)
+		}
+	}
+}
+
+func TestWriteEdit_MayWrite(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true)
+	at := w.dst.(serverPlace)
+	all := func(name string) string { // with the time of the last change of anything
+		info, err := os.Lstat(w.at(name))
+		must(t, err)
+		return fmt.Sprint(snap(t, w.at(name)), info.Sys().(*syscall.Stat_t).Ctimespec)
+	}
+	for name, c := range map[string]struct {
+		mode fs.FileMode
+		want error
+	}{"mine": {0o644, nil}, "read only": {0o444, fs.ErrPermission}} {
+		put(t, w.at(name), "text", c.mode)
+		old := all(name)
+		if err := at.mayWrite(name); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if now := all(name); now != old {
+			t.Errorf("%s: %s, before %s", name, now, old)
+		}
+	}
+	if err := at.mayWrite("gone"); !gone(err) || snap(t, w.at("gone")) != "nothing" {
+		t.Errorf("gone: %v", err)
+	}
+	if err := at.mayWrite("../mine"); !errors.Is(err, errName) {
+		t.Error(err)
+	}
+	o := &owned{uid: 40, files: map[string]*ownedFile{"/theirs": {data: []byte("x"), mode: 0o644, uid: 7}}}
+	if err := (serverPlace{remote: served(t, o), dir: "/"}).mayWrite("theirs"); !errors.Is(err, fs.ErrPermission) || len(o.log) != 0 {
+		t.Errorf("another user's: %v, %v", err, o.log)
+	}
+}
+
+func TestWriteEdit_Into(t *testing.T) {
+	t.Parallel()
+	const attr, flush = "org.example.note", reqExtend
+	for name, c := range map[string]struct {
+		args []string
+		last []byte // the requests after the last byte
+	}{
+		"with a flush": {nil, []byte{flush, reqClose, reqLstat}},
+		"without":      {[]string{"-P", "fsync"}, []byte{reqClose, reqLstat}},
+		"no swap":      {[]string{"-P", "posix-rename"}, []byte{flush, reqClose, reqLstat}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := crossing(t, true, c.args...)
+			put(t, filepath.Join(w.from, "file"), long, 0o600)
+			put(t, w.at("name"), "old", 0o640|fs.ModeSticky)
+			must(t, unix.Setxattr(w.at("name"), attr, []byte("theirs"), 0))
+			must(t, os.Symlink("name", w.at("link")))
+			inode := func() uint64 {
+				info, err := os.Lstat(w.at("name"))
+				must(t, err)
+				return info.Sys().(*syscall.Stat_t).Ino
+			}
+			old, was := inode(), w.look(t, "link")
+			must(t, os.Chmod(w.to, 0o500)) // as in a folder of somebody else
+			var sent []byte
+			w.srv.hook(func(kind byte) verdict {
+				if sent = append(sent, kind); len(parts(t, w.to)) > 0 {
+					t.Error("a part file was made")
+				}
+				return pass
+			})
+			err := w.edit(t, "link", "old", was, true)
+			w.srv.hook(nil)
+			must(t, os.Chmod(w.to, 0o700))
+			must(t, err)
+			w.has(t, "name", long, 0o640|fs.ModeSticky)
+			b := make([]byte, 20)
+			if n, err := unix.Getxattr(w.at("name"), attr, b); err != nil || string(b[:n]) != "theirs" || inode() != old {
+				t.Errorf("another file: %q, %v, %d and %d", b, err, inode(), old)
+			}
+			if to, err := os.Readlink(w.at("link")); err != nil || to != "name" {
+				t.Errorf("the link: %q, %v", to, err)
+			}
+			if at := bytes.LastIndexByte(sent, reqWrite); !bytes.Equal(sent[at+1:], c.last) {
+				t.Errorf("after the last byte %v, want %v", sent[at+1:], c.last)
+			}
+		})
+	}
+	for _, special := range []fs.FileMode{fs.ModeSetuid, fs.ModeSetgid} {
+		w := crossing(t, true)
+		put(t, filepath.Join(w.from, "file"), long, 0o600)
+		put(t, w.at("name"), "old", 0o755|special)
+		was := w.look(t, "name")
+		w.srv.hook(func(kind byte) verdict { t.Errorf("request %d", kind); return pass })
+		if err := w.edit(t, "name", "old", was, true); !errors.Is(err, errBits) {
+			t.Error(err)
+		}
+		w.srv.hook(nil)
+		w.has(t, "name", "old", 0o755|special)
+	}
+	// A disk that is full, wherever that shows.
+	for name, nth := range map[string]struct {
+		kind byte
+		n    int
+	}{"write": {reqWrite, 3}, "flush": {flush, 1}, "close": {reqClose, 2}} { // the first close is of the look at the content
+		t.Run("full at the "+name, func(t *testing.T) {
+			w := crossing(t, true)
+			put(t, filepath.Join(w.from, "file"), long, 0o600)
+			put(t, w.at("name"), "old", 0o644)
+			was, n := w.look(t, "name"), 0
+			w.srv.hook(func(kind byte) verdict {
+				if kind != nth.kind {
+					return pass
+				}
+				if n++; n == nth.n {
+					return refuse
+				}
+				return pass
+			})
+			w.srv.nothingFree()
+			err := w.edit(t, "name", "old", was, true)
+			var cut cutError
+			if !errors.Is(err, errFull) || !errors.As(err, &cut) {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+}
+
+// nothingFree makes the server's disk one without a free byte, as far as it says.
+func (s *server) nothingFree() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keep = func(packet []byte) bool {
+		if packet[4] != reqExtend || !bytes.Contains(packet, []byte("statvfs@")) {
+			return false
+		}
+		body := append([]byte{201}, packet[5:9]...)
+		body = append(body, make([]byte, 11*8)...)
+		go func() { _, _ = s.out.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...)) }()
+		return true
+	}
+}
+
+func TestWriteEdit_IntoCut(t *testing.T) {
+	t.Parallel()
+	try := func(t *testing.T, kind byte, n int, v verdict) (w *way, err error) {
+		t.Helper()
+		w = crossing(t, true)
+		put(t, filepath.Join(w.from, "file"), long, 0o600)
+		put(t, w.at("name"), long+"and more", 0o644)
+		was, seen := w.look(t, "name"), 0
+		w.srv.hook(func(k byte) verdict {
+			if k != kind {
+				return pass
+			}
+			if seen++; seen == n {
+				return v
+			}
+			return pass
+		})
+		err = w.edit(t, "name", long+"and more", was, true)
+		w.srv.kill() // what it had been sent is done
+		return w, err
+	}
+	for piece := range (len(long) + pieceSize - 1) / pieceSize {
+		for _, v := range []verdict{sever, lose} {
+			w, err := try(t, reqWrite, piece+1, v)
+			var cut cutError
+			if !errors.Is(err, errLost) || !errors.As(err, &cut) {
+				t.Errorf("piece %d: %v", piece, err)
+			}
+			has := piece * pieceSize
+			if v == lose {
+				has = min(len(long), has+pieceSize)
+			}
+			if got := content(t, w.at("name")); got != long[:has] {
+				t.Errorf("piece %d: %d bytes, want the first %d", piece, len(got), has)
+			}
+		}
+	}
+	// The opening itself: the second, the first is to read.
+	for v, want := range map[verdict]string{sever: long + "and more", lose: ""} {
+		w, err := try(t, reqOpen, 2, v)
+		var cut cutError
+		if !errors.Is(err, errLost) || !errors.As(err, &cut) || content(t, w.at("name")) != want {
+			t.Errorf("%d: %v, %d bytes", v, err, len(content(t, w.at("name"))))
+		}
+	}
+	w, err := try(t, reqOpen, 1, sever)
+	var cut cutError
+	if !errors.Is(err, errLost) || errors.As(err, &cut) || content(t, w.at("name")) != long+"and more" {
+		t.Errorf("before it: %v", err)
+	}
+}
+
+func TestWriteEdit_IntoShorter(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"x", ""} {
+		w := crossing(t, true)
+		put(t, filepath.Join(w.from, "file"), text, 0o600)
+		put(t, w.at("name"), long, 0o644)
+		must(t, w.edit(t, "name", long, w.look(t, "name"), true))
+		w.has(t, "name", text, 0o644)
+	}
+}
+
+func TestWriteEdit_OKForAnAnswer(t *testing.T) {
+	t.Parallel()
+	for name, do := range map[string]func(t *testing.T, w *way, was *seen) error{
+		"may write": func(_ *testing.T, w *way, _ *seen) error { return w.dst.(serverPlace).mayWrite("name") },
+		"read all": func(t *testing.T, w *way, _ *seen) error {
+			got, was, err := readAll(t.Context(), w.dst, "name", 100)
+			if err == nil && (string(got) != "old" || was.size != 3) {
+				t.Errorf("%q, %+v", got, was)
+			}
+			return err
+		},
+		"swap": func(t *testing.T, w *way, was *seen) error { return w.edit(t, "name", "old", was, false) },
+		"into": func(t *testing.T, w *way, was *seen) error { return w.edit(t, "name", "old", was, true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for at := 0; ; at++ {
+				w := crossing(t, true)
+				put(t, filepath.Join(w.from, "file"), long, 0o644)
+				put(t, w.at("name"), "old", 0o755|map[bool]fs.FileMode{true: fs.ModeSetuid}[name == "swap"])
+				old, was := snap(t, w.at("name")), w.look(t, "name")
+				n, opened := -1, 0
+				var hit byte
+				w.srv.hook(func(kind byte) verdict {
+					if kind == reqOpen && hit == 0 {
+						opened++
+					}
+					if !owes([]byte{0, 0, 0, 0, kind}) {
+						return pass
+					}
+					if n++; n != at {
+						return pass
+					}
+					hit = kind
+					return okay
+				})
+				err := do(t, w, was)
+				w.srv.hook(nil)
+				if hit == 0 {
+					if err != nil || at == 0 {
+						t.Errorf("without one, after %d: %v", at, err)
+					}
+					return
+				}
+				if err == nil {
+					t.Errorf("OK for request %d, of kind %d, was fine", at, hit)
+				}
+				if into := name == "into" && (opened > 2 || opened == 2 && hit != reqOpen); !into && snap(t, w.at("name")) != old {
+					t.Errorf("OK for request %d, of kind %d: the file was touched", at, hit)
+				}
+			}
+		})
+	}
+}

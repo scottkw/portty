@@ -1,14 +1,12 @@
 package sftptab
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -421,17 +419,24 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 		return errNotAsBefore
 	}
 	dst, name := serverPlace{remote: server, dir: path.Dir(real)}, path.Base(real)
-	was, err = dst.lstat(name) // before the content, so that writeFile sees what changes from here on
+	was, err = dst.lstat(name) // before the content, so that writeEdit sees what changes from here on
 	if err == nil && was.kind != "file" {
 		err = errNotAsBefore
 	}
 	if err != nil {
 		return err
 	}
-	now, err := t.hashAt(server, real, was.size)
+	if err = dst.mayWrite(name); err != nil {
+		return err
+	}
+	data, _, err := readAll(t.ctx, dst, name, maxOpen)
+	if errors.Is(err, errMoved) { // nothing that large was opened here, or sent
+		return errNotAsBefore
+	}
 	if err != nil {
 		return err
 	}
+	now := hashOf(data)
 	switch {
 	case now == hash: // an earlier try got through after all
 		return t.confirm(e, hash)
@@ -454,7 +459,7 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 	}
 	defer src.Close()
 	defer t.give(dst.dir, name)() // no answer or question from before the save covers it
-	switch err = writeFile(t.ctx, src, dst, name, &was, "", nil); {
+	switch err = writeEdit(t.ctx, src, dst, name, &was, edited{known: now}, nil); {
 	case errors.Is(err, errChanged):
 		return errNotAsBefore
 	case errors.Is(err, context.Canceled):
@@ -477,27 +482,6 @@ func (t *Tab) confirm(e *edit, hash string) error {
 		err = nil
 	}
 	return err
-}
-
-// hashAt is the hash of a whole file of the server that had this size just now.
-func (t *Tab) hashAt(server remote, full string, size int64) (string, error) {
-	if size > maxOpen { // nothing that large was opened here, or sent
-		return "", errNotAsBefore
-	}
-	file, err := server.open(full)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	var all bytes.Buffer
-	c := &counted{ctx: t.ctx, w: &all, size: size}
-	if _, err = file.WriteTo(c); errors.Is(c.err, errMoved) { // it is longer by now
-		return "", errNotAsBefore
-	}
-	if err != nil && err != io.EOF {
-		return "", said(err)
-	}
-	return hashOf(all.Bytes()), nil
 }
 
 // CloseEdit closes the editor of an edit. With keep, what the server hasn't got stays on this

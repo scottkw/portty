@@ -78,6 +78,8 @@ type seen struct {
 	time  int64       // Unix nanoseconds; a server gives whole seconds
 	mode  fs.FileMode // the permission bits, special ones included
 	owner uint32      // on the server; 0 also when it sends none
+	group uint32      // the same
+	bare  bool        // the server doesn't say which permissions it has; mode is the narrow guess
 	link  string      // where a link points to, as it says
 	leads bool        // a link to a file; size and time are that file's, on the server mode and owner too
 	file  string      // on the server: the full path of that file
@@ -113,7 +115,7 @@ func lookAt(info fs.FileInfo) seen {
 	s := seen{kind: kind(info.Mode()), size: info.Size(), time: info.ModTime().UnixNano()}
 	s.mode = permissions(info) | info.Mode()&(fs.ModeSetuid|fs.ModeSetgid|fs.ModeSticky)
 	if stat, ok := info.Sys().(*sftp.FileStat); ok {
-		s.owner = stat.UID
+		s.owner, s.group, s.bare = stat.UID, stat.GID, stat.Mode == 0
 	}
 	return s
 }
@@ -727,6 +729,66 @@ func (p serverPlace) create(name string, mode fs.FileMode, exact bool) (partFile
 		mode &= allowed | allowed&0o444>>2
 	}
 	return file, said(f.Chmod(mode.Perm()))
+}
+
+// own gives a part file the owner and the group of the file it is to replace, unless it has them.
+func (f serverFile) own(was seen) error {
+	has := func() (bool, error) {
+		info, err := f.Stat()
+		if err != nil {
+			return false, err
+		}
+		now := lookAt(info)
+		return now.owner == was.owner && now.group == was.group, nil
+	}
+	ok, err := has()
+	if ok || err != nil {
+		return err
+	}
+	if err = said(f.Chown(int(was.owner), int(was.group))); err == nil {
+		ok, err = has() // before a byte is in it that a wrong group could read
+	}
+	if !ok && !mayBe(err) {
+		err = errOwner
+	}
+	return err
+}
+
+// special gives a part file of this size all twelve bits of mode, once its content is there.
+func (f serverFile) special(mode fs.FileMode, size int64) error {
+	info, err := f.Stat()
+	switch {
+	case err != nil:
+		return err
+	case info.Size() != size:
+		return errShort
+	}
+	if err = said(f.Chmod(mode)); err != nil && !mayBe(err) {
+		err = errBits
+	}
+	return err
+}
+
+// mayWrite asks the server whether the user may write to a file, without changing anything of it
+// (31-RESULTS.md, fact write-check).
+func (p serverPlace) mayWrite(name string) error {
+	if err := check(name); err != nil {
+		return err
+	}
+	f, err := p.client.OpenFile(p.at(name), os.O_WRONLY)
+	if err != nil {
+		return said(err)
+	}
+	return said(f.Close())
+}
+
+// into opens a file that is there for writing, and empties it.
+func (p serverPlace) into(name string) (partFile, error) {
+	if err := check(name); err != nil {
+		return nil, err
+	}
+	f, err := p.client.OpenFile(p.at(name), os.O_WRONLY|os.O_TRUNC)
+	return serverFile{f, p.flushes()}, said(err)
 }
 
 // mayBe reports whether a file may have been made in spite of err.
