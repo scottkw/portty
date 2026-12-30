@@ -743,7 +743,8 @@ func (p serverPlace) commitNew(part, name string) error { return p.bring(p, part
 // bring looks, then uses SFTP's plain rename. OpenSSH does that with a hard link, which
 // fails when the name exists; for a folder or a link it looks and then renames, and the
 // system refuses a folder that isn't empty. Another server may overwrite a file that
-// appears between the two; SFTP has no better request.
+// appears between the two; SFTP has no better request. Where the disk has no hard links, claim
+// goes on.
 func (p serverPlace) bring(from place, item, name string) error {
 	if err := check(item, name); err != nil {
 		return err
@@ -753,16 +754,77 @@ func (p serverPlace) bring(from place, item, name string) error {
 	} else if !gone(err) {
 		return err
 	}
-	err := p.client.Rename(from.(serverPlace).at(item), p.at(name))
+	old := from.(serverPlace)
+	err := p.client.Rename(old.at(item), p.at(name))
 	switch {
 	case err == nil:
 		return nil
 	case !answered(err):
 		return unanswered{said(err)}
-	case p.has(name):
+	}
+	var status *sftp.StatusError
+	switch _, lerr := p.remote.lstat(p.at(name)); {
+	case lerr == nil:
 		return errExists
+	case errors.Is(lerr, errLost):
+		return lerr
+	case gone(lerr) && errors.As(err, &status) && status.FxCode() == sftp.ErrSSHFxFailure && p.swaps():
+		return p.claim(old, item, name, said(err))
 	}
 	return said(err)
+}
+
+// claim is bring for a file on a disk without hard links, such as exFAT on a Mac: there the
+// server refuses the plain rename with no reason, which is why. An empty file that is made only
+// when nothing has the name takes it, and the item takes its place in one step. Right before,
+// Portty looks that the name still has an empty file; what another program puts there in the
+// instant after that goes, as with finish.
+//
+// The item is whole at every instant, under its old name or the new one. A cut before the claim
+// leaves nothing else, one after it the empty file under the new name, and one after the swap
+// was sent either that or all done. Nothing here removes the empty file later: by then it can be
+// somebody's.
+func (p serverPlace) claim(from serverPlace, item, name string, why error) error {
+	switch info, err := p.remote.lstat(from.at(item)); {
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular(): // the server renames it without a link, so it isn't that
+		return why
+	}
+	f, err := p.client.OpenFile(p.at(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL)
+	if err != nil {
+		switch err = said(err); {
+		case mayBe(err):
+			return err
+		case p.has(name):
+			return errExists
+		}
+		return why
+	}
+	mine := func() error {
+		info, err := p.remote.lstat(p.at(name))
+		if err == nil && (!info.Mode().IsRegular() || info.Size() != 0) {
+			err = errExists
+		}
+		return err
+	}
+	if err = said(f.Close()); err == nil {
+		err = mine()
+	}
+	if err == nil {
+		err = p.client.PosixRename(from.at(item), p.at(name))
+		switch {
+		case err == nil:
+			return nil
+		case !answered(err):
+			return unanswered{said(err)}
+		}
+		err = said(err)
+	}
+	if !errors.Is(err, errExists) && mine() == nil {
+		_ = p.remove(name)
+	}
+	return err
 }
 
 // unanswered is the error of a rename that was sent, so it may have been done.

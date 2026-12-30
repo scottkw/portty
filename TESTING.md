@@ -1471,6 +1471,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SFTP-10 | internal/sshconn/link_test.go | Go | Portty 30, review WR-01: `TestErrOut_HoldsTheLastOnly` (what a server writes to ssh's error output without end doesn't fill the memory) |
 | SFTP-09 | internal/sftptab/write_test.go | Go | Portty 30, review: `TestWrite_ShortReads` (a server that gives less for a read than was asked for; a file that did change is still noticed) |
 | SFTP-03 | internal/sftptab/write_test.go | Go | Portty 30-08 fixes: `TestWrite_ModesOfEachDisk` (what an exFAT disk gives new files takes no rights from files on another disk); on a real exFAT disk M-272 |
+| SFTP-09 | internal/sftptab/write_test.go | Go | Portty 30-08 fixes: `TestWrite_NoHardLinks` (a new file on a server's disk without hard links: nothing that turns up is touched, and a cut at any request leaves the whole file under one of its names); on a real exFAT disk M-272 |
+| SFTP-06 | internal/sftptab/manage_test.go | Go | Portty 30-08 fixes: `TestManage_NoHardLinks` (the same for a file that the user renames or moves) |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---
@@ -3543,7 +3545,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 - **M-272** Conflicts and disks that refuse (SFTP-05, SFTP-09; Claude runs it in the portty-test VM on a signed build).
   1. Against a real sshd and against a server without the one-step swap, copy a file whose name exists: Skip, Keep Both, Replace, and Return at once. Do it with a link and with a file that belongs to another user on the server.
   2. On the server without the swap, cut the connection right between the two steps of Replace Anyway. Read the row, press Reconnect, and look at the folder on the server.
-  3. Download onto an exFAT disk image, over a name that differs only in capitals too. Download onto a full disk and upload to one.
+  3. Download onto an exFAT disk image, over a name that differs only in capitals too. Upload to one that the server has: a new file, a folder, Keep Both; rename and move a file there; then upload a 0644 file to a folder on another disk in the same tab and look at its mode. Download onto a full disk and upload to one.
   4. Copy a file that another program is writing to.
   PASS when: nothing that existed is changed without Replace, Return skips, the texts are those of 30-UI-SPEC section 6, the kept new file is on the server with its whole content under the name that the row says, also after Reconnect, a full disk leaves the old file whole and no copy, and a file that changed meanwhile fails with **it changed while it was copied**.
   - _Last run:_ 2026-12-29 (30-08), signed 2.9.9 in portty-test: PASS, but one thing fails that the item doesn't ask for: a new file can't be uploaded onto an exFAT disk of a server that is a Mac.

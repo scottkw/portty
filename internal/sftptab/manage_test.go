@@ -435,6 +435,64 @@ func TestManage_Race(t *testing.T) {
 	})
 }
 
+// A disk of the server without hard links, such as exFAT. The server itself renames a folder or a
+// link without one, so there only a file is refused for that.
+func TestManage_NoHardLinks(t *testing.T) {
+	b := newBench(t, Server)
+	b.each(t, func(t *testing.T, what string, d deed, thing string, mine []string) {
+		if thing == "" {
+			return
+		}
+		was := snap(t, b.at(d.item))
+		linkless(b.srv, nil)
+		c := d.do(t, b)
+		b.srv.hook(nil)
+		if thing != "file" {
+			if c.Problem.Reason != "the server said “Failure”" {
+				t.Errorf("%s: %+v", what, c)
+			}
+			has(t, b.dir, mine...)
+			return
+		}
+		c.is(t, "", "", "")
+		if now := snap(t, b.at(d.taken)); now != was {
+			t.Errorf("%s: %q, was %q", what, now, was)
+		}
+		has(t, b.dir, slices.Concat(called(d.taken, things[thing]), d.also)...)
+	})
+	// The item is the only copy: wherever the link breaks it is whole, under one of its names.
+	for at := range afterRefusal {
+		for how, v := range map[string]verdict{"never arrives": sever, "isn't answered": lose} {
+			t.Run(fmt.Sprintf("request %d %s", at, how), func(t *testing.T) {
+				t.Parallel()
+				b := newBench(t, Server)
+				plant(t, b.dir, "old=mine")
+				b.show(t, "")
+				was := snap(t, b.at("old"))
+				linkless(b.srv, func(n int, _ byte) verdict {
+					if n == at {
+						return v
+					}
+					return pass
+				})
+				b.rename(t, "old", "new").is(t, "failed", lostLink, "new")
+				b.srv.kill() // what it had been sent is done
+				name, lines := "old", []string{"old=mine"}
+				switch {
+				case at == len(afterRefusal)-1 && v == lose:
+					name, lines = "new", []string{"new=mine"}
+				case at > 2 || at == 2 && v == lose:
+					lines = append(lines, "new=")
+				}
+				if now := snap(t, b.at(name)); now != was {
+					t.Errorf("%s is %q, was %q", name, now, was)
+				}
+				has(t, b.dir, lines...)
+			})
+		}
+	}
+}
+
 // own is the name of its own that an item in dir has in the middle of a change of
 // capitals; it fails when there isn't exactly one.
 func own(t *testing.T, dir string) string {
@@ -544,9 +602,10 @@ func TestManage_CapitalsOnly(t *testing.T) {
 		n := 0
 		b.srv.hook(func(kind byte) verdict {
 			if kind == reqRename {
-				if n++; n == 2 {
-					return deny
-				}
+				n++
+			}
+			if n == 2 && (kind == reqRename || kind == reqExtend) { // nor a swap onto the empty file
+				return deny
 			}
 			return pass
 		})

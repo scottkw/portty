@@ -42,6 +42,7 @@ const (
 	reqFstat  = 8
 	reqRemove = 13
 	reqRename = 18
+	reqExtend = 200 // the one-step swap, or a flush
 )
 
 // verdict is what the wire does with a request.
@@ -577,6 +578,160 @@ func TestWrite_RaceReplace(t *testing.T) {
 		}
 		w.clean(t)
 	})
+}
+
+// linkless makes s a server whose disk has no hard links, such as exFAT: it refuses each plain
+// rename. on is called for every request after the first of these, with its number from 0.
+func linkless(s *server, on func(n int, kind byte) verdict) {
+	n := -1
+	s.hook(func(kind byte) verdict {
+		switch {
+		case kind == reqRename:
+			n = max(n, 0)
+			return deny
+		case n < 0 || on == nil:
+			return pass
+		}
+		n++
+		return on(n-1, kind)
+	})
+}
+
+// afterRefusal are the requests that give a name on such a disk.
+var afterRefusal = []byte{reqLstat, reqLstat, reqOpen, reqClose, reqLstat, reqExtend}
+
+func TestWrite_NoHardLinks(t *testing.T) {
+	t.Parallel()
+	const refusal = "the server said “Failure”"
+	start := func(t *testing.T, args ...string) *way {
+		t.Helper()
+		t.Parallel()
+		w := crossing(t, true, args...)
+		put(t, filepath.Join(w.from, "file"), long, 0o640)
+		return w
+	}
+	t.Run("new", func(t *testing.T) {
+		w := start(t)
+		var sent []byte
+		linkless(w.srv, func(_ int, kind byte) verdict { sent = append(sent, kind); return pass })
+		if err := w.copy(t, "new", nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		w.srv.hook(nil)
+		w.has(t, "new", long, 0o640)
+		if !bytes.Equal(sent, afterRefusal) {
+			t.Errorf("sent %v, want %v", sent, afterRefusal)
+		}
+	})
+	// Whatever turns up at any instant before the swap stays as it is.
+	for at := range afterRefusal[:len(afterRefusal)-1] {
+		t.Run(fmt.Sprint("something comes before request ", at), func(t *testing.T) {
+			w := start(t)
+			for kind, make := range map[string]func(string){
+				"file":   func(path string) { put(t, path, "theirs", 0o640) },
+				"folder": func(path string) { must(t, os.Mkdir(path, 0o750)) },
+				"link":   func(path string) { must(t, os.Symlink("nowhere", path)) },
+			} {
+				theirs := ""
+				linkless(w.srv, func(n int, _ byte) verdict {
+					if n == at {
+						_ = os.Remove(w.at(kind)) // the claim, once it is there
+						make(w.at(kind))
+						theirs = snap(t, w.at(kind))
+					}
+					return pass
+				})
+				if err := w.copy(t, kind, nil, ""); !errors.Is(err, errExists) {
+					t.Errorf("%s: %v", kind, err)
+				}
+				w.srv.hook(nil)
+				if now := snap(t, w.at(kind)); theirs == "" || now != theirs {
+					t.Errorf("the %s was touched: %.80q, was %.80q", kind, now, theirs)
+				}
+				w.clean(t)
+			}
+		})
+	}
+	// What the server refuses is as if nothing had been tried.
+	for name, c := range map[string]struct {
+		args   []string
+		deny   int // the request that is refused
+		sent   int
+		reason string
+	}{
+		"no swap in one step":     {[]string{"-P", "posix-rename"}, -1, 2, refusal}, // the look, and the part goes
+		"no new empty file":       {nil, 2, 5, refusal},
+		"the swap is refused":     {nil, 5, 9, refusal},
+		"it isn't about the disk": {[]string{"-P", "rename"}, -1, 0, "you don't have permission"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := start(t, c.args...)
+			sent := 0
+			on := func(n int, _ byte) verdict {
+				if sent++; n == c.deny {
+					return deny
+				}
+				return pass
+			}
+			if linkless(w.srv, on); strings.HasPrefix(name, "it isn't") {
+				w.srv.hook(func(kind byte) verdict {
+					if kind == reqExtend {
+						t.Error("it swapped")
+					}
+					return pass
+				})
+			}
+			err := w.copy(t, "new", nil, "")
+			w.srv.hook(nil)
+			var left leftError
+			if err == nil || reason(err) != c.reason || errors.As(err, &left) {
+				t.Errorf("%v, want %q", err, c.reason)
+			}
+			if sent != c.sent {
+				t.Errorf("%d requests, want %d", sent, c.sent)
+			}
+			if items, _ := os.ReadDir(w.to); len(items) != 0 {
+				t.Errorf("left %v", items)
+			}
+		})
+	}
+	// Wherever the link breaks, the whole new file has its name or the part's, which the error says.
+	for at, kind := range afterRefusal {
+		for how, v := range map[string]verdict{"never arrives": sever, "isn't answered": lose} {
+			t.Run(fmt.Sprintf("request %d %s", at, how), func(t *testing.T) {
+				w := start(t)
+				linkless(w.srv, func(n int, _ byte) verdict {
+					if n == at {
+						return v
+					}
+					return pass
+				})
+				err := w.copy(t, "new", nil, "")
+				w.srv.kill() // what it had been sent is done
+				var left leftError
+				if !errors.Is(err, errLost) || !errors.As(err, &left) || left.whole {
+					t.Fatalf("%+v: %v", left, err)
+				}
+				want, others := "nothing", []string{left.part}
+				switch claimed := at > 2 || at == 2 && v == lose; {
+				case kind == reqExtend && v == lose:
+					want, others = long, nil
+				case claimed:
+					want = ""
+				}
+				now := "nothing"
+				if snap(t, w.at("new")) != "nothing" {
+					now = content(t, w.at("new"))
+				}
+				if now != want {
+					t.Errorf("the name has %.40q, want %.40q", now, want)
+				}
+				if w.clean(t, others...); others != nil && content(t, w.at(left.part)) != long {
+					t.Error("the part isn't whole")
+				}
+			})
+		}
+	}
 }
 
 // The cuts.
