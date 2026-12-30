@@ -3,10 +3,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers, UploadSFTPEdit,
+  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers, StopSFTPEdit, UploadSFTPEdit,
   type SFTPEdit, type SFTPTotals, type SFTPTransfer,
 } from '../wailsjs/go/main/App'
-import { drawnRows, ROW_HEIGHT, shownDate } from '../lib/fileList'
+import { drawnRows, ROW_HEIGHT, shownDate, shownTime } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
 import { editName, fileCount } from '../lib/keptEdits'
 
@@ -92,15 +92,28 @@ const KINDS: Record<string, { label: string; Icon: typeof TrashIcon }> = {
   delete: { label: 'Delete', Icon: TrashIcon },
 }
 
-/** Phase 31: what the row of an edit without an editor says. */
+/** Phase 31: what the row of a file in a Mac app, or of an edit without an editor, says. */
 function editText(e: SFTPEdit): string {
   if (e.unreadable) return `Portty can't read this copy: ${e.unreadable}`
   switch (e.state) {
+    case 'opening': return `Opening in ${e.app}${e.got < e.size ? `, ${progress(e.got, e.size)}` : ''}`
+    case 'open': return e.saved > 0 ? `Saved on the server at ${shownTime(e.saved)}` : `Open in ${e.app}`
     case 'uploading': return 'Uploading…'
     case 'waiting': return 'Waiting for your answer'
     case 'failed': return `Not uploaded: ${e.reason}`
   }
   return `Edited ${shownDate(e.edited / 1000)}, not uploaded`
+}
+
+/** How much of a file is on its way. An upload is mostly over before a bar is of use. */
+function EditBar({ edit: { got, size }, late }: { edit: SFTPEdit; late: boolean }): React.ReactElement | null {
+  const [shown, setShown] = useState(!late)
+  useEffect(() => {
+    if (shown) return
+    const timer = setTimeout(() => setShown(true), 300)
+    return () => clearTimeout(timer)
+  }, [shown])
+  return shown ? <progress className="preview-receiving__bar" aria-hidden="true" max={Math.max(1, size)} value={got} /> : null
 }
 
 interface TransferListProps {
@@ -116,7 +129,7 @@ interface TransferListProps {
   onDetails: (row: number, name: string, deleted: number) => void
   /** Asks whether to delete what a delete left; what is its name for a message. */
   onDeleteAgain: (row: number, name: string) => void
-  /** The edits of this server that have no editor. */
+  /** The files of this tab that are open in a Mac app, and the edits of this server that have no editor. */
   edits: SFTPEdit[]
   /** Shows every edit that isn't on its server. */
   onShowEdits: () => void
@@ -211,13 +224,20 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
                   const name = editName(e)
                   const text = editText(e)
                   const failed = e.state === 'failed'
-                  const several = edits.some((other) => other !== e && other.key === e.key && e.key !== '')
+                  const several = e.edited > 0 && edits.some((other) => other !== e && other.key === e.key && e.key !== '')
+                  const coming = e.state === 'opening'
                   return (
                     <div key={e.id} className="sftp-row" role="listitem" style={{ top: i * ROW_HEIGHT }}>
-                      <PencilSquareIcon className="sftp-row__icon" role="img" aria-label={`Edit of ${name}`} />
+                      <PencilSquareIcon className="sftp-row__icon" role="img" aria-label={e.app ? `Open in ${e.app}` : `Edit of ${name}`} />
                       <span className="sftp-row__name" title={`${e.path || name}${several ? `, edited ${shownDate(e.edited / 1000)}` : ''}`}>{name}</span>
                       <span className="sftp-row__detail sftp-transfers__state" title={text}>{text}</span>
-                      {(failed || e.state === 'kept') && (
+                      {((coming && e.got < e.size) || (e.app && e.state === 'uploading')) && <EditBar key={e.state} edit={e} late={!coming} />}
+                      {coming && (
+                        <button key="cancel" type="button" className="tab-bar__icon-button" aria-label={`Cancel ${name}`} title="Cancel" onClick={() => void StopSFTPEdit(e.id)}>
+                          <XMarkIcon aria-hidden="true" />
+                        </button>
+                      )}
+                      {!e.tab && (failed || e.state === 'kept') && (
                         <>
                           {!e.gone && !e.unreadable && (
                             <button key="upload" type="button" className="button button--secondary" aria-label={`${failed ? 'Upload Again' : 'Upload'} ${name}`} aria-disabled={!connected || undefined}

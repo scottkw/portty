@@ -3,9 +3,8 @@ import { ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from '@hero
 import { CancelSFTPConnect, ConnectSFTP, DraftSFTPEdit, ReconnectSFTP, SaveSFTPEdit, type SFTPEdit, type SFTPProblem, type SFTPState } from '../wailsjs/go/main/App'
 import { findAll } from '../lib/textFind'
 import { TextHistory, type Range } from '../lib/textHistory'
+import { shownTime } from '../lib/fileList'
 import { FindBar } from './FindBar/FindBar'
-
-const times = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 
 const PAUSE = 800 // ms after the last key; with the call itself that is within a second
 const STEADY = 5000 // ms while typing goes on, and after a copy that failed
@@ -37,7 +36,7 @@ function wordsOf(edit: SFTPEdit, dirty: boolean): { bar: string; tab: string; sa
   if (edit.state === 'failed') return { bar: 'Not uploaded', tab: 'not uploaded', save: 'on', spoken: true }
   if (edit.state === 'uploading') return { bar: 'Uploading…', tab: 'uploading', save: 'off' }
   if (dirty) return { bar: 'Edited', tab: 'edited', save: 'on' }
-  return { bar: edit.saved > 0 ? `Saved on the server at ${times.format(edit.saved)}` : '', tab: '', save: 'off', spoken: true }
+  return { bar: edit.saved > 0 ? `Saved on the server at ${shownTime(edit.saved)}` : '', tab: '', save: 'off', spoken: true }
 }
 
 interface Told { text: string; info?: boolean; button?: string; act?: () => void }

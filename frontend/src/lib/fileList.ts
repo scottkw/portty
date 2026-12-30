@@ -22,6 +22,10 @@ const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle
 /** A time in Unix seconds; 0 when it isn't known. */
 export const shownDate = (seconds: number): string => (seconds === 0 ? '—' : dates.format(seconds * 1000))
 
+const times = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+/** When a file was saved, in Unix milliseconds. */
+export const shownTime = (ms: number): string => times.format(ms)
+
 /** The rows of a folder in order: folders first, then everything else; equal ones by name. */
 export function arrange(items: SFTPItem[], { key, desc }: Sort, showHidden: boolean): SFTPItem[] {
   const value = (i: SFTPItem) => (key === 'time' ? i.time : shownSize(i) ?? -1)

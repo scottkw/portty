@@ -4,7 +4,7 @@ import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import {
   CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPEdit, type SFTPFolder, type SFTPState,
 } from '../wailsjs/go/main/App'
-import { FilePane, type PaneQuestion, type SFTPFileProblem } from './FilePane'
+import { FilePane, type OpenHow, type PaneQuestion, type SFTPFileProblem } from './FilePane'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
@@ -26,10 +26,12 @@ interface SftpTabProps {
   /** Asks where to move items of a pane, or for their permissions; null takes the question back. */
   onAsk: (q: PaneQuestion | null) => void
   /** Opens a file of the server beside this tab. Resolves to what went wrong, or null. */
-  onOpenFile: (folder: number, item: number, how: 'open' | 'edit') => Promise<SFTPFileProblem | null>
+  onOpenFile: (folder: number, item: number, how: OpenHow) => Promise<SFTPFileProblem | null>
+  /** What the Mac's app for texts is called; '' for none. */
+  app?: string
   /** No other dialog comes before the question of a delete. */
   asks: boolean
-  /** The edits of this server that have no editor. */
+  /** The files of this tab that are open in a Mac app, and the edits of this server that have no editor. */
   edits: SFTPEdit[]
   /** Shows every edit that isn't on its server. */
   onShowEdits: () => void
@@ -123,7 +125,7 @@ function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionPr
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, asks, edits, onShowEdits }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, app, asks, edits, onShowEdits }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -199,6 +201,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
           side="server"
           title={server}
           onOpenFile={onOpenFile}
+          app={app}
           coming={state?.opening}
           front={front === 'server'}
           onFront={() => setFront('server')}

@@ -499,7 +499,7 @@ describe('App: a file in a Mac app', () => {
 
     await edits(inApp)
     expect(rows()).toEqual(['nginx.confOpen in Nova'])
-    await openTab('sftp-2')
+    await openTab('sftp-2', 'files')
     expect(rows()).toEqual([])
     expect(document.body.textContent).not.toContain('not uploaded')
     await edits({ ...inApp, state: 'failed', reason: 'x', edited: AT })

@@ -15,7 +15,7 @@ import {
 } from '@heroicons/react/24/outline'
 import {
   CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SetSFTPPermissions, SFTPLinkTargets, StartSFTPTransfers, StopOpeningSFTPFile,
-  TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPState, type SFTPTarget, type SFTPWhere,
+  TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPEdit, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPState, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
@@ -34,6 +34,10 @@ const COLUMNS: { key: SortKey; label: string; className: string }[] = [
 /** What Space opens: files named as something with a preview. What they are, only their content says. */
 const MARKDOWN = /\.(md|markdown)$/i // Open shows a preview, so these have Edit too
 const PREVIEWED = /\.(png|jpe?g|gif|webp|pdf|md|markdown)$/i
+/** What the Mac's app for texts isn't offered for. */
+const NO_TEXT = /\.(png|jpe?g|gif|webp|pdf)$/i
+/** What Portty's editor can't have, and that app can. */
+const FOR_APP = ['text_too_large', 'not_utf8', 'mixed_lines', 'long_line']
 const ODD_NAME = "This name has characters that can't be shown."
 
 const size = (item: SFTPItem) => { const n = shownSize(item); return n === null ? '—' : formatSize(n) }
@@ -49,9 +53,21 @@ function problemText(p: SFTPProblem, name: string): string {
 }
 
 /** Why a file of the server didn't open. */
-export type SFTPFileProblem = SFTPProblem & { size: number }
+export type SFTPFileProblem = SFTPProblem & { size: number; app?: string; other?: SFTPEdit | null }
 
-/** The same for the user (31-UI-SPEC section 1). */
+/** Why it isn't opened a second time: a Mac app has it, or an edit from there is left. */
+function openThere(name: string, { app, state }: SFTPEdit): string {
+  switch (state) {
+    case 'opening':
+    case 'uploading': return `Portty is still working on “${name}” for ${app}. Try again in a moment.`
+    case 'waiting': return `Answer the question about “${name}” first.`
+    case 'failed':
+    case 'kept': return `“${name}” has an edit from ${app} that isn't uploaded. Upload or discard it first.`
+  }
+  return `“${name}” is open in ${app}. Choose Stop Uploading in its row first.`
+}
+
+/** The same for the user (31-UI-SPEC sections 1 and 5). */
 function fileProblem(p: SFTPFileProblem, name: string): string {
   switch (p.code) {
     case 'too_large': return `“${name}” is ${formatSize(p.size)}. Portty opens files up to 20 MB. Download it instead.`
@@ -62,6 +78,16 @@ function fileProblem(p: SFTPFileProblem, name: string): string {
     case 'not_viewable': return `“${name}” isn't a picture, PDF or text file. Download it to open it on this Mac.`
     case 'too_many_pixels': return `“${name}” has too many pixels to preview. Download it instead.`
     case 'not_a_file': return `“${name}” isn't a regular file, so Portty can't open it.`
+    case 'app_gone': return `${p.app} isn't on this Mac any more. Choose another app in Settings.`
+    case 'no_app': return 'This Mac has no app for text files. Choose one in Settings.'
+    case 'app_failed': return `Couldn't open “${name}” in ${p.app}: ${p.reason}.`
+    case 'not_text': return `“${name}” isn't a text file. Download it to open it on this Mac.`
+    case 'would_rewrite': return `TextEdit shows “${name}” as a web page and would rewrite it. Edit it in Portty, or choose another app in Settings.`
+    case 'read_only': return `The server doesn't let you change “${name}”. ${MARKDOWN.test(name) ? 'Choose Edit to read it as text.' : 'Double-click opens it for reading.'}`
+    case 'bad_name': return `This Mac can't use the name “${name}”. Rename it on the server first.`
+    case 'open_here': return `“${name}” is open in Portty with changes. Save or close it first.`
+    case 'edit_here': return `“${name}” has an edit from Portty's editor that isn't uploaded. Upload or discard it first.`
+    case 'open_there': if (p.other) return openThere(name, p.other)
   }
   return problemText(p, name)
 }
@@ -201,6 +227,9 @@ export interface PermissionsRequest {
   change: (set: number, clear: number, left: () => boolean) => Promise<string | null>
 }
 
+/** As OpenSFTPFile takes it. */
+export type OpenHow = 'open' | 'edit' | 'app'
+
 /** What a pane needs a dialog of the app for. */
 export type PaneQuestion = MoveRequest | PermissionsRequest
 
@@ -234,7 +263,9 @@ interface FilePaneProps {
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
   /** Opens a file, for the server's pane. Resolves to what went wrong, or null. */
-  onOpenFile?: (folder: number, item: number, how: 'open' | 'edit') => Promise<SFTPFileProblem | null>
+  onOpenFile?: (folder: number, item: number, how: OpenHow) => Promise<SFTPFileProblem | null>
+  /** What the Mac's app for texts is called; '' for none. */
+  app?: string
   /** The file that is being opened. */
   coming?: SFTPState['opening']
   /** What a drag needs of this pane. */
@@ -249,7 +280,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, coming }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, app, coming }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -265,6 +296,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const [leaving, setLeaving] = useState(false) // another folder is being opened, whether its path is known or not
   const [typed, setTyped] = useState<string | null>(null) // the path field while it is edited
   const [targets, setTargets] = useState<Record<number, string>>({})
+  const offer = useRef<{ text: string; run: () => void } | null>(null) // what the message with this text has a button for
+  const openIn = `Open in ${app || 'Mac Editor'}`
   const [said, setSaid] = useState('')
   const [view, setView] = useState({ top: 0, height: 0 })
   const [menu, setMenu] = useState<{ of: 'items' | 'folder'; x: number; y: number } | null>(null)
@@ -498,13 +531,14 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     starting.current = false
   }
 
-  const openFile = async (item: SFTPItem, folder: SFTPFolder, how: 'open' | 'edit') => {
+  const openFile = async (item: SFTPItem, folder: SFTPFolder, how: OpenHow) => {
     if (!onOpenFile) return
     setMessage(null)
     const problem = await onOpenFile(folder.id, item.id, how).catch((err) => ({ ...failure(err).problem, size: 0 }))
     if (!problem || problem.code === 'cancelled') return
     const text = fileProblem(problem, problem.name || item.name)
     if (problem.code === 'failed') cutOff.current = text
+    offer.current = FOR_APP.includes(problem.code) ? { text, run: () => void openFile(item, folder, 'app') } : null
     setMessage(text)
   }
   const stopFile = () => void StopOpeningSFTPFile(tab)
@@ -515,7 +549,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS)
     return () => clearTimeout(timer)
   }, [coming?.name])
-  const openItem = async (item: SFTPItem | undefined, how: 'open' | 'edit' = 'open') => {
+  const forApp = (item: SFTPItem) => !!onOpenFile && (item.kind === 'file' || item.kind === 'link') && !NO_TEXT.test(item.name)
+  const openItem = async (item: SFTPItem | undefined, how: OpenHow = 'open') => {
     if (!folder || !item) return
     if (item.kind === 'file' || item.kind === 'other') return openFile(item, folder, how)
     if (item.kind !== 'folder' && item.kind !== 'link') return
@@ -691,6 +726,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     const menu: ContextMenuItem[] = items.length === 1 && (one.kind === 'folder' || one.kind === 'link' || onOpenFile)
       ? [{ label: 'Open', hint: '⌘O', onSelect: () => openItem(one) }] : []
     if (items.length === 1 && onOpenFile && one.kind !== 'folder' && MARKDOWN.test(one.name)) menu.push({ label: 'Edit', onSelect: () => openItem(one, 'edit') })
+    if (items.length === 1 && forApp(one)) menu.push({ label: openIn, hint: '⌘E', onSelect: () => openItem(one, 'app') })
     if (items.some((i) => i.kind !== 'link')) {
       menu.push({
         label: items.length === 1 ? copyWord : `${copyWord} ${items.length.toLocaleString()} Items`,
@@ -768,6 +804,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         if (take() && !e.repeat) refresh()
       } else if (key === 'o' || key === 'ArrowDown') {
         if (take() && !e.repeat && chosen.length === 1) openItem(chosen[0])
+      } else if (key === 'e' && side === 'server') {
+        if (take() && !e.repeat && chosen.length === 1 && forApp(chosen[0])) openItem(chosen[0], 'app')
       } else if (key === 'ArrowUp') {
         e.preventDefault()
         if (!e.repeat) up()
@@ -904,6 +942,9 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
         <div key={i} className="banner banner--warning" role="status">
           <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
           <span className="banner__message">{text}</span>
+          {offer.current?.text === text && !down && (
+            <button type="button" className="banner__action" onClick={() => { offer.current?.run(); listRef.current?.focus() }}>{openIn}</button>
+          )}
           <button type="button" className="banner__dismiss" aria-label="Dismiss" onClick={() => { dismiss(); listRef.current?.focus() }}>
             <XMarkIcon aria-hidden="true" />
           </button>

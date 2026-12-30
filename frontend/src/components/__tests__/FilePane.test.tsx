@@ -1879,8 +1879,8 @@ describe('FilePane: every menu and key', () => {
     ['mac', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Move 2 Items to Trash ⌘⌫']],
     ['mac', [], FREE],
     ['server', ['logs'], ['Open ⌘O', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
-    ['server', ['a.txt'], ['Open ⌘O', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
-    ['server', ['now'], ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Delete… ⌘⌫']],
+    ['server', ['a.txt'], ['Open ⌘O', 'Open in Mac Editor ⌘E', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
+    ['server', ['now'], ['Open ⌘O', 'Open in Mac Editor ⌘E', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Delete… ⌘⌫']],
     ['server', ['logs', 'a.txt', 'now'], ['Download 3 Items', '-', 'Move 3 Items…', 'Copy 3 Paths ⌘C', 'Permissions… ⌘I', '-', 'Delete 3 Items… ⌘⌫']],
     ['server', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Delete 2 Items… ⌘⌫']],
     ['server', [], FREE],
@@ -1900,9 +1900,9 @@ describe('FilePane: every menu and key', () => {
     ]
     const left: [string, KeyboardEventInit][] = [
       ['t', cmd], ['w', cmd], [',', cmd], ['h', cmd], ['q', cmd], ['s', { ...cmd, ctrlKey: true }], ['m', cmd], ['f', { ...cmd, ctrlKey: true }],
-      ['z', cmd], ['z', { ...cmd, ...shift }], ['x', cmd], ['v', cmd], ['v', { ...cmd, ...shift, altKey: true }], ['y', cmd], ['e', cmd], ['s', cmd], ['f', cmd],
+      ['z', cmd], ['z', { ...cmd, ...shift }], ['x', cmd], ['v', cmd], ['v', { ...cmd, ...shift, altKey: true }], ['y', cmd], ['s', cmd], ['f', cmd],
     ]
-    ;(side === 'server' ? taken : left).push(['i', cmd])
+    ;(side === 'server' ? taken : left).push(['i', cmd], ['e', cmd])
     await both()
     for (const [keys, want] of [[taken, true], [left, false]] as const) {
       for (const [key, mods] of keys) {

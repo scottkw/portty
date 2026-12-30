@@ -412,7 +412,7 @@ describe('TransferList: files that are open in a Mac app', () => {
   afterEach(() => { vi.useRealTimers() })
 
   it.each<[Partial<SFTPEdit>, string, string[], number | null]>([
-    [{ state: 'opening', got: 1_000_000 }, 'Opening in TextEdit, 1 MB of 4 MB', ['Cancel nginx.conf'], 1_000_000],
+    [{ state: 'opening', got: 1_000_000 }, 'Opening in TextEdit, 1.0 MB of 4.0 MB', ['Cancel nginx.conf'], 1_000_000],
     [{ state: 'opening', got: 4_000_000 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null], // only macOS is left
     [{ state: 'opening', size: 0 }, 'Opening in TextEdit', ['Cancel nginx.conf'], null],
     [{}, 'Open in TextEdit', [], null],
