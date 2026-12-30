@@ -484,6 +484,8 @@ An edit open in a built-in tab isn't listed; the tab shows it.
 
 Added while building (31-06): an edit that can't be read may have no name, and is then called **Unknown file**. The banner and the header **Editing** count files, not edits. While one is being uploaded, its **Upload** and **Discard…** are `aria-disabled`. **Couldn't discard the edit: {reason}.** in the question, which stays. A row whose copy can't be read says **Portty can't read this copy: {reason}** and has only **Details…**. If the edit is gone when **Open My Edit** is pressed, the pane says **Couldn't open “{name}”: the edit is no longer on this Mac.**
 
+Added while checking (31-09): **Discard Edit** deletes nothing that the user saved beside the copy, where an app's Save As leads. It goes to Downloads first, and the dialog says so in its message place: **“{name}” was beside your edit and is in Downloads now.** or **{n} other items were beside your edit and are in Downloads now.** After the last entry the dialog then stays, with only that message and **Close**. If something can't be moved, nothing is deleted, and the question says **Couldn't discard the edit: {reason}.** Items that begin with a dot or end in "~" are the editors' own and go with the edit.
+
 ### Opening a file that has one
 
 Asked when the edit comes from the editor that would open the file; for one from the other editor section 5's message comes instead. For SVG and Markdown that is only **Edit** and **Open in {app}**: the preview opens and shows the server's version.

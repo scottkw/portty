@@ -38,7 +38,7 @@ async function start(found: Partial<SFTPEdit>[], more: Parameters<typeof mountAp
   const calls: unknown[][] = []
   const heard = (name: string, answer: (...args: unknown[]) => unknown) => ({ [name]: (...args: unknown[]) => { calls.push([name, ...args]); return answer(...args) } })
   const answers: Parameters<typeof mountApp>[0] = {
-    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => OK, CloseSFTPEdit: () => null, SaveSFTPEditAgain: () => null, AnswerSFTPEdit: () => ({ edit: null, text: '', copy: '', app: '', problem: OK }), OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
+    UploadSFTPEdit: () => 'id:c1', DiscardSFTPEdit: () => ({ moved: [], problem: OK }), CloseSFTPEdit: () => null, SaveSFTPEditAgain: () => null, AnswerSFTPEdit: () => ({ edit: null, text: '', copy: '', app: '', problem: OK }), OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }), ...more,
   }
   await mountApp({
     GetRelayPort: () => 4321,

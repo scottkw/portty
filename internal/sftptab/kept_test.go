@@ -303,7 +303,7 @@ func TestKept_OtherServer(t *testing.T) {
 	if c := tabs.SaveEditCopy(id, to); c != (EditCopy{Name: "mine.conf"}) || content(t, to) != "mine\n" {
 		t.Errorf("%+v", c)
 	}
-	if p := tabs.DiscardEdit(id); p != (Problem{}) || listed(tabs, id) {
+	if p := tabs.DiscardEdit(id).Problem; p != (Problem{}) || listed(tabs, id) {
 		t.Errorf("%+v", p)
 	}
 	srv.hook(nil)
@@ -361,11 +361,11 @@ func TestKept_Discard(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(edits, ids["damaged"], "edit.json"), nil, 0o600))
 	tabs := started(t, edits)
 	for _, name := range []string{"a", "damaged"} {
-		if p := tabs.DiscardEdit(ids[name]); p != (Problem{}) || listed(tabs, ids[name]) || snap(t, filepath.Join(edits, ids[name])) != "nothing" {
+		if p := tabs.DiscardEdit(ids[name]).Problem; p != (Problem{}) || listed(tabs, ids[name]) || snap(t, filepath.Join(edits, ids[name])) != "nothing" {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
-	if p := tabs.DiscardEdit(ids["a"]); p != (Problem{}) { // it is gone, as asked
+	if p := tabs.DiscardEdit(ids["a"]).Problem; p != (Problem{}) { // it is gone, as asked
 		t.Errorf("%+v", p)
 	}
 	tab, srv := signIn(t, tabs, "id:c1", "me@one:22", nil)
@@ -373,7 +373,7 @@ func TestKept_Discard(t *testing.T) {
 	// Of what is in use, nothing goes.
 	keeps := func(what, id string) {
 		t.Helper()
-		if p := tabs.DiscardEdit(id); p.Code != "failed" || !listed(tabs, id) || content(t, filepath.Join(edits, id, "text")) == "" {
+		if p := tabs.DiscardEdit(id).Problem; p.Code != "failed" || !listed(tabs, id) || content(t, filepath.Join(edits, id, "text")) == "" {
 			t.Errorf("%s: %+v", what, p)
 		}
 	}
@@ -393,7 +393,7 @@ func TestKept_Discard(t *testing.T) {
 	write(t, filepath.Join(dir, "waits"), "theirs\n")
 	tabs.UploadEdit(ids["waits"])
 	q := ofKind(t, idle(t, tabs, ids["waits"]), "changed")
-	if p := tabs.DiscardEdit(ids["waits"]); p != (Problem{}) || listed(tabs, ids["waits"]) {
+	if p := tabs.DiscardEdit(ids["waits"]).Problem; p != (Problem{}) || listed(tabs, ids["waits"]) {
 		t.Errorf("%+v", p)
 	}
 	if a := tabs.AnswerEdit(ids["waits"], q.ID, "overwrite"); a != (EditAnswer{}) || content(t, filepath.Join(dir, "waits")) != "theirs\n" {
@@ -407,7 +407,7 @@ func TestKept_Discard(t *testing.T) {
 	}
 	tabs.CloseEdit(stuck, true)
 	must(t, os.Chmod(filepath.Join(edits, stuck), 0o500))
-	p := tabs.DiscardEdit(stuck)
+	p := tabs.DiscardEdit(stuck).Problem
 	must(t, os.Chmod(filepath.Join(edits, stuck), 0o700))
 	if p.Reason != "you don't have permission" || !listed(tabs, stuck) {
 		t.Errorf("%+v, %+v", p, tabs.Edits())
@@ -744,7 +744,7 @@ func TestKept_TwoEdits(t *testing.T) {
 	if now := tree(t, edits); !slices.Equal(now, was) {
 		t.Errorf("before %q, after %q", was, now)
 	}
-	if p := tabs.DiscardEdit(second); p.Code != "" {
+	if p := tabs.DiscardEdit(second).Problem; p.Code != "" {
 		t.Errorf("%+v", p)
 	}
 	refused("on another server", other, ids["a.conf"], "this connection leads to another server now")
@@ -1073,6 +1073,51 @@ func TestOldCopy_Remove(t *testing.T) {
 	write(t, watchedCopy, "two\n") // and that is still looked after
 	d.look(t, 2)
 	d.saved(t, watched.ID, 0)
+}
+
+// An app's Save As offers the folder of the copy, so what lies there can be the only one the user has.
+func TestDiscard_KeepsOtherFiles(t *testing.T) {
+	t.Parallel()
+	d, _, ids, copies := oldCopies(t, "a.conf")
+	down := t.TempDir()
+	d.tabs.Downloads = func() (string, error) { return "", errors.New("macOS said no") }
+	id, in := ids["a.conf"], filepath.Dir(copies["a.conf"])
+	write(t, copies["a.conf"], "mine\n")
+	outside := filepath.Join(t.TempDir(), "secret")
+	write(t, outside, "s\n")
+	must(t, os.Symlink(outside, filepath.Join(in, "link")))
+	for name, text := range map[string]string{"notes.txt": "only here\n", "Mine.rtfd/TXT.rtf": "and here\n", ".a.conf.swp": "x", "a.conf~": "x"} {
+		write(t, filepath.Join(in, name), text)
+	}
+	write(t, filepath.Join(down, "notes.txt"), "an older one\n")
+	must(t, os.Symlink(outside, filepath.Join(down, "notes 2.txt")))
+	d.tabs.lookAtOld(func(record) bool { return true })
+	before := tree(t, in)
+
+	// It can't be moved, so nothing goes.
+	if got := d.tabs.DiscardEdit(id); got.Problem.Reason != "macOS said no" || len(got.Moved) != 0 || !listed(d.tabs, id) || !slices.Equal(tree(t, in), before) {
+		t.Errorf("%+v, %q", got, tree(t, in))
+	}
+	d.tabs.Downloads = func() (string, error) { return down, nil }
+	must(t, os.Chmod(down, 0o500))
+	got := d.tabs.DiscardEdit(id)
+	must(t, os.Chmod(down, 0o700))
+	if got.Problem.Reason != "you don't have permission" || !slices.Equal(tree(t, in), before) {
+		t.Errorf("%+v, %q", got, tree(t, in))
+	}
+
+	got = d.tabs.DiscardEdit(id)
+	if slices.Sort(got.Moved); got.Problem != (Problem{}) || !slices.Equal(got.Moved, []string{"Mine.rtfd", "notes 3.txt"}) || listed(d.tabs, id) {
+		t.Errorf("%+v", got)
+	}
+	for name, text := range map[string]string{"notes.txt": "an older one\n", "notes 3.txt": "only here\n", "Mine.rtfd/TXT.rtf": "and here\n"} {
+		if is := content(t, filepath.Join(down, name)); is != text {
+			t.Errorf("%s: %q", name, is)
+		}
+	}
+	if left := inside(t, down); len(left) != 4 || content(t, outside) != "s\n" || snap(t, filepath.Join(d.tabs.EditsDir, id)) != "nothing" {
+		t.Errorf("%q", left)
+	}
 }
 
 // It can't be removed: it says so, and it is counted again.

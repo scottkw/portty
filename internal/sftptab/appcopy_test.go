@@ -470,7 +470,7 @@ func TestAppCopy_Stays(t *testing.T) {
 		t.Errorf("%+v, %+v", p, q)
 	}
 	d.tabs.CloseEdit(id, false)
-	if p := d.tabs.DiscardEdit(id); p.Reason != errInUse.Error() || editOf(t, d.tabs, id).State != EditOpen {
+	if p := d.tabs.DiscardEdit(id).Problem; p.Reason != errInUse.Error() || editOf(t, d.tabs, id).State != EditOpen {
 		t.Errorf("%+v", p)
 	}
 	write(t, copies["sent.conf"], "two\n")
@@ -512,7 +512,7 @@ func TestAppCopy_Stays(t *testing.T) {
 	if all := again.tabs.Edits(); len(all) != 1 || all[0].ID != id {
 		t.Fatalf("%+v", all)
 	}
-	if p := again.tabs.DiscardEdit(id); p.Code != "" || snap(t, filepath.Join(d.tabs.EditsDir, id)) != "nothing" {
+	if p := again.tabs.DiscardEdit(id).Problem; p.Code != "" || snap(t, filepath.Join(d.tabs.EditsDir, id)) != "nothing" {
 		t.Errorf("%+v", p)
 	}
 }
@@ -817,7 +817,7 @@ func TestAppCopy_Discard(t *testing.T) {
 	}
 	stays := func(when, want string) {
 		t.Helper()
-		if p := w.tabs.DiscardEdit(w.id); p.Code != "failed" || p.Reason != want || gone(w.id) {
+		if p := w.tabs.DiscardEdit(w.id).Problem; p.Code != "failed" || p.Reason != want || gone(w.id) {
 			t.Errorf("%s: %+v", when, p)
 		}
 	}
@@ -843,10 +843,10 @@ func TestAppCopy_Discard(t *testing.T) {
 	w.look(t, 2)
 	q = ofKind(t, idle(t, w.tabs, w.id), "changed")
 	w.tabs.AnswerEdit(w.id, q.ID, "cancel")
-	if p := w.tabs.DiscardEdit(w.id); p.Code != "" || !gone(w.id) || content(t, w.target) != "theirs\n" {
+	if p := w.tabs.DiscardEdit(w.id).Problem; p.Code != "" || !gone(w.id) || content(t, w.target) != "theirs\n" {
 		t.Errorf("%+v, %q", p, content(t, w.target))
 	}
-	if p := w.tabs.DiscardEdit(w.id); p.Code != "" {
+	if p := w.tabs.DiscardEdit(w.id).Problem; p.Code != "" {
 		t.Errorf("twice: %+v", p)
 	}
 
@@ -855,7 +855,7 @@ func TestAppCopy_Discard(t *testing.T) {
 	must(t, os.Remove(copy))
 	must(t, os.Symlink(w.target, copy))
 	w.look(t, 3)
-	if p := w.tabs.DiscardEdit(e.ID); p.Code != "" || !gone(e.ID) || content(t, w.target) != "theirs\n" {
+	if p := w.tabs.DiscardEdit(e.ID).Problem; p.Code != "" || !gone(e.ID) || content(t, w.target) != "theirs\n" {
 		t.Errorf("%+v", p)
 	}
 

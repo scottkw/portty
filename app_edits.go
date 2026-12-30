@@ -103,8 +103,9 @@ func (a *App) SaveSFTPEditCopy(id string) sftptab.EditCopy {
 	return tabs.SaveEditCopy(id, to)
 }
 
-// DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there.
-func (a *App) DiscardSFTPEdit(id string) sftptab.Problem { return a.sftpTabs().DiscardEdit(id) }
+// DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there. moved is what lay
+// beside its copy and is in Downloads now.
+func (a *App) DiscardSFTPEdit(id string) sftptab.Discarded { return a.sftpTabs().DiscardEdit(id) }
 
 // SFTPEditCounts is what the page's question says before an SFTP tab, a connection or, with neither, the app goes.
 // unkept are the edits, by ID, whose newest text the page couldn't put on this Mac's disk, and why.

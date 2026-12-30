@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/scottkw/portty/internal/sshconn"
 )
@@ -317,14 +318,77 @@ func (t *Tabs) saveCopy(id, dir, name string) error {
 }
 
 // DiscardEdit deletes an edit from this Mac for good, unless it has an editor or is on its way to the server. One
-// that is gone already is fine.
-func (t *Tabs) DiscardEdit(id string) Problem {
-	if e := t.edit(id); e != nil {
-		if err := t.settle(e, true); err != nil {
-			return failed(err, "")
+// that is gone already is fine. Other files beside its copy go to Downloads first.
+func (t *Tabs) DiscardEdit(id string) Discarded {
+	d := Discarded{Moved: []string{}}
+	e := t.edit(id)
+	if e == nil {
+		return d
+	}
+	err := t.settle(e, true)
+	if errors.Is(err, errBeside) {
+		if err = t.moveOthers(e, &d.Moved); err == nil {
+			err = t.settle(e, true)
 		}
 	}
-	return Problem{}
+	if err != nil {
+		d.Problem = failed(err, "")
+		d.Problem.Reason = reason(err) // macOS's own no has none
+	}
+	return d
+}
+
+// Discarded is what became of an edit that was to go.
+type Discarded struct {
+	Moved   []string `json:"moved"`   // what lay beside its copy, as it is called in Downloads now
+	Problem Problem  `json:"problem"` // why the edit is still there
+}
+
+// others are the names beside the copy of e that can be the user's own. What begins with a dot or ends in "~" is an
+// editor's, and a link holds nothing. A folder that can't be read can't be emptied either.
+func (e *edit) others() (names []string) {
+	if in, err := os.Lstat(e.file(copyFolder)); err != nil || !in.IsDir() {
+		return nil
+	}
+	all, _ := os.ReadDir(e.file(copyFolder))
+	for _, i := range all {
+		if n := i.Name(); n != e.copy && !strings.HasPrefix(n, ".") && !strings.HasSuffix(n, "~") && kind(i.Type()) != "link" {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+// moveOthers moves the others of e into Downloads, beside what has their names there, and tells moved. An app that has
+// one open goes on with it there. macOS can ask the user about that folder first, so no lock is held.
+func (t *Tabs) moveOthers(e *edit, moved *[]string) error {
+	to, err := t.downloads()
+	if err != nil {
+		return err
+	}
+	defer to.close()
+	in, err := openMacPlace(e.file(copyFolder))
+	if err != nil {
+		return err
+	}
+	defer in.close()
+	for _, item := range e.others() {
+		name := item
+		for err = moveNew(in, item, to, name); errors.Is(err, errExists); {
+			if name, err = keepBoth(context.Background(), to, item); err == nil {
+				err = moveNew(in, item, to, name)
+			}
+		}
+		if errors.Is(err, syscall.EXDEV) {
+			err = errOtherDisk
+		}
+		if err != nil {
+			return err
+		}
+		name, _ = shown(name)
+		*moved = append(*moved, name)
+	}
+	return nil
 }
 
 // asksFor answers with the edits of the file key that have no editor, if there are any: opening it anew beside

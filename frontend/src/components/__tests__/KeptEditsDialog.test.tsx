@@ -27,7 +27,7 @@ const close = vi.fn()
 beforeEach(() => {
   for (const f of [upload, close, api.edits, api.copy, api.discard]) f.mockReset()
   api.edits.mockResolvedValue([])
-  api.discard.mockResolvedValue(NONE)
+  api.discard.mockResolvedValue({ moved: [], problem: NONE })
   box = document.createElement('div')
   document.body.appendChild(box)
   root = createRoot(box)
@@ -114,7 +114,7 @@ describe('KeptEditsDialog', () => {
     await press('Cancel')
     expect([title(), api.discard.mock.calls.length]).toEqual(['Edits Not on the Server', 0])
 
-    api.discard.mockResolvedValueOnce({ ...NONE, code: 'failed', reason: "you don't have permission" })
+    api.discard.mockResolvedValueOnce({ moved: [], problem: { ...NONE, code: 'failed', reason: "you don't have permission" } })
     await press('Discard nginx.conf')
     await press('Discard Edit')
     expect(dialog().querySelector('[role="alert"]')!.textContent).toBe("Couldn't discard the edit: you don't have permission.")
@@ -124,6 +124,28 @@ describe('KeptEditsDialog', () => {
     await show({ id: 'e2', name: 'other' })
     await press('Discard other')
     expect(dialog().querySelector('p')!.textContent).not.toContain('cut short')
+  })
+
+  it('says what lay beside a discarded edit and is in Downloads now, also after the last entry', async () => {
+    let answer = (_: unknown) => {}
+    api.discard.mockResolvedValueOnce({ moved: ['a', 'b'], problem: NONE })
+      .mockResolvedValueOnce({ moved: ['a'], problem: { ...NONE, code: 'failed', reason: 'the disk is full' } })
+      .mockReturnValueOnce(new Promise((r) => { answer = r }))
+    await show({}, { id: 'e2', name: 'other' })
+    await press('Discard nginx.conf')
+    await press('Discard Edit')
+    expect(said()).toBe('2 other items were beside your edit and are in Downloads now.')
+    await show({ id: 'e2', name: 'other' })
+    await press('Discard other')
+    await press('Discard Edit')
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe("Couldn't discard the edit: the disk is full. “a” was beside your edit and is in Downloads now.")
+    await press('Discard Edit')
+    await show() // Go tells of it before it answers
+    expect(close).not.toHaveBeenCalled()
+    await act(async () => { answer({ moved: ['notes 2.txt'], problem: NONE }) })
+    expect([said(), close.mock.calls.length]).toEqual(['“notes 2.txt” was beside your edit and is in Downloads now.', 0])
+    await press('Close')
+    expect(close).toHaveBeenCalledTimes(1)
   })
 
   it('goes with its last entry', async () => {

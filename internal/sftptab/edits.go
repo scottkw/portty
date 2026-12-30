@@ -1053,18 +1053,21 @@ func (t *Tabs) closeEdits(tab *Tab) {
 var (
 	errInUse      = errors.New("it's open in an editor, or on its way to the server")
 	errSavedAgain = errors.New("the app has saved it again")
+	errBeside     = errors.New("another file is beside its copy")
 )
 
 // settle is what becomes of an edit that has no editor and isn't being uploaded: it is kept when the server hasn't
 // got it. discard: it goes all the same, also one that couldn't be read, and a failed one of a Mac app while that is
-// watched. It is the only one that removes an edit. The copy of a Mac app stays without discard, among the old ones: the
-// app can still have it open. Of those only RemoveCopies discards any.
+// watched. It is the only one that removes an edit, and never one with another file of the user beside its copy
+// (errBeside). The copy of a Mac app stays without discard, among the old ones: the app can still have it open. Of
+// those only RemoveCopies discards any.
 func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
 	if e.page.App != "" {
 		t.notice(e) // what was saved just now stays an edit
 	}
+	beside := discard && len(e.others()) > 0
 	t.edits.mu.Lock()
 	q, watched := e.page.Question, e.page.App != "" && e.page.Tab != ""
 	listed, old := slices.Contains(t.edits.all, e), slices.Contains(t.edits.old, e)
@@ -1078,6 +1081,9 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 	case (watched || old) && e.ahead && !e.odd: // the user didn't know of that
 		t.edits.mu.Unlock()
 		return errSavedAgain
+	case beside:
+		t.edits.mu.Unlock()
+		return errBeside
 	}
 	kept := !discard && (e.bad != nil || e.keep && !e.onServer())
 	aside := !kept && !discard && e.page.App != ""

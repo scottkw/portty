@@ -484,8 +484,8 @@ export function OpenKeptSFTPEdit(tab: string, id: string): Promise<SFTPOpened>
 export function UploadSFTPEdit(id: string): Promise<string>
 /** The user chooses the place in macOS's own panel. name and problem.code are '' when they cancelled. */
 export function SaveSFTPEditCopy(id: string): Promise<{ name: string; problem: SFTPProblem }>
-/** Deletes an edit from this Mac. A problem: it is still there. */
-export function DiscardSFTPEdit(id: string): Promise<SFTPProblem>
+/** Deletes an edit from this Mac. A problem: it is still there. moved: what lay beside its copy, as it is called in Downloads now. */
+export function DiscardSFTPEdit(id: string): Promise<{ moved: string[]; problem: SFTPProblem }>
 /** What the question before an end says of edits. */
 export interface SFTPEditCounts {
   /** Files whose edits aren't on their server, and are kept on this Mac. */

@@ -260,7 +260,7 @@ func TestSFTP_KeptEdits(t *testing.T) {
 	if e := next.SFTPEdits()[0]; e.ID != ids[1] || !e.Gone || next.UploadSFTPEdit(e.ID) != "" {
 		t.Errorf("%+v", e)
 	}
-	if p := next.DiscardSFTPEdit(ids[1]); p != (sftptab.Problem{}) || len(next.SFTPEdits()) != 0 {
+	if p := next.DiscardSFTPEdit(ids[1]).Problem; p != (sftptab.Problem{}) || len(next.SFTPEdits()) != 0 {
 		t.Errorf("%+v", p)
 	}
 	if left, err := os.ReadDir(edits); err != nil || len(left) != 0 {

@@ -290,14 +290,7 @@ func (t *Tab) serversVersion(e *edit, app MacApp) (*edit, error) {
 // toDownloads puts content, the user's version of e, into the Downloads folder, and says what it is called
 // there. macOS can ask the user about that folder first, so no lock is held meanwhile.
 func (t *Tab) toDownloads(e *edit, content []byte) (string, error) {
-	if t.tabs.Downloads == nil {
-		return "", errNoPlace
-	}
-	dir, err := t.tabs.Downloads()
-	if err != nil {
-		return "", err
-	}
-	to, err := openMacPlace(dir)
+	to, err := t.tabs.downloads()
 	if err != nil {
 		return "", err
 	}
@@ -326,6 +319,18 @@ func (t *Tab) toDownloads(e *edit, content []byte) (string, error) {
 			return "", err
 		}
 	}
+}
+
+// downloads is the Downloads folder, for the caller to close.
+func (t *Tabs) downloads() (*macPlace, error) {
+	if t.Downloads == nil {
+		return nil, errNoPlace
+	}
+	dir, err := t.Downloads()
+	if err != nil {
+		return nil, err
+	}
+	return openMacPlace(dir)
 }
 
 // asFile is content as an open file, which has no name any more.

@@ -8,6 +8,10 @@ import { RegenerateKeyModal } from './RegenerateKeyModal'
 
 const CUT = 'The file on the server may be cut short.'
 
+const movedText = (moved: string[]) => (moved.length === 0 ? ''
+  : moved.length === 1 ? `“${moved[0]}” was beside your edit and is in Downloads now.`
+  : `${moved.length.toLocaleString()} other items were beside your edit and are in Downloads now.`)
+
 interface KeptEditsDialogProps {
   /** Those without an editor, and those that a Mac app has and whose upload failed. */
   edits: SFTPEdit[]
@@ -17,12 +21,13 @@ interface KeptEditsDialogProps {
 
 export function KeptEditsDialog({ edits, onUpload, onClose }: KeptEditsDialogProps): React.ReactElement {
   const [discarding, setDiscarding] = useState('')
-  const [said, setSaid] = useState({ text: '', failed: false })
+  const [said, setSaid] = useState<{ text: string; failed: boolean; last?: boolean }>({ text: '', failed: false }) // last: also after the last entry
   const savingRef = useRef(false)
   // Go tries again to read what it couldn't, and tells what it finds with edits:state.
   useEffect(() => { void SFTPEdits() }, [])
   const none = edits.length === 0
-  useEffect(() => { if (none) onClose() }, [none]) // eslint-disable-line react-hooks/exhaustive-deps
+  const over = none && !discarding && !said.last
+  useEffect(() => { if (over) onClose() }, [over]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveCopy = async (e: SFTPEdit) => {
     if (savingRef.current) return
@@ -47,8 +52,10 @@ export function KeptEditsDialog({ edits, onUpload, onClose }: KeptEditsDialogPro
       cancelLabel="Cancel"
       destructive
       onConfirm={async () => {
-        const { code, reason } = await DiscardSFTPEdit(asked.id)
-        if (code) throw new Error(`Couldn't discard the edit: ${reason}.`)
+        const { moved, problem } = await DiscardSFTPEdit(asked.id)
+        const text = movedText(moved)
+        if (problem.code) throw new Error(`Couldn't discard the edit: ${problem.reason}.${text && ` ${text}`}`)
+        setSaid({ text, failed: false, last: text !== '' })
         setDiscarding('')
       }}
       onCancel={() => setDiscarding('')}
@@ -75,9 +82,9 @@ function List({ edits, said, onUpload, onSave, onDiscard, onClose }: ListProps):
   )
   return (
     <div className="dialog-scrim">
-      <div ref={dialogRef} className="dialog edits-dialog" role="dialog" aria-modal="true" aria-labelledby="edits-title" aria-describedby="edits-text">
+      <div ref={dialogRef} className="dialog edits-dialog" role="dialog" aria-modal="true" aria-labelledby="edits-title" aria-describedby={edits.length === 0 ? 'edits-said' : 'edits-text'}>
         <h2 className="dialog__title" id="edits-title">Edits Not on the Server</h2>
-        <div className="dialog__body">
+        <div className="dialog__body" hidden={edits.length === 0}>
           <p id="edits-text">They stay on this Mac until you upload or discard them.</p>
           <ul>
             {[...edits].sort((a, b) => b.edited - a.edited).map((e) => (
@@ -96,7 +103,7 @@ function List({ edits, said, onUpload, onSave, onDiscard, onClose }: ListProps):
             ))}
           </ul>
         </div>
-        <p className={said.failed ? 'dialog__error' : 'edits-dialog__said'} role="status">{said.text}</p>
+        <p className={said.failed ? 'dialog__error' : 'edits-dialog__said'} id="edits-said" role="status">{said.text}</p>
         <div className="dialog__buttons">
           <button type="button" className="button button--primary" data-dialog-primary="" onClick={onClose}>Close</button>
         </div>

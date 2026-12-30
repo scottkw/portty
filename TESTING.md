@@ -1565,6 +1565,8 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | FILE-04 | internal/sftptab/kept_test.go | Go | Portty 31-06: `TestKept_Upload` (with its tab and without; a sign-in that is given up uploads nothing, also not later; a lost link), `TestKept_NoConnection` (a start asks no server anything) |
 | FILE-05 | internal/sftptab/kept_test.go | Go | Portty 31-06: `TestKept_OtherServer` (a connection that leads elsewhere by now: that server gets no request) |
 | FILE-06 | internal/sftptab/kept_test.go | Go | Portty 31-06: `TestKept_List` (damaged, cut short, its connection deleted), `TestKept_SaveCopy` (readable by the user alone, never runnable), `TestKept_Discard` (nothing that is in use); a killed app is M-282 |
+| FILE-06 | internal/sftptab/kept_test.go | Go | Portty 31-09: `TestDiscard_KeepsOtherFiles` (what the user saved beside the copy goes to Downloads, or nothing is deleted) |
+| FILE-06 | frontend/src/components/__tests__/KeptEditsDialog.test.tsx | vitest | Portty 31-09: the message about it, also after the last entry |
 | FILE-06 | app_edits_test.go | Go | Portty 31-06: `TestSFTP_KeptEdits` (a new start lists, saves, uploads and discards through the bindings; the save panel is a stand-in) |
 | FILE-06 | frontend/src/components/__tests__/KeptEditsDialog.test.tsx | vitest | Portty 31-06: every word of the list, what is offered when, Cancel as the default before an edit is discarded |
 | FILE-06 | frontend/src/components/__tests__/App.edits.test.tsx | vitest | Portty 31-06: the start's banner, nothing of it in a browser, Upload goes to the server's tab or opens one, the row with its state in the tab bar |
