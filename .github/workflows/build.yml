@@ -53,6 +53,9 @@ jobs:
       - name: Run launch gate tests (SIGN-02)
         run: bash tests/verify-launch.test.sh
 
+      - name: Run signing secrets script tests (REL-03)
+        run: bash tests/replace-signing-secrets.test.sh
+
       - name: Setup pnpm
         uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
         with:

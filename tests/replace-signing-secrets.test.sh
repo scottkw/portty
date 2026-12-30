@@ -29,8 +29,9 @@ fail() {
 }
 
 # The password has a space, both quotes, a backslash and a dollar sign.
-# shellcheck disable=SC2089,SC2090
+# shellcheck disable=SC2089
 P12_PW="pw $(uuidgen) \"it's\" \\n\$HOME"
+# shellcheck disable=SC2090
 export P12_PW
 
 # cert NAME DAYS: NAME.key and NAME.crt, all with one subject, as Portty's two certificates have.
