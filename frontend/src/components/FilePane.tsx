@@ -68,7 +68,7 @@ function openThere(name: string, { app, state }: SFTPEdit): string {
 }
 
 /** The same for the user (31-UI-SPEC sections 1 and 5). */
-function fileProblem(p: SFTPFileProblem, name: string): string {
+export function fileProblem(p: SFTPFileProblem, name: string): string {
   switch (p.code) {
     case 'too_large': return `“${name}” is ${formatSize(p.size)}. Portty opens files up to 20 MB. Download it instead.`
     case 'text_too_large': return `“${name}” is ${formatSize(p.size)}, too large for Portty's editor.`
@@ -268,6 +268,10 @@ interface FilePaneProps {
   app?: string
   /** The file that is being opened. */
   coming?: SFTPState['opening']
+  /** What became of a question about an edit; a new object says it again. */
+  says?: { text: string }
+  /** Goes to what has a file that this pane couldn't open. */
+  onShowEdit?: (edit: SFTPEdit) => void
   /** What a drag needs of this pane. */
   handle: React.RefObject<PaneHandle | null>
   /** What a drag that is over this pane would do here. */
@@ -280,7 +284,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, app, coming }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, app, coming, says, onShowEdit }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -296,7 +300,8 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const [leaving, setLeaving] = useState(false) // another folder is being opened, whether its path is known or not
   const [typed, setTyped] = useState<string | null>(null) // the path field while it is edited
   const [targets, setTargets] = useState<Record<number, string>>({})
-  const offer = useRef<{ text: string; run: () => void } | null>(null) // what the message with this text has a button for
+  // What the message with this text has a button for, by default another opening
+  const offer = useRef<{ text: string; show?: boolean; run: () => void } | null>(null)
   const openIn = `Open in ${app || 'Mac Editor'}`
   const [said, setSaid] = useState('')
   const [view, setView] = useState({ top: 0, height: 0 })
@@ -534,13 +539,20 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const openFile = async (item: SFTPItem, folder: SFTPFolder, how: OpenHow) => {
     if (!onOpenFile) return
     setMessage(null)
-    const problem = await onOpenFile(folder.id, item.id, how).catch((err) => ({ ...failure(err).problem, size: 0 }))
+    const problem: SFTPFileProblem | null = await onOpenFile(folder.id, item.id, how).catch((err) => ({ ...failure(err).problem, size: 0 }))
     if (!problem || problem.code === 'cancelled') return
     const text = fileProblem(problem, problem.name || item.name)
     if (problem.code === 'failed') cutOff.current = text
-    offer.current = FOR_APP.includes(problem.code) ? { text, run: () => void openFile(item, folder, 'app') } : null
+    const other = problem.other
+    if (other) offer.current = { text, show: true, run: () => { setMessage(null); onShowEdit?.(other) } }
+    else offer.current = FOR_APP.includes(problem.code) ? { text, run: () => void openFile(item, folder, 'app') } : null
     setMessage(text)
   }
+  useEffect(() => {
+    if (!says) return
+    cutOff.current = says.text // it says what to do in another app: the loss of the link must not take that away
+    setMessage(says.text)
+  }, [says])
   const stopFile = () => void StopOpeningSFTPFile(tab)
   const [slow, setSlow] = useState(false) // it takes long enough to be told
   useEffect(() => {
@@ -943,7 +955,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
           <span className="banner__message">{text}</span>
           {offer.current?.text === text && !down && (
-            <button type="button" className="banner__action" onClick={() => { offer.current?.run(); listRef.current?.focus() }}>{openIn}</button>
+            <button type="button" className="banner__action" onClick={() => { listRef.current?.focus(); offer.current?.run() }}>{offer.current.show ? 'Show' : openIn}</button>
           )}
           <button type="button" className="banner__dismiss" aria-label="Dismiss" onClick={() => { dismiss(); listRef.current?.focus() }}>
             <XMarkIcon aria-hidden="true" />

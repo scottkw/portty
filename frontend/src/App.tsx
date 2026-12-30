@@ -37,6 +37,7 @@ import {
   SFTPEditCounts,
   SFTPEditsKept,
   UploadSFTPEdit,
+  SaveSFTPEditAgain,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -93,7 +94,7 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
-import { type OpenHow, type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
+import { fileProblem, type OpenHow, type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
 import { MoveDialog } from './components/MoveDialog'
 import { PermissionsDialog } from './components/PermissionsDialog'
 import { RemoteEditor } from './components/RemoteEditor'
@@ -320,6 +321,9 @@ function App(): React.ReactElement {
   const dialogTurnRef = useRef('') // which of an SFTP tab's questions is open
   // By edit, its question once it is answered: on its way to Go, or held back (unsafe says why) since the newest text isn't on this Mac.
   const [editAnswers, setEditAnswers] = useState<Record<string, { question: SFTPEditQuestion; unsafe?: string }>>({})
+  // What the pane of an SFTP tab has to say of an edit, and the row that is to be shown.
+  const [sftpSays, setSftpSays] = useState<Record<string, { text: string }>>({})
+  const [sftpRow, setSftpRow] = useState<{ tab: string; edit: string } | undefined>()
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
@@ -995,7 +999,13 @@ function App(): React.ReactElement {
       }
       const r = await AnswerSFTPEdit(edit, question.id, action)
       const next = r?.edit
-      if (next && !tabsRef.current.some((t) => t.id === tab.id)) void CloseSFTPEdit(next.id, true) // closed meanwhile
+      const say = (text: string) => { if (tab.sftp) setSftpSays((prev) => ({ ...prev, [tab.sftp!.id]: { text } })) }
+      if (r?.problem.code) {
+        const { app, problem, copy } = r
+        say(fileProblem({ ...problem, size: 0, app }, problem.name) + (copy ? ` Your version is also in Downloads, as “${copy}”.` : ''))
+      } else if (next?.app) {
+        say(`Your version is in Downloads as “${r.copy}”. The server's version is now open in ${next.app}. Close the older window: saves there no longer reach the server.`)
+      } else if (next && !tabsRef.current.some((t) => t.id === tab.id)) void CloseSFTPEdit(next.id, true) // closed meanwhile
       else if (next && !tab.edit) showEditor(tab.id, next, r.text, r.copy)
       else if (next) {
         const id = `__edit__${next.id}`
@@ -1014,7 +1024,13 @@ function App(): React.ReactElement {
   const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
   const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number, how: OpenHow): Promise<SFTPFileProblem | null> => {
     if (how === 'app') { // its edit is a row, and Go tells of that; a newer opening doesn't end it
-      const { problem, size, app, other } = await OpenSFTPFile(sftp, folder, item, how)
+      await keepTexts(() => true) // Go closes an editor of this file when it has no changes
+      const { problem, size, app, other, closed } = await OpenSFTPFile(sftp, folder, item, how)
+      const editor = closed && tabsRef.current.find((t) => t.edit?.first.id === closed)
+      if (editor && !(await keepText(editor))) { // else it has the only copy of what was typed right now, and says so
+        removeTabState(editor.id)
+        setEditWords((prev) => without(prev, editor.id))
+      }
       return problem.code ? { ...problem, size, app, other } : null
     }
     const o = fileOpeningRef.current
@@ -1052,7 +1068,7 @@ function App(): React.ReactElement {
     handlePreview(owner, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
     if (old) setTabs((prev) => prev.map((t) => (t.id === old.tabId ? { ...t, name: r.name, previewKind: kind } : t)))
     return null
-  }, [handlePreview, previewStore, showEditor])
+  }, [handlePreview, previewStore, showEditor, keepText, keepTexts, removeTabState])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
   useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])
@@ -1546,6 +1562,13 @@ function App(): React.ReactElement {
 
   // Phase 31: Go uploads it as soon as its connection has a link; the page goes to that connection's tab, or opens one.
   const uploadKept = useCallback(async (e: SFTPEdit) => {
+    if (e.tab) { // an app has it, and its tab is open
+      void SaveSFTPEditAgain(e.id)
+      setShowKept(false)
+      const tab = tabsRef.current.find((t) => t.sftp?.id === e.tab)
+      if (tab) setActiveId(tab.id)
+      return
+    }
     const conn = await UploadSFTPEdit(e.id)
     if (!conn) return // the list says why
     setShowKept(false)
@@ -1557,6 +1580,15 @@ function App(): React.ReactElement {
       { key, name: saved ? e.server : id, sessions: [], ...(saved ? { kind: 'saved', saved: { ...NEW_CONNECTION, id, displayName: e.server } } : { kind: 'config', alias: id }) }
     await openSFTP(row, false)
   }, [connections, openSFTP])
+
+  // Phase 31: to what has the file of an edit: its editor, the list of what waits for the user, or its row.
+  const showEdit = useCallback((asked: SFTPEdit) => {
+    const e = editsRef.current.find((x) => x.id === asked.id) ?? asked
+    const tab = tabsRef.current.find((t) => (e.app ? t.sftp?.id === e.tab : t.edit?.first.id === e.id))
+    if (!tab || (e.app && e.state === 'failed')) { setShowKept(true); return }
+    if (e.app) setSftpRow({ tab: e.tab, edit: e.id })
+    setActiveId(tab.id)
+  }, [])
 
   // A click on a row: the most recently used of its sessions, else connect. An invalid record
   // never connects; its click opens the sheet, unless the file can't be written.
@@ -1863,12 +1895,11 @@ function App(): React.ReactElement {
   const closingTab = editClose ? tabs.find((t) => t.id === editClose.tab) : undefined
   const dialogOpen = otherDialog || sftpDetails !== null || sftpAsk !== null || sftpClose !== null || !!closingTab
   const kept = edits.filter((e) => e.tab === '')
-  const keptOf = (t: Tab) => (t.sftp ? kept.filter((e) => rowKeyOf(e.conn) === t.sftp!.rowKey) : [])
-  const rowsOf = (t: Tab) => [...edits.filter((e) => t.sftp && e.app && e.tab === t.sftp.id), ...keptOf(t)]
+  const rowsOf = ({ sftp }: Tab) => (sftp ? [...edits.filter((e) => e.app && e.tab === sftp.id), ...kept.filter((e) => rowKeyOf(e.conn) === sftp.rowKey)] : [])
   // Phase 31: the question of the editor in front, or in an SFTP tab the one that came first of its edits without an editor. While
   // Go carries an answer out the dialog stays, also when the edit is gone already: nobody can type into the old text then.
   const editAsk = (() => {
-    const row = saveTab && keptOf(saveTab).filter((e) => e.question).sort((a, b) => a.question!.id - b.question!.id)[0]
+    const row = saveTab && rowsOf(saveTab).filter((e) => e.question).sort((a, b) => a.question!.id - b.question!.id)[0]
     const id = saveTab?.edit?.first.id ?? row?.id
     if (!saveTab || !id) return null
     const now = edits.find((e) => e.id === id)
@@ -2314,6 +2345,7 @@ function App(): React.ReactElement {
               <ErrorBoundary label="sftp">
                 <SftpTab tab={id} server={server} port={port} state={sftpStates[id]} active={!hidden} asks={turn === 'delete'}
                   app={textApp} edits={rowsOf(tab)} onShowEdits={() => setShowKept(true)}
+                  onShowEdit={showEdit} says={sftpSays[id]} row={sftpRow?.tab === id ? sftpRow : undefined}
                   onDetails={(row, name, deleted) => setSftpDetails({ tab: id, row, name, deleted })}
                   onOpenFile={(folder, item, how) => openSFTPFile(tab.id, id, folder, item, how)}
                   onAsk={(m) => setSftpAsk((prev) => (m ? { ...m, tab: id } : prev?.tab === id && prev.side === 'server' ? null : prev))} />
@@ -2449,7 +2481,7 @@ function App(): React.ReactElement {
           onAnswer={(action) => void answerClose(closingTab, action)}
         />
       )}
-      {showKept && !showQuitModal && <KeptEditsDialog edits={kept} onUpload={(e) => void uploadKept(e)} onClose={() => setShowKept(false)} />}
+      {showKept && !showQuitModal && <KeptEditsDialog edits={edits.filter((e) => e.tab === '' || (e.app && e.state === 'failed'))} onUpload={(e) => void uploadKept(e)} onClose={() => setShowKept(false)} />}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
       {sftpAsk && ('move' in sftpAsk
         ? <MoveDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />

@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers, StopSFTPEdit, UploadSFTPEdit,
+  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SaveSFTPEditAgain, SFTPTransfers, StopSFTPEdit, UploadSFTPEdit,
   type SFTPEdit, type SFTPTotals, type SFTPTransfer,
 } from '../wailsjs/go/main/App'
 import { drawnRows, ROW_HEIGHT, shownDate, shownTime } from '../lib/fileList'
@@ -93,11 +93,13 @@ const KINDS: Record<string, { label: string; Icon: typeof TrashIcon }> = {
 }
 
 /** Phase 31: what the row of a file in a Mac app, or of an edit without an editor, says. */
-function editText(e: SFTPEdit): string {
+function editText(e: SFTPEdit, connected: boolean): string {
   if (e.unreadable) return `Portty can't read this copy: ${e.unreadable}`
   switch (e.state) {
     case 'opening': return `Opening in ${e.app}${e.got < e.size ? `, ${progress(e.got, e.size)}` : ''}`
-    case 'open': return e.saved > 0 ? `Saved on the server at ${shownTime(e.saved)}` : `Open in ${e.app}`
+    case 'open':
+      if (!connected) return `Open in ${e.app}, not connected`
+      return e.saved > 0 ? `Saved on the server at ${shownTime(e.saved)}` : `Open in ${e.app}`
     case 'uploading': return 'Uploading…'
     case 'waiting': return 'Waiting for your answer'
     case 'failed': return `Not uploaded: ${e.reason}`
@@ -133,9 +135,11 @@ interface TransferListProps {
   edits: SFTPEdit[]
   /** Shows every edit that isn't on its server. */
   onShowEdits: () => void
+  /** The edit whose row is to be shown; a new object shows it again. */
+  row?: { edit: string }
 }
 
-export function TransferList({ tab, totals, connected, onGone, onDetails, onDeleteAgain, edits, onShowEdits }: TransferListProps): React.ReactElement {
+export function TransferList({ tab, totals, connected, onGone, onDetails, onDeleteAgain, edits, onShowEdits, row }: TransferListProps): React.ReactElement {
   const [shown, setShown] = useState<{ first: number; rows: SFTPTransfer[] }>({ first: 0, rows: [] })
   const [top, setTop] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
@@ -184,6 +188,12 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
     else onGone()
   })
 
+  useEffect(() => {
+    if (!row || !editsRef.current) return
+    editsRef.current.scrollTop = edits.findIndex((e) => e.id === row.edit) * ROW_HEIGHT
+    editsRef.current.focus()
+  }, [row]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const over = totals.rows > 0 && totals.unfinished === 0
   const retry = (rows: number[]) => { if (connected) void RetrySFTPTransfers(tab, rows) }
 
@@ -222,7 +232,7 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
               <div className="sftp-list__rows" style={{ height: edits.length * ROW_HEIGHT }}>
                 {edits.map((e, i) => {
                   const name = editName(e)
-                  const text = editText(e)
+                  const text = editText(e, connected)
                   const failed = e.state === 'failed'
                   const several = e.edited > 0 && edits.some((other) => other !== e && other.key === e.key && e.key !== '')
                   const coming = e.state === 'opening'
@@ -237,11 +247,15 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
                           <XMarkIcon aria-hidden="true" />
                         </button>
                       )}
-                      {!e.tab && (failed || e.state === 'kept') && (
+                      {e.tab && e.state === 'open' && (
+                        <button key="stop" type="button" className="button button--secondary" aria-label={`Stop Uploading ${name}`} title={`Later saves in ${e.app} stay on this Mac`}
+                          onClick={() => void StopSFTPEdit(e.id)}>Stop Uploading</button>
+                      )}
+                      {(failed || e.state === 'kept') && (
                         <>
                           {!e.gone && !e.unreadable && (
                             <button key="upload" type="button" className="button button--secondary" aria-label={`${failed ? 'Upload Again' : 'Upload'} ${name}`} aria-disabled={!connected || undefined}
-                              onClick={() => { if (connected) void UploadSFTPEdit(e.id) }}>{failed ? 'Upload Again' : 'Upload'}</button>
+                              onClick={() => { if (connected) void (e.tab ? SaveSFTPEditAgain : UploadSFTPEdit)(e.id) }}>{failed ? 'Upload Again' : 'Upload'}</button>
                           )}
                           <button key="details" type="button" className="button button--secondary" aria-label={`Details ${name}`} onClick={onShowEdits}>Details…</button>
                         </>

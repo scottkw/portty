@@ -9,7 +9,7 @@ import { RegenerateKeyModal } from './RegenerateKeyModal'
 const CUT = 'The file on the server may be cut short.'
 
 interface KeptEditsDialogProps {
-  /** Those without an editor. */
+  /** Those without an editor, and those that a Mac app has and whose upload failed. */
   edits: SFTPEdit[]
   onUpload: (edit: SFTPEdit) => void
   onClose: () => void
@@ -41,7 +41,7 @@ export function KeptEditsDialog({ edits, onUpload, onClose }: KeptEditsDialogPro
       isOpen
       titleId="discard-edit-title"
       title={`Discard your edit of “${editName(asked)}”?`}
-      body={`Your changes${asked.edited ? ` from ${shownDate(asked.edited / 1000)}` : ''} are deleted from this Mac. The file on the server stays as it is. This can't be undone.${asked.cut ? ` ${CUT}` : ''}`}
+      body={`Your changes${asked.edited ? ` from ${shownDate(asked.edited / 1000)}` : ''} are deleted from this Mac. The file on the server stays as it is. This can't be undone.${asked.app ? ` If it's still open in ${asked.app}, close it there without saving.` : ''}${asked.cut ? ` ${CUT}` : ''}`}
       confirmLabel="Discard Edit"
       actingLabel="Discarding…"
       cancelLabel="Cancel"

@@ -35,6 +35,12 @@ interface SftpTabProps {
   edits: SFTPEdit[]
   /** Shows every edit that isn't on its server. */
   onShowEdits: () => void
+  /** Goes to the editor, the list or the row that has the file of an edit. */
+  onShowEdit?: (edit: SFTPEdit) => void
+  /** The server's pane says it; a new object says it again. */
+  says?: { text: string }
+  /** The edit whose row is to be shown; a new object shows it again. */
+  row?: { edit: string }
 }
 
 /** What a failed connection says: before and after ssh's own text. */
@@ -125,7 +131,7 @@ function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionPr
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, app, asks, edits, onShowEdits }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, app, asks, edits, onShowEdits, onShowEdit, says, row }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -201,6 +207,8 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
           side="server"
           title={server}
           onOpenFile={onOpenFile}
+          onShowEdit={onShowEdit}
+          says={says}
           app={app}
           coming={state?.opening}
           front={front === 'server'}
@@ -259,7 +267,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
       {panes}
       <div id={waitText} hidden>The other pane hasn't opened its folder yet.</div>
       {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails}
-        onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} edits={edits} onShowEdits={onShowEdits} />}
+        onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} edits={edits} onShowEdits={onShowEdits} row={row} />}
       {state?.count && active && asks && createPortal(
         <DeleteQuestion
           key={state.count.id}
