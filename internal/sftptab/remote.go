@@ -91,24 +91,30 @@ const (
 // WriteTo copies the file to w. The library's own way takes a read that gives less than was asked
 // for as the end of its piece, but a server may answer so at any time.
 func (f serverFile) WriteTo(w io.Writer) (written int64, err error) {
-	info, err := f.Stat()
-	if err != nil {
+	var size int64
+	if c, ok := w.(*counted); ok {
+		size = c.size // it was asked for just now
+	} else if info, err := f.Stat(); err == nil {
+		size = info.Size()
+	} else {
 		return 0, err
 	}
 	type piece struct {
 		b   []byte
 		err error
 	}
-	size, stop := max(0, info.Size()), make(chan struct{})
+	stop := make(chan struct{})
 	pieces := make(chan chan piece, piecesAhead)
 	var asking sync.WaitGroup
 	defer asking.Wait()
 	defer close(stop)
 	asking.Go(func() {
 		defer close(pieces)
-		for off := int64(0); off <= size; off += pieceSize {
-			// At the end a byte more, which must not be there.
-			b := make([]byte, min(pieceSize, size-off+1))
+		for off, n := int64(0), int64(0); off <= max(0, size); off += n {
+			// At the end a byte more, which must not be there. It is asked for on its own, or
+			// each file would take a round trip more: a piece that isn't full is asked for again.
+			n = max(1, min(pieceSize, size-off))
+			b := make([]byte, n)
 			got := make(chan piece, 1)
 			select {
 			case pieces <- got:

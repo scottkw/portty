@@ -25,7 +25,8 @@ type piece struct {
 	state mark
 	why   string // why it failed, the last time that it did
 
-	in int32 // the folder it is in; -1 for the first
+	in   int32 // the folder it is in; -1 for the first
+	busy bool  // what it would replace changed meanwhile: no answer for all covers it, or that could go on without end
 
 	// A folder's own.
 	read         bool   // what is in it is known
@@ -217,8 +218,8 @@ func (r *transfer) with(these func(*piece) bool) []bool {
 // tree copies what is still open of a folder, or returns the question that has to be
 // answered first. src is the folder that it is in, to the one it goes into.
 //
-// shortcut: one file after the other, each about six round trips. Copy several at once
-// if folders of many small files prove too slow.
+// shortcut: several files at once only within one folder, and one folder after the other. Go on
+// with the next folder meanwhile if trees of many folders with few files each prove too slow.
 func (t *Tab) tree(ctx context.Context, r *transfer, server remote, src place, to *view) (*question, error) {
 	if top := &r.all[0]; !top.there {
 		is, err := src.lstat(top.name)
@@ -292,8 +293,9 @@ func (t *Tab) tree(ctx context.Context, r *transfer, server remote, src place, t
 	return nil, t.strip(ctx, r, to)
 }
 
-// fill makes folder f in up, or merges it, and copies its own files. An error is one
-// of the folder's.
+// fill makes folder f in up, or merges it, and copies its own files, several at once. An error is
+// one of the folder's. A question waits until the files under way are over, and no other file
+// begins. Of several questions it gives the first; the others come up again.
 func (t *Tab) fill(ctx context.Context, r *transfer, server remote, f int, src place, up *view) (*question, error) {
 	p := &r.all[f]
 	var files []int
@@ -328,24 +330,68 @@ func (t *Tab) fill(ctx context.Context, r *transfer, server remote, f int, src p
 	t.mu.Lock()
 	p.state = markCopied // it is there, whatever failed about it before
 	t.mu.Unlock()
-	for _, i := range files {
-		if err := from.same(); err != nil {
-			return nil, err
-		}
-		if err := to.same(); err != nil {
-			return nil, err
-		}
-		ask, err := t.one(ctx, r, server, i, from, to, false)
-		if err != nil && !errors.Is(err, context.Canceled) {
+
+	type result struct {
+		i, pieces int
+		ask       *question
+		err       error
+		folder    bool // err is about one of the two folders
+	}
+	over := make(chan result)
+	going, pieces := 0, 0
+	var ask *question
+	var fault error
+	wait := func() {
+		e := <-over
+		going, pieces = going-1, pieces-e.pieces
+		to.release(e.i)
+		if e.err != nil && !e.folder && !errors.Is(e.err, context.Canceled) {
 			t.mu.Lock()
-			r.fail(i, err)
+			r.fail(e.i, e.err)
 			t.mu.Unlock()
 		}
-		if ask != nil || err != nil && stops(ctx, err) {
-			return ask, err
+		if stop := e.err != nil && stops(ctx, e.err); stop || e.folder && fault == nil {
+			fault = e.err
+		}
+		if e.ask != nil && (ask == nil || e.i < ask.turn.at) {
+			ask = e.ask
 		}
 	}
-	return nil, nil
+	busy := func(n int) bool { return going > 0 && (going == maxFiles || pieces+n > piecesAhead) }
+	for _, i := range files {
+		n := int(min(r.all[i].size/pieceSize+1, piecesAhead))
+		// Two that a disk can take for one never go together: the second has to meet the first.
+		for busy(n) || !to.claim(i, r.all[i].name) || r.turn != nil && r.turn.at == i && !to.claim(i, r.turn.name) {
+			wait()
+		}
+		if ask != nil || fault != nil {
+			break
+		}
+		going, pieces = going+1, pieces+n
+		// Replace through a link changes a file that can be one of these by its own name.
+		alone := r.turn != nil && r.turn.at == i && r.turn.was != nil && r.turn.was.file != ""
+		go func() {
+			e := result{i: i, pieces: n, folder: true}
+			if e.err = from.same(); e.err == nil {
+				e.err = to.same()
+			}
+			if e.err == nil {
+				e.folder = false
+				e.ask, e.err = t.one(ctx, r, server, i, from, to, false)
+			}
+			over <- e
+		}()
+		if alone {
+			wait()
+		}
+	}
+	for going > 0 {
+		wait()
+	}
+	if fault != nil {
+		return nil, fault
+	}
+	return ask, nil
 }
 
 // errRedo: a folder that was made is gone, so the list has to be gone through again.
@@ -411,16 +457,16 @@ func (t *Tab) strip(ctx context.Context, r *transfer, to *view) error {
 	return nil
 }
 
-// folder makes piece i, a folder, in to unless something has its name, which is a
-// question. look: only that, for now.
-func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to *view, look bool) (*question, error) {
-	p := &r.all[i]
-	now, err := to.lstat(r.name)
+// folder makes the piece whose turn it is, a folder, in to unless something has its name,
+// which is a question. look: only that, for now.
+func (t *Tab) folder(ctx context.Context, r *transfer, server remote, turn *turn, to *view, look bool) (*question, error) {
+	p := &r.all[turn.at]
+	now, err := to.lstat(turn.name)
 	switch {
-	case err == nil && r.name != p.name:
+	case err == nil && turn.name != p.name:
 		return nil, errExists
 	case err == nil:
-		return t.question(ctx, r, server, i, to, now, Stamp{})
+		return t.question(ctx, r, server, turn, to, now, Stamp{})
 	case !gone(err):
 		return nil, err
 	case look:
@@ -432,18 +478,18 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 	if r.Kind == RowDownload {
 		source = server
 	}
-	itself := path.Join(to.dir, r.name)
-	inside := i == 0 && strings.HasPrefix(itself, strings.TrimSuffix(r.from, "/")+"/")
+	itself := path.Join(to.dir, turn.name)
+	inside := turn.at == 0 && strings.HasPrefix(itself, strings.TrimSuffix(r.from, "/")+"/")
 	if inside {
 		if _, err := source.lstat(itself); !gone(err) {
 			inside = false
 		}
 	}
-	over := r.batch.taken.begin(to.real.in(r.name))
-	all, err := to.mkdir(r.name, p.mode)
+	over := r.batch.taken.begin(to.real.in(turn.name))
+	all, err := to.mkdir(turn.name, p.mode)
 	if err == nil && inside {
 		if _, err := source.lstat(itself); err == nil {
-			_ = to.rmdir(r.name)
+			_ = to.rmdir(turn.name)
 			over(false)
 			return nil, fmt.Errorf("“%s” can't be copied into itself", r.Name)
 		}
@@ -454,7 +500,7 @@ func (t *Tab) folder(ctx context.Context, r *transfer, server remote, i int, to 
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	p.there, p.as, p.state = true, r.name, markCopied
+	p.there, p.as, p.state = true, turn.name, markCopied
 	p.strip, p.last = all&0o700 != 0o700, all
 	t.queue.receive(r, to.dir)
 	return nil, nil

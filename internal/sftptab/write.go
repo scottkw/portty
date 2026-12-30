@@ -82,7 +82,7 @@ func writeFile(ctx context.Context, src source, dst place, name string, was *see
 		return full(at, err)
 	}
 	if err == nil {
-		err = fill(ctx, w, src, progress)
+		err = fill(ctx, w, src, info, progress)
 	}
 	if err == nil && was != nil {
 		err = w.Sync()
@@ -130,13 +130,9 @@ func newPart(at place, name, first string, mode fs.FileMode, exact bool) (string
 	return "", nil, errors.New("no name is free for the copy")
 }
 
-// fill copies src into w and checks that src was the same file from start to end.
+// fill copies src into w and checks that src is still the file that it was before.
 // It neither knows nor changes what w is called.
-func fill(ctx context.Context, w partFile, src source, progress func(n int64)) error {
-	before, err := src.Stat()
-	if err != nil {
-		return err
-	}
+func fill(ctx context.Context, w partFile, src source, before fs.FileInfo, progress func(n int64)) (err error) {
 	if !before.Mode().IsRegular() { // it was when it was listed
 		return errMoved
 	}

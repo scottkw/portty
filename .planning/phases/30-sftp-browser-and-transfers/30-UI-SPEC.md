@@ -372,6 +372,7 @@ Kind icon (accessible text **Upload**, **Download**, **Delete**), name with full
 - **Speed** is an average over about 5 seconds, updated at most twice a second: `8.1 MB/s`. No remaining time (default).
 - **Retry** copies the failed or missing files from the start; files that were already copied aren't copied again. A name that exists by then is asked about as usual.
 - One failure never stops the other rows.
+- Up to four files of a folder's row are copied at once, a large one alone. When one of them has a question, no other file of that row begins, and the question shows once those under way are over.
 
 **Details…** opens a dialog titled **“{name}”: What Wasn't Copied** (for a delete **What Wasn't Deleted**). Two groups when both exist, **Failed** and **Skipped**: per line the path inside the folder and the reason, up to 200 lines, then **…and {n} more**. The text can be selected. One button, **Close**.
 

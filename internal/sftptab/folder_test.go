@@ -715,3 +715,482 @@ func TestFolder_Endless(t *testing.T) {
 		}
 	})
 }
+
+// Several files of a folder at once.
+
+// flock are n lines for plant, with a text of its own for each.
+func flock(dir string, n int, text string) (lines []string) {
+	for i := range n {
+		lines = append(lines, fmt.Sprintf("%s/f%02d=%s%02d", dir, i, text, i))
+	}
+	return lines
+}
+
+// moving are the requests with a file's bytes.
+func (d *desk) moving() byte {
+	if d.up {
+		return reqWrite
+	}
+	return reqRead
+}
+
+// waiting is how many requests the server hasn't got, after everything else was answered.
+func (d *desk) waiting(t *testing.T) int {
+	t.Helper()
+	for range 3 {
+		_, err := d.srv.lstat("/")
+		must(t, err)
+	}
+	d.srv.mu.Lock()
+	defer d.srv.mu.Unlock()
+	return len(d.srv.kept)
+}
+
+func TestFolder_SeveralAtOnce(t *testing.T) {
+	t.Parallel()
+	t.Run("not more than maxFiles", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			lines := flock("docs", 12, "text ")
+			plant(t, d.from, lines...)
+			d.srv.hold(reqOpen, "docs")
+			d.start(t, "docs")
+			d.kept(t, d.srv, maxFiles)
+			if n := d.waiting(t); n != maxFiles {
+				t.Errorf("%d files are open, want %d", n, maxFiles)
+			}
+			d.srv.hold(reqOpen, "nothing")
+			d.srv.release(t, "docs")
+			d.over(t)
+			has(t, d.to, append(lines, "docs/")...)
+		})
+	})
+	// Together they ask for no more than one large file does.
+	t.Run("not more requests than one file", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, "docs/")
+			for i := range 5 {
+				put(t, filepath.Join(d.from, "docs", fmt.Sprint("f", i)), text(20*pieceSize), 0o644)
+			}
+			d.srv.hold(d.moving(), "")
+			d.start(t, "docs")
+			d.kept(t, d.srv, 3*20)
+			if n := d.waiting(t); n > piecesAhead {
+				t.Errorf("%d requests at once, want %d at most", n, piecesAhead)
+			}
+			d.srv.hold(d.moving(), "nothing")
+			d.srv.release(t, "")
+			d.over(t)
+			for i := range 5 {
+				if content(t, filepath.Join(d.to, "docs", fmt.Sprint("f", i))) != text(20*pieceSize) {
+					t.Errorf("f%d is another", i)
+				}
+			}
+		})
+	})
+	t.Run("on a disk without hard links", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true)
+		lines := flock("docs", 12, "text ")
+		plant(t, d.from, lines...)
+		linkless(d.srv, nil)
+		d.start(t, "docs")
+		d.over(t)
+		if has(t, d.to, append(lines, "docs/")...); d.row(t, "docs").State != RowDone {
+			t.Errorf("%+v", d.row(t, "docs"))
+		}
+	})
+	t.Run("a large file has the link for itself", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, flock("docs", 6, "")...)
+			put(t, filepath.Join(d.from, "docs/large"), text(3<<20), 0o644)
+			d.srv.hold(reqOpen, "large")
+			d.start(t, "docs")
+			d.kept(t, d.srv, 1)
+			opened := 0
+			d.srv.hook(func(kind byte) verdict {
+				if kind == reqOpen {
+					opened++
+				}
+				return pass
+			})
+			d.srv.hold(d.moving(), "")
+			d.srv.release(t, "large")
+			d.kept(t, d.srv, piecesAhead)
+			d.waiting(t)
+			d.srv.hook(nil)
+			if got := parts(t, d.to); opened != 0 || len(got) != 1 {
+				t.Errorf("%d more were opened, part files %q", opened, got)
+			}
+			d.srv.hold(d.moving(), "nothing")
+			d.srv.release(t, "")
+			d.over(t)
+			if r := d.row(t, "docs"); r.State != RowDone || r.FilesDone != 7 {
+				t.Errorf("%+v", r)
+			}
+		})
+	})
+}
+
+// Whatever ends a row ends all its files under way, and Retry copies what is missing, once.
+func TestFolder_SeveralEnd(t *testing.T) {
+	t.Parallel()
+	const files = 12
+	for how, end := range map[string]func(t *testing.T, d *desk, letGo func()){
+		"cancel": func(t *testing.T, d *desk, letGo func()) {
+			d.tab.CancelTransfers(nil)
+			letGo()
+			d.over(t)
+			if r := d.row(t, "docs"); r.State != RowCancelled || r.Failed != 0 {
+				t.Errorf("%+v", r)
+			}
+		},
+		"lost link": func(t *testing.T, d *desk, _ func()) {
+			d.lose()
+			d.over(t)
+			if r := d.row(t, "docs"); r.State != RowFailed || r.Reason != lostLink {
+				t.Errorf("%+v", r)
+			}
+			if got := d.tab.Details(d.row(t, "docs").ID); len(got.Failed) != maxFiles {
+				t.Errorf("%+v", got)
+			}
+			d.reconnect(t)
+			if r := d.row(t, "docs"); r.Part != "" {
+				t.Errorf("still names %q", r.Part)
+			}
+		},
+		"update": func(t *testing.T, d *desk, letGo func()) {
+			go func() {
+				d.until(t, "cancelling", func() bool { return d.row(t, "docs").State == RowCancelling })
+				letGo()
+			}()
+			if n, begun := d.tab.tabs.BeginInstall(true); n != 1 || !begun || d.tab.State().Transfers.Unfinished != 0 {
+				t.Errorf("%d unfinished, begun %v", n, begun)
+			}
+			d.tab.tabs.EndInstall()
+		},
+		"close": func(t *testing.T, d *desk, letGo func()) {
+			go func() {
+				for d.row(t, "docs").State == RowRunning { // a tab that closes tells nobody
+					time.Sleep(time.Millisecond)
+				}
+				letGo()
+			}()
+			d.tab.tabs.Close(d.tab.ID)
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			ways(t, func(t *testing.T, d *desk) {
+				loosen(t, d.from, d.to)
+				lines := flock("docs", files, long)
+				plant(t, d.from, lines...)
+				must(t, os.Chmod(filepath.Join(d.from, "docs"), 0o555))
+				first := map[bool]string{true: "docs", false: "docs/f"}[d.up]
+				d.srv.hold(reqOpen, first)
+				d.start(t, "docs")
+				d.kept(t, d.srv, maxFiles)
+				d.srv.hold(d.moving(), "")
+				d.srv.release(t, first)
+				each := len(long)/pieceSize + 1
+				if !d.up {
+					each++ // the byte that must not be there
+				}
+				d.kept(t, d.srv, each*maxFiles)
+				if got := parts(t, d.to); len(got) != maxFiles {
+					t.Errorf("part files %q", got)
+				}
+				end(t, d, func() {
+					d.srv.hold(d.moving(), "nothing")
+					d.srv.release(t, "")
+				})
+				if got := parts(t, d.to); len(got) != 0 {
+					t.Errorf("left %q", got)
+				}
+				whole := 0
+				for _, line := range grown(t, d.to, false) {
+					if whole++; line != "docs/" && !slices.Contains(lines, line) {
+						t.Errorf("%.40q is another", line)
+					}
+				}
+				if how == "close" {
+					return
+				}
+				opened := 0
+				d.srv.hold(0, "")
+				d.srv.hook(func(kind byte) verdict {
+					if kind == reqOpen {
+						opened++
+					}
+					return pass
+				})
+				d.tab.RetryTransfers(nil)
+				d.over(t)
+				d.srv.hook(nil)
+				if opened != files-(whole-1) {
+					t.Errorf("%d were opened again, and %d were there", opened, whole-1)
+				}
+				has(t, d.to, append(lines, "docs/")...)
+				if r := d.row(t, "docs"); r.State != RowDone || r.FilesDone != files || r.Bytes != int64(files*(len(long)+2)) || r.Size != r.Bytes {
+					t.Errorf("%+v", r)
+				}
+				if info, err := os.Lstat(filepath.Join(d.to, "docs")); err != nil || info.Mode().Perm() != 0o555 {
+					t.Errorf("the folder has %v, %v", info.Mode(), err)
+				}
+			})
+		})
+	}
+}
+
+// Many questions while several files are under way: one after the other, each answer for the file
+// that it was given for.
+func TestFolder_SeveralAsk(t *testing.T) {
+	t.Parallel()
+	const files = 15
+	actions := []string{"replace", "skip", "keep_both"}
+	t.Run("one by one", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, flock("docs", files, "new")...)
+			plant(t, d.to, flock("docs", files, "old")...)
+			d.start(t, "docs")
+			d.answer(t, "docs", "merge")
+			asked := map[string]int{}
+			var last Conflict
+			d.each(t, func(q Conflict) (string, bool) {
+				if r := d.row(t, "docs"); r.State != RowAsking {
+					t.Errorf("asked while the row is %s", r.State)
+				}
+				if got := parts(t, d.to); len(got) != 0 {
+					t.Errorf("asked while %q are under way", got)
+				}
+				var n int
+				_, err := fmt.Sscanf(q.New, "f%d", &n)
+				must(t, err)
+				asked[q.New]++
+				last = q
+				return actions[n%3], false
+			})
+			want := []string{"docs/"}
+			for i := range files {
+				switch old, new := fmt.Sprintf("docs/f%02d=old%02d", i, i), fmt.Sprintf("new%02d", i); actions[i%3] {
+				case "replace":
+					want = append(want, fmt.Sprintf("docs/f%02d=%s", i, new))
+				case "skip":
+					want = append(want, old)
+				case "keep_both":
+					want = append(want, old, fmt.Sprintf("docs/f%02d 2=%s", i, new))
+				}
+			}
+			has(t, d.to, want...)
+			for name, n := range asked {
+				if n != 1 {
+					t.Errorf("asked %d times about %s", n, name)
+				}
+			}
+			if len(asked) != files || last.All {
+				t.Errorf("asked about %d, the last with %+v", len(asked), last)
+			}
+			if r := d.row(t, "docs"); r.State != RowDone || r.FilesDone != files-files/3 || r.Skipped != files/3 {
+				t.Errorf("%+v", r)
+			}
+		})
+	})
+	for _, action := range actions {
+		t.Run(action+" for all", func(t *testing.T) {
+			t.Parallel()
+			ways(t, func(t *testing.T, d *desk) {
+				plant(t, d.from, flock("docs", files, "new")...)
+				plant(t, d.to, flock("docs", files, "old")...)
+				d.start(t, "docs")
+				d.answer(t, "docs", "merge")
+				asked := 0
+				d.each(t, func(Conflict) (string, bool) { asked++; return action, true })
+				want := []string{"docs/"}
+				for i := range files {
+					old, new := fmt.Sprintf("docs/f%02d=old%02d", i, i), fmt.Sprintf("docs/f%02d=new%02d", i, i)
+					want = append(want, map[string][]string{"replace": {new}, "skip": {old},
+						"keep_both": {old, strings.Replace(new, "=", " 2=", 1)}}[action]...)
+				}
+				has(t, d.to, want...)
+				if asked != 1 {
+					t.Errorf("asked %d times", asked)
+				}
+			})
+		})
+	}
+	t.Run("cancel", func(t *testing.T) {
+		t.Parallel()
+		ways(t, func(t *testing.T, d *desk) {
+			plant(t, d.from, flock("docs", files, "new")...)
+			old := flock("docs", files, "old")
+			plant(t, d.to, old...)
+			d.start(t, "docs")
+			d.answer(t, "docs", "merge")
+			d.each(t, func(Conflict) (string, bool) { return "cancel", false })
+			has(t, d.to, append(old, "docs/")...)
+			if r := d.row(t, "docs"); r.State != RowCancelled || r.FilesDone != 0 {
+				t.Errorf("%+v", r)
+			}
+		})
+	})
+	// Replace changes the file that the link leads to, which has a turn of its own.
+	t.Run("a link to another of them", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true)
+		plant(t, d.from, "docs/link=new link", "docs/theirs=new theirs")
+		plant(t, d.to, "docs/theirs=o", "docs/link>theirs")
+		d.start(t, "docs")
+		d.answer(t, "docs", "merge")
+		last := ""
+		d.each(t, func(q Conflict) (string, bool) { last = q.New; return "replace", false })
+		has(t, d.to, "docs/", "docs/link>theirs", "docs/theirs=new "+last)
+	})
+}
+
+// overwriting is a server whose plain rename takes the place of what has the name.
+type overwriting struct{ sftp.FileCmder }
+
+func (o overwriting) Filecmd(r *sftp.Request) error {
+	if to, ok := o.FileCmder.(sftp.PosixRenameFileCmder); ok && r.Method == "Rename" {
+		return to.PosixRename(r)
+	}
+	return o.FileCmder.Filecmd(r)
+}
+
+// Files that are copied at once never race for one name, whatever the server does with a rename.
+func TestFolder_SeveralSameName(t *testing.T) {
+	t.Parallel()
+	t.Run("the name for Keep Both", func(t *testing.T) {
+		t.Parallel()
+		h := sftp.InMemHandler()
+		h.FileCmd = overwriting{h.FileCmd}
+		d := fakeDesk(t, true, func(c io.ReadWriteCloser) { _ = sftp.NewRequestServer(c, h).Serve() })
+		client := d.tab.server.side.(remote).client
+		must(t, client.Mkdir("/docs"))
+		contents := map[string]bool{}
+		for i := range 6 {
+			name := fmt.Sprint("f", i)
+			for _, line := range []string{name + "=" + name, name + " 2=" + name + " two", name + " 3=" + name + " three"} {
+				plant(t, d.from, "docs/"+line)
+				contents[line[strings.IndexByte(line, '=')+1:]] = true
+			}
+			f, err := client.Create("/docs/" + name)
+			must(t, err)
+			_, err = f.Write([]byte("old " + name))
+			must(t, err)
+			must(t, f.Close())
+			contents["old "+name] = true
+		}
+		d.start(t, "docs")
+		d.answer(t, "docs", "merge")
+		d.each(t, func(Conflict) (string, bool) { return "keep_both", true })
+		items, err := client.ReadDir("/docs")
+		must(t, err)
+		for _, i := range items {
+			f, err := client.Open("/docs/" + i.Name())
+			must(t, err)
+			text, err := io.ReadAll(f)
+			must(t, err)
+			must(t, f.Close())
+			delete(contents, string(text))
+		}
+		if len(items) != 24 || len(contents) != 0 {
+			t.Errorf("%d files, and %v are gone", len(items), contents)
+		}
+	})
+	t.Run("capitals and accents", func(t *testing.T) {
+		t.Parallel()
+		paths := []string{"/T/"}
+		want := []string{"T/"}
+		for i := range 8 {
+			for _, pair := range [][2]string{{"Name", "nAME"}, {"caf\u00e9", "cafe\u0301"}, {"\u00dcBER", "u\u0308ber"}} {
+				first, second := fmt.Sprint("/T/", pair[0], i), fmt.Sprint("/T/", pair[1], i)
+				paths = append(paths, first, second)
+				want = append(want, first[1:]+"="+first)
+			}
+		}
+		d := fakeDesk(t, false, grove(paths...).serve)
+		d.start(t, "T")
+		asked := 0
+		d.each(t, func(q Conflict) (string, bool) {
+			if asked++; !q.SameName || q.All {
+				t.Errorf("%+v", q)
+			}
+			return "skip", false
+		})
+		if has(t, d.to, want...); asked != 24 {
+			t.Errorf("asked %d times", asked)
+		}
+	})
+}
+
+func TestFolder_SeveralProgress(t *testing.T) {
+	t.Parallel()
+	ways(t, func(t *testing.T, d *desk) {
+		plant(t, d.from, flock("docs", 10, "12345678")...) // ten bytes each
+		d.srv.hold(d.moving(), "")
+		d.start(t, "docs")
+		clock, last := time.Unix(1e9, 0), Row{}
+		tick := func() Row {
+			t.Helper()
+			clock = clock.Add(tickEvery)
+			d.tab.tick(clock)
+			r := d.row(t, "docs")
+			if r.Bytes < last.Bytes || r.FilesDone < last.FilesDone || r.Bytes > r.Size && !r.Reading || r.Speed < 0 {
+				t.Errorf("%+v, before %+v", r, last)
+			}
+			last = r
+			return r
+		}
+		released := 0
+		for d.tab.State().Transfers.Unfinished > 0 {
+			d.until(t, "on, or over", func() bool {
+				d.srv.mu.Lock()
+				defer d.srv.mu.Unlock()
+				return len(d.srv.kept) > 0 || d.tab.State().Transfers.Unfinished == 0
+			})
+			r := tick()
+			if d.up && r.State == RowRunning && !r.Reading && r.Bytes < int64(10*r.FilesDone) {
+				t.Errorf("fewer bytes than whole files: %+v", r)
+			}
+			d.srv.mu.Lock()
+			some := len(d.srv.kept) > 0
+			d.srv.mu.Unlock()
+			if some {
+				released++
+				d.srv.release(t, "")
+			}
+		}
+		if r := d.row(t, "docs"); r.State != RowDone || r.Bytes != 100 || r.Size != 100 || r.FilesDone != 10 || released < 3 {
+			t.Errorf("%+v after %d steps", r, released)
+		}
+	})
+	t.Run("a file that fails takes only its own bytes back", func(t *testing.T) {
+		t.Parallel()
+		d := newDesk(t, true)
+		plant(t, d.from, flock("docs", maxFiles, "12345678")...)
+		d.srv.hold(reqOpen, "docs")
+		d.start(t, "docs")
+		d.kept(t, d.srv, maxFiles)
+		d.srv.hold(reqClose, "") // every byte is there, and the last word about it isn't
+		d.srv.release(t, "docs")
+		d.kept(t, d.srv, maxFiles)
+		clock := time.Unix(1e9, 0)
+		if d.tab.tick(clock); d.row(t, "docs").Bytes != 10*maxFiles {
+			t.Errorf("%+v", d.row(t, "docs"))
+		}
+		put(t, filepath.Join(d.to, parts(t, d.to)[0]), "short", 0o644) // the look at its size fails
+		d.srv.hold(reqClose, "nothing")
+		d.srv.release(t, "")
+		d.over(t)
+		if r := d.row(t, "docs"); r.State != RowPartly || r.Bytes != 10*(maxFiles-1) || r.FilesDone != maxFiles-1 || r.Failed != 1 {
+			t.Errorf("%+v", r)
+		}
+		if got := d.tab.Details(d.row(t, "docs").ID); len(got.Failed) != 1 || got.Failed[0].Reason != errShort.Error() {
+			t.Errorf("%+v", got)
+		}
+	})
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,12 +14,19 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
-// maxRunning is how many rows of a tab are copied at once.
+// maxRunning is how many rows of a tab are copied at once, and maxFiles how many files of a
+// folder's row. The files of a row share the requests that a single large one may have under
+// way, piecesAhead, so a server gets no more at once than from rows of large files.
 //
-// shortcut: a fixed number, make it depend on the link if three prove too few.
-const maxRunning = 3
+// shortcut: fixed numbers, make them depend on the link if they prove too few.
+const (
+	maxRunning = 3
+	maxFiles   = 4
+)
 
 const (
 	tickEvery  = 500 * time.Millisecond // how often progress is told
@@ -142,14 +150,7 @@ type transfer struct {
 	all    []piece // the file; a folder with all that is in it
 	done   int64   // the bytes of a folder's files that are copied
 
-	// The piece whose turn it is, and what the answers about it say so far.
-	at   int
-	name string // the name it gets
-	was  *seen  // what is replaced; nil: the name must be free
-	as   string // its name as it is
-	gap  string // see writeFile
-	busy bool   // what it would replace changed meanwhile: no answer for all covers it, or that could go on without end
-
+	turn   *turn     // of the piece that was asked about last
 	ask    *question // while it asks
 	notes  []note
 	cancel context.CancelFunc
@@ -160,6 +161,15 @@ type transfer struct {
 	// A delete's own.
 	real  string                   // the real path of the folder that the selected items, the first pieces, are in
 	spare func(way []string) error // why the folder that way leads to must stay
+}
+
+// turn is what the answers say about a piece while it is its turn.
+type turn struct {
+	at   int
+	name string // the name it gets
+	was  *seen  // what is replaced; nil: the name must be free
+	as   string // its name as it is
+	gap  string // see writeFile
 }
 
 // batch is what was started together.
@@ -195,10 +205,50 @@ type note struct {
 // view is a folder of the target.
 type view struct {
 	place
-	folder int             // its piece; -1 for the one that a transfer goes into
-	dir    string          // its full path
-	real   name            // and that without links, for Tabs.taken
-	names  map[string]bool // what was in it at the last question
+	folder int    // its piece; -1 for the one that a transfer goes into
+	dir    string // its full path
+	real   name   // and that without links, for Tabs.taken
+
+	mu    sync.Mutex      // for the files that are copied into it at once; no other lock is taken under it
+	names map[string]bool // what was in it at the last question
+	using map[string]int  // the names that pieces under way may get, by claim
+}
+
+// claim keeps a name in v for piece i until release, together with every other name that a disk
+// can take for the same one. It reports whether no other piece has it.
+func (v *view) claim(i int, name string) bool {
+	name = strings.ToLower(strings.ToUpper(norm.NFD.String(name)))
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if by, taken := v.using[name]; taken {
+		return by == i
+	}
+	if v.using == nil {
+		v.using = map[string]int{}
+	}
+	v.using[name] = i
+	return true
+}
+
+func (v *view) release(i int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	maps.DeleteFunc(v.using, func(_ string, by int) bool { return by == i })
+}
+
+// claiming is a view for keepBoth: a name that another piece is about to get isn't free, and the
+// one that is found free is piece's.
+type claiming struct {
+	place
+	in    *view
+	piece int
+}
+
+func (c claiming) lstat(name string) (seen, error) {
+	if !c.in.claim(c.piece, name) {
+		return seen{}, nil
+	}
+	return c.place.lstat(name)
 }
 
 // sub is folder i of r, which goes into v: v itself for -1.
@@ -226,6 +276,7 @@ type sample struct {
 // question is a Conflict with the names and facts an answer needs.
 type question struct {
 	Conflict
+	turn *turn  // of the piece it is about
 	kind string // what an answer for all covers: file, folder, cant; "" when it can only be answered itself
 	was  *seen  // nil: it can't be replaced
 	is   string // Name as it is
@@ -410,20 +461,16 @@ func (q *queue) add(r *transfer) {
 
 // wait lets r start with what isn't copied yet, and nothing answered about it.
 func (r *transfer) wait(batch *batch) {
-	r.batch, r.at = batch, -1
+	r.batch, r.turn = batch, nil
 	for i := range r.all {
-		if p := &r.all[i]; p.state == markFailed {
+		p := &r.all[i]
+		if p.busy = false; p.state == markFailed {
 			p.state = markOpen
 		}
 	}
 	r.count()
 	r.State, r.Reason, r.Retry, r.Bytes = RowWaiting, "", false, r.done
 	r.Reading = r.Folder && !r.all[0].read
-}
-
-// ready forgets the answers so far: it is piece i's turn.
-func (r *transfer) ready(i int) {
-	r.at, r.name, r.was, r.gap = i, r.all[i].name, nil, ""
 }
 
 // end gives r one of its last states.
@@ -612,11 +659,9 @@ func (t *Tab) copy(ctx context.Context, r *transfer, server remote) (*question, 
 // one copies piece i from the folder from into to, or returns the question that has to
 // be answered first. look: see folder.
 func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from place, to *view, look bool) (*question, error) {
-	if r.at != i {
-		t.mu.Lock()
-		r.ready(i)
-		r.busy = false
-		t.mu.Unlock()
+	now := r.turn
+	if now == nil || now.at != i {
+		now = &turn{at: i, name: r.all[i].name}
 	}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -625,13 +670,13 @@ func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from p
 		var ask *question
 		var err error
 		if r.all[i].kind == "folder" {
-			ask, err = t.folder(ctx, r, server, i, to, look)
+			ask, err = t.folder(ctx, r, server, now, to, look)
 		} else {
-			ask, err = t.file(ctx, r, server, i, from, to)
+			ask, err = t.file(ctx, r, server, now, from, to)
 		}
 		var left leftError
 		if errors.As(err, &left) {
-			t.left(r, server, i, to, left)
+			t.left(r, server, now, to, left)
 			if left.whole {
 				return nil, err
 			}
@@ -645,52 +690,54 @@ func (t *Tab) one(ctx context.Context, r *transfer, server remote, i int, from p
 		if !errors.Is(err, errExists) && !errors.Is(err, errChanged) && !errors.Is(err, errNoSwap) {
 			return ask, err
 		}
-		t.mu.Lock()
-		r.ready(i) // looks again, and asks about what is there by now
-		r.busy = r.busy || errors.Is(err, errChanged)
-		t.mu.Unlock()
+		now = &turn{at: i, name: r.all[i].name} // looks again, and asks about what is there by now
+		if errors.Is(err, errChanged) {
+			t.mu.Lock()
+			r.all[i].busy = true
+			t.mu.Unlock()
+		}
 	}
 }
 
-// file copies piece i, a file.
-func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from place, to *view) (*question, error) {
-	p := &r.all[i]
+// file copies the piece whose turn it is, a file.
+func (t *Tab) file(ctx context.Context, r *transfer, server remote, turn *turn, from place, to *view) (*question, error) {
+	p := &r.all[turn.at]
 	src, info, err := from.open(p.name)
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
-	t.mu.Lock()
-	base := r.done
 	if !r.Folder {
+		t.mu.Lock()
 		r.Size = max(0, info.Size())
+		t.mu.Unlock()
 	}
-	t.mu.Unlock()
-	as := r.name
-	if r.was == nil {
-		now, err := to.lstat(r.name)
+	as := turn.name
+	if turn.was == nil {
+		now, err := to.lstat(turn.name)
 		switch {
-		case err == nil && r.name != p.name: // the name for Keep Both
+		case err == nil && turn.name != p.name: // the name for Keep Both
 			return nil, errExists
 		case err == nil:
-			return t.question(ctx, r, server, i, to, now, Stamp{max(0, info.Size()), info.ModTime().Unix()})
+			return t.question(ctx, r, server, turn, to, now, Stamp{max(0, info.Size()), info.ModTime().Unix()})
 		case !gone(err):
 			return nil, err
 		}
 	} else {
-		as = r.as
+		as = turn.as
 	}
 	at := to.real.in(as)
-	if r.was != nil && r.was.file != "" { // where a link leads
-		at.full = r.was.file
+	if turn.was != nil && turn.was.file != "" { // where a link leads
+		at.full = turn.was.file
 	}
 	over := r.batch.taken.begin(at)
 	var size int64
-	err = writeFile(ctx, src, to.place, r.name, r.was, r.gap, func(n int64) {
+	err = writeFile(ctx, src, to.place, turn.name, turn.was, turn.gap, func(n int64) {
+		r.copied.Add(n - size) // others of the row count, too
 		size = n
-		r.copied.Store(base + n)
 	})
 	if err != nil {
+		r.copied.Add(-size)
 		var left leftError
 		over(errors.As(err, &left) && left.unsure)
 		return nil, err
@@ -709,6 +756,8 @@ func (t *Tab) file(ctx context.Context, r *transfer, server remote, i int, from 
 // spelling is name as the folder has it, and whether that is certain. The folder is
 // read once and not for each name.
 func (v *view) spelling(ctx context.Context, name string) (string, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	if !v.names[name] { // or it came since
 		v.names = map[string]bool{}
 		items, _ := v.items(ctx)
@@ -725,16 +774,16 @@ func (v *view) spelling(ctx context.Context, name string) (string, bool) {
 // errAnswered: the question was answered before it was asked.
 var errAnswered = errors.New("answered already")
 
-// question is what to ask about now, which has the name of piece i in to. It is
+// question is what to ask about now, which has the name of the piece whose turn it is in to. It is
 // errAnswered for a folder that lies in a merged one, and after "Apply to all".
-func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, to *view, now seen, then Stamp) (*question, error) {
-	p := &r.all[i]
-	is, certain := to.spelling(ctx, r.name)
-	q := &question{is: is, at: to.real.in(is), Conflict: Conflict{
-		Case: "other", Now: Stamp{max(0, now.size), time.Unix(0, now.time).Unix()}, Then: then, SameName: is != r.name,
+func (t *Tab) question(ctx context.Context, r *transfer, server remote, turn *turn, to *view, now seen, then Stamp) (*question, error) {
+	p := &r.all[turn.at]
+	is, certain := to.spelling(ctx, turn.name)
+	q := &question{turn: turn, is: is, at: to.real.in(is), Conflict: Conflict{
+		Case: "other", Now: Stamp{max(0, now.size), time.Unix(0, now.time).Unix()}, Then: then, SameName: is != turn.name,
 	}}
 	q.Name, _ = shown(is)
-	q.New, _ = shown(r.name)
+	q.New, _ = shown(turn.name)
 	q.Folder, _ = shown(path.Base(to.dir))
 	switch file := p.kind != "folder"; {
 	case file && now.replaceable():
@@ -763,14 +812,14 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 		case now.leads:
 			q.Link = "mac"
 		}
-		if at, as := to.follow(r.name, now); !at.swaps() {
+		if at, as := to.follow(turn.name, now); !at.swaps() {
 			q.Gap = partName(as)
 		}
 	}
 
 	t.mu.Lock()
 	// What this transfer or the user brought meanwhile, or another name for the same, was in no answer yet.
-	if !certain || q.Link != "" || r.batch.taken.since(r.batch.since, q.at) || r.busy {
+	if !certain || q.Link != "" || r.batch.taken.since(r.batch.since, q.at) || p.busy {
 		q.kind = ""
 	}
 	action := r.batch.answer(q)
@@ -782,10 +831,9 @@ func (t *Tab) question(ctx context.Context, r *transfer, server remote, i int, t
 		r.take(q, action)
 		return nil, errAnswered
 	}
-	q.All = q.kind != "" && t.queue.open(r.batch) > 1
 	t.mu.Unlock()
 
-	if q.keep, err = keepBoth(ctx, to.place, r.name); err != nil {
+	if q.keep, err = keepBoth(ctx, claiming{to.place, to, turn.at}, turn.name); err != nil {
 		return nil, err
 	}
 	q.KeepBoth, _ = shown(q.keep)
@@ -860,6 +908,10 @@ func (t *Tab) ended(r *transfer, server remote, ask *question, err error) {
 	var left leftError
 	whole := !r.Folder && errors.As(err, &left) && left.whole
 	mine := t.state.Link == LinkUp && t.server.side.(remote).client == server.client
+	if ask != nil {
+		r.turn = ask.turn
+		ask.All = ask.kind != "" && q.open(r.batch) > 1
+	}
 	switch top := &r.all[0]; {
 	case whole:
 		r.end(RowFailed, err)
@@ -901,20 +953,20 @@ func (t *Tab) ended(r *transfer, server remote, ask *question, err error) {
 }
 
 // left notes the copy that err says is still there, or may be.
-func (t *Tab) left(r *transfer, server remote, i int, to *view, err leftError) {
+func (t *Tab) left(r *transfer, server remote, turn *turn, to *view, err leftError) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !r.Folder {
 		r.notes = nil // the row has room for one
 	}
-	r.notes = append(r.notes, note{i, err.part, err.whole, err.unsure})
+	r.notes = append(r.notes, note{turn.at, err.part, err.whole, err.unsure})
 	r.nameLeft()
 	if err.whole || r.Kind == RowDownload {
 		return
 	}
 	at := to.place
-	if r.was != nil {
-		at, _ = at.follow(r.name, *r.was)
+	if turn.was != nil {
+		at, _ = at.follow(turn.name, *turn.was)
 	}
 	t.leave(server, leftover{server.identity, at.(serverPlace).dir, err.part, r})
 }
@@ -1034,20 +1086,21 @@ func (t *Tab) AnswerConflict(id int, action string, all bool) {
 	t.changed()
 }
 
-// take makes action the answer to ask, which is about the piece whose turn it is. It
+// take makes action the answer to ask, for the piece it is about and no other. It
 // reports whether that can be answered so. Tab.mu is held.
 func (r *transfer) take(ask *question, action string) bool {
-	p := &r.all[r.at]
+	turn := ask.turn
+	p := &r.all[turn.at]
 	switch {
 	case action == "replace" && ask.was != nil:
-		r.was, r.as, r.gap = ask.was, ask.is, ask.Gap
+		turn.was, turn.as, turn.gap = ask.was, ask.is, ask.Gap
 	case action == "merge" && ask.Case == "folder":
 		p.state, p.there, p.as, p.merge = markCopied, true, ask.is, true
 		r.batch.taken.begin(ask.at)(true)
 	case action == "keep_both":
-		r.name = ask.keep
+		turn.name = ask.keep
 	case action == "skip":
-		r.skip(r.at)
+		r.skip(turn.at)
 	default:
 		return false
 	}
@@ -1179,7 +1232,7 @@ func (t *Tab) tick(now time.Time) bool {
 		}
 		r.Bytes, r.Speed, r.State = bytes, 0, RowRunning
 		if past := now.Sub(r.pace[0].at); past > 0 {
-			r.Speed = int64(float64(bytes-r.pace[0].bytes) / past.Seconds())
+			r.Speed = max(0, int64(float64(bytes-r.pace[0].bytes)/past.Seconds())) // a file that fails takes its bytes back
 		}
 		if now.Sub(r.moved) >= stallAfter {
 			r.State = RowStalled
