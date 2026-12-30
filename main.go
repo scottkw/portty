@@ -260,6 +260,9 @@ func runCLI(args []string) {
 	if cmd == installUpdateCmd { // internal: no daemon flags, no daemon ensure, no usage entry
 		os.Exit(runInstallUpdateFunc(args[1:]))
 	}
+	if cmd == trashItemCmd { // internal too: the GUI runs it for each item
+		os.Exit(runTrashItem(args[1:]))
+	}
 	if cmd == sshconn.RunCommand { // internal too: the daemon runs it inside an SSH tab
 		os.Exit(sshconn.Run(args[1:], daemon.NewDaemonClient(daemon.DefaultSocketPath())))
 	}

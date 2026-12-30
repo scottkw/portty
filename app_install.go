@@ -219,7 +219,7 @@ func updateLogf(format string, args ...any) {
 const sweepAge = time.Hour
 
 // trashItemFunc is a var for tests.
-var trashItemFunc = trashItem
+var trashItemFunc = trashItemApart
 
 // sweepParents is every folder a Portty.app and its staging dirs can sit in: the running
 // bundle's parent, /Applications and ~/Applications, deduped.
