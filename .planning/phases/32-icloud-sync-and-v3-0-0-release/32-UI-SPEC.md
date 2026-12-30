@@ -102,7 +102,7 @@ iCloud
 | Switch label | **Sync connections with iCloud** |
 | Description | **Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them on in a connection's settings.** |
 | Status | Label **Status**, then the word and the explanation from section 2 |
-| Third row, only when this Mac sees a copy in iCloud, whether sync is on or off | Label **Copy in iCloud**, description **Each Mac keeps its own list.**, button **Remove from iCloud…** |
+| Third row, only when this Mac sees a copy in iCloud, whether sync is on or off. Hidden while Portty remembers an Apple Account from turning sync on and the present one is another or none: it can't say whose copy it sees | Label **Copy in iCloud**, description **Each Mac keeps its own list.**, button **Remove from iCloud…** |
 | Footnote, always | **If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is lost. A deletion always wins, also when you turn sync on again later. Known hosts, ~/.ssh/config, key files and Portty's settings aren't synced.** |
 
 ### Turning it on
@@ -138,6 +138,7 @@ One state at a time; the first row that applies wins. **In no state does Portty 
 
 - Row 2 with sync off: the switch is `blocked`, with the explanation as its description. With sync on it can always be turned off.
 - Row 4 gives way to row 5 once a copy is seen again.
+- Row 6, when sync was turned on without an iCloud identity and none has been seen since: **iCloud isn't available on this Mac. Check in System Settings that you're signed in and iCloud Drive is on. Syncing starts once this Mac is signed in, with the Apple Account it then uses. Your connections work as before.**
 - Row 7: connections already in iCloud go on syncing. If only the system's quota notice says so and Portty can't count: **iCloud has no room for more connections, so some changes stay on this Mac.**
 
 ### What Portty can really tell
@@ -433,9 +434,9 @@ A Sync Now button. A "last synced" time. A mark for connections that sync normal
 - **Merge:** a method on `Catalog` under its lock. A deletion beats any live record, whatever the times; between two live ones the newest `updatedAt` wins. An unusable file is never read as an empty list, and nothing is written to iCloud from it. When iCloud holds an older version than this Mac, or none, this Mac writes its newer one again. That also repairs a write made before the first download had finished [A5].
 - **`Catalog.Save` revives a deleted ID today.** It must answer "deleted" instead, and the sheet then saves without an ID.
 - **Marked and kept connections** keep their ID, so their Keychain items stay valid. A local field that is never sent says "marked" or "kept"; it also holds the deletion's times. This Mac ignores what iCloud has for such an ID, but writes the deletion there whenever iCloud has none or has a live record. Whether an own key exists is asked without reading it, which works with a locked Keychain; any other answer than "none" counts as a key.
-- **Same time, different content** (a hand edit of the file): each Mac keeps its own until the next save. A local record that isn't valid isn't sent.
+- **Same time, different content:** every Mac picks the same record, by comparing the two in one fixed form in which the order of fields doesn't matter. A deletion beats an edit of the same time too. A local record that isn't valid isn't sent.
 - **Refused records** stay untouched in iCloud. A record from a newer Portty is never overwritten, also not by a later local edit; an invalid one is, by a later valid edit. The record in iCloud needs its own format version. If this Mac has the connection, it keeps its version.
-- **Account:** remember the identity token when sync is turned on, and compare it before every read and write. Without a token nothing is written: Apple keeps changes made while signed out and forwards them at the next sign-in, to whichever account that is [A1]. After an account change the storage holds the new account's data [A4], which must never be merged by itself.
+- **Account:** remember the identity token when sync is turned on, and compare it before every read and write. Without a token nothing is written: Apple keeps changes made while signed out and forwards them at the next sign-in, to whichever account that is [A1]. After an account change the storage holds the new account's data [A4], which must never be merged by itself. One exception: if there was no token when sync was turned on, the first one seen afterwards is remembered then, as row 6 announced; every later one is compared with it.
 - **Markers:** one key per removal, never changed or deleted, with a date and the turn-on IDs it covers; one key per turn-on ID, removed when that Mac turns sync off. Two Macs removing at once make two markers, and neither replaces the other. All count towards the 1024 keys.
 - **Limits:** Apple allows 1024 keys and 1 MB in all [A1]. Portty stops at 1,000 keys and 900 KB by its own count and doesn't wait for the system's notice. Deleted connections count.
 - **Never for This Connection** is an edit of the whole record. Pressed later than an address change on another Mac, it wins and the address change is lost.
@@ -504,7 +505,7 @@ Applicable state considerations resolved: 22 covered, 5 backstop, 1 unresolved.
 - [ ] Dimension 6 Registry Safety
 - [ ] Dimension 7 Inventory Provenance
 
-**Approval:** approved 2026-12-29 after a recheck that closed all earlier findings and found one blocker and five small points. The seven corrections for them (key and passphrase as one, deleting with sync off, Duplicate, sending the deletion on, one marker per removal, the removal warning, wording) were applied after that recheck and haven't been checked again.
+**Approval:** approved 2026-12-29 after a recheck that closed all earlier findings and found one blocker and five small points. The seven corrections for them (key and passphrase as one, deleting with sync off, Duplicate, sending the deletion on, one marker per removal, the removal warning, wording) were applied after that recheck and haven't been checked again. The check of the plans changed three more points: row 6 and the account when sync is turned on without an identity, when the third row is hidden, and the same time with different content.
 
 ---
 

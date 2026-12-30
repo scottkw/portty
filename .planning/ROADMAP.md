@@ -280,11 +280,26 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Sync is off by default. Turning it on for two Macs that each have connections merges both lists and loses none. Edits and deletions reach the other Mac, and deleted connections stay deleted even after a Mac that was offline comes back. A crafted synced record is refused as a local one is. (SYNC-01, SYNC-02)
   2. The user turns on sync separately for a saved credential, also off by default, and the other Mac's launchd daemon signs in with it. Any action that would remove it from the other Macs warns first. (SYNC-03, SYNC-04)
-  3. With sync turned off, iCloud signed out or iCloud blocked by company management, every connection and credential saved on this Mac still works, and the sync status says which case it is. (SYNC-05)
+  3. With sync turned off, with iCloud unavailable (signed out or iCloud Drive off, which macOS doesn't let Portty tell apart), or with iCloud blocked by company management, every connection and credential saved on this Mac still works, and the sync status says which of these three it is. (SYNC-05)
   4. On a release candidate, updating from v2.1.0 through the built-in updater keeps the Screen Recording and Accessibility permissions with no new prompt, and keeps live sessions. Proven in the VM first, then on a real Mac. (SIGN-03)
   5. The owner has read the README and `docs/releases/v3.0.0.md` against the shipped build and decided to publish. v3.0.0 then installs as a notarized DMG and through the built-in updater, and `TESTING.md` is up to date. (REL-03)
 
-**Plans**: TBD
+**Plans:** 0/12 plans executed
+
+Plans:
+
+- [ ] 32-01-PLAN.md — Script for replacing the certificate secrets, its rehearsal in the VM, and owner visit 1 (wave 1, needs the external drive and the owner)
+- [ ] 32-02-PLAN.md — One signed build with the iCloud entitlements through both launch gates, and releases that always wait as a draft (wave 2)
+- [ ] 32-03-PLAN.md — First release candidate in the VM: strict launch, update from v2.1.0 in the app and by DMG (wave 3, needs the external drive)
+- [ ] 32-04-PLAN.md — Turn sync on, and a connection arrives on the other Mac; merge rules and refusals (wave 4)
+- [ ] 32-05-PLAN.md — Status for every case, limits, and Remove from iCloud (wave 5)
+- [ ] 32-06-PLAN.md — Changes and deletions that arrive while a connection is open or in use (wave 6)
+- [ ] 32-07-PLAN.md — Chosen sign-ins through iCloud Keychain, read by the background service (wave 7)
+- [ ] 32-08-PLAN.md — Warnings before a sign-in is taken from the other Macs, and licence notices (wave 8)
+- [ ] 32-09-PLAN.md — Finished sync in the VM: no iCloud, two Macs, the look, no way in, security review (wave 9, needs the external drive)
+- [ ] 32-10-PLAN.md — New candidate in the VM, rehearsed owner steps, and owner visit 2 on both Macs with one night (wave 10, needs the external drive and the owner)
+- [ ] 32-11-PLAN.md — README, release notes, TESTING.md, and the owner's three answers (wave 11, needs the owner)
+- [ ] 32-12-PLAN.md — Final file checked as a draft, published, first real updates, phase closed (wave 12, needs the external drive and the owner)
 **Notes**:
 - Do not plan the sync work until Phase 27 has recorded its route. If both routes failed, the owner decides whether v3.0.0 ships without sync; the release part does not depend on sync.
 - The local list stays the source of truth. An empty, signed-out or unreachable iCloud never deletes a local connection.
@@ -306,4 +321,4 @@ Plans:
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 8/9 | In Progress | - |
 | 31. Remote File Preview and Editing | v3.0 | 0/10 | Not started | - |
-| 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/TBD | Not started | - |
+| 32. iCloud Sync and v3.0.0 Release | v3.0 | 0/12 | Not started | - |
