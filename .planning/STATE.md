@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 31-06-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-30T15:54:38.976Z"
+stopped_at: "Completed 31-07-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-30T17:12:46.341Z"
 last_activity: 2026-12-30
-last_activity_desc: 31-06 done; edits that aren't on their server are listed after a restart and can be finished, and every end of Portty says what becomes of them
-state_head: 39e90c2784877877c0c7334fa35f3bb595dd5e9f
+last_activity_desc: 31-07 done; a server's text file opens in the Mac's own text editor, and every save there is uploaded
+state_head: 0a2b6ea2033055b863d808b3771b5bce1037cb7c
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 32
+  completed_plans: 33
   percent: 17
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
-Plan: 7 of 10 next (31-07), 31-01 to 31-06 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Plan: 8 of 10 next (31-08), 31-01 to 31-07 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
-Last activity: 2026-12-30 — 31-06 done: an edit that isn't on its server is listed after a restart and can be uploaded, saved elsewhere or discarded, and closing an SFTP tab, quitting, updating and deleting a connection say what becomes of edits; M-281 and M-282 (real servers, kill, installer, logout) wait for 31-10; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
+Last activity: 2026-12-30 — 31-07 done: a server's text file opens in the Mac's own text editor, every save there is uploaded, and questions, Stop Uploading and one editor per file work as in Portty's editor; no real app was started yet: M-283 waits for 31-10, as M-281 and M-282 (real servers, kill, installer, logout) do; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 
@@ -200,6 +200,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 31 P04 | 30min | 3 tasks | 15 files |
 | Phase 31 P05 | 60min | 3 tasks | 25 files |
 | Phase 31 P06 | 75min | 3 tasks | 46 files |
+| Phase 31 P07 | several sessions | 3 tasks | 32 files |
 
 ## Accumulated Context
 
@@ -514,6 +515,8 @@ Recent decisions affecting current work:
 - [Phase 31]: 31-05: after Reconnect only saves that failed for the lost link go up by themselves; Don't Save that reaches Go while an upload runs keeps the edit
 - [Phase 31]: A row that is only kept doesn't make its SFTP tab ask at closing; quit and update count all edits
 - [Phase 31]: SIGTERM and a logout ask nothing about edits and wait for nothing new; at most the last second of typing is missing
+- [Phase 31]: A save in a Mac app counts when two looks a second apart saw the same file, which is still the same after the reading; an emptied copy counts after five looks (31-07)
+- [Phase 31]: Portty's editor closes for the Mac app only without changes, and an edit never moves from one to the other; Portty never removes or writes to a copy that an app may have open (31-07)
 
 ### Pending Todos
 
@@ -694,7 +697,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-30T15:54:37.983Z
-Stopped at: Completed 31-06-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Stopped at: Completed 31-07-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps

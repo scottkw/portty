@@ -381,7 +381,7 @@ Before each upload, after the write check of section 4, Portty reads the file ag
 | **Get Server's Version** | Portty reads the server's version, saves yours in Downloads as `{copy}` (`nginx (your version).conf`, with a number if taken; marked "from the internet", no execute permission), then opens the server's. Built-in: in the same tab, with a new undo history. **Your version is in Downloads as “{copy}”.** Mac app: as a new copy; Portty never changes a file under an open editor. The message goes on **The server's version is now open in {app}. Close the older window: saves there no longer reach the server.** The older copy is kept, and is listed as an edit if it changes |
 | It can't be read | **Couldn't get the server's version: {reason}. Your version is unchanged.** The question stays; if the link is lost it closes, and the edit is Not uploaded |
 | The copy fails | **Couldn't put your version in Downloads: {reason}. Nothing was changed.** The question stays |
-| `{app}` doesn't open it | Section 5's message. The edit stays as it was, Not uploaded |
+| `{app}` doesn't open it | Section 5's message. Then, since the user's version is there by now: **Your version is also in Downloads, as “{copy}”.** The edit stays as it was, Not uploaded |
 | **Overwrite** | Uploads. If the file changed yet again meanwhile, Portty asks again |
 
 ### Gone from the server
