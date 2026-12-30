@@ -1,13 +1,14 @@
 // Portty 30 (SFTP-03, SFTP-04, SFTP-07): the transfers of an SFTP tab, under both panes (30-UI-SPEC section 5),
 // and the deletes on its server (section 7).
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDownTrayIcon, ArrowUpTrayIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers,
-  type SFTPTotals, type SFTPTransfer,
+  CancelSFTPTransfers, ClearSFTPTransfers, RetrySFTPTransfers, SFTPTransfers, UploadSFTPEdit,
+  type SFTPEdit, type SFTPTotals, type SFTPTransfer,
 } from '../wailsjs/go/main/App'
-import { drawnRows, ROW_HEIGHT } from '../lib/fileList'
+import { drawnRows, ROW_HEIGHT, shownDate } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
+import { editName, fileCount } from '../lib/keptEdits'
 
 const ROWS_SHOWN = 5
 
@@ -91,6 +92,17 @@ const KINDS: Record<string, { label: string; Icon: typeof TrashIcon }> = {
   delete: { label: 'Delete', Icon: TrashIcon },
 }
 
+/** Phase 31: what the row of an edit without an editor says. */
+function editText(e: SFTPEdit): string {
+  if (e.unreadable) return `Portty can't read this copy: ${e.unreadable}`
+  switch (e.state) {
+    case 'uploading': return 'Uploading…'
+    case 'waiting': return 'Waiting for your answer'
+    case 'failed': return `Not uploaded: ${e.reason}`
+  }
+  return `Edited ${shownDate(e.edited / 1000)}, not uploaded`
+}
+
 interface TransferListProps {
   /** The tab's ID in the app's Go part. */
   tab: string
@@ -104,15 +116,21 @@ interface TransferListProps {
   onDetails: (row: number, name: string, deleted: number) => void
   /** Asks whether to delete what a delete left; what is its name for a message. */
   onDeleteAgain: (row: number, name: string) => void
+  /** The edits of this server that have no editor. */
+  edits: SFTPEdit[]
+  /** Shows every edit that isn't on its server. */
+  onShowEdits: () => void
 }
 
-export function TransferList({ tab, totals, connected, onGone, onDetails, onDeleteAgain }: TransferListProps): React.ReactElement {
+export function TransferList({ tab, totals, connected, onGone, onDetails, onDeleteAgain, edits, onShowEdits }: TransferListProps): React.ReactElement {
   const [shown, setShown] = useState<{ first: number; rows: SFTPTransfer[] }>({ first: 0, rows: [] })
   const [top, setTop] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   // Read before React changes anything: a button that goes drops its focus.
   const held = sectionRef.current?.contains(document.activeElement) ?? false
+  const editsRef = useRef<HTMLDivElement>(null)
+  const heldEdit = editsRef.current?.contains(document.activeElement) ?? false
 
   const height = Math.min(totals.rows, ROWS_SHOWN) * ROW_HEIGHT
   const drawn = drawnRows(totals.rows, top, height, -1)
@@ -148,7 +166,8 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
   // To the rows, not to the next button: a second Return must not cancel or clear anything.
   useLayoutEffect(() => {
     if (!held || (document.activeElement && document.activeElement !== document.body)) return
-    if (rowsRef.current) rowsRef.current.focus()
+    const list = (heldEdit && editsRef.current) || rowsRef.current || editsRef.current
+    if (list) list.focus()
     else onGone()
   })
 
@@ -161,7 +180,7 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
       <div className="visually-hidden" aria-live="polite">
         {over && `Transfers finished.${totals.failed > 0 ? ` ${totals.failed.toLocaleString()} failed.` : ''}`}
       </div>
-      {totals.rows > 0 && (
+      {(totals.rows > 0 || edits.length > 0) && (
         <section
           ref={sectionRef}
           className="sftp-transfers"
@@ -170,9 +189,9 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
           onKeyDown={(e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}
         >
           <div className="sftp-transfers__header">
-            <h2 className="sftp-transfers__title" id={`${tab}-transfers`}>Transfers</h2>
-            <span className="sftp-transfers__text">{headerText(totals)}</span>
-            {totals.unfinished > 0 ? (
+            <h2 className="sftp-transfers__title" id={`${tab}-transfers`}>{totals.rows > 0 ? 'Transfers' : 'Editing'}</h2>
+            <span className="sftp-transfers__text">{totals.rows > 0 ? headerText(totals) : amount(fileCount(edits), 'file')}</span>
+            {totals.rows === 0 ? null : totals.unfinished > 0 ? (
               <button key="cancel" type="button" className="button button--secondary" onClick={() => void CancelSFTPTransfers(tab, [])}>Cancel All</button>
             ) : (
               <>
@@ -185,7 +204,35 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
               </>
             )}
           </div>
-          <div ref={rowsRef} className="sftp-transfers__rows" role="list" aria-label="Transfers" tabIndex={0} style={{ height }} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
+          {edits.length > 0 && (
+            <div ref={editsRef} className="sftp-transfers__rows" role="list" aria-label="Edits" tabIndex={0} style={{ height: Math.min(edits.length, ROWS_SHOWN) * ROW_HEIGHT }}>
+              <div className="sftp-list__rows" style={{ height: edits.length * ROW_HEIGHT }}>
+                {edits.map((e, i) => {
+                  const name = editName(e)
+                  const text = editText(e)
+                  const failed = e.state === 'failed'
+                  const several = edits.some((other) => other !== e && other.key === e.key && e.key !== '')
+                  return (
+                    <div key={e.id} className="sftp-row" role="listitem" style={{ top: i * ROW_HEIGHT }}>
+                      <PencilSquareIcon className="sftp-row__icon" role="img" aria-label={`Edit of ${name}`} />
+                      <span className="sftp-row__name" title={`${e.path || name}${several ? `, edited ${shownDate(e.edited / 1000)}` : ''}`}>{name}</span>
+                      <span className="sftp-row__detail sftp-transfers__state" title={text}>{text}</span>
+                      {(failed || e.state === 'kept') && (
+                        <>
+                          {!e.gone && !e.unreadable && (
+                            <button key="upload" type="button" className="button button--secondary" aria-label={`${failed ? 'Upload Again' : 'Upload'} ${name}`} aria-disabled={!connected || undefined}
+                              onClick={() => { if (connected) void UploadSFTPEdit(e.id) }}>{failed ? 'Upload Again' : 'Upload'}</button>
+                          )}
+                          <button key="details" type="button" className="button button--secondary" aria-label={`Details ${name}`} onClick={onShowEdits}>Details…</button>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {totals.rows > 0 && <div ref={rowsRef} className="sftp-transfers__rows" role="list" aria-label="Transfers" tabIndex={0} style={{ height }} onScroll={(e) => setTop(e.currentTarget.scrollTop)}>
             <div className="sftp-list__rows" style={{ height: totals.rows * ROW_HEIGHT }}>
               {shown.rows.map((r, i) => {
                 const { label, Icon } = KINDS[r.kind]
@@ -218,7 +265,7 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
                 )
               })}
             </div>
-          </div>
+          </div>}
         </section>
       )}
     </>

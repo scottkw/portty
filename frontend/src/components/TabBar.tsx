@@ -271,7 +271,7 @@ export function TabBar({
                 className="tab__label"
                 aria-selected={active}
                 aria-controls={`tabpanel-${tab.id}`}
-                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? `${label}${tab.waiting ? ', waiting for an answer' : ''}` : tab.edit ? `${tab.name}, editing on ${ownerSession}${tab.word ? `, ${tab.word}` : ''}` : undefined}
+                aria-label={isPreview ? `${tab.name}, preview from ${ownerSession}${ownerPeer ? ` on ${ownerPeer.host}` : ''}` : playing ? `${label}, playing sound` : tab.sftp ? `${label}${tab.waiting ? ', waiting for an answer' : ''}${tab.word ? `, ${tab.word}` : ''}` : tab.edit ? `${tab.name}, editing on ${ownerSession}${tab.word ? `, ${tab.word}` : ''}` : undefined}
                 tabIndex={active ? 0 : -1}
                 onClick={() => onSelect(tab.id)}
                 onKeyDown={(e) => {

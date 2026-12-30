@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPState,
+  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPEdit, type SFTPFolder, type SFTPState,
 } from '../wailsjs/go/main/App'
 import { FilePane, type PaneQuestion, type SFTPFileProblem } from './FilePane'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
@@ -29,6 +29,10 @@ interface SftpTabProps {
   onOpenFile: (folder: number, item: number, how: 'open' | 'edit') => Promise<SFTPFileProblem | null>
   /** No other dialog comes before the question of a delete. */
   asks: boolean
+  /** The edits of this server that have no editor. */
+  edits: SFTPEdit[]
+  /** Shows every edit that isn't on its server. */
+  onShowEdits: () => void
 }
 
 /** What a failed connection says: before and after ssh's own text. */
@@ -119,7 +123,7 @@ function DeleteQuestion({ server, count: c, onDelete, onStop }: DeleteQuestionPr
 }
 
 // Portty 30 (SFTP-01): this Mac on the left, the server on the right.
-export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, asks }: SftpTabProps): React.ReactElement {
+export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, onOpenFile, asks, edits, onShowEdits }: SftpTabProps): React.ReactElement {
   const [front, setFront] = useState<'mac' | 'server'>('mac')
   const [showHidden, setShowHidden] = useState(false) // for both panes
   const [macFolder, setMacFolder] = useState<SFTPFolder | null>(null)
@@ -252,7 +256,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
       {panes}
       <div id={waitText} hidden>The other pane hasn't opened its folder yet.</div>
       {state && <TransferList tab={tab} totals={state.transfers} connected={link === 'up'} onGone={() => focusList(front)} onDetails={onDetails}
-        onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} />}
+        onDeleteAgain={(row, name) => serverPane.current?.deleteAgain(row, name)} edits={edits} onShowEdits={onShowEdits} />}
       {state?.count && active && asks && createPortal(
         <DeleteQuestion
           key={state.count.id}

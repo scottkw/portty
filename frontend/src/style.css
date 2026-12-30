@@ -2467,6 +2467,47 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   width: 100%;
   box-sizing: border-box;
 }
+/* The edits that aren't on their server (31-UI-SPEC section 8). */
+.edits-dialog .dialog__body {
+  margin: 0 -24px;
+  padding: 0 24px 4px;
+}
+.edits-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.edits-dialog ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edits-dialog li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-separator);
+}
+.edits-dialog li:last-child {
+  border-bottom: none;
+}
+.edits-dialog__name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.edits-dialog__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.edits-dialog__said {
+  font-size: 12px;
+  line-height: 16px;
+}
+.edits-dialog .button[aria-disabled="true"] {
+  opacity: var(--opacity-disabled);
+}
 .sftp-permissions {
   display: grid;
   grid-template-columns: auto repeat(3, 1fr);
