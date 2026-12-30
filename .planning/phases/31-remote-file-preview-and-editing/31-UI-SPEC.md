@@ -21,6 +21,13 @@ created: "2026-12-29"
 
 ---
 
+## Changed by measurement (31-01, 2026-12-30)
+
+These two rules win over every other line of this file and of the plans. Reasons and numbers: 31-RESULTS.md.
+
+- **Text limit: 500,000 bytes**, not 1 MB. Larger text gets the same message and the button for the Mac app. A save from the editor still works up to 20 MB.
+- **No preview for SVG from a server.** It opens in the built-in editor as text, like other text: no preview tab, no separate **Edit** in its menu, and Space does nothing on it. Markdown keeps its preview and its **Edit**. An SVG inside a Markdown preview is not drawn either.
+
 ## Design System
 
 | Property | Value |
