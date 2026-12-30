@@ -35,7 +35,7 @@ const EMPTY = folder(200, '~/apps', [])
 const LOGS = item(1, 'logs', { kind: 'folder', mode: 0o1777 })
 const INDEX = item(2, 'index.html')
 const SITE = folder(100, '/var/www', [LOGS, INDEX])
-const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, macGot: 0, serverGot: 0 }
+const CONNECTING: SFTPState = { tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 }
 
 let root: Root
 let box: HTMLDivElement
@@ -1879,7 +1879,7 @@ describe('FilePane: every menu and key', () => {
     ['mac', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Move 2 Items to Trash ⌘⌫']],
     ['mac', [], FREE],
     ['server', ['logs'], ['Open ⌘O', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
-    ['server', ['a.txt'], ['Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
+    ['server', ['a.txt'], ['Open ⌘O', '-', 'Download', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', 'Permissions… ⌘I', '-', 'Delete… ⌘⌫']],
     ['server', ['now'], ['Open ⌘O', '-', 'Rename ↩', 'Move…', 'Copy Path ⌘C', '-', 'Delete… ⌘⌫']],
     ['server', ['logs', 'a.txt', 'now'], ['Download 3 Items', '-', 'Move 3 Items…', 'Copy 3 Paths ⌘C', 'Permissions… ⌘I', '-', 'Delete 3 Items… ⌘⌫']],
     ['server', ['now', 'old'], ['Move 2 Items…', 'Copy 2 Paths ⌘C', '-', 'Delete 2 Items… ⌘⌫']],

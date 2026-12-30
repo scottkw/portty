@@ -25,7 +25,6 @@ import {
   CloseSFTPTab,
   UnfinishedSFTPTransfers,
   SFTPState,
-  type SFTPProblem,
   AnswerSFTPQuestion,
   SFTPSaveQuestion,
   AnswerSFTPSave,
@@ -86,7 +85,7 @@ import { LinkNoLongerWorks } from './components/LinkNoLongerWorks'
 import { UserRefused } from './components/UserRefused'
 import { TerminalPanel } from './components/TerminalPanel'
 import { DesktopTab } from './components/DesktopTab'
-import { type PaneQuestion } from './components/FilePane'
+import { type PaneQuestion, type SFTPFileProblem } from './components/FilePane'
 import { MoveDialog } from './components/MoveDialog'
 import { PermissionsDialog } from './components/PermissionsDialog'
 import { SftpTab } from './components/SftpTab'
@@ -820,15 +819,17 @@ function App(): React.ReactElement {
   // Phase 31: a file of a server, as a preview beside its SFTP tab. Only this window gets it: it takes no
   // way that a share or another Mac is on. A newer opening of the same tab ends an older one.
   const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
-  const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number): Promise<SFTPProblem | null> => {
+  const openSFTPFile = useCallback(async (ownerTabId: string, sftp: string, folder: number, item: number): Promise<SFTPFileProblem | null> => {
     const o = fileOpeningRef.current
     const id = o.of[ownerTabId] = ++o.last
     const r = await OpenSFTPFile(sftp, folder, item)
     if (o.of[ownerTabId] !== id || !tabsRef.current.some((t) => t.id === ownerTabId)) return null
-    if (r.problem.code) return r.problem
+    if (r.problem.code) return { ...r.problem, size: r.size }
+    if (r.kind === 'text') return null // 31-03 brings its editor
     // The type is the page's own, as for a terminal's preview.
-    const known = PREVIEW_MIMES.find(([mime]) => mime === r.mime)
-    if (!known || r.data === null) return { code: 'not_viewable', reason: '', name: r.name }
+    // Without SVG: one from a server can stop the whole window (31-RESULTS.md, fact image-bomb).
+    const known = PREVIEW_MIMES.find(([mime, kind]) => mime === r.mime && kind !== 'svg')
+    if (!known || r.data === null) return { code: 'not_viewable', reason: '', name: r.name, size: r.size }
     const [mime, kind] = known
     const text = atob(r.data)
     const bytes = new Uint8Array(text.length)

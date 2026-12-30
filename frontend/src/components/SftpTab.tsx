@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { InformationCircleIcon, ServerIcon } from '@heroicons/react/24/outline'
 import {
-  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPProblem, type SFTPState,
+  CancelSFTPConnect, ConnectSFTP, DeleteSFTPItems, ReconnectSFTP, StopSFTPDelete, type SFTPCount, type SFTPFolder, type SFTPState,
 } from '../wailsjs/go/main/App'
-import { FilePane, type PaneQuestion } from './FilePane'
+import { FilePane, type PaneQuestion, type SFTPFileProblem } from './FilePane'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { SessionEndedBanner } from './SessionEndedBanner'
 import { SSHText } from './SftpSignInDialog'
@@ -26,7 +26,7 @@ interface SftpTabProps {
   /** Asks where to move items of a pane, or for their permissions; null takes the question back. */
   onAsk: (q: PaneQuestion | null) => void
   /** Opens a file of the server beside this tab. Resolves to what went wrong, or null. */
-  onOpenFile: (folder: number, item: number) => Promise<SFTPProblem | null>
+  onOpenFile: (folder: number, item: number) => Promise<SFTPFileProblem | null>
   /** No other dialog comes before the question of a delete. */
   asks: boolean
 }
@@ -195,6 +195,7 @@ export function SftpTab({ tab, server, port, state, active, onDetails, onAsk, on
           side="server"
           title={server}
           onOpenFile={onOpenFile}
+          coming={state?.opening}
           front={front === 'server'}
           onFront={() => setFront('server')}
           onOther={() => focusList('mac')}

@@ -35,7 +35,7 @@ const totals = (t: Partial<SFTPTotals>): SFTPTotals =>
   ({ rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0, ...t })
 const state = (s: Partial<SFTPState>): SFTPState => ({
   tab: 'sftp-1', link: 'connecting', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null,
-  transfers: totals({}), conflict: null, count: null, macGot: 0, serverGot: 0, ...s,
+  transfers: totals({}), conflict: null, count: null, opening: null, macGot: 0, serverGot: 0, ...s,
 })
 const PASSWORD: SFTPQuestion = { id: 7, kind: 'password', text: "www@shop.example's password: ", line: '', key: '', other: false }
 

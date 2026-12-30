@@ -14,8 +14,8 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 import {
-  CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SetSFTPPermissions, SFTPLinkTargets, StartSFTPTransfers,
-  TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPTarget, type SFTPWhere,
+  CopySFTPPaths, CountSFTPDelete, CountSFTPDeleteAgain, MoveSFTPItems, NewSFTPFolder, OpenSFTPFolder, RenameSFTPItem, SetSFTPPermissions, SFTPLinkTargets, StartSFTPTransfers, StopOpeningSFTPFile,
+  TrashSFTPItems, UploadDroppedFiles, type SFTPChanged, type SFTPCountResult, type SFTPFolder, type SFTPFolderResult, type SFTPItem, type SFTPProblem, type SFTPState, type SFTPTarget, type SFTPWhere,
 } from '../wailsjs/go/main/App'
 import { arrange, drawnRows, permissions, range, ROW_HEIGHT, shownDate, shownSize, typeAhead, type Sort, type SortKey } from '../lib/fileList'
 import { formatSize } from '../lib/formatSize'
@@ -31,6 +31,8 @@ const COLUMNS: { key: SortKey; label: string; className: string }[] = [
   { key: 'time', label: 'Modified', className: 'sftp-col--modified' },
   { key: 'size', label: 'Size', className: 'sftp-col--size' },
 ]
+/** What Space opens: files named as something with a preview. What they are, only their content says. */
+const PREVIEWED = /\.(png|jpe?g|gif|webp|pdf|md|markdown)$/i
 const ODD_NAME = "This name has characters that can't be shown."
 
 const size = (item: SFTPItem) => { const n = shownSize(item); return n === null ? '—' : formatSize(n) }
@@ -43,6 +45,24 @@ function problemText(p: SFTPProblem, name: string): string {
     case 'broken_link': return `“${name}” points to something that isn't there.`
   }
   return `Couldn't open “${name}”: ${p.reason}.`
+}
+
+/** Why a file of the server didn't open. */
+export type SFTPFileProblem = SFTPProblem & { size: number }
+
+/** The same for the user (31-UI-SPEC section 1). */
+function fileProblem(p: SFTPFileProblem, name: string): string {
+  switch (p.code) {
+    case 'too_large': return `“${name}” is ${formatSize(p.size)}. Portty opens files up to 20 MB. Download it instead.`
+    case 'text_too_large': return `“${name}” is ${formatSize(p.size)}, too large for Portty's editor.`
+    case 'not_utf8': return `“${name}” isn't UTF-8 text, so Portty's editor could damage it.`
+    case 'mixed_lines': return `“${name}” mixes kinds of line endings, and Portty's editor would change them.`
+    case 'long_line': return `“${name}” has a line too long for Portty's editor.`
+    case 'not_viewable': return `“${name}” isn't a picture, PDF or text file. Download it to open it on this Mac.`
+    case 'too_many_pixels': return `“${name}” has too many pixels to preview. Download it instead.`
+    case 'not_a_file': return `“${name}” isn't a regular file, so Portty can't open it.`
+  }
+  return problemText(p, name)
 }
 
 /** Why an item, or a new folder for old null, didn't get a name (30-UI-SPEC section 7). */
@@ -213,7 +233,9 @@ interface FilePaneProps {
   /** Changes when a transfer or the other pane changed the folder on show. */
   got: number
   /** Opens a file, for the server's pane. Resolves to what went wrong, or null. */
-  onOpenFile?: (folder: number, item: number) => Promise<SFTPProblem | null>
+  onOpenFile?: (folder: number, item: number) => Promise<SFTPFileProblem | null>
+  /** The file that is being opened. */
+  coming?: SFTPState['opening']
   /** What a drag needs of this pane. */
   handle: React.RefObject<PaneHandle | null>
   /** What a drag that is over this pane would do here. */
@@ -226,7 +248,7 @@ interface FilePaneProps {
 
 // Portty 30 (SFTP-01, SFTP-02): one side of an SFTP tab. The rows have IDs; the
 // real names stay in the app's Go part, and a name is only ever text here.
-export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile }: FilePaneProps): React.ReactElement {
+export function FilePane({ tab, side, title, active, front, onFront, showHidden, onShowHidden, onOther, onTouched, strip, onShown, into, notNow, onAsk, got, handle, drop, offered, onPress, onOpenFile, coming }: FilePaneProps): React.ReactElement {
   const [folder, setFolder] = useState<SFTPFolder | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'name', desc: false })
   // By item ID, so that a new sort or a re-read keeps them on their items; 0 is none.
@@ -252,9 +274,10 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
   const keys = useRef({ text: '', at: 0 })
   const revealRef = useRef(false)
   const stripRef = useRef<HTMLDivElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
   // Read before React changes anything: a button that goes drops its focus.
   const focused = document.activeElement
-  const held = focused !== listRef.current && (stripRef.current?.contains(focused) || listRef.current?.contains(focused)) // the field of a name, too
+  const held = focused !== listRef.current && [stripRef, listRef, statusRef].some((r) => r.current?.contains(focused)) // the field of a name, too
   const down = !!strip
   const downRef = useRef(down)
   downRef.current = down
@@ -363,6 +386,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     return () => { r.last++; r.running = ''; clearTimeout(r.timer) }
   }, [tab, side])
 
+  const cutOff = useRef('') // the message of a file that didn't open; the loss of the link can be why, and be told after it
   const wasDown = useRef(false)
   useEffect(() => {
     if (down === wasDown.current) return
@@ -370,7 +394,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
     if (down) { // the strip says it all; what was being read doesn't come any more
       reads.current.last++
       finish()
-      setMessage(null)
+      setMessage((m) => (m === cutOff.current ? m : null))
       setNaming(null)
       onAsk(null)
       if (document.activeElement?.closest('[role="menu"]')) listRef.current?.focus()
@@ -475,14 +499,24 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
 
   const openFile = async (item: SFTPItem, folder: SFTPFolder) => {
     if (!onOpenFile) return
-    const problem = await onOpenFile(folder.id, item.id).catch((err) => failure(err).problem)
-    // 31-02 brings the sentences for the others.
-    if (!problem) setMessage(null)
-    else if (problem.code === 'failed') setMessage(problemText(problem, problem.name || item.name))
+    setMessage(null)
+    const problem = await onOpenFile(folder.id, item.id).catch((err) => ({ ...failure(err).problem, size: 0 }))
+    if (!problem || problem.code === 'cancelled') return
+    const text = fileProblem(problem, problem.name || item.name)
+    if (problem.code === 'failed') cutOff.current = text
+    setMessage(text)
   }
+  const stopFile = () => void StopOpeningSFTPFile(tab)
+  const [slow, setSlow] = useState(false) // it takes long enough to be told
+  useEffect(() => {
+    setSlow(false)
+    if (coming?.name === undefined) return
+    const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [coming?.name])
   const openItem = async (item: SFTPItem | undefined) => {
     if (!folder || !item) return
-    if (item.kind === 'file') return openFile(item, folder)
+    if (item.kind === 'file' || item.kind === 'other') return openFile(item, folder)
     if (item.kind !== 'folder' && item.kind !== 'link') return
     const inside = `${folder.path === '/' ? '' : folder.path}/${item.name}`
     const found = await go({ item: item.id, folder: folder.id }, { heading: item.kind === 'folder' ? inside : undefined, name: item.name })
@@ -653,7 +687,7 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       hint: '⌘C', onSelect: () => void copyPaths(), disabled: odd, title: odd ? ODD_NAME : undefined,
     }
     const [one] = items
-    const menu: ContextMenuItem[] = items.length === 1 && (one.kind === 'folder' || one.kind === 'link')
+    const menu: ContextMenuItem[] = items.length === 1 && (one.kind === 'folder' || one.kind === 'link' || onOpenFile)
       ? [{ label: 'Open', hint: '⌘O', onSelect: () => openItem(one) }] : []
     if (items.some((i) => i.kind !== 'link')) {
       menu.push({
@@ -756,11 +790,14 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
       if ((key === 'ArrowLeft') === (side === 'server')) onOther()
     } else if (key === 'Escape') {
       e.preventDefault() // else it ends full screen
-      if (opening() || busy) cancel()
+      if (coming) stopFile()
+      else if (opening() || busy) cancel()
     } else if (key === 'Enter' && !e.shiftKey && !e.altKey) {
       if (take() && !e.repeat && chosen.length === 1) startName(chosen[0].id)
-    } else if (key === ' ') {
-      e.preventDefault() // else it scrolls; its meaning comes with Phase 31
+    } else if (key === ' ' && Date.now() - keys.current.at >= TYPE_AHEAD_MS) { // else it belongs to the name that is being typed
+      if (!take() || e.repeat || e.shiftKey || e.altKey || chosen.length !== 1) return // taken, or it scrolls
+      const [one] = chosen
+      if (onOpenFile && one.kind !== 'folder' && PREVIEWED.test(one.name)) void openItem(one)
     } else if ([...e.key].length === 1) {
       if (!take()) return
       const k = keys.current
@@ -979,7 +1016,17 @@ export function FilePane({ tab, side, title, active, front, onFront, showHidden,
           </div>
         )}
       </div>
-      <div className="sftp-status" onContextMenu={barMenu}>{offered && drop ? drop.words : status}</div>
+      <div ref={statusRef} className="sftp-status" onContextMenu={barMenu}>
+        {offered && drop ? drop.words : coming && slow ? (
+          <div className="sftp-opening">
+            <span className="sftp-opening__name" title={coming.name}>{`Opening “${coming.name}”`}</span>
+            {coming.size > 0 && <span>{`, ${formatSize(coming.got)} of ${formatSize(coming.size)}`}</span>}
+            <button type="button" className="tab-bar__icon-button" aria-label="Cancel Opening" title="Cancel Opening" onClick={() => { stopFile(); listRef.current?.focus() }}>
+              <XMarkIcon aria-hidden="true" />
+            </button>
+          </div>
+        ) : status}
+      </div>
       {menu && (
         <ContextMenu
           x={menu.x}

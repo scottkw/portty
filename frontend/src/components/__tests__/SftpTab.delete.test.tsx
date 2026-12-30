@@ -21,7 +21,7 @@ const MAC = folder(100, '~/Sites', [item(1, 'a.txt')])
 const WWW = folder(200, '/var/www', [item(1, 'logs', 'folder'), item(2, 'index.html'), item(3, 'current', 'link')])
 const NOTHING: SFTPProblem = { code: '', reason: '', name: '' }
 const SUMS = { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }
-const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: SUMS, conflict: null, count: null, macGot: 0, serverGot: 0 }
+const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: SUMS, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 }
 const LOGS: SFTPCount = { id: 4, items: 0, links: false, done: false, reason: '', of: 1, kind: 'folder', folders: true, path: '/var/www/logs', names: ['logs'] }
 
 let root: Root

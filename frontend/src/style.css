@@ -2570,6 +2570,28 @@ html.is-inactive .sftp-pane--front .sftp-row[aria-selected="true"] {
   color: var(--color-text-secondary);
   background: var(--color-toolbar);
 }
+/* A file on its way (31-UI-SPEC section 1). The name gives way, its size and the button stay. */
+.sftp-opening {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.sftp-opening > span {
+  flex-shrink: 0;
+  white-space: pre;
+}
+.sftp-opening > .sftp-opening__name {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sftp-opening .tab-bar__icon-button {
+  width: 20px;
+  height: 16px;
+  margin-left: 4px;
+}
 /* The transfers under both panes (30-UI-SPEC section 5). */
 .sftp-transfers {
   flex-shrink: 0;

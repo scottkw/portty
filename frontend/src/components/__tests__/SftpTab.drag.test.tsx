@@ -25,7 +25,7 @@ const folder = (id: number, path: string, up: string, items: SFTPItem[]): SFTPFo
 const MAC = folder(100, '~/Sites', 'me', [item(1, 'old', 'folder'), item(2, 'photos', 'folder'), item(3, 'a.txt'), item(4, 'b.txt'), item(5, 'current', 'link')])
 const WWW = folder(200, '/var/www', 'var', [item(1, 'logs', 'folder'), item(2, 'index.html'), item(3, 'shop', 'folder')])
 const NOTHING = { code: '', reason: '', name: '' }
-const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, macGot: 0, serverGot: 0 }
+const UP: SFTPState = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop', port: 0, notice: '', question: null, transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 }
 
 let root: Root
 let box: HTMLDivElement

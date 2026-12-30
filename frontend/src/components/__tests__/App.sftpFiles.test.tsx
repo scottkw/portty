@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import React, { act } from 'react'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
+import { parseMarkdown } from '../../lib/markdown'
 import type { SavedConnection, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
 
 vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => React.createElement('textarea', { className: 'xterm-helper-textarea' }) }))
@@ -20,6 +21,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await unmountApp()
+  vi.unstubAllGlobals()
   window.history.pushState({}, '', '/')
 })
 
@@ -28,30 +30,33 @@ const item = (id: number, name: string, extra: Partial<SFTPItem> = {}): SFTPItem
 const LINK = item(6, 'latest.png', { kind: 'link' })
 const folder = (id: number, extra: Partial<SFTPFolder> = {}): SFTPFolder => ({
   id, path: '/srv/pics', name: 'pics', up: 'srv', more: false, unusable: 0, select: 0, missing: '',
-  items: [item(5, 'cat.png'), LINK, item(7, 'Sites', { kind: 'folder' })], ...extra,
+  items: [item(5, 'cat.png'), LINK, item(7, 'Sites', { kind: 'folder' }), item(8, 'manual.pdf'), item(9, 'README.md'), item(10, 'notes.txt'), item(11, 'drawing.svg')], ...extra,
 })
 const OK = { code: '', reason: '', name: '' }
 const PNG = '\x89PNG\r\n\x1a\n\x00\xff'
 const KEY = 'a'.repeat(32)
 const opened = (o: Partial<SFTPOpened> = {}): SFTPOpened =>
   ({ kind: 'image', name: 'cat.png', mime: 'image/png', key: KEY, size: PNG.length, data: btoa(PNG), problem: OK, ...o })
+const refused = (code: string, more: Partial<SFTPOpened> = {}): SFTPOpened =>
+  opened({ kind: '', name: '', mime: '', key: '', size: 0, data: null, problem: { code, reason: '', name: 'cat.png' }, ...more })
 
 const saved: SavedConnection = {
   id: 'c1', name: 'shop', displayName: 'shop', host: 'shop.example', port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '',
 }
 const up = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server: 'www@shop.example', port: 0, notice: '', question: null,
-  transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, macGot: 0, serverGot: 0 } as unknown as SFTPState
+  transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 } as unknown as SFTPState
 
 /** An App with one SFTP tab in front, connected. open is what OpenSFTPFile answers. */
 async function connected(open: (...args: unknown[]) => unknown = () => opened()) {
+  let last = 0
   const asked: unknown[][] = []
   const folders: unknown[][] = []
   await mountApp({
     GetRelayPort: () => 4321,
     ListSessions: () => [],
     ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: [saved], savedStatus: 'ok', savedPath: '' }),
-    OpenSFTPTab: () => ({ id: 'sftp-1', server: 'www@shop.example', port: 0, error: '', detail: '' }),
-    SFTPState: () => up,
+    OpenSFTPTab: () => ({ id: `sftp-${++last}`, server: 'www@shop.example', port: 0, error: '', detail: '' }),
+    SFTPState: (tab: unknown) => ({ ...up, tab }),
     UnfinishedSFTPTransfers: () => 0,
     OpenSFTPFolder: (...args: unknown[]) => {
       folders.push(args)
@@ -60,19 +65,29 @@ async function connected(open: (...args: unknown[]) => unknown = () => opened())
     },
     OpenSFTPFile: (...args: unknown[]) => { asked.push(args); return open(...args) },
   })
+  await openTab('sftp-1')
+  return { asked, folders }
+}
+
+/** Opens an SFTP tab from the connection's row; it gets this ID. */
+async function openTab(tab: string) {
   const row = document.querySelector<HTMLElement>('button[data-row-key]')!
   await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
   await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === 'Open SFTP')!)
-  await act(async () => { wailsEvents.get('sftp:state')!(up) })
+  await tell({ tab })
+}
+async function tell(state: Partial<SFTPState>) {
+  await act(async () => { wailsEvents.get('sftp:state')!({ ...up, ...state }) })
   await flush()
-  return { asked, folders }
 }
 
 async function click(el: HTMLElement) {
   await act(async () => { el.click() })
   await flush()
 }
-const pane = (side: 'mac' | 'server') => document.querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]
+/** Of the SFTP tab in front, or of the only one. */
+const pane = (side: 'mac' | 'server') =>
+  (document.querySelector('.sftp-panel:not(.sftp-panel--hidden)') ?? document).querySelectorAll<HTMLElement>('.sftp-pane')[side === 'mac' ? 0 : 1]
 async function open(name: string, side: 'mac' | 'server' = 'server') {
   const row = Array.from(pane(side).querySelectorAll<HTMLElement>('[role="option"]')).find((r) => r.querySelector('.sftp-row__name')!.textContent === name)!
   await act(async () => { row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
@@ -81,6 +96,7 @@ async function open(name: string, side: 'mac' | 'server' = 'server') {
 const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]'))
 const front = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
 const picture = () => document.querySelector<HTMLImageElement>('.preview-panel img')
+const tab = (name: string) => tabs().find((t) => t.textContent === name)!
 const message = () => pane('server').querySelector('.banner__message')?.textContent ?? null
 
 describe('App: a picture on the server', () => {
@@ -148,8 +164,12 @@ describe('App: a picture on the server', () => {
   })
 
   it('opens only a type of its own table, whatever is answered', async () => {
-    await connected(() => opened({ mime: 'text/html' }))
+    let mime = 'text/html'
+    await connected(() => opened({ mime }))
     await open('cat.png')
+    expect(tabs()).toHaveLength(1)
+    mime = 'image/svg+xml' // of this Mac's files alone: one from a server can stop the window
+    await open('drawing.svg')
     expect(tabs()).toHaveLength(1)
     expect(blobs).toHaveLength(0)
   })
@@ -186,6 +206,63 @@ describe('App: a picture on the server', () => {
     expect(blobs).toHaveLength(0)
   })
 })
+
+describe('App: the other files of a server', () => {
+  it('opens a PDF and Markdown as their tab', async () => {
+    stubWorker()
+    const answers = [
+      opened({ kind: 'pdf', name: 'manual.pdf', mime: 'application/pdf', data: btoa('%PDF-1.7') }),
+      opened({ kind: 'markdown', name: 'README.md', mime: 'text/markdown', key: 'b'.repeat(32), data: base64('# Grüße\n') }),
+    ]
+    await connected(() => answers.shift())
+    await open('manual.pdf')
+    expect(front()).toBe('manual.pdf')
+    expect(document.querySelector('.preview-panel iframe')!.getAttribute('src')).toBe('blob:test/1')
+    expect(blobs[0].type).toBe('application/pdf')
+
+    await click(tab('shop'))
+    await open('README.md')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'manual.pdf', 'README.md'])
+    expect(front()).toBe('README.md')
+    await shown('Grüße')
+    expect(document.querySelector('.preview-markdown h1')!.textContent).toBe('Grüße')
+  })
+
+  it('opens nothing for text yet, and says nothing', async () => {
+    const { asked } = await connected(() => opened({ kind: 'text', name: 'notes.txt', mime: 'text/plain', data: null }))
+    await open('notes.txt')
+    expect(asked).toEqual([['sftp-1', 2, 10]])
+    expect(tabs()).toHaveLength(1)
+    expect(message()).toBeNull()
+  })
+
+  it('says why, with the size that Go counted, and opens no tab', async () => {
+    await connected(() => refused('too_large', { size: 21_300_000 }))
+    await open('cat.png')
+    expect(message()).toBe('“cat.png” is 21.3 MB. Portty opens files up to 20 MB. Download it instead.')
+    expect(tabs()).toHaveLength(1)
+  })
+})
+
+/** Text as Go sends its bytes. */
+function base64(text: string) { return btoa(String.fromCharCode(...new TextEncoder().encode(text))) }
+
+/** Waits until the Markdown preview has this text. */
+async function shown(text: string) {
+  for (let i = 0; i < 400 && !document.querySelector('.preview-markdown')?.textContent?.includes(text); i++) {
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5) }) })
+  }
+  expect(document.querySelector('.preview-markdown')?.textContent).toContain(text)
+}
+
+/** jsdom has no Worker: this one runs the real parse on a later tick. */
+function stubWorker() {
+  vi.stubGlobal('Worker', class {
+    onmessage: ((e: { data: unknown }) => void) | null = null
+    postMessage(src: string) { setTimeout(() => this.onmessage?.({ data: parseMarkdown(src) })) }
+    terminate() {}
+  })
+}
 
 describe('App: web mode', () => {
   it('never asks for a file of a server', async () => {
