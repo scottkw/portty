@@ -10,13 +10,14 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 
 - check=secrets-script item=M-288 result=PASS evidence=evidence/vm-baseline.log note=the right file accepted, four wrong ones and a wrong password refused in the guest, with a gh that only notes; the clicks in Keychain Access before it were not rehearsed
 - check=secrets-replaced item=M-288 result=PENDING evidence=- note=owner, Task 3 part A
-- check=notary-login item=M-288 result=PENDING evidence=evidence/vm-baseline.log note=the check of 2026-12-30 ended with 69 while this Mac's screen was locked; check again unlocked, Task 3 part B only if it still fails
-- check=baseline-v210 item=M-247 result=PENDING evidence=- note=Task 2 step 3 not started: it downloads v2.1.0 in the guest and waits for the owner's OK
+- check=notary-login item=M-288 result=PASS evidence=evidence/vm-baseline.log note=exit 0 on 2026-12-30 with the screen unlocked; the 69 of before came from the locked screen, so Task 3 part B is dropped
+- check=baseline-v210 item=M-247 result=PENDING evidence=evidence/vm-baseline.log note=the published v2.1.0 is installed in portty-v210, both permissions off; every click up to the password windows is rehearsed. Waits for the owner, Task 3 part C: three passwords, the third for "App Store & Known Developers", because the image comes with Gatekeeper off
 
 ## Unproven
 
 - Everything in Keychain Access after its first password window: the rows, **Export Items…**, the format, the password for the file, the question for the key. The labels are read from the app's own files, not seen on the screen.
 - That a file written by Keychain Access itself is read like one written by `security export`. Both should use the same routine of macOS, which was not checked; the owner's run is the first real try, and a file that can't be read is refused before anything is sent.
+- What macOS shows after the password in part C: the window that chooses the app for Screen Recording, and Portty in both lists.
 - That GitHub signs with the new certificate (M-248, 32-03).
 
 ## Accepted limits, for the owner
