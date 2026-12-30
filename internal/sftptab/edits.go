@@ -42,7 +42,7 @@ type Edit struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`    // as Opened.Key
 	Conn   string `json:"conn"`   // the connection: id:{ID} or alias:{alias}
-	Tab    string `json:"tab"`    // the SFTP tab it was opened in; "" once it is closed
+	Tab    string `json:"tab"`    // the SFTP tab its editor belongs to; "" without an editor
 	Name   string `json:"name"`   // as shown, as Path and Server
 	Path   string `json:"path"`   // as it was opened, by a link too
 	Server string `json:"server"` // user@host, the host, or the alias
@@ -108,8 +108,9 @@ func (r record) cut() bool { return r.Sending != nil && r.Sending.Into }
 
 // edits are the files that are being edited, and those that were and aren't on their server.
 type edits struct {
-	mu  sync.Mutex // the last lock of all, and never held while a server or the disk is asked
-	all []*edit
+	mu    sync.Mutex // the last lock of all, and never held while a server or the disk is asked
+	all   []*edit
+	asked int // the last question's ID: of two questions the one with the lower ID came first
 
 	reading sync.Mutex // the first lock of all, for load
 	read    bool       // what earlier runs left is in all
@@ -126,15 +127,14 @@ type edit struct {
 
 	// Guarded by edits.mu.
 	page    Edit
-	tab     *Tab   // nil once its editor is closed
+	tab     *Tab   // whose link its uploads take; the editor's, and without one that of the upload, nil for none
 	content []byte // the newest, as the file text
 	hash    string // of content
 	saved   []byte // what goes up: content as it was at the last Save, or when e was made
 	busy    bool   // an upload runs
 	again   bool   // Save was asked for since it began, or there is a new link
-	wanted  bool   // a Save or an answer that wasn't carried out, for no other reason than a lost link
+	wanted  bool   // a Save, an answer or an Upload that wasn't carried out, for no other reason than that there was no link
 	keep    bool   // what CloseEdit said, for the end of the upload
-	asked   int    // the last question's ID
 	about   about  // what the open question is about
 	agreed  about  // what the next upload may replace, although the edit didn't begin with it
 	getting int    // the question to which the server's version is on its way
@@ -200,7 +200,7 @@ func (t *Tabs) load() {
 	t.edits.mu.Unlock()
 	t.edits.read = true
 	for _, e := range clean {
-		t.settle(e)
+		_ = t.settle(e, false)
 	}
 }
 
@@ -278,9 +278,11 @@ func (e *edit) onServer() bool {
 	return e.bad == nil && e.hash == e.rec.Quiet && e.rec.Sending == nil // else the server may have what was sent
 }
 
-// Edits are all edits, in the order they were opened.
+// Edits are all edits, in the order they were opened. What couldn't be read is tried again.
 func (t *Tabs) Edits() []Edit {
 	t.load()
+	t.readAgain()
+	t.markGone()
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	return t.list()
@@ -319,7 +321,7 @@ type textFile struct {
 // text as this Mac has it, so the server isn't asked for it. t.edits.mu is held.
 func (t *Tabs) opened(key string) (Opened, bool) {
 	for _, e := range t.edits.all {
-		if e.tab != nil && e.page.Key == key {
+		if e.page.Tab != "" && e.page.Key == key {
 			return e.opened(), true
 		}
 	}
@@ -505,7 +507,7 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	}
 	t.edits.mu.Lock()
 	e.saved = e.content
-	tab, done := e.tab, !e.busy && e.onServer()
+	tab, closed, done := e.tab, e.page.Tab == "", !e.busy && e.onServer()
 	if done {
 		if e.wanted = false; e.page.State != EditOpen {
 			e.turn(EditOpen, "")
@@ -515,7 +517,7 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	t.edits.mu.Unlock()
 	switch {
 	case done:
-	case tab == nil: // closed just now: the text is kept, but nothing will send it
+	case closed: // just now: the text is kept, but nothing will send it
 		return failed(errGone, "")
 	default:
 		tab.upload(e)
@@ -542,8 +544,8 @@ func (t *Tab) upload(e *edit) {
 	}
 }
 
-// uploadWanted uploads what was saved while there was no link, one after the other, now that there is one.
-// Every other failure waits for the user. t.mu is held.
+// uploadWanted uploads what was saved while there was no link, one after the other, now that there is one; and
+// what Upload was pressed for, of this tab's connection. Every other failure waits for the user. t.mu is held.
 func (t *Tab) uploadWanted() {
 	edits := &t.tabs.edits
 	edits.mu.Lock()
@@ -554,11 +556,11 @@ func (t *Tab) uploadWanted() {
 	var next []*edit
 	for _, e := range edits.all {
 		switch {
-		case e.tab != t || !e.wanted || e.page.Question != nil:
+		case !e.wanted || e.page.Question != nil || e.tab != t && (e.page.Tab != "" || e.page.Conn != t.key):
 		case e.busy: // it may only now find out that the old link is gone
-			e.again = true
+			e.again = e.again || e.tab == t
 		default:
-			e.busy = true
+			e.tab, e.busy = t, true
 			e.turn(EditUploading, "")
 			next = append(next, e)
 		}
@@ -611,7 +613,7 @@ func (t *Tab) uploads(e *edit) {
 			e.wanted = asked || errors.Is(err, errLost)
 			switch {
 			case asked && t.state.Link == LinkUp:
-				e.ask(ask)
+				tabs.ask(e, ask)
 			case asked:
 				e.turn(EditFailed, reason(errLost))
 			case err != nil:
@@ -621,11 +623,12 @@ func (t *Tab) uploads(e *edit) {
 			}
 		}
 		tabs.tell()
-		closed := !more && e.tab == nil
+		// Without an editor a failure or a question stays as it is, for the row in the SFTP tab, as long as there is one.
+		over := !more && e.page.Tab == "" && (err == nil || e.tab == nil)
 		tabs.edits.mu.Unlock()
 		t.mu.Unlock()
-		if closed {
-			tabs.settle(e)
+		if over {
+			_ = tabs.settle(e, false)
 		}
 	}
 }
@@ -810,7 +813,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 		return err
 	}
 	defer src.Close()
-	defer t.give(f.at.dir, f.name)() // no answer or question from before the save covers it
+	defer t.tabs.give(f.at.dir, f.name)() // no answer or question from before the save covers it
 	was := &f.was
 	if missing {
 		was = nil
@@ -900,44 +903,72 @@ func (e *edit) confirm(hash string) {
 // Mac; without, it is gone. An upload that runs goes on to its end first, and then it counts as keep: it can
 // leave the server's file cut short, which nobody knew who threw the edit away.
 func (t *Tabs) CloseEdit(id string, keep bool) {
-	if e := t.edit(id); e != nil {
-		t.closeEdit(e, keep)
+	e := t.edit(id)
+	if e == nil {
+		return
 	}
-}
-
-func (t *Tabs) closeEdit(e *edit, keep bool) {
 	t.edits.mu.Lock()
-	if e.tab == nil {
+	if e.page.Tab == "" {
 		t.edits.mu.Unlock()
 		return
 	}
-	e.tab, e.keep, e.page.Tab = nil, keep || e.busy, ""
+	e.keep, e.page.Tab = keep || e.busy, ""
 	busy := e.busy
+	if busy {
+		t.tell()
+	} else {
+		e.wanted = false // else a link that comes up right now would still send it
+	}
 	t.edits.mu.Unlock()
 	if !busy {
-		t.settle(e)
+		_ = t.settle(e, false)
 	}
 }
 
-// closeEdits closes the editors of a tab, and keeps what its server hasn't got. The tab is closing,
-// so there will be no new one.
+// closeEdits closes the editors of a tab, and keeps what its server hasn't got. The tab is closing, so there will
+// be no new one, and no upload and no question goes on without it.
 func (t *Tabs) closeEdits(tab *Tab) {
+	var idle []*edit
 	t.edits.mu.Lock()
-	mine := slices.DeleteFunc(slices.Clone(t.edits.all), func(e *edit) bool { return e.tab != tab })
-	t.edits.mu.Unlock()
-	for _, e := range mine {
-		t.closeEdit(e, true)
+	for _, e := range t.edits.all {
+		if e.tab != tab {
+			continue
+		}
+		if e.page.Tab != "" {
+			e.keep, e.page.Tab = true, ""
+		}
+		if e.tab = nil; !e.busy {
+			e.wanted = false
+			idle = append(idle, e)
+		}
 	}
+	t.edits.mu.Unlock()
+	for _, e := range idle {
+		_ = t.settle(e, false)
+	}
+	t.GiveUp(tab.key)
 }
 
-// settle is what becomes of an edit whose editor is closed and that isn't being uploaded. It is the
-// only one that removes an edit, and never one that couldn't be read.
-func (t *Tabs) settle(e *edit) {
+var errInUse = errors.New("it's open in an editor, or on its way to the server")
+
+// settle is what becomes of an edit that has no editor and isn't being uploaded: it is kept when the server hasn't
+// got it. discard: it goes all the same, also one that couldn't be read. It is the only one that removes an edit.
+func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
 	t.edits.mu.Lock()
-	kept := e.bad != nil || e.keep && !e.onServer()
+	q := e.page.Question
+	switch {
+	case !slices.Contains(t.edits.all, e):
+		t.edits.mu.Unlock()
+		return nil
+	case e.page.Tab != "", e.busy, discard && q != nil && q.ID == e.getting: // since it was decided
+		t.edits.mu.Unlock()
+		return errInUse
+	}
+	kept := !discard && (e.bad != nil || e.keep && !e.onServer())
 	if kept {
+		e.tab, e.wanted, e.into = nil, false, "" // the file is closed, so the next upload asks anew
 		e.turn(EditKept, e.page.Reason)
 	} else {
 		t.edits.all = slices.DeleteFunc(t.edits.all, func(other *edit) bool { return other == e })
@@ -945,7 +976,16 @@ func (t *Tabs) settle(e *edit) {
 	}
 	t.tell()
 	t.edits.mu.Unlock()
-	if !kept {
-		_ = os.RemoveAll(e.dir) // what can't be removed holds nothing that the server hasn't got
+	if kept {
+		return nil
 	}
+	err := os.RemoveAll(e.dir) // without discard what stays holds nothing that the server hasn't got
+	if err != nil && discard {
+		left := readEdit(e.dir)
+		t.edits.mu.Lock()
+		t.edits.all = append(t.edits.all, left)
+		t.tell()
+		t.edits.mu.Unlock()
+	}
+	return err
 }

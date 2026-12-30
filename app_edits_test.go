@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/sshconn"
@@ -162,5 +165,91 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 	app.CloseSFTPEdit(a.Edit.ID, true)
 	if left, err := os.ReadDir(edits); err != nil || len(left) != 0 || len(app.SFTPEdits()) != 0 {
 		t.Errorf("closed: %v, %v", left, err)
+	}
+}
+
+// After a new start an edit is listed, saved elsewhere, uploaded through a tab that is opened for it, and discarded.
+func TestSFTP_KeptEdits(t *testing.T) {
+	edits := filepath.Join(t.TempDir(), "edits")
+	old := editsDir
+	editsDir = func() string { return edits }
+	t.Cleanup(func() { editsDir = old })
+	app, _ := sftpApp(t)
+	serverHome, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.conf", "b.conf"} {
+		if err := os.WriteFile(filepath.Join(serverHome, name), []byte("one\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.ScratchLogin(t, testutil.SSHDOptions{SFTP: testutil.SFTPServer(serverHome)})
+	box := saveOK(t, app, sshconn.Connection{Host: "box", Auth: sshconn.AuthAuto})
+	tab := app.OpenSFTPTab(box, "").ID
+	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPState(tab).Link == sftptab.LinkUp }, "never up")
+	folder := app.OpenSFTPFolder(tab, "server", sftptab.Where{}).Folder
+	t.Cleanup(func() { navigationGuarded.Store(false) })
+	navigationGuarded.Store(true)
+	var ids []string
+	for i := range 2 {
+		o := app.OpenSFTPFile(tab, folder.ID, folder.Items[i].ID, "open")
+		if o.Edit == nil {
+			t.Fatalf("%+v", o)
+		}
+		if p := app.DraftSFTPEdit(o.Edit.ID, "mine\n"); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+		ids = append(ids, o.Edit.ID)
+	}
+
+	next := &App{} // the first one is as good as dead
+	t.Cleanup(next.closeSFTP)
+	copyTo, asked := filepath.Join(t.TempDir(), "copy.conf"), ""
+	next.saveFileDialogFunc = func(_ context.Context, o wailsruntime.SaveDialogOptions) (string, error) {
+		asked = o.DefaultFilename
+		return copyTo, nil
+	}
+	if all := next.SFTPEdits(); len(all) != 2 || all[0].Conn != "id:"+box || all[0].Gone {
+		t.Fatalf("%+v", all)
+	}
+	if c := next.SaveSFTPEditCopy(ids[0]); c != (sftptab.EditCopy{Name: "copy.conf"}) || asked != "a.conf" {
+		t.Errorf("%+v, %q", c, asked)
+	}
+	if got, err := os.ReadFile(copyTo); err != nil || string(got) != "mine\n" {
+		t.Errorf("%q, %v", got, err)
+	}
+	copyTo = ""
+	if c := next.SaveSFTPEditCopy(ids[0]); c != (sftptab.EditCopy{}) {
+		t.Errorf("cancelled: %+v", c)
+	}
+
+	if conn := next.UploadSFTPEdit(ids[0]); conn != "id:"+box {
+		t.Errorf("%q", conn)
+	}
+	if again := next.OpenSFTPTab(box, ""); again.Error != "" {
+		t.Fatalf("%+v", again)
+	}
+	testutil.WaitFor(t, 20*time.Second, func() bool { return len(next.SFTPEdits()) == 1 }, "not uploaded")
+	for name, want := range map[string]string{"a.conf": "mine\n", "b.conf": "one\n"} {
+		if got, err := os.ReadFile(filepath.Join(serverHome, name)); err != nil || string(got) != want {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+
+	if reason := next.DeleteConnection(box); reason != "" {
+		t.Fatal(reason)
+	}
+	if e := next.SFTPEdits()[0]; e.ID != ids[1] || !e.Gone || next.UploadSFTPEdit(e.ID) != "" {
+		t.Errorf("%+v", e)
+	}
+	if p := next.DiscardSFTPEdit(ids[1]); p != (sftptab.Problem{}) || len(next.SFTPEdits()) != 0 {
+		t.Errorf("%+v", p)
+	}
+	if left, err := os.ReadDir(edits); err != nil || len(left) != 0 {
+		t.Errorf("%v, %v", left, err)
+	}
+	if b, err := json.Marshal(sftptab.EditCopy{Name: "x"}); err != nil || string(b) != `{"name":"x","problem":{"code":"","reason":"","name":""}}` {
+		t.Errorf("%s, %v", b, err)
 	}
 }

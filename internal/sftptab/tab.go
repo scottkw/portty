@@ -326,6 +326,8 @@ func (t *Tab) over(again bool, err error) {
 		t.queue.drop()
 		t.queue.stopCount()
 		t.tabs.dropQuestions(t)
+	} else if why := (sshconn.SFTPError{}); errors.As(err, &why) && why.Kind == sshconn.SFTPCancelled {
+		t.tabs.GiveUp(t.key)
 	}
 	t.set(func(s *State) {
 		*s = s.ended(again, err)

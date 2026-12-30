@@ -1195,8 +1195,8 @@ func TestEdits_KeepWhileUploading(t *testing.T) {
 		newer  string
 		theirs bool
 		thrown bool // Don't Save was pressed before the page knew of the upload
-	}{"nothing newer": {}, "newer text": {newer: "mine, newer\n"}, "it can't end well": {theirs: true},
-		"thrown away, and it ends well": {thrown: true}, "thrown away, and it can't": {theirs: true, thrown: true}} {
+	}{"nothing newer": {}, "newer text": {newer: "mine, newer\n"}, "it ends with a question": {theirs: true},
+		"thrown away, and it ends well": {thrown: true}, "thrown away, and it ends with a question": {theirs: true, thrown: true}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			a := newAsker(t, "a.txt", "one\n")
@@ -1233,7 +1233,9 @@ func TestEdits_KeepWhileUploading(t *testing.T) {
 				}
 				return
 			}
-			if e := editOf(t, a.tabs, a.id); e.State != EditKept || e.Question != nil {
+			if e := editOf(t, a.tabs, a.id); c.theirs {
+				a.question(t, e) // which its row shows
+			} else if e.State != EditKept || e.Question != nil {
 				t.Errorf("%+v", e)
 			}
 			if _, text := onDisk(t, a.tabs, a.id); text != kept {

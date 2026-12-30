@@ -55,9 +55,9 @@ func (f there) asks() asks {
 }
 
 // ask puts a new question. edits.mu is held.
-func (e *edit) ask(a asks) {
-	e.asked++
-	a.ID, a.Mine = e.asked, Stamp{e.page.Size, e.page.Edited / 1000}
+func (t *Tabs) ask(e *edit, a asks) {
+	t.edits.asked++
+	a.ID, a.Mine = t.edits.asked, Stamp{e.page.Size, e.page.Edited / 1000}
 	e.about = a.about
 	e.turn(EditWaiting, "")
 	e.page.Question = &a.EditQuestion
@@ -174,7 +174,7 @@ func (t *Tab) takeServers(e *edit, question int) EditAnswer {
 	var ask asks
 	switch {
 	case errors.As(err, &ask):
-		e.ask(ask)
+		tabs.ask(e, ask)
 	case errors.Is(err, errLost) || t.state.Link != LinkUp:
 		e.turn(EditFailed, reason(errLost))
 	default:
@@ -235,7 +235,7 @@ func (t *Tab) toDownloads(e *edit, content []byte) (string, error) {
 	defer src.Close()
 	first := besideName(e.page.Name, " (your version)")
 	for name := first; ; {
-		over := t.give(to.real(), name)
+		over := t.tabs.give(to.real(), name)
 		err = writeFile(t.saving, src, to, name, nil, "", nil)
 		over()
 		if err == nil {

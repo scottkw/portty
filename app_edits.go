@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"github.com/scottkw/portty/internal/sftptab"
 )
 
@@ -56,3 +58,30 @@ func (a *App) CloseSFTPEdit(id string, keep bool) { a.sftpTabs().CloseEdit(id, k
 func (a *App) AnswerSFTPEdit(id string, question int, action string) sftptab.EditAnswer {
 	return a.sftpTabs().AnswerEdit(id, question, action)
 }
+
+// UploadSFTPEdit uploads an edit that has no editor, once its connection has a link, and says which connection that
+// is, as Edit.Conn: the page shows its SFTP tab or opens one. "" when it can't be uploaded.
+func (a *App) UploadSFTPEdit(id string) string { return a.sftpTabs().UploadEdit(id) }
+
+// SaveSFTPEditCopy saves the text of an edit where the user says in macOS's own panel. The page never names a
+// path. No name and no problem: the user cancelled.
+func (a *App) SaveSFTPEditCopy(id string) sftptab.EditCopy {
+	tabs := a.sftpTabs()
+	name := ""
+	for _, e := range tabs.Edits() {
+		if e.ID == id {
+			name = e.Name
+		}
+	}
+	to, err := a.saveFileDialogFunc(a.ctx, runtime.SaveDialogOptions{Title: "Save a Copy", DefaultFilename: name, CanCreateDirectories: true})
+	if err != nil {
+		return sftptab.EditCopy{Problem: sftptab.Problem{Code: "failed", Reason: err.Error()}}
+	}
+	if to == "" {
+		return sftptab.EditCopy{}
+	}
+	return tabs.SaveEditCopy(id, to)
+}
+
+// DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there.
+func (a *App) DiscardSFTPEdit(id string) sftptab.Problem { return a.sftpTabs().DiscardEdit(id) }

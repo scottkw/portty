@@ -204,9 +204,9 @@ func TestKept_Upload(t *testing.T) {
 				}
 				signIn(t, tabs, "id:c1", "me@one:22", nil)
 			}
-			testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(tabs, ids["a"]) }, "still listed")
-			if got := content(t, filepath.Join(dir, "a")); got != "mine\n" || !slices.Equal(inside(t, edits), []string{ids["b"]}) {
-				t.Errorf("%q, %q", got, inside(t, edits))
+			testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(tabs, ids["a"]) && slices.Equal(inside(t, edits), []string{ids["b"]}) }, "still there")
+			if got := content(t, filepath.Join(dir, "a")); got != "mine\n" {
+				t.Errorf("%q", got)
 			}
 			if e := editOf(t, tabs, ids["b"]); e.State != EditKept || content(t, filepath.Join(dir, "b")) != "one\n" {
 				t.Errorf("the other one: %+v", e)

@@ -111,7 +111,7 @@ func (t *Tab) changing(side string, id int, do func(p *pane, f *folder, in place
 // NewFolder makes a folder in a folder on show.
 func (t *Tab) NewFolder(side string, in int, name string) Changed {
 	return t.changing(side, in, func(p *pane, f *folder, in place) Changed {
-		defer t.give(in.real(), name)()
+		defer t.tabs.give(in.real(), name)()
 		if err := newFolder(in, name); err != nil {
 			return refused(err, name)
 		}
@@ -148,7 +148,7 @@ func (t *Tab) Rename(side string, in, item int, name string) Changed {
 		if name == is.name {
 			return Changed{Select: item}
 		}
-		defer t.give(in.real(), name)()
+		defer t.tabs.give(in.real(), name)()
 		err := rename(in, is.name, name)
 		var s strayed
 		switch {
@@ -172,11 +172,11 @@ func (t *Tab) Rename(side string, in, item int, name string) Changed {
 // give notes, before it happens, that the user gives this name to something in the folder dir:
 // no earlier answer for all transfers may replace that, and no delete that was asked about
 // before may take it. over is for afterwards.
-func (t *Tab) give(dir, called string) (over func()) {
+func (t *Tabs) give(dir, called string) (over func()) {
 	if !usable(called) {
 		return func() {}
 	}
-	done := t.tabs.taken.begin(name{byUser, dir}.in(called))
+	done := t.taken.begin(name{byUser, dir}.in(called))
 	return func() { done(true) } // it may have
 }
 
@@ -223,7 +223,7 @@ func (t *Tab) Move(side string, from int, items []int, to Target) Changed {
 		var c Changed
 		var first Problem // as a sentence about one item
 		for i, item := range moving {
-			over := t.give(where, item.name)
+			over := t.tabs.give(where, item.name)
 			err := moveNew(in, item.name, into, item.name)
 			over()
 			if err == nil {

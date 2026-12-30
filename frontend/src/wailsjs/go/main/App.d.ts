@@ -381,7 +381,7 @@ export interface SFTPEdit {
   /** As SFTPOpened.key. */
   key: string
   conn: string
-  /** The SFTP tab it was opened in; '' once it is closed. */
+  /** The SFTP tab its editor belongs to; '' without an editor: then it is a row and in the list of kept edits. */
   tab: string
   name: string
   path: string
@@ -395,6 +395,8 @@ export interface SFTPEdit {
   unsafe: string
   /** kept: why Portty can't read it, as the end of a sentence; '' when it can. */
   unreadable: string
+  /** Its connection was deleted. */
+  gone: boolean
   readOnly: boolean
   /** The server's file may be cut short. */
   cut: boolean
@@ -436,6 +438,12 @@ export function SaveSFTPEdit(id: string, text: string): Promise<SFTPProblem>
 export function CloseSFTPEdit(id: string, keep: boolean): Promise<void>
 /** Answers a question once. server resolves when both versions are where they belong, or with a problem in the question. */
 export function AnswerSFTPEdit(id: string, question: number, action: string): Promise<SFTPEditAnswer>
+/** Uploads an edit without an editor, once its connection has a link. Resolves to that connection, as SFTPEdit.conn; '' when it can't be uploaded. */
+export function UploadSFTPEdit(id: string): Promise<string>
+/** The user chooses the place in macOS's own panel. name and problem.code are '' when they cancelled. */
+export function SaveSFTPEditCopy(id: string): Promise<{ name: string; problem: SFTPProblem }>
+/** Deletes an edit from this Mac. A problem: it is still there. */
+export function DiscardSFTPEdit(id: string): Promise<SFTPProblem>
 /** Item ID to target, as shown; an item that is no link, or can't be read, is left out. */
 export function SFTPLinkTargets(tab: string, side: string, folder: number, items: number[]): Promise<Record<number, string>>
 /** Rejects when a path isn't what it looks like, or an item is gone. */

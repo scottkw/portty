@@ -75,6 +75,7 @@ func (t *Tab) remember(side, dir string) {
 
 // Forget drops what is kept for a deleted connection. Its open tabs go on.
 func (t *Tabs) Forget(key string) {
+	t.markGone()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.forgot == nil {

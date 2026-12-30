@@ -57,11 +57,17 @@ type SFTPTabResult struct {
 // config, and connects it in the background. It refuses with the codes of
 // CreateSSHSession.
 func (a *App) OpenSFTPTab(connectionID, alias string) SFTPTabResult {
-	refuse := func(code, detail string) SFTPTabResult { return SFTPTabResult{Error: code, Detail: detail} }
+	target, key := sshconn.Target{Host: alias}, "alias:"+alias
+	if connectionID != "" {
+		key = "id:" + connectionID
+	}
+	refuse := func(code, detail string) SFTPTabResult {
+		a.sftpTabs().GiveUp(key) // an edit that waits for this tab
+		return SFTPTabResult{Error: code, Detail: detail}
+	}
 	if (alias == "") == (connectionID == "") {
 		return refuse(daemon.SSHErrInvalid, "name one connection, by its alias or its ID")
 	}
-	target, key := sshconn.Target{Host: alias}, "alias:"+alias
 	if connectionID != "" {
 		var err error
 		if target, _, err = sshconn.SavedTarget(configDir(), connectionID); err != nil {
@@ -76,7 +82,6 @@ func (a *App) OpenSFTPTab(connectionID, alias string) SFTPTabResult {
 			}
 			return refuse(daemon.SSHErrInvalid, err.Error())
 		}
-		key = "id:" + connectionID
 	} else if !sshconn.ValidAlias(alias) {
 		return refuse(daemon.SSHErrInvalid, "that host alias has characters ssh can't take")
 	}
