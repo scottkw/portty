@@ -4,6 +4,7 @@ package main
 // never a path; it hears of all edits with the event edits:state.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,6 +24,16 @@ var editsDir = func() string {
 	return filepath.Join(configDir(), "edits")
 }
 
+// downloadsDir is where Get Server's Version puts the user's own. A test sets its own: none may write
+// to the user's.
+var downloadsDir = func() (string, error) {
+	if testing.Testing() {
+		return "", errors.New("this test has set no Downloads folder")
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, "Downloads"), err
+}
+
 // SFTPEdits are all edits, for a page that has just mounted.
 func (a *App) SFTPEdits() []sftptab.Edit { return a.sftpTabs().Edits() }
 
@@ -39,3 +50,9 @@ func (a *App) SaveSFTPEdit(id, text string) sftptab.Problem {
 
 // CloseSFTPEdit closes the editor of an edit. keep: what the server hasn't got stays on this Mac.
 func (a *App) CloseSFTPEdit(id string, keep bool) { a.sftpTabs().CloseEdit(id, keep) }
+
+// AnswerSFTPEdit answers an edit's question: cancel, overwrite or server. An answer to a question that
+// isn't open any more does nothing.
+func (a *App) AnswerSFTPEdit(id string, question int, action string) sftptab.EditAnswer {
+	return a.sftpTabs().AnswerEdit(id, question, action)
+}

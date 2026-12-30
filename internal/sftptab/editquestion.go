@@ -1,5 +1,13 @@
 package sftptab
 
+import (
+	"errors"
+	"io"
+	"os"
+	"slices"
+	"time"
+)
+
 // EditQuestion is what an upload can't decide by itself. It never changes: another problem or other
 // facts make a new one.
 type EditQuestion struct {
@@ -22,5 +30,241 @@ type EditAnswer struct {
 	Copy string `json:"copy"`
 }
 
+// about is one content of one file of the server.
+type about struct{ real, hash string }
+
+// asks is the error of an upload that the user has to decide about.
+type asks struct {
+	EditQuestion
+	about
+}
+
+func (asks) Error() string { return errNotAsBefore.Error() }
+
+// asks is the question about f, whose content was read.
+func (f there) asks() asks {
+	why := "too_large"
+	if f.now.size <= maxOpen {
+		_, _, why = readText(f.data)
+	}
+	return asks{EditQuestion{Kind: "changed", Why: why, Server: Stamp{f.now.size, time.Unix(0, f.now.time).Unix()}}, about{f.real, f.hash}}
+}
+
+// ask puts a new question. edits.mu is held.
+func (e *edit) ask(a asks) {
+	e.asked++
+	a.ID, a.Mine = e.asked, Stamp{e.page.Size, e.page.Edited / 1000}
+	e.about = a.about
+	e.turn(EditWaiting, "")
+	e.page.Question = &a.EditQuestion
+}
+
+// dropQuestions ends the questions of a tab whose link is gone: the next one may lead elsewhere. The one
+// to which the server's version is on its way ends with that. tab.mu is held.
+func (t *Tabs) dropQuestions(tab *Tab) {
+	t.edits.mu.Lock()
+	defer t.edits.mu.Unlock()
+	for _, e := range t.edits.all {
+		if q := e.page.Question; e.tab == tab && q != nil && q.ID != e.getting {
+			e.turn(EditFailed, reason(errLost))
+			t.tell()
+		}
+	}
+}
+
 // AnswerEdit answers the question of an edit, once: cancel, overwrite, or server for the server's version.
-func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer { return EditAnswer{} }
+// Only the last one takes its time, and cancel ends it: then nothing changes, whatever was fetched.
+func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
+	e := t.edit(id)
+	if e == nil {
+		return EditAnswer{}
+	}
+	t.edits.mu.Lock()
+	q, tab := e.page.Question, e.tab
+	if q == nil || q.ID != question || tab == nil || e.getting == question && action != "cancel" {
+		action = ""
+	}
+	switch {
+	case action == "cancel":
+		e.turn(EditFailed, "you chose Cancel")
+		t.tell()
+	case action == "overwrite":
+		e.agreed, e.page.Question = e.about, nil
+	case action == "server" && q.Why == "":
+		e.getting = question
+		if q.Problem != (Problem{}) {
+			next := *q
+			next.Problem = Problem{}
+			e.page.Question = &next
+			t.tell()
+		}
+	default:
+		action = ""
+	}
+	t.edits.mu.Unlock()
+	switch action {
+	case "overwrite":
+		tab.upload(e)
+	case "server":
+		done := make(chan EditAnswer, 1)
+		tab.mu.Lock()
+		if tab.queue.closing {
+			done <- EditAnswer{}
+		} else {
+			tab.queue.working.Go(func() { done <- tab.takeServers(e, question) }) // so a closing tab waits a little for its end
+		}
+		tab.mu.Unlock()
+		return <-done
+	}
+	return EditAnswer{}
+}
+
+// takeServers puts the server's version in the place of e. It is a new edit, whole on this Mac's disk before
+// the user's version goes to Downloads, and that is there before e goes: at every instant both versions are
+// somewhere, and an error changes nothing.
+func (t *Tab) takeServers(e *edit, question int) EditAnswer {
+	tabs := t.tabs
+	next, err := t.serversVersion(e)
+	code, name := "server", ""
+	tabs.edits.mu.Lock()
+	content, hash := e.content, e.hash
+	tabs.edits.mu.Unlock()
+	if err == nil {
+		code = "downloads"
+		name, err = t.toDownloads(e, content)
+	}
+
+	e.disk.Lock()
+	defer e.disk.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tabs.edits.mu.Lock()
+	defer tabs.edits.mu.Unlock()
+	if err == nil && e.hash != hash {
+		err = errTyped
+	}
+	q := e.page.Question
+	open := e.tab == t && !t.queue.closing && q != nil && q.ID == question // else nobody waits for it any more
+	if err == nil && open {
+		i := slices.Index(tabs.edits.all, e)
+		if tabs.edits.all[i] = next; next.page.ReadOnly {
+			tabs.edits.all = slices.Delete(tabs.edits.all, i, i+1)
+		}
+		e.over, e.tab = true, nil
+		tabs.tell()
+		_ = os.RemoveAll(e.dir) // what stays of it has nothing that isn't in Downloads
+		o := next.opened()
+		return EditAnswer{Edit: o.Edit, Text: o.Text, Copy: name}
+	}
+	if next != nil {
+		_ = os.RemoveAll(next.dir)
+	}
+	if !open {
+		return EditAnswer{}
+	}
+	e.getting = 0
+	var ask asks
+	switch {
+	case errors.As(err, &ask):
+		e.ask(ask)
+	case errors.Is(err, errLost) || t.state.Link != LinkUp:
+		e.turn(EditFailed, reason(errLost))
+	default:
+		same := *q
+		same.Problem = Problem{Code: code, Reason: reason(err)}
+		e.page.Question = &same
+	}
+	tabs.tell()
+	return EditAnswer{}
+}
+
+var errTyped = errors.New("your text changed meanwhile")
+
+// serversVersion is a new edit of what is in e's file now, in no list yet. The error is asks when this
+// editor can't open that.
+func (t *Tab) serversVersion(e *edit) (*edit, error) {
+	e.disk.Lock()
+	rec := e.rec
+	e.disk.Unlock()
+	f, err := t.find(rec)
+	if err == nil {
+		err = f.read(t.saving)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ask := f.asks(); ask.Why != "" {
+		return nil, ask
+	}
+	text := textFile{server: f.at.remote, full: string(rec.Path), real: f.real, mode: bits(f.was.mode), data: f.data}
+	_, text.form, _ = readText(f.data)
+	if text.readOnly, err = f.at.readOnly(f.name); err != nil {
+		return nil, err
+	}
+	return t.make(text, fileKey(rec.Server, f.real))
+}
+
+// toDownloads puts content, the user's version of e, into the Downloads folder, and says what it is called
+// there. macOS can ask the user about that folder first, so no lock is held meanwhile.
+func (t *Tab) toDownloads(e *edit, content []byte) (string, error) {
+	if t.tabs.Downloads == nil {
+		return "", errNoPlace
+	}
+	dir, err := t.tabs.Downloads()
+	if err != nil {
+		return "", err
+	}
+	to, err := openMacPlace(dir)
+	if err != nil {
+		return "", err
+	}
+	defer to.close()
+
+	src, err := e.asFile(content)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+	first := besideName(e.page.Name, " (your version)")
+	for name := first; ; {
+		over := t.give(to.real(), name)
+		err = writeFile(t.saving, src, to, name, nil, "", nil)
+		over()
+		if err == nil {
+			err = flush(to, name) // the only other copy is about to go
+		}
+		if !errors.Is(err, errExists) {
+			return name, err
+		}
+		if name, err = keepBoth(t.saving, to, first); err == nil {
+			_, err = src.Seek(0, io.SeekStart)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+}
+
+// asFile is content as an open file, which has no name any more.
+func (e *edit) asFile(content []byte) (*os.File, error) {
+	e.disk.Lock()
+	defer e.disk.Unlock()
+	if e.over { // or this would make its folder again
+		return nil, errGone
+	}
+	if err := e.write("mine", content); err != nil {
+		return nil, err
+	}
+	defer os.Remove(e.file("mine"))
+	return os.Open(e.file("mine"))
+}
+
+// flush waits until a file is on the disk itself.
+func flush(p *macPlace, name string) error {
+	f, err := p.root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Sync()
+}

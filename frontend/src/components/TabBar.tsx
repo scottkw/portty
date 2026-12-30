@@ -28,8 +28,9 @@ export interface Tab {
   type?: 'terminal' | 'web-session' | 'preview' | 'desktop' | 'sftp' | 'editor'
   /** Phase 30: an SFTP tab: its ID in the app's Go part, the server, and the Connections row it was opened from. */
   sftp?: { id: string; server: string; port?: number; rowKey: string }
-  /** Phase 31: an editor tab: the edit as it was when it opened, its text then, and its state in a word. */
-  edit?: { first: SFTPEdit; text: string }
+  /** Phase 31: an editor tab: the edit as it was when it opened, its text then, what the user's own version is called in
+   *  Downloads when that is the server's, and its state in a word. */
+  edit?: { first: SFTPEdit; text: string; copy?: string }
   word?: string
   /** Phase 30: its sign-in has a question, and it isn't in front. */
   waiting?: boolean

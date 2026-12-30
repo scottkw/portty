@@ -373,9 +373,9 @@ describe('App: the file changed on the server', () => {
     await waits()
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
     expect(calls).toEqual([['AnswerSFTPEdit', 'e1', 3, 'cancel']])
-    await edits({ state: 'failed', reason: 'it changed on the server' })
+    await edits({ state: 'failed', reason: 'you chose Cancel' })
     expect([dialog(), document.activeElement, area().value]).toEqual([null, area(), 'mine'])
-    expect(shown().querySelector('.banner__message')!.textContent).toBe('Not uploaded: it changed on the server. Your edit is kept on this Mac.')
+    expect(shown().querySelector('.banner__message')!.textContent).toBe('Not uploaded: you chose Cancel. Your edit is kept on this Mac.')
   })
 
   it('Overwrite goes with the number of the question that is shown', async () => {

@@ -1,7 +1,99 @@
-import React from 'react'
-import type { SFTPEditQuestion } from '../wailsjs/go/main/App'
+// Portty 31: the questions before anything is overwritten (31-UI-SPEC section 6). The first button is Cancel: it has
+// the keyboard and the primary look, so Return never costs anybody a version.
+import React, { useRef } from 'react'
+import type { SFTPEditQuestion, SFTPProblem } from '../wailsjs/go/main/App'
+import { shownDate } from '../lib/fileList'
+import { formatSize } from '../lib/formatSize'
+import { useDialogFocus } from '../lib/useDialogFocus'
 
-export interface EditAsk { title: string; body: React.ReactNode; buttons: { label: string; action: string }[] }
-export const changedOnServer = (_name: string, _q: SFTPEditQuestion): EditAsk => ({ title: '', body: null, buttons: [] })
-export const answerProblem = (_problem: { code: string; reason: string }): string => ''
-export function EditQuestionDialog(_: { ask: EditAsk; problem: string; busy: boolean; onAnswer: (action: string) => void }): React.ReactElement | null { return null }
+export interface EditAsk {
+  title: string
+  body: React.ReactNode
+  /** Cancel, with the action cancel, comes first. */
+  buttons: { label: string; action: string }[]
+}
+
+const WHY: Record<string, string> = {
+  too_large: "it's too large",
+  text_too_large: "it's too large",
+  not_viewable: "it isn't text",
+  not_utf8: "it isn't UTF-8 text",
+  mixed_lines: 'it mixes line endings',
+  long_line: 'it has a very long line',
+}
+
+export function changedOnServer(name: string, q: SFTPEditQuestion): EditAsk {
+  return {
+    title: `“${name}” changed on the server`,
+    body: (
+      <>
+        <p>It was changed there after you opened it. Your edit is safe on this Mac.</p>
+        <p className="dialog__secondary">
+          On the server: {formatSize(q.server.size)}, modified {shownDate(q.server.time)}<br />
+          Yours: {formatSize(q.mine.size)}, edited {shownDate(q.mine.time)}
+        </p>
+        <p>{q.why ? `Portty can't open the server's version here: ${WHY[q.why]}. Download it to look at it.`
+          : "Get Server's Version opens what is there now and puts yours in your Downloads folder."}</p>
+      </>
+    ),
+    buttons: [
+      { label: 'Cancel', action: 'cancel' },
+      ...(q.why ? [] : [{ label: "Get Server's Version", action: 'server' }]),
+      { label: 'Overwrite', action: 'overwrite' },
+    ],
+  }
+}
+
+/** Why the last answer changed nothing, '' when there is nothing to say. */
+export function answerProblem({ code, reason }: Pick<SFTPProblem, 'code' | 'reason'>): string {
+  if (code === 'server') return `Couldn't get the server's version: ${reason}. Your version is unchanged.`
+  if (code === 'downloads') return `Couldn't put your version in Downloads: ${reason}. Nothing was changed.`
+  return ''
+}
+
+interface EditQuestionDialogProps {
+  /** Give the dialog a key that changes with the question. */
+  ask: EditAsk
+  problem: string
+  /** An answer is on its way: only Cancel still counts. */
+  busy: boolean
+  onAnswer: (action: string) => void
+}
+
+export function EditQuestionDialog({ ask, problem, busy, onAnswer }: EditQuestionDialogProps): React.ReactElement {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef, { onCancel: () => onAnswer('cancel'), initialFocus: 'primary' })
+  return (
+    <div className="dialog-scrim">
+      <div
+        ref={dialogRef}
+        className="dialog sftp-question"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-question-title"
+        aria-describedby="edit-question-body"
+        // A Return still held from the text answers nothing.
+        onKeyDown={(e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault() }}
+      >
+        <h2 className="dialog__title" id="edit-question-title">{ask.title}</h2>
+        <div className="dialog__body" id="edit-question-body">
+          {ask.body}
+          {problem && <p className="dialog__error" role="alert">{problem}</p>}
+        </div>
+        <div className="dialog__buttons">
+          {ask.buttons.map(({ label, action }, i) => {
+            const off = busy && action !== 'cancel'
+            return (
+              <button key={action} type="button" className={i === 0 ? 'button button--primary' : 'button button--secondary'}
+                data-dialog-primary={i === 0 ? '' : undefined} aria-disabled={off || undefined}
+                // The second click of a double-click was meant for what was there before.
+                onClick={(e) => { if (e.detail < 2 && !off) onAnswer(action) }}>
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

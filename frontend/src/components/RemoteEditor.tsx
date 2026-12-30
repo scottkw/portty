@@ -43,7 +43,7 @@ function wordsOf(edit: SFTPEdit, dirty: boolean): { bar: string; tab: string; sa
  * nothing: React never writes it. This compares it with what the server got last, and has its undo; everything else
  * Go tells.
  */
-export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEditorProps): React.ReactElement {
+export function RemoteEditor({ edit, text, copy: kept, active, onWord, onKeep }: RemoteEditorProps): React.ReactElement {
   const root = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const given = useRef(text) // what Go has on the disk
@@ -52,6 +52,7 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
   const saved = useRef(edit.saved)
   const [dirty, setDirty] = useState(onServer.current === null)
   const [told, setTold] = useState(true) // the banner of a read-only file
+  const [where, setWhere] = useState(!!kept) // the banner about Downloads
   const compare = () => setDirty(area.current!.value !== onServer.current)
 
   // Go carries out calls side by side, so an older text could arrive after a newer one: one at a time.
@@ -292,12 +293,15 @@ export function RemoteEditor({ edit, text, active, onWord, onKeep }: RemoteEdito
           </button>
         )}
       </div>
+      {where && (
+        <Banner info text={`Your version is in Downloads as “${kept}”.`} onDismiss={() => { setWhere(false); area.current!.focus() }} />
+      )}
       {edit.readOnly && told && (
         <Banner info text="The server doesn't let you change this file, so it's open for reading only."
           onDismiss={() => { setTold(false); area.current!.focus() }} />
       )}
       {edit.state === 'failed' && <Banner text={`Not uploaded: ${edit.reason}. Your edit is kept on this Mac.`} />}
-      {unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${unsafe}. Save soon.`} />}
+      {unsafe && <Banner text={`Portty can't keep a safety copy on this Mac: ${unsafe}. Your newest text is only in this window, so copy it somewhere safe.`} />}
       <div className="editor__body">
         {find && (
           <div ref={copy} className="editor__copy" aria-hidden="true">

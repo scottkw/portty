@@ -20,10 +20,13 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 	if dir := editsDir(); dir != "" {
 		t.Fatalf("a test that set no edits folder has %s", dir)
 	}
-	edits := filepath.Join(t.TempDir(), "edits")
-	old := editsDir
-	editsDir = func() string { return edits }
-	t.Cleanup(func() { editsDir = old })
+	if dir, err := downloadsDir(); dir != "" || err == nil {
+		t.Fatalf("a test that set no Downloads folder has %s", dir)
+	}
+	edits, downloads := filepath.Join(t.TempDir(), "edits"), t.TempDir()
+	old, oldDownloads := editsDir, downloadsDir
+	editsDir, downloadsDir = func() string { return edits }, func() (string, error) { return downloads, nil }
+	t.Cleanup(func() { editsDir, downloadsDir = old, oldDownloads })
 	app, _ := sftpApp(t)
 
 	var mu sync.Mutex
@@ -52,6 +55,9 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 			t.Errorf("%q: %+v, %+v", id, p, q)
 		}
 		app.CloseSFTPEdit(id, false)
+		if a := app.AnswerSFTPEdit(id, 0, "server"); a != (sftptab.EditAnswer{}) {
+			t.Errorf("%q: %+v", id, a)
+		}
 	}
 	if b, err := json.Marshal(app.SFTPEdits()); err != nil || string(b) != "[]" {
 		t.Errorf("%s, %v", b, err)
@@ -128,7 +134,32 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 
-	app.CloseSFTPEdit(o.Edit.ID, true)
+	// Somebody else changes it on the server.
+	if err := os.WriteFile(file, []byte("theirs\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if p := app.SaveSFTPEdit(o.Edit.ID, "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	testutil.WaitFor(t, 20*time.Second, func() bool { return app.SFTPEdits()[0].State != sftptab.EditUploading }, "still uploading")
+	q := app.SFTPEdits()[0].Question
+	if q == nil {
+		t.Fatalf("no question: %+v", app.SFTPEdits())
+	}
+	mu.Lock()
+	if !strings.Contains(page, `"question":{"id":1,"kind":"changed","why":"","server":{"size":7,"time":`) {
+		t.Errorf("%s", page)
+	}
+	mu.Unlock()
+	a := app.AnswerSFTPEdit(o.Edit.ID, q.ID, "server")
+	if a.Edit == nil || a.Edit.ID == o.Edit.ID || a.Text != "theirs\n" || a.Copy != "app (your version).conf" {
+		t.Fatalf("%+v", a)
+	}
+	if got, err := os.ReadFile(filepath.Join(downloads, a.Copy)); err != nil || string(got) != "mine\n" {
+		t.Errorf("%q, %v", got, err)
+	}
+
+	app.CloseSFTPEdit(a.Edit.ID, true)
 	if left, err := os.ReadDir(edits); err != nil || len(left) != 0 || len(app.SFTPEdits()) != 0 {
 		t.Errorf("closed: %v, %v", left, err)
 	}

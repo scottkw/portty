@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
 Plan: 5 of 10 next, 31-01 to 31-04 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
-Last activity: 2026-12-30 — 31-04 done: the editor has undo for each file, Find, read-only files and a copy of what is typed on this Mac within a second; the page shows kept edits only from 31-06; to decide: with a full disk neither the safety copy nor Save works, and the banner says "Save soon"; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
+Last activity: 2026-12-30 — 31-04 done: the editor has undo for each file, Find, read-only files and a copy of what is typed on this Mac within a second; the page shows kept edits only from 31-06; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 

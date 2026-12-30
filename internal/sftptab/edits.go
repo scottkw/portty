@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -123,6 +124,15 @@ type edit struct {
 	busy    bool   // an upload runs
 	again   bool   // Save was asked for since it began
 	keep    bool   // what CloseEdit said, for the end of the upload
+	asked   int    // the last question's ID
+	about   about  // what the open question is about
+	agreed  about  // what the next upload may replace, although the edit didn't begin with it
+	getting int    // the question to which the server's version is on its way
+}
+
+// turn puts e into a state, which ends its question. edits.mu is held.
+func (e *edit) turn(state, reason string) {
+	e.page.State, e.page.Reason, e.page.Question = state, reason, nil
 }
 
 func hashOf(b []byte) string {
@@ -310,9 +320,24 @@ func (e *edit) opened() Opened {
 	return Opened{Kind: "text", Name: page.Name, MIME: "text/plain", Key: page.Key, Size: page.Size, Edit: &page, Text: e.form.text(e.content)}
 }
 
-// begin makes an edit of f in this tab: on the disk first. One that is only read is made nowhere but
-// in the answer.
+// begin opens an editor for f in this tab.
 func (t *Tab) begin(f textFile, key string) (Opened, error) {
+	e, err := t.make(f, key)
+	if err != nil {
+		return Opened{}, err
+	}
+	if f.readOnly {
+		return e.opened(), nil
+	}
+	o, mine := t.register(e)
+	if !mine {
+		_ = os.RemoveAll(e.dir)
+	}
+	return o, nil
+}
+
+// make is a new edit of f, on the disk and in no list yet. One that is only read is on no disk.
+func (t *Tab) make(f textFile, key string) (*edit, error) {
 	tabs := t.tabs
 	id := make([]byte, 16)
 	_, _ = rand.Read(id) // it can't fail
@@ -322,18 +347,18 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	e.page.Name, _ = shown(path.Base(f.full))
 	e.page.Path, _ = shown(f.full)
 	if f.readOnly { // nothing will change, so nothing is kept
-		return e.opened(), nil
+		return e, nil
 	}
 	if tabs.EditsDir == "" {
-		return Opened{}, errNoPlace
+		return nil, errNoPlace
 	}
 	tabs.load() // or it would take this one for one of an earlier run
 	e.dir = filepath.Join(tabs.EditsDir, e.page.ID)
 	if err := os.MkdirAll(tabs.EditsDir, 0o700); err != nil {
-		return Opened{}, err
+		return nil, err
 	}
 	if err := os.Mkdir(e.dir, 0o700); err != nil {
-		return Opened{}, err
+		return nil, err
 	}
 	err := e.note(func(r *record) {
 		*r = record{
@@ -346,14 +371,9 @@ func (t *Tab) begin(f textFile, key string) (Opened, error) {
 	}
 	if err != nil {
 		_ = os.RemoveAll(e.dir) // nothing was typed yet
-		return Opened{}, err
+		return nil, err
 	}
-
-	o, mine := t.register(e)
-	if !mine {
-		_ = os.RemoveAll(e.dir)
-	}
-	return o, nil
+	return e, nil
 }
 
 // register makes e one of the open edits, unless its file was opened from another tab meanwhile, or
@@ -476,7 +496,7 @@ func (t *Tabs) SaveEdit(id, text string) Problem {
 	e.saved = e.content
 	tab, done := e.tab, !e.busy && e.onServer()
 	if done && e.page.State != EditOpen {
-		e.page.State, e.page.Reason = EditOpen, ""
+		e.turn(EditOpen, "")
 		t.tell()
 	}
 	t.edits.mu.Unlock()
@@ -502,7 +522,7 @@ func (t *Tab) upload(e *edit) {
 		e.again = true
 	case !t.queue.closing && e.tab == t: // else it was closed just now
 		e.busy = true
-		e.page.State, e.page.Reason = EditUploading, ""
+		e.turn(EditUploading, "")
 		tabs.tell()
 		t.queue.working.Go(func() { t.uploads(e) })
 	}
@@ -514,101 +534,153 @@ func (t *Tab) uploads(e *edit) {
 	for more := true; more; {
 		tabs.edits.mu.Lock()
 		e.again = false
-		content := e.saved
+		content, agreed := e.saved, e.agreed
+		e.agreed = about{}
 		tabs.edits.mu.Unlock()
 
 		hash := hashOf(content)
-		err := t.send(e, content, hash)
-		if errors.Is(err, context.Canceled) { // the tab closes
+		err := t.send(e, content, hash, agreed)
+		if errors.Is(err, errChanged) { // between its two looks; a third one tells what is there now
+			err = t.send(e, content, hash, agreed)
+		}
+		switch {
+		case errors.Is(err, errChanged):
+			err = errNotAsBefore
+		case errors.Is(err, context.Canceled): // the tab closes
 			err = errLost
 		}
 
+		t.mu.Lock()
 		tabs.edits.mu.Lock()
 		if err == nil {
 			e.page.Saved = time.Now().UnixMilli()
 		}
 		if more = e.again && (err != nil || hashOf(e.saved) != hash); !more {
 			e.busy = false
-			e.page.State = stateOf(e.hash == hash)
-			if err != nil {
-				e.page.State, e.page.Reason = EditFailed, reason(err)
+			var ask asks
+			switch {
+			case errors.As(err, &ask) && t.state.Link == LinkUp:
+				e.ask(ask)
+			case errors.As(err, &ask):
+				e.turn(EditFailed, reason(errLost))
+			case err != nil:
+				e.turn(EditFailed, reason(err))
+			default:
+				e.turn(stateOf(e.hash == hash), "")
 			}
 		}
 		tabs.tell()
 		closed := !more && e.tab == nil
 		tabs.edits.mu.Unlock()
+		t.mu.Unlock()
 		if closed {
 			tabs.settle(e)
 		}
 	}
 }
 
-// send puts content on the server, in place of what the edit began with and nothing else. An error
-// means that Portty can't say the server has it; e.rec.Sending then tells the next try what may be there.
-func (t *Tab) send(e *edit, content []byte, hash string) error {
+// there is the file on the server that an edit belongs to, as it is now.
+type there struct {
+	at   serverPlace // the folder and the name of the file itself, without links
+	name string
+	real string // the two together
+	was  seen   // from before its content was read
+	// From read:
+	now  seen
+	hash string
+	data []byte // not of one that is too large to be opened here
+}
+
+// find is the file that the path of an edit leads to on this tab's server, if that is the edit's.
+func (t *Tab) find(rec record) (f there, err error) {
+	p := t.pane(Server)
+	if p == nil {
+		return f, errLost
+	}
+	server := p.side.(remote)
+	if server.identity != rec.Server {
+		return f, errOtherServer
+	}
+	at, as := serverPlace{remote: server, dir: path.Dir(string(rec.Path))}, path.Base(string(rec.Path))
+	was, err := at.lstat(as)
+	if err != nil {
+		return f, err
+	}
+	if !was.replaceable() {
+		return f, errNotAsBefore
+	}
+	if f.real, err = at.realOf(as, was); err != nil {
+		return f, err
+	}
+	f.at, f.name = serverPlace{remote: server, dir: path.Dir(f.real)}, path.Base(f.real)
+	f.was, err = f.at.lstat(f.name)
+	if err == nil && f.was.kind != "file" {
+		err = errNotAsBefore
+	}
+	return f, err
+}
+
+// read reads the content, of a file of any size: an answer to overwrite it has to be about that one content.
+func (f *there) read(ctx context.Context) (err error) {
+	f.data, f.now, err = readAll(ctx, f.at, f.name, maxOpen)
+	if f.hash = hashOf(f.data); f.now.size > maxOpen && errors.Is(err, errMoved) {
+		f.hash, f.now, err = hashIn(ctx, f.at, f.name, math.MaxInt64)
+	}
+	if errors.Is(err, errMoved) { // something is writing to it
+		return errNotAsBefore
+	}
+	return err
+}
+
+// send puts content on the server, in place of what the edit began with or what the user agreed to, and
+// nothing else: for anything else the error is asks. Any other error means that Portty can't say the server
+// has it; e.rec.Sending then tells the next try what may be there. errChanged: the file changed since the look.
+func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	if e.bad != nil {
 		return e.bad
 	}
 	if len(content) > maxOpen {
 		return errGrown
 	}
-	p := t.pane(Server)
-	if p == nil {
-		return errLost
-	}
-	server := p.side.(remote)
 	e.disk.Lock()
 	rec := e.rec
 	e.disk.Unlock()
-	if server.identity != rec.Server {
-		return errOtherServer
+	f, err := t.find(rec)
+	if err == nil {
+		err = f.at.mayWrite(f.name)
 	}
-	at, as := serverPlace{remote: server, dir: path.Dir(string(rec.Path))}, path.Base(string(rec.Path))
-	was, err := at.lstat(as)
-	if err != nil {
-		return err
-	}
-	if !was.replaceable() {
-		return errNotAsBefore
-	}
-	real, err := at.realOf(as, was)
-	if err != nil {
-		return err
-	}
-	if real != string(rec.Real) { // whatever is in it: it isn't the file that was opened
-		return errNotAsBefore
-	}
-	dst, name := serverPlace{remote: server, dir: path.Dir(real)}, path.Base(real)
-	was, err = dst.lstat(name) // before the content, so that writeEdit sees what changes from here on
-	if err == nil && was.kind != "file" {
-		err = errNotAsBefore
+	if err == nil {
+		err = f.read(t.saving)
 	}
 	if err != nil {
 		return err
 	}
-	if err = dst.mayWrite(name); err != nil {
-		return err
-	}
-	data, _, err := readAll(t.saving, dst, name, maxOpen)
-	if errors.Is(err, errMoved) { // nothing that large was opened here, or sent
-		return errNotAsBefore
-	}
-	if err != nil {
-		return err
-	}
-	now := hashOf(data)
+	moved := f.real != string(rec.Real) // whatever is in it: it isn't the file that was opened
 	switch {
-	case now == hash: // an earlier try got through after all
+	case agreed == about{f.real, f.hash}:
+	case !moved && (f.hash == hash || f.hash == rec.Baseline || rec.Sending != nil && f.hash == rec.Sending.Hash):
+	default:
+		return f.asks()
+	}
+	if moved {
+		e.disk.Lock()
+		err = e.note(func(r *record) { r.Real, r.Mode, r.Baseline = []byte(f.real), bits(f.was.mode), f.hash })
+		e.disk.Unlock()
+		if err != nil {
+			return err
+		}
+		t.tabs.edits.mu.Lock()
+		e.page.Key = fileKey(rec.Server, f.real)
+		t.tabs.edits.mu.Unlock()
+	}
+	if f.hash == hash { // an earlier try got through after all
 		e.confirm(hash)
 		return nil
-	case now == rec.Baseline, rec.Sending != nil && now == rec.Sending.Hash:
-	default:
-		return errNotAsBefore
 	}
 
 	e.disk.Lock()
 	if err = e.write("sent", content); err == nil {
-		err = e.note(func(r *record) { r.Baseline, r.Sending = now, &sending{Hash: hash} })
+		err = e.note(func(r *record) { r.Baseline, r.Sending = f.hash, &sending{Hash: hash} })
 	}
 	e.disk.Unlock()
 	if err != nil {
@@ -619,16 +691,13 @@ func (t *Tab) send(e *edit, content []byte, hash string) error {
 		return err
 	}
 	defer src.Close()
-	defer t.give(dst.dir, name)() // no answer or question from before the save covers it
-	err = writeEdit(t.saving, src, dst, name, &was, edited{known: now}, nil)
+	defer t.give(f.at.dir, f.name)() // no answer or question from before the save covers it
+	err = writeEdit(t.saving, src, f.at, f.name, &f.was, edited{known: f.hash}, nil)
 	var left leftError
 	if errors.As(err, &left) {
 		t.mu.Lock()
-		t.leave(server, leftover{server: server.identity, dir: dst.dir, part: left.part})
+		t.leave(f.at.remote, leftover{server: rec.Server, dir: f.at.dir, part: left.part})
 		t.mu.Unlock()
-	}
-	if errors.Is(err, errChanged) {
-		return errNotAsBefore
 	}
 	if err == nil {
 		e.confirm(hash)
@@ -690,7 +759,7 @@ func (t *Tabs) settle(e *edit) {
 	t.edits.mu.Lock()
 	kept := e.bad != nil || e.keep && !e.onServer()
 	if kept {
-		e.page.State = EditKept
+		e.turn(EditKept, e.page.Reason)
 	} else {
 		t.edits.all = slices.DeleteFunc(t.edits.all, func(other *edit) bool { return other == e })
 		e.over = true

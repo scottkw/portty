@@ -38,6 +38,7 @@ func (a *App) sftpTabs() *sftptab.Tabs {
 		a.sftp.Emit = func(s sftptab.State) { a.emitEvent("sftp:state", s) }
 		a.sftp.Service = func(tab string) sshconn.Service { return sftpService{a, tab} }
 		a.sftp.EditsDir = editsDir()
+		a.sftp.Downloads = downloadsDir
 		a.sftp.EmitEdits = func(all []sftptab.Edit) { a.emitEvent("edits:state", all) }
 	})
 	return &a.sftp

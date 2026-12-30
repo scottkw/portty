@@ -30,6 +30,7 @@ import {
   AnswerSFTPSave,
   AnswerSFTPConflict,
   CloseSFTPEdit,
+  AnswerSFTPEdit,
   DeleteConnection,
   SavedSignIn,
   type SavedSignInResult,
@@ -62,7 +63,7 @@ import {
   AnswerSSHSave,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SFTPEdit, SSHQuestion } from './wailsjs/go/main/App'
+import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SFTPEdit, SFTPEditQuestion, SSHQuestion } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -93,6 +94,7 @@ import { RemoteEditor } from './components/RemoteEditor'
 import { SftpTab } from './components/SftpTab'
 import { SftpSignInDialog } from './components/SftpSignInDialog'
 import { ConflictDialog } from './components/ConflictDialog'
+import { EditQuestionDialog, answerProblem, changedOnServer } from './components/EditQuestionDialog'
 import { TransferDetailsDialog } from './components/TransferDetailsDialog'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -130,10 +132,11 @@ const isSFTP = (t: Tab) => t.type === 'sftp' || ofServer(t)
 const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([p.catch(() => otherwise), new Promise<T>((r) => { setTimeout(() => r(otherwise), ms) })])
 
-/** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text. */
+/** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text, unless its question is open. */
 function focusTerminal(tabId: string): void {
-  document.getElementById(`tabpanel-${tabId}`)
-    ?.querySelector<HTMLElement>('.xterm-helper-textarea, .sftp-pane--front [role="listbox"], .editor__text')?.focus()
+  const panel = document.getElementById(`tabpanel-${tabId}`)
+  if (panel?.hasAttribute('inert')) return
+  panel?.querySelector<HTMLElement>('.xterm-helper-textarea, .sftp-pane--front [role="listbox"], .editor__text')?.focus()
 }
 
 /** Phase 29: one tab's question to save, and what became of the answer. */
@@ -287,6 +290,9 @@ function App(): React.ReactElement {
   const [edits, setEdits] = useState<SFTPEdit[]>([])
   const [editWords, setEditWords] = useState<Record<string, string>>({})
   const editKeepsRef = useRef<Record<string, () => Promise<boolean>>>({})
+  const editsRef = useRef(edits)
+  // By edit, its question once it is answered: on its way to Go, or held back (unsafe says why) since the newest text isn't on this Mac.
+  const [editAnswers, setEditAnswers] = useState<Record<string, { question: SFTPEditQuestion; unsafe?: string }>>({})
   const sftpStatesRef = useRef(sftpStates)
   sftpStatesRef.current = sftpStates
   const [sftpDetails, setSftpDetails] = useState<{ tab: string; row: number; name: string; deleted: number } | null>(null)
@@ -854,6 +860,34 @@ function App(): React.ReactElement {
     setActiveId(id)
   }, [])
 
+  // Phase 31: answers the question about an upload. After Get Server's Version another edit has the place of this one: a new
+  // editor, so there is nothing to undo.
+  const answerEdit = useCallback(async (tab: Tab, question: SFTPEditQuestion, action: string) => {
+    const edit = tab.edit!.first.id
+    if (action === 'cancel') { void AnswerSFTPEdit(edit, question.id, action); return }
+    const now = (a: { question: SFTPEditQuestion; unsafe?: string }) => setEditAnswers((prev) => ({ ...prev, [edit]: a }))
+    now({ question })
+    try {
+      const keep = editKeepsRef.current[tab.id]
+      if (action === 'server' && keep && !(await keep())) {
+        now({ question, unsafe: editsRef.current.find((e) => e.id === edit)?.unsafe || 'Portty made a mistake' })
+        return
+      }
+      const r = await AnswerSFTPEdit(edit, question.id, action)
+      const next = r?.edit
+      if (next && !tabsRef.current.some((t) => t.id === tab.id)) void CloseSFTPEdit(next.id, true) // closed meanwhile
+      else if (next) {
+        const id = `__edit__${next.id}`
+        setTabs((prev) => prev.map((t) => (t.id === tab.id ? { ...t, id, sessionId: id, edit: { first: next, text: r.text, copy: r.copy } } : t)))
+        setActiveId((cur) => (cur === tab.id ? id : cur))
+        setEditWords((prev) => without(prev, tab.id))
+      }
+    } catch (err) {
+      console.error('[App] an answer got lost:', err)
+    }
+    setEditAnswers((prev) => without(prev, edit))
+  }, [])
+
   // Phase 31: a file of a server, as a preview beside its SFTP tab, or as text to edit. Only this window gets it: it takes no
   // way that a share or another Mac is on. A newer opening of the same tab ends an older one.
   const fileOpeningRef = useRef({ last: 0, of: {} as Record<string, number> })
@@ -1296,7 +1330,7 @@ function App(): React.ReactElement {
   }, [])
   useEffect(() => {
     if (mode === 'web') return
-    return EventsOn('edits:state', setEdits)
+    return EventsOn('edits:state', (all: SFTPEdit[]) => { editsRef.current = all; setEdits(all) })
   }, [])
   useEffect(() => {
     if (mode === 'web') return
@@ -1651,6 +1685,18 @@ function App(): React.ReactElement {
     sheet !== null || deleteTarget !== null || showNewSessionModal || showQuitModal || restartPrompt !== 0
   otherDialogRef.current = otherDialog
   const dialogOpen = otherDialog || sftpDetails !== null || sftpAsk !== null || sftpClose !== null
+  // Phase 31: the question of the editor in front. While Go carries an answer out the dialog stays, also when the edit is gone
+  // already: nobody can type into the old text then.
+  const askingEdit = (() => {
+    const id = saveTab?.edit?.first.id
+    if (!saveTab || !id || dialogOpen) return null
+    const now = edits.find((e) => e.id === id)
+    const last = editAnswers[id]
+    const question = now ? now.question : last?.unsafe ? null : last?.question
+    if (!question) return null
+    const answer = last?.question.id === question.id ? last : undefined
+    return { tab: saveTab, question, busy: !!answer && !answer.unsafe, problem: answer?.unsafe ? { code: 'downloads', reason: answer.unsafe } : question.problem }
+  })()
   const sftpProgress = Object.fromEntries(tabs.flatMap((t) => {
     const sum = t.sftp && sftpStates[t.sftp.id]?.transfers
     return sum && sum.unfinished > 0 && sum.size > 0 ? [[t.sessionId, (100 * sum.bytes) / sum.size]] : []
@@ -2075,7 +2121,8 @@ function App(): React.ReactElement {
         {mode !== 'web' && tabs.map((tab) => {
           if (!tab.edit) return null
           const hidden = tab.id !== activeId
-          const { first, text } = tab.edit
+          const { first, text, copy } = tab.edit
+          const asked = askingEdit?.tab.id === tab.id
           return (
             <div
               key={tab.id}
@@ -2083,10 +2130,10 @@ function App(): React.ReactElement {
               role="tabpanel"
               className={hidden ? 'sftp-panel sftp-panel--hidden' : 'sftp-panel'}
               aria-hidden={hidden || undefined}
-              inert={hidden}
+              inert={hidden || asked}
             >
               <ErrorBoundary label="editor">
-                <RemoteEditor edit={edits.find((e) => e.id === first.id) ?? first} text={text} active={!hidden}
+                <RemoteEditor edit={edits.find((e) => e.id === first.id) ?? first} text={text} copy={copy} active={!hidden && !asked}
                   onWord={(word) => setEditWords((prev) => ({ ...prev, [tab.id]: word }))}
                   onKeep={(keep) => { if (keep) editKeepsRef.current[tab.id] = keep; else delete editKeepsRef.current[tab.id] }} />
               </ErrorBoundary>
@@ -2168,6 +2215,15 @@ function App(): React.ReactElement {
           key={`${asking.id} ${asking.conflict.id}`}
           conflict={asking.conflict}
           onAnswer={(action, all) => void AnswerSFTPConflict(asking.id, asking.conflict!.id, action, all)}
+        />
+      )}
+      {askingEdit && (
+        <EditQuestionDialog
+          key={`${askingEdit.tab.id} ${askingEdit.question.id}`}
+          ask={changedOnServer(askingEdit.tab.name, askingEdit.question)}
+          problem={answerProblem(askingEdit.problem)}
+          busy={askingEdit.busy}
+          onAnswer={(action) => void answerEdit(askingEdit.tab, askingEdit.question, action)}
         />
       )}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}

@@ -173,7 +173,7 @@ func TestEditChanged_Cancel(t *testing.T) {
 	if got := a.tabs.AnswerEdit(a.id, q.ID, "cancel"); got != (EditAnswer{}) {
 		t.Errorf("%+v", got)
 	}
-	a.fails(t, "it changed on the server")
+	a.fails(t, "you chose Cancel")
 	a.srv.hook(nil)
 	if touched || snap(t, a.file) != was || len(inside(t, a.down)) != 0 {
 		t.Errorf("the server was asked %v, %s", touched, snap(t, a.file))
@@ -397,7 +397,7 @@ func TestEditChanged_ServerFails(t *testing.T) {
 	for name, during := range map[string]func(t *testing.T, a *asker, q EditQuestion){
 		"cancelled": func(t *testing.T, a *asker, q EditQuestion) {
 			a.tabs.AnswerEdit(a.id, q.ID, "cancel")
-			a.fails(t, "it changed on the server")
+			a.fails(t, "you chose Cancel")
 		},
 		"typed meanwhile": func(t *testing.T, a *asker, _ EditQuestion) {
 			if p := a.tabs.DraftEdit(a.id, "mine, newer\n"); p.Code != "" {

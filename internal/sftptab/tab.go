@@ -325,6 +325,7 @@ func (t *Tab) over(again bool, err error) {
 		t.server.letGo()
 		t.queue.drop()
 		t.queue.stopCount()
+		t.tabs.dropQuestions(t)
 	}
 	t.set(func(s *State) {
 		*s = s.ended(again, err)

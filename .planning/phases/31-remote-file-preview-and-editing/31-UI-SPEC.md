@@ -429,7 +429,7 @@ The edit is always on this Mac first. The server's file stays whole, except when
 | The connection was changed to another server | **Not uploaded: this connection leads to another server now. Your edit is kept on this Mac.** | **Upload Again** |
 | Link lost | **SSH connection lost. You can go on editing. Saves are uploaded after you reconnect.** | **Reconnect** |
 | Can't reconnect (connection deleted) | **SSH connection lost, and this tab can't reconnect. Close it to keep your changes for later.** Without changes only the first half | |
-| Safety copy fails | **Portty can't keep a safety copy on this Mac: {reason}. Save soon.** | |
+| Safety copy fails | **Portty can't keep a safety copy on this Mac: {reason}. Your newest text is only in this window, so copy it somewhere safe.** | |
 
 - **Reconnect** is the SFTP tab's: one link for the SFTP tab and its editors. Sign-in questions may open over the editor. The banner shows **Connecting to {server}…** and **Couldn't reconnect: {reason}.** as in 30.
 - After **Reconnect**, everything saved while the link was down is uploaded by itself, after the changed-on-server check (default). You already pressed save. Transfers still wait for **Retry Failed**.
