@@ -61,8 +61,11 @@ func textApp() (sftptab.MacApp, sftptab.Problem) {
 // SFTPTextApp is what the app for texts of servers is called, "" for none.
 func (a *App) SFTPTextApp() string { return a.sftpTabs().TextApp() }
 
-// StopSFTPEdit ends the opening of an edit in its Mac app.
+// StopSFTPEdit ends the opening of an edit in its Mac app, or, once it is open there, the uploading of later saves.
 func (a *App) StopSFTPEdit(id string) { a.sftpTabs().StopEdit(id) }
+
+// SaveSFTPEditAgain uploads what a Mac app saved once more, after a failure. How that goes is in the edit's state.
+func (a *App) SaveSFTPEditAgain(id string) { a.sftpTabs().SaveEditAgain(id) }
 
 // SFTPEdits are all edits, for a page that has just mounted.
 func (a *App) SFTPEdits() []sftptab.Edit { return a.sftpTabs().Edits() }

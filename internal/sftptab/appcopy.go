@@ -65,10 +65,18 @@ func (t *Tabs) TextApp() string {
 func (t *Tab) openInApp(folder, item int) (o Opened) {
 	tabs := t.tabs
 	app, no := tabs.textApp()
-	defer func() { o.App = app.Name }()
+	closed := ""
+	defer func() {
+		if o.Closed = closed; o.App == "" {
+			o.App = app.Name
+		}
+	}()
 	in, it, err := t.itemOf(folder, item)
 	if err != nil {
 		return Opened{Problem: failed(err, "")}
+	}
+	if e := tabs.openThere(in.identity, in.at(it.name)); e != nil {
+		return t.openAgain(e)
 	}
 	if no.Code != "" {
 		return Opened{Problem: named(no.Code, it.name)}
@@ -80,7 +88,7 @@ func (t *Tab) openInApp(folder, item int) (o Opened) {
 
 	cancelled := Opened{Problem: named("cancelled", it.name)}
 	e := t.blank(in.at(it.name), "")
-	e.page.App, e.page.State, e.keep = app.Name, EditOpening, true
+	e.app, e.page.App, e.page.State, e.keep = app, app.Name, EditOpening, true
 	ctx, stop := context.WithCancel(t.ctx)
 	defer stop()
 	e.stop = stop
@@ -106,14 +114,28 @@ func (t *Tab) openInApp(folder, item int) (o Opened) {
 	if given {
 		return cancelled
 	}
+	used := func(o Opened) Opened { // by another path than now, or in another tab
+		tabs.unlist(e)
+		if other := o.Other; other != nil && other.App != "" && other.Tab != "" && other.State != EditOpening {
+			if e := tabs.edit(other.ID); e != nil {
+				return t.openAgain(e)
+			}
+		}
+		return o
+	}
 	if text == nil {
-		return read
+		return used(read)
 	}
 
 	other, err := t.copyOut(e, *text, read.Key)
+	if closed = other.Closed; closed != "" {
+		if e := tabs.edit(closed); e != nil {
+			_ = tabs.settle(e, false) // it is kept when a text came right now
+		}
+	}
 	switch {
 	case other.Other != nil:
-		return other
+		return used(other)
 	case errors.Is(err, errName), errors.Is(err, syscall.EILSEQ), errors.Is(err, syscall.ENAMETOOLONG):
 		return Opened{Problem: named("bad_name", it.name)}
 	case err != nil:
@@ -125,23 +147,63 @@ func (t *Tab) openInApp(folder, item int) (o Opened) {
 		return cancelled
 	}
 
-	asked := make(chan error, 1) // macOS can wait for the user, for as long as that takes
-	go func() { asked <- tabs.OpenIn(app, e.copyFile()) }()
-	select {
-	case <-ctx.Done(): // the app may still get the copy, so that stays
-		return cancelled
-	case err = <-asked:
-	}
-	if err != nil {
-		no := named("app_failed", it.name)
-		no.Reason = strings.TrimRight(plain(reason(err)), ". ")
+	if no := tabs.launch(ctx, app, e); no.Code != "" { // the app may still get the copy, so that stays
 		return Opened{Problem: no}
 	}
 	page, shows := tabs.watchCopy(e) // shows is the one above
 	if !shows {
 		return cancelled
 	}
-	return Opened{Kind: "text", Name: page.Name, Key: page.Key, Size: page.Size, Edit: &page}
+	return page.inApp()
+}
+
+// inApp answers an opening with e, which an app has.
+func (e Edit) inApp() Opened {
+	return Opened{Kind: "text", Name: e.Name, Key: e.Key, Size: e.Size, Edit: &e, App: e.App}
+}
+
+// launch opens the copy of e in app, and waits for what macOS says of that, but not beyond ctx: it can ask the user,
+// for as long as that takes. Then the problem is cancelled, and the app may still get the copy.
+func (t *Tabs) launch(ctx context.Context, app MacApp, e *edit) Problem {
+	asked := make(chan error, 1)
+	go func() { asked <- t.OpenIn(app, e.copyFile()) }()
+	select {
+	case <-ctx.Done():
+		return Problem{Code: "cancelled", Name: e.page.Name}
+	case err := <-asked:
+		if err != nil {
+			return Problem{Code: "app_failed", Reason: strings.TrimRight(plain(reason(err)), ". "), Name: e.page.Name}
+		}
+	}
+	return Problem{}
+}
+
+// openThere is the edit whose copy an app has and that was opened by this path of this server, nil for none. The
+// server isn't asked: by another path the same file is found once it was.
+func (t *Tabs) openThere(identity, full string) *edit {
+	t.edits.mu.Lock()
+	all := t.inApps()
+	t.edits.mu.Unlock()
+	for _, e := range all {
+		e.disk.Lock()
+		same := e.rec.Server == identity && string(e.rec.Path) == full
+		e.disk.Unlock()
+		if same {
+			return e
+		}
+	}
+	return nil
+}
+
+// openAgain opens the copy of e, which an app has, once more in that app.
+func (t *Tab) openAgain(e *edit) Opened {
+	no := t.tabs.launch(t.ctx, e.app, e)
+	if no.Code != "" {
+		return Opened{Problem: no, App: e.app.Name}
+	}
+	t.tabs.edits.mu.Lock()
+	defer t.tabs.edits.mu.Unlock()
+	return e.page.inApp()
 }
 
 // row puts e among the edits, unless the tab is closing.
@@ -169,29 +231,63 @@ func (t *Tabs) unlist(e *edit) {
 	}
 }
 
-// StopEdit ends the opening of an edit in its app.
+// StopEdit ends the opening of an edit in its app, or the watching of its copy: what is saved there later stays on
+// this Mac. An upload that runs goes on to its end.
 func (t *Tabs) StopEdit(id string) {
-	if e := t.edit(id); e != nil && e.stop != nil {
-		e.stop()
+	e := t.edit(id)
+	if e == nil || e.page.App == "" {
+		return
+	}
+	t.edits.mu.Lock()
+	opening, stop := e.page.State == EditOpening, e.stop
+	t.edits.mu.Unlock()
+	if opening {
+		stop()
+	} else {
+		t.letGo(e, true)
 	}
 }
 
-// inUse answers with the edit that has the file key already. t.edits.mu is held.
-func (t *Tabs) inUse(key string) (Opened, bool) {
-	for _, e := range t.edits.all {
-		if e.page.Key != key {
-			continue
-		}
-		code := "open_there"
-		if e.page.App == "" {
-			if code = "open_here"; e.page.Tab == "" {
-				code = "edit_here"
-			}
-		}
-		page := e.page
-		return Opened{Key: key, Other: &page, Problem: Problem{Code: code, Name: page.Name}}, true
+// SaveEditAgain uploads what a Mac app saved once more, after a failure.
+func (t *Tabs) SaveEditAgain(id string) {
+	e := t.edit(id)
+	if e == nil {
+		return
 	}
-	return Opened{}, false
+	t.edits.mu.Lock()
+	tab, ok := e.tab, e.page.App != "" && e.page.Tab != "" && e.page.State == EditFailed
+	t.edits.mu.Unlock()
+	if ok {
+		tab.upload(e)
+	}
+}
+
+// closable reports whether e is open in Portty's editor and as on its server, so that it can be closed without a
+// word. edits.mu is held.
+func (e *edit) closable() bool {
+	return e.page.App == "" && e.page.Tab != "" && e.page.State == EditOpen && !e.busy && e.page.Unsafe == ""
+}
+
+// inUse answers with the edit that has the file key already, and rather with one that is open than with one that is
+// only kept. t.edits.mu is held.
+func (t *Tabs) inUse(key string) (Opened, bool) {
+	var found *edit
+	for _, e := range t.edits.all {
+		if e.page.Key == key && !e.closable() && (found == nil || e.page.Tab != "") {
+			found = e
+		}
+	}
+	if found == nil {
+		return Opened{}, false
+	}
+	code := "open_there"
+	if found.page.App == "" {
+		if code = "open_here"; found.page.Tab == "" {
+			code = "edit_here"
+		}
+	}
+	page := found.page
+	return Opened{Key: key, Other: &page, Problem: Problem{Code: code, Name: page.Name}}, true
 }
 
 // rewrites reports whether app would save something else than its user wrote: TextEdit shows a web page instead of
@@ -202,7 +298,8 @@ func (app MacApp) rewrites(file string) bool {
 }
 
 // copyOut gives e its file and a working copy of it, on the disk and with its record first; after an error nothing of
-// it is there. Without an error o.Other is what has the file already.
+// it is there. Without an error o.Other is what has the file already. o.Closed is the edit that was open in Portty's
+// editor without changes: that is closed, and the caller settles it.
 func (t *Tab) copyOut(e *edit, f textFile, key string) (o Opened, err error) {
 	edits := &t.tabs.edits
 	e.disk.Lock()
@@ -210,17 +307,32 @@ func (t *Tab) copyOut(e *edit, f textFile, key string) (o Opened, err error) {
 	edits.mu.Lock()
 	o, used := t.tabs.inUse(key)
 	if !used {
-		e.copy, e.page.Key = path.Base(f.real), key // from here on nobody else can open it
-		e.content, e.saved, e.hash = f.data, f.data, hashOf(f.data)
-		e.got.Store(int64(len(f.data))) // all of it is here, and the app still has to start
-		e.page.Size, e.page.Got = int64(len(f.data)), int64(len(f.data))
+		for _, here := range edits.all {
+			if here.page.Key == key && here.closable() {
+				here.keep, here.page.Tab, here.wanted, o.Closed = true, "", false, here.page.ID
+			}
+		}
+		e.hold(f, key) // from here on nobody else can open it
 		t.tabs.tell()
 	}
 	edits.mu.Unlock()
 	if used {
 		return o, nil
 	}
-	return o, e.lay(f, func() error {
+	return o, e.layCopy(f)
+}
+
+// hold gives e the content of f, and its copy a name. edits.mu is held when others know e.
+func (e *edit) hold(f textFile, key string) {
+	e.copy, e.page.Key = path.Base(f.real), key
+	e.content, e.saved, e.hash = f.data, f.data, hashOf(f.data)
+	e.got.Store(int64(len(f.data))) // all of it is here, and the app still has to start
+	e.page.Size, e.page.Got = int64(len(f.data)), int64(len(f.data))
+}
+
+// layCopy puts e, which holds f, and its working copy on the disk. e.disk is held when others know e.
+func (e *edit) layCopy(f textFile) error {
+	return e.lay(f, func() error {
 		if err := check(e.copy); err != nil {
 			return err
 		}
@@ -251,16 +363,21 @@ func (t *Tabs) watchCopy(e *edit) (Edit, bool) {
 	}
 	e.turn(EditOpen, "")
 	t.tell()
-	if !t.edits.watched {
-		t.edits.watched = true
-		go t.watchCopies()
-	}
+	t.watchCopies()
 	return e.page, true
 }
 
-// watchCopies looks at every copy that an app has, once a second, as long as there are any. It asks the disk rather
-// than macOS for news: that also tells of an app that swaps the file or its folder, and forgets nothing.
+// watchCopies sees to it that the copies in apps are looked at. t.edits.mu is held.
 func (t *Tabs) watchCopies() {
+	if !t.edits.watched {
+		t.edits.watched = true
+		go t.lookOn()
+	}
+}
+
+// lookOn looks at every copy that an app has, once a second, as long as there are any. It asks the disk rather than
+// macOS for news: that also tells of an app that swaps the file or its folder, and forgets nothing.
+func (t *Tabs) lookOn() {
 	for {
 		if t.pause != nil {
 			t.pause()
@@ -374,7 +491,7 @@ func (t *Tabs) take(e *edit, content []byte, saved bool) (tab *Tab) {
 		e.content, e.saved, e.hash = content, content, hash
 		e.page.Size, e.page.Edited = int64(len(content)), now
 	}
-	if e.page.Tab == "" {
+	if q := e.page.Question; e.page.Tab == "" || q != nil && q.ID == e.getting { // the server's version is about to take its place
 		return nil
 	}
 	return e.tab
@@ -501,6 +618,3 @@ func (t *Tabs) tick(tab *Tab) (more bool) {
 	}
 	return more
 }
-
-// SaveEditAgain uploads the edit of a Mac app once more, after a failure.
-func (t *Tabs) SaveEditAgain(id string) {}

@@ -116,7 +116,7 @@ type edits struct {
 	all   []*edit
 	asked int // the last question's ID: of two questions the one with the lower ID came first
 
-	watched bool // watchCopies runs
+	watched bool // lookOn runs
 
 	reading sync.Mutex // the first lock of all, for load
 	read    bool       // what earlier runs left is in all
@@ -150,6 +150,7 @@ type edit struct {
 	got atomic.Int64 // bytes of it on their way, from or to the server; tick puts them into page
 
 	// In a Mac app:
+	app   MacApp // that has it; empty for an edit of an earlier run
 	copy  string // the name of its working copy; it never changes once there is one
 	stop  func() // ends its opening
 	ahead bool   // the copy has something that isn't in content yet, as an end or a question found
@@ -845,7 +846,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	case !moved && (f.hash == hash || f.hash == rec.Baseline || rec.Sending != nil && f.hash == rec.Sending.Hash):
 	case cut && e.leftSo(f, rec):
 	default:
-		return f.asks()
+		return f.asks(e.page.App != "")
 	}
 	found := func(r *record) {
 		if r.Baseline = f.hash; missing {
@@ -983,12 +984,15 @@ func (e *edit) confirm(hash string) {
 // Mac; without, it is gone. An upload that runs goes on to its end first, and then it counts as keep: it can
 // leave the server's file cut short, which nobody knew who threw the edit away. A Mac app isn't closed by this.
 func (t *Tabs) CloseEdit(id string, keep bool) {
-	e := t.edit(id)
-	if e == nil {
-		return
+	if e := t.edit(id); e != nil && e.page.App == "" {
+		t.letGo(e, keep)
 	}
+}
+
+// letGo is CloseEdit for the editor of e, or for the watching of its copy.
+func (t *Tabs) letGo(e *edit, keep bool) {
 	t.edits.mu.Lock()
-	if e.page.Tab == "" || e.page.App != "" {
+	if e.page.Tab == "" {
 		t.edits.mu.Unlock()
 		return
 	}
@@ -1033,26 +1037,33 @@ func (t *Tabs) closeEdits(tab *Tab) {
 	t.GiveUp(tab.key)
 }
 
-var errInUse = errors.New("it's open in an editor, or on its way to the server")
+var (
+	errInUse      = errors.New("it's open in an editor, or on its way to the server")
+	errSavedAgain = errors.New("the app has saved it again")
+)
 
 // settle is what becomes of an edit that has no editor and isn't being uploaded: it is kept when the server hasn't
-// got it. discard: it goes all the same, also one that couldn't be read. It is the only one that removes an edit. The
-// copy of a Mac app stays without discard: the app can still have it open.
+// got it. discard: it goes all the same, also one that couldn't be read, and a failed one of a Mac app while that is
+// watched. It is the only one that removes an edit. The copy of a Mac app stays without discard: the app can still
+// have it open.
 func (t *Tabs) settle(e *edit, discard bool) error {
 	e.disk.Lock()
 	defer e.disk.Unlock()
-	if e.page.App != "" && !discard {
+	if e.page.App != "" {
 		t.notice(e) // what was saved just now stays an edit
 	}
 	t.edits.mu.Lock()
-	q := e.page.Question
+	q, watched := e.page.Question, e.page.App != "" && e.page.Tab != ""
 	switch {
 	case !slices.Contains(t.edits.all, e):
 		t.edits.mu.Unlock()
 		return nil
-	case e.page.Tab != "", e.busy, discard && q != nil && q.ID == e.getting: // since it was decided
+	case e.page.Tab != "" && !(watched && discard && e.page.State == EditFailed), e.busy, discard && q != nil && q.ID == e.getting: // since it was decided
 		t.edits.mu.Unlock()
 		return errInUse
+	case watched && e.ahead && !e.odd: // the user didn't know of that
+		t.edits.mu.Unlock()
+		return errSavedAgain
 	}
 	kept := !discard && (e.bad != nil || e.keep && !e.onServer())
 	if kept {

@@ -450,7 +450,7 @@ func TestEnds_KeepEdits(t *testing.T) {
 // and where the copy is, is Go's alone.
 func TestSFTP_AppNeverFromThePage(t *testing.T) {
 	str, num := reflect.TypeFor[string](), reflect.TypeFor[int]()
-	for name, in := range map[string][]reflect.Type{"OpenSFTPFile": {str, num, num, str}, "StopSFTPEdit": {str}, "SFTPTextApp": {}} {
+	for name, in := range map[string][]reflect.Type{"OpenSFTPFile": {str, num, num, str}, "StopSFTPEdit": {str}, "SaveSFTPEditAgain": {str}, "SFTPTextApp": {}} {
 		m, ok := reflect.TypeFor[*App]().MethodByName(name)
 		if !ok || m.Type.NumIn() != len(in)+1 {
 			t.Fatalf("%s: %v", name, m.Type)
@@ -511,6 +511,7 @@ func TestSFTP_AppNeverFromThePage(t *testing.T) {
 		t.Errorf("the page gets %s, %v", b, err)
 	}
 	app.StopSFTPEdit("nope")
+	app.SaveSFTPEditAgain("nope")
 
 	// A save in the app, all the way.
 	if err := os.WriteFile(copy, []byte("echo mine\n"), 0o600); err != nil {

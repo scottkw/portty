@@ -375,6 +375,8 @@ export interface SFTPOpened {
   app: string
   /** What has the file already, with open_here, edit_here and open_there. */
   other: SFTPEdit | null
+  /** how app: the edit whose editor Go closed for this, '' for none; it had no changes. */
+  closed: string
   /** failed, too_large, text_too_large, not_utf8, mixed_lines, long_line, not_viewable, too_many_pixels, not_a_file, open_there, cancelled;
    * how app: failed, too_large, not_a_file, not_text, read_only, bad_name, would_rewrite, no_app, app_gone, app_failed, open_here, edit_here, open_there, cancelled. */
   problem: SFTPProblem
@@ -383,8 +385,10 @@ export interface SFTPOpened {
 export function OpenSFTPFile(tab: string, folder: number, item: number, how: 'open' | 'edit' | 'app'): Promise<SFTPOpened>
 /** What the Mac's app for text files is called, '' for none. */
 export function SFTPTextApp(): Promise<string>
-/** Ends the opening of an edit in its Mac app. */
+/** Ends the opening of an edit in its Mac app, or, once it is open there, the uploading of later saves. */
 export function StopSFTPEdit(id: string): Promise<void>
+/** Uploads what a Mac app saved once more, after a failure. */
+export function SaveSFTPEditAgain(id: string): Promise<void>
 /** Ends the OpenSFTPFile of a tab that is under way, with "cancelled". */
 export function StopOpeningSFTPFile(tab: string): Promise<void>
 /** A text file of a server that is being edited. The event edits:state brings all of them with every change. */
@@ -440,6 +444,9 @@ export interface SFTPEditAnswer {
   text: string
   /** What the user's version is called in Downloads. */
   copy: string
+  /** The Mac app that has edit, '' for the editor; and as SFTPOpened's why it hasn't: then the asked edit is as it was. */
+  app: string
+  problem: SFTPProblem
 }
 export function SFTPEdits(): Promise<SFTPEdit[]>
 /** Keeps the newest text on this Mac. A problem: it isn't kept. */

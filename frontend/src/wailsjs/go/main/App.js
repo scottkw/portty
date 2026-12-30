@@ -40,6 +40,7 @@ export const SaveSFTPEditCopy        = (id) => Call('main.App.SaveSFTPEditCopy',
 export const DiscardSFTPEdit         = (id) => Call('main.App.DiscardSFTPEdit', [id])
 export const SFTPTextApp             = () => Call('main.App.SFTPTextApp', [])
 export const StopSFTPEdit            = (id) => Call('main.App.StopSFTPEdit', [id])
+export const SaveSFTPEditAgain       = (id) => Call('main.App.SaveSFTPEditAgain', [id])
 export const SFTPEditCounts          = (tab, connection, unkept) => Call('main.App.SFTPEditCounts', [tab, connection, unkept])
 export const SFTPEditsKept           = (n) => Call('main.App.SFTPEditsKept', [n])
 export const SFTPLinkTargets         = (tab, side, folder, items) => Call('main.App.SFTPLinkTargets', [tab, side, folder, items])

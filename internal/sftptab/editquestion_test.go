@@ -1385,7 +1385,7 @@ func TestAppQuestion_Server(t *testing.T) {
 		if got := answer(b); got != (EditAnswer{}) || len(b.asked()) != 1 || len(inside(t, b.down)) != 0 {
 			t.Errorf("%+v, %q", got, b.asked())
 		}
-		if q := ofKind(t, editOf(t, b.tabs, b.id), "changed"); q.Problem.Code != "server" || q.Problem.Reason != "it lets you only read the file" {
+		if q := ofKind(t, editOf(t, b.tabs, b.id), "changed"); q.Problem.Code != "server" || q.Problem.Reason != "the server doesn't let you change it any more" {
 			t.Errorf("%+v", q)
 		}
 	})

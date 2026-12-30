@@ -248,10 +248,7 @@ func (t *Tab) read(o *opening, in serverPlace, name string, asText bool) (Opened
 	data := make([]byte, firstPart)
 	n, err := file.ReadAt(data, 0) // asks again until it is full
 	data = data[:n]
-	noText := func() bool {
-		kind, _ := kindOf(path.Base(real), data)
-		return forApp && (kind == "image" || kind == "pdf" || bytes.IndexByte(data, 0) >= 0)
-	}
+	noText := func() bool { return forApp && notText(path.Base(real), data) }
 	if err == nil && noText() {
 		return no(named("not_text", name))
 	}
@@ -341,6 +338,12 @@ func kindOf(name string, data []byte) (kind, mime string) {
 		return "markdown", mime
 	}
 	return "text", "text/plain"
+}
+
+// notText reports whether no app for texts can do anything with a file.
+func notText(name string, data []byte) bool {
+	kind, _ := kindOf(name, data)
+	return kind == "image" || kind == "pdf" || bytes.IndexByte(data, 0) >= 0
 }
 
 // pixels is how many pixels WebKit makes of a picture, from what it says of itself: nothing is

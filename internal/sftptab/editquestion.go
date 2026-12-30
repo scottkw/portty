@@ -49,11 +49,17 @@ type asks struct {
 
 func (asks) Error() string { return errNotAsBefore.Error() }
 
-// asks is the question about f, whose content was read.
-func (f there) asks() asks {
+// asks is the question about f, whose content was read. A Mac app opens every text.
+func (f there) asks(forApp bool) asks {
 	why := "too_large"
-	if f.now.size <= maxOpen {
+	switch {
+	case f.now.size > maxOpen:
+	case !forApp:
 		_, _, why = readText(f.data)
+	case notText(f.name, f.data):
+		why = "not_viewable"
+	default:
+		why = ""
 	}
 	return asks{EditQuestion{Kind: "changed", Why: why, Server: Stamp{f.now.size, time.Unix(0, f.now.time).Unix()}}, about{f.real, f.hash}}
 }
@@ -102,7 +108,7 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 		e.agreed, e.page.Question = e.about, nil
 	case action == "into" && q.Kind == "into":
 		e.into, e.page.Question = e.about.real, nil
-	case action == "server" && q.Kind == "changed" && q.Why == "" && e.page.App == "": // it would write to the copy
+	case action == "server" && q.Kind == "changed" && q.Why == "":
 		e.getting = question
 		if q.Problem != (Problem{}) {
 			next := *q
@@ -133,32 +139,71 @@ func (t *Tabs) AnswerEdit(id string, question int, action string) EditAnswer {
 
 // takeServers puts the server's version in the place of e. It is a new edit, whole on this Mac's disk before
 // the user's version goes to Downloads, and that is there before e goes: at every instant both versions are
-// somewhere, and an error changes nothing.
+// somewhere, and an error changes nothing. A Mac app gets it as a new copy. What it has of the old one stays, and
+// is an edit when the user goes on there.
 func (t *Tab) takeServers(e *edit, question int) EditAnswer {
-	tabs := t.tabs
-	next, err := t.serversVersion(e)
+	tabs, forApp := t.tabs, e.page.App != ""
+	app, refused, asked, replaced := e.app, Problem{}, false, false
+	if forApp && app.Path == "" {
+		app, refused = tabs.textApp()
+	}
+	var next *edit
+	var err error
+	if refused.Code == "" {
+		next, err = t.serversVersion(e, app)
+	}
 	code, name := "server", ""
 	tabs.edits.mu.Lock()
 	content, hash := e.content, e.hash
 	tabs.edits.mu.Unlock()
-	if err == nil {
+	if err == nil && refused.Code == "" {
 		code = "downloads"
 		name, err = t.toDownloads(e, content)
 	}
+	waits := func() bool { // else nobody waits for it any more; both locks are held
+		q := e.page.Question
+		return e.tab == t && !t.queue.closing && q != nil && q.ID == question
+	}
+	if err == nil && refused.Code == "" && forApp {
+		t.mu.Lock()
+		tabs.edits.mu.Lock()
+		asked = waits() && e.hash == hash
+		tabs.edits.mu.Unlock()
+		t.mu.Unlock()
+		if asked {
+			refused = tabs.launch(t.saving, app, next)
+		}
+	}
 
+	defer func() { // when no lock is held any more
+		if replaced && forApp {
+			e.disk.Lock()
+			_ = e.note(func(r *record) { r.Quiet, r.Sending = hash, nil }) // it is in Downloads; without the note it is kept
+			e.disk.Unlock()
+			_ = tabs.settle(e, false)
+		}
+	}()
 	e.disk.Lock()
 	defer e.disk.Unlock()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tabs.edits.mu.Lock()
 	defer tabs.edits.mu.Unlock()
-	if err == nil && e.hash != hash {
+	if err == nil && e.hash != hash && !asked { // an app that has the new one already keeps it
 		err = errTyped
 	}
-	q := e.page.Question
-	open := e.tab == t && !t.queue.closing && q != nil && q.ID == question // else nobody waits for it any more
-	if err == nil && open {
+	q, open := e.page.Question, waits()
+	if err == nil && open && refused.Code == "" {
+		replaced = true
 		i := slices.Index(tabs.edits.all, e)
+		if forApp {
+			tabs.edits.all = slices.Insert(tabs.edits.all, i, next)
+			e.tab, e.keep, e.wanted, e.page.Tab = nil, true, false, ""
+			e.turn(EditKept, "")
+			tabs.watchCopies()
+			page := next.page
+			return EditAnswer{Edit: &page, Copy: name, App: app.Name}
+		}
 		if tabs.edits.all[i] = next; next.page.ReadOnly {
 			tabs.edits.all = slices.Delete(tabs.edits.all, i, i+1)
 		}
@@ -168,7 +213,7 @@ func (t *Tab) takeServers(e *edit, question int) EditAnswer {
 		o := next.opened()
 		return EditAnswer{Edit: o.Edit, Text: o.Text, Copy: name}
 	}
-	if next != nil {
+	if next != nil && !asked { // else the app may have it
 		_ = os.RemoveAll(next.dir)
 	}
 	if !open {
@@ -177,24 +222,35 @@ func (t *Tab) takeServers(e *edit, question int) EditAnswer {
 	e.getting = 0
 	var ask asks
 	switch {
+	case refused.Code != "":
+		e.wanted = false
+		e.turn(EditFailed, errNotAsBefore.Error())
+		tabs.tell()
+		refused.Name = e.page.Name
+		return EditAnswer{Copy: name, App: app.Name, Problem: refused}
 	case errors.As(err, &ask):
 		tabs.ask(e, ask)
 	case errors.Is(err, errLost) || t.state.Link != LinkUp:
 		e.turn(EditFailed, reason(errLost))
 	default:
 		same := *q
-		same.Problem = Problem{Code: code, Reason: reason(err)}
+		same.Problem, same.Mine = Problem{Code: code, Reason: reason(err)}, Stamp{e.page.Size, e.page.Edited / 1000}
 		e.page.Question = &same
 	}
 	tabs.tell()
 	return EditAnswer{}
 }
 
-var errTyped = errors.New("your text changed meanwhile")
+var (
+	errTyped    = errors.New("your text changed meanwhile")
+	errReadOnly = errors.New("the server doesn't let you change it any more")
+	errRewrites = errors.New("TextEdit would rewrite it")
+)
 
 // serversVersion is a new edit of what is in e's file now, in no list yet. The error is asks when this
-// editor can't open that.
-func (t *Tab) serversVersion(e *edit) (*edit, error) {
+// editor can't open that. app is the one that is to have it, if it is for one.
+func (t *Tab) serversVersion(e *edit, app MacApp) (*edit, error) {
+	forApp := e.page.App != ""
 	e.disk.Lock()
 	rec := e.rec
 	e.disk.Unlock()
@@ -205,7 +261,7 @@ func (t *Tab) serversVersion(e *edit) (*edit, error) {
 	if err != nil {
 		return nil, err
 	}
-	if ask := f.asks(); ask.Why != "" {
+	if ask := f.asks(forApp); ask.Why != "" {
 		return nil, ask
 	}
 	text := textFile{server: f.at.remote, full: string(rec.Path), real: f.real, mode: bits(f.was.mode), data: f.data}
@@ -213,7 +269,19 @@ func (t *Tab) serversVersion(e *edit) (*edit, error) {
 	if text.readOnly, err = f.at.readOnly(f.name); err != nil {
 		return nil, err
 	}
-	return t.make(text, fileKey(rec.Server, f.real))
+	key := fileKey(rec.Server, f.real)
+	switch {
+	case !forApp:
+		return t.make(text, key)
+	case text.readOnly:
+		return nil, errReadOnly
+	case app.rewrites(f.real):
+		return nil, errRewrites
+	}
+	next := t.blank(text.full, key)
+	next.app, next.page.App, next.keep = app, app.Name, true
+	next.hold(text, key)
+	return next, next.layCopy(text)
 }
 
 // toDownloads puts content, the user's version of e, into the Downloads folder, and says what it is called
