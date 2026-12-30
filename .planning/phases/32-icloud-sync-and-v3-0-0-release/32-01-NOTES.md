@@ -10,13 +10,13 @@ Commits: `4f55faf4` (failing tests), `37f8c9d4` (the script, build.yml, TESTING.
 
 - `scripts/replace-signing-secrets.sh FILE`: asks for the file's password, checks the file against `build/Portty.provisionprofile`, sends the password and then the file to the environment `release`, deletes the file. Works from any folder.
 - `tests/replace-signing-secrets.test.sh`: 20 checks, run by build.yml.
-- TESTING.md: the test in Section 2 (build-script 4, total 523), Category BV with M-288. **For whoever joins the branches:** both sides may have changed the total; count again. There is no row in Section 4 for the new test yet, because this run was told to leave the rest of TESTING.md alone; add one for REL-03.
+- TESTING.md: the test in Section 2 (build-script 4, total 523), Category BV with M-288. **For whoever joins the branches:** both sides may have changed the total; count again. Its Section 4 row is there.
 - In `spike/icloud/build/vm/p32/` (not in git): `on.sh GUEST`, `off.sh GUEST`, `vm.sh GUEST COMMAND`, `see.py`.
 
 ## What was found
 
 - **The two signing secrets are in the repository, not in the environment `release`**, which exists and is empty. The script writes to `release`. The release job runs in `release`, so its values win from then on. The old two in the repository stay and do no harm; they can be deleted once a build was signed with the new ones. The first check afterwards is `gh secret list --env release`: two names, both dates new.
-- **Part B is needed**: the check of the notary login ended with 69. The usual cause is that the login isn't saved on this Mac any more. If `store-credentials` succeeds and the check still fails, it is something else, for example an agreement at Apple that waits for a yes. Only local notarizing needs this login; the release run on GitHub has its own.
+- **Part B: open, probably not needed.** The check of the notary login ended with 69, "No Keychain password item found", while this Mac's screen was locked; saved logins can be unreadable then. The same login worked in phase 27. Check again with the screen unlocked before asking the owner for anything. Only local notarizing needs it; the release run on GitHub has its own.
 - **Keychain Access asks for the Mac's password before it opens** on macOS 27.3, and closes on Cancel. The plan expected the first password window only at the export. So its clicks could not be rehearsed in the guest; see "What the owner is the first to see".
 - This Mac has macOS 27.3.1 by now, the guest 27.3.
 
@@ -49,7 +49,7 @@ Before: this branch has to be joined, so that the script is in the project folde
 >
 >    If it says anything else, stop there and send me that line. It never shows anything secret.
 >
-> **B. The notary login (needed)**
+> **B. The notary login (only if the check fails with the screen unlocked)**
 >
 > 8. The same command as last time, with your Apple Account's address:
 >
