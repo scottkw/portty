@@ -16,7 +16,7 @@
 ### Connections
 
 - [x] **CONN-01**: User can create, edit, duplicate and delete saved connections (name, host, port, user, authentication) in the Mac app
-- [ ] **CONN-02**: User can open an SSH terminal or an SFTP tab from a saved connection in the sidebar
+- [x] **CONN-02**: User can open an SSH terminal or an SFTP tab from a saved connection in the sidebar
 - [x] **CONN-03**: User can see and connect to the hosts in `~/.ssh/config`; Portty never edits that file
 - [x] **CONN-04**: User's `~/.ssh/config` options (such as `ProxyJump` and `IdentityFile`) apply to saved connections too
 - [x] **CONN-05**: A saved or synced connection cannot run a command or add `ssh` options through its host, user or other fields
@@ -37,7 +37,7 @@
 - [x] **SSHT-02**: User's SSH session keeps running when the Portty window is quit and across a Portty update
 - [ ] **SSHT-03**: User can share an SSH tab to another Mac, a browser or an iPhone, and use `portty attach`, exactly as with a shell; the share screen says that viewers get a shell on that server
 - [x] **SSHT-04**: User is shown the fingerprint of a new server and must accept it before connecting
-- [ ] **SSHT-05**: User is stopped with a clear warning when a server's host key has changed, in both SSH and SFTP, even if `~/.ssh/config` turns checking off
+- [x] **SSHT-05**: User is stopped with a clear warning when a server's host key has changed, in both SSH and SFTP, even if `~/.ssh/config` turns checking off
 - [x] **SSHT-06**: User sees "Connection lost" within about a minute of a dropped link, with the tab and its history kept
 - [ ] **SSHT-07**: User can press Reconnect in the same tab, from any Mac, browser or iPhone viewing it, and gets a new shell below the old history; a normal `exit` ends the session as it does today
 - [x] **SSHT-08**: A disconnected SSH tab, with its history and share, survives a Portty update
@@ -46,19 +46,19 @@
 
 ### SFTP Browser
 
-- [ ] **SFTP-01**: User can browse local files on the left and remote files on the right in one tab, with a path bar, sorting, and a hidden-files toggle
-- [ ] **SFTP-02**: User can select several items and use Mac keyboard shortcuts and a context menu on them
-- [ ] **SFTP-03**: User can upload and download files and folders with buttons, by dragging between panes, or by dropping from Finder
-- [ ] **SFTP-04**: User can see progress for each transfer, cancel one or all, and retry failed ones; one failure does not stop the rest
-- [ ] **SFTP-05**: User chooses Replace, Skip or Keep Both when a name already exists, with "Apply to all"
-- [ ] **SFTP-06**: User can create folders, and rename and move items, without silently overwriting anything
-- [ ] **SFTP-07**: User can delete items: local items go to the Trash; remote deletes ask first with an item count and never follow symlinks
-- [ ] **SFTP-08**: User can change permissions on remote items
-- [ ] **SFTP-09**: An interrupted or cancelled transfer never leaves a partial file under the real name
-- [ ] **SFTP-10**: A server cannot use crafted file names to write outside the folder the user chose
-- [ ] **SFTP-11**: User can keep working in folders with 10,000 items and transfer files larger than memory
-- [ ] **SFTP-12**: User sees server errors inline and can reconnect to the same folder after a dropped link
-- [ ] **SFTP-13**: SFTP and the connection list cannot be reached from a browser, an iPhone or another Mac, and no other device can read or list a saved credential; the app on the owner's other Mac can only ask the Mac that runs a tab to save what was just typed there
+- [x] **SFTP-01**: User can browse local files on the left and remote files on the right in one tab, with a path bar, sorting, and a hidden-files toggle
+- [x] **SFTP-02**: User can select several items and use Mac keyboard shortcuts and a context menu on them
+- [x] **SFTP-03**: User can upload and download files and folders with buttons, by dragging between panes, or by dropping from Finder
+- [x] **SFTP-04**: User can see progress for each transfer, cancel one or all, and retry failed ones; one failure does not stop the rest
+- [x] **SFTP-05**: User chooses Replace, Skip or Keep Both when a name already exists, with "Apply to all"
+- [x] **SFTP-06**: User can create folders, and rename and move items, without silently overwriting anything
+- [x] **SFTP-07**: User can delete items: local items go to the Trash; remote deletes ask first with an item count and never follow symlinks
+- [x] **SFTP-08**: User can change permissions on remote items
+- [x] **SFTP-09**: An interrupted or cancelled transfer never leaves a partial file under the real name
+- [x] **SFTP-10**: A server cannot use crafted file names to write outside the folder the user chose
+- [x] **SFTP-11**: User can keep working in folders with 10,000 items and transfer files larger than memory
+- [x] **SFTP-12**: User sees server errors inline and can reconnect to the same folder after a dropped link
+- [x] **SFTP-13**: SFTP and the connection list cannot be reached from a browser, an iPhone or another Mac, and no other device can read or list a saved credential; the app on the owner's other Mac can only ask the Mac that runs a tab to save what was just typed there
 
 ### Files
 
@@ -117,7 +117,7 @@ Each requirement maps to the phase that can verify all of it.
 | SIGN-02 | Phase 27 | Complete |
 | SIGN-03 | Phase 32 | Pending (early evidence in Phase 27) |
 | CONN-01 | Phase 28 | Complete |
-| CONN-02 | Phase 30 | Pending (SSH half proven in Phase 28) |
+| CONN-02 | Phase 30 | Complete |
 | CONN-03 | Phase 28 | Complete |
 | CONN-04 | Phase 28 | Complete |
 | CONN-05 | Phase 28 | Complete |
@@ -132,24 +132,24 @@ Each requirement maps to the phase that can verify all of it.
 | SSHT-02 | Phase 28 | Complete |
 | SSHT-03 | Phase 28 | Pending |
 | SSHT-04 | Phase 28 | Complete |
-| SSHT-05 | Phase 30 | Pending (SSH half proven in Phase 28) |
+| SSHT-05 | Phase 30 | Complete |
 | SSHT-06 | Phase 29 | Complete |
 | SSHT-07 | Phase 29 | Pending |
 | SSHT-08 | Phase 29 | Complete |
 | SSHT-09 | Phase 28 | Complete |
-| SFTP-01 | Phase 30 | Pending |
-| SFTP-02 | Phase 30 | Pending |
-| SFTP-03 | Phase 30 | Pending |
-| SFTP-04 | Phase 30 | Pending |
-| SFTP-05 | Phase 30 | Pending |
-| SFTP-06 | Phase 30 | Pending |
-| SFTP-07 | Phase 30 | Pending |
-| SFTP-08 | Phase 30 | Pending |
-| SFTP-09 | Phase 30 | Pending |
-| SFTP-10 | Phase 30 | Pending |
-| SFTP-11 | Phase 30 | Pending |
-| SFTP-12 | Phase 30 | Pending |
-| SFTP-13 | Phase 30 | Pending |
+| SFTP-01 | Phase 30 | Complete |
+| SFTP-02 | Phase 30 | Complete |
+| SFTP-03 | Phase 30 | Complete |
+| SFTP-04 | Phase 30 | Complete |
+| SFTP-05 | Phase 30 | Complete |
+| SFTP-06 | Phase 30 | Complete |
+| SFTP-07 | Phase 30 | Complete |
+| SFTP-08 | Phase 30 | Complete |
+| SFTP-09 | Phase 30 | Complete |
+| SFTP-10 | Phase 30 | Complete |
+| SFTP-11 | Phase 30 | Complete |
+| SFTP-12 | Phase 30 | Complete |
+| SFTP-13 | Phase 30 | Complete |
 | FILE-01 | Phase 31 | Pending |
 | FILE-02 | Phase 31 | Pending |
 | FILE-03 | Phase 31 | Pending |

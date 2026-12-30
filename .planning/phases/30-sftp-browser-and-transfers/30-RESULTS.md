@@ -75,9 +75,9 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=no-way-in item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=every address refused or without a word of it; the page shows the shared terminal alone at 1100 and 390 points; the other Mac is a stand-in
 - check=no-secret item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=typed and saved secrets; a planted copy is found; the running app's memory not searched
 - check=hostile-server item=M-276 result=PASS evidence=evidence/vm-no-way-in.log note=nothing outside the chosen folder, names as plain text, the app runs on
-- check=owner-server item=M-277 result=PENDING evidence=- note=
-- check=owner-iphone item=M-277 result=PENDING evidence=- note=
-- check=owner-finder item=M-277 result=PENDING evidence=- note=
+- check=owner-server item=M-277 result=PENDING evidence=- note=waits for the owner; run in the guest 2026-12-30 through a jump host: works as written
+- check=owner-iphone item=M-277 result=PENDING evidence=- note=waits for the owner; run in the guest 2026-12-30 with Safari at 390 points: works as written
+- check=owner-finder item=M-277 result=PENDING evidence=- note=waits for the owner; run in the guest 2026-12-30: works as written, step 3 says now how to reach a full-screen window
 
 ### Again on 2.9.13, after the fixes that followed 30-08
 
@@ -91,10 +91,14 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-30-09 goes on at the first PENDING line. Builds: 2.9.13 and 2.9.14 (for the update), both from 830456ea, on the drive's image under `p30/a`, and 2.1.0 from its tag for terminal-drop. 2.9.15 and 2.9.16 have the fix of the update question. Versions 2.9.7 to 2.9.16 are used up. The guest has its servers, users, saved connections and files as in `evidence/vm-setup.log`.
+Nothing to go on with but the owner's three lines. Every other check ran on 2026-12-30. Versions 2.9.7 to 2.9.18 are used up; 2.9.18 (83b56ed2) is the build of the last code. The builds are on the drive's image under `p30/a`.
 
 ## Unproven
 
+- **owner-server, owner-iphone, owner-finder** (M-277): the owner's servers over the internet, a real iPhone and a trackpad. Each step works in the guest with stand-ins. They wait for the first official v3.0 test build.
+- Another real Mac asking for SFTP: a program sent what its Portty sends.
+- The error screen's own **Reload** button with a transfer running: a signed build shows no error screen on demand. The reload itself was checked.
+- The running app's memory was not searched for secrets.
 - Allowing a folder in System Settings after it was refused: macOS asks for the user's password there. Allowing in the question itself works.
 - Why VoiceOver takes the list for a group and leaves out "n of N".
 - M-252 step after **Don't Allow** (macOS's Local Network question): it needs a fresh copy of the guest and a server on another machine.
@@ -103,12 +107,22 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Accepted limits, for the owner
 
-Not decided yet; each is described in `deferred-items.md`.
+From the plan:
+
+- On a server that isn't OpenSSH, a file that appears in the very instant of the last step can be overwritten.
+- A file you replace belongs to you afterwards. The dialog says so when it can tell that somebody else owned it; on some servers it can't.
+- On a server that can't swap two files in one step, a cut can leave the new file under its temporary name. Portty names it and never deletes it.
+- Copies get the time of the copy, not of the original. Cancelling on a dead link takes up to a minute. A tab closed on a dead link can leave an unfinished file on the server.
+- A server that lies with a "/" in a name: you see the last part of it, and it isn't counted. On a server that tells capitals apart, a folder whose path differs from your home folder's only in capitals can't be deleted.
+
+Seen in these checks, details in `deferred-items.md`:
 
 - VoiceOver doesn't say the place of a row in a folder.
-- A folder of many small files takes about twice as long as with `scp -r`. Advice: copy several at once before the release.
-- New files can't be uploaded onto an exFAT disk of a server that is a Mac. The row says it failed, nothing is harmed. Downloads onto exFAT work.
+- Esc does nothing in the question about running transfers before an update. Return is **Not Now**.
+- Several items for the Trash: the last one follows 2.5 seconds later, so that Finder can put all of them back. A single item goes at once; a second one within 2 seconds gets its **Put Back** only when something else goes to the Trash later.
 
 ## For later phases
 
-- A build that was opened while another process kept the disk busy for minutes showed an empty window until it was started again (`evidence/vm-transfers.log`, seen once).
+- Phase 31 builds on the two halves of the write routine, on `Row`, and on the free place in the menu after **Open**.
+- Phase 32 has to look at `sftp-folders.json`, and at the licence notices of Portty's older dependencies: the notices file covers only this phase's two packages.
+- A window that stays white or away for up to a minute when Portty is opened right after the Mac starts, while the disk is busy. Seen once in 30-08, where it took a new start (`evidence/vm-transfers.log`), and once in 30-09, where it came by itself. Its cause is not known.

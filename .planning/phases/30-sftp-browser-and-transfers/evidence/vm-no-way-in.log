@@ -45,3 +45,17 @@ hostile-server  A server of the tests that lies: names with ../, an absolute pat
                 single files   p30-escape-abs.txt and escape-up.txt: Failed: it's no longer there. plain.txt: Done.
               The app is the same process and works on.
               Before that Portty refused this server once: its port had another key from an earlier check. The old line was removed as the message says.
+
+M-277  The owner's three steps, run word for word in the guest before the owner gets them. Guest on 03:43:10, off 03:52:57; again 03:54:30 to 03:58:01.
+       This doesn't replace the owner's run: the server, the iPhone and the trackpad are stand-ins.
+
+owner-server  "behind", a server that is reached through the jump host "hop". Two questions, each in Portty's own dialog: one from the server on the way, one
+              password for the server itself. A folder "photos" (30 MB file, an empty file, a name with umlauts, two folders deep) uploaded: Done, 5 files,
+              31.5 MB. Downloaded to another folder: Done, 5 files. diff -r: equal, on the server too. Deleted on the server: the question says 8 items, find 8;
+              nothing left there, both copies on this Mac still there.
+owner-iphone  The SFTP tab of "behind" open, an SSH tab shared, the share in Safari at 390 points: one tab "Session", the terminal, no word of SFTP in the source.
+owner-finder  Full-screen window. Between the panes both ways: ring and "Upload to", "Download to", the file is there.
+              From Finder: a full-screen window has its own desktop. Take the file in Finder, keep holding it, press ctrl right arrow (or swipe with the other
+              hand), drop. On the list: ring, Upload to "ow", there. On a folder's row: ring round the row, Upload to "zfold", in it. The ring comes when the
+              pointer moves after the change of the desktop.
+              On a terminal tab: nothing happens; the prompt is empty afterwards and takes typed text. The same as in 2.1.0 (vm-manage.log, terminal-drop).

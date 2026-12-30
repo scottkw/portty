@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files �
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 30 (SFTP), plan 30-09 (signed builds in the VM, second half): no test file added, renamed or removed: Go **323**, vitest **178**, Playwright **10**, build-script **3**, total **514** (recounted from `git ls-files`, leaving out spike/ and .claire/). Edited in place: internal/sftptab/delete_test.go (`TestTrash`: the last of several items waits, and the pane shows the others gone before). M-272 to M-276 have their last run; M-277 waits for the owner.
+
 > Note: Portty Phase 30 (SFTP), fixes after 30-08 (many small files, exFAT on a server): no test file added, renamed or removed: Go **323**, vitest **178**, Playwright **10**, build-script **3**, total **514**. Edited in place: internal/sftptab/folder_test.go (`TestFolder_Several…`), write_test.go (`TestWrite_NoHardLinks`, `_ModesOfEachDisk`) and manage_test.go (`TestManage_NoHardLinks`). M-272, step 3 also asks for uploads onto an exFAT disk.
 
 > Note: Portty Phase 30 (SFTP), plan 30-08 (signed builds in the VM, first half): no test file added, renamed or removed: Go **323**, vitest **178**, Playwright **10**, build-script **3**, total **514**. Edited in place: frontend/src/__tests__/style.tokens.test.ts ((k) room for a scroll bar in a file list), frontend/src/components/__tests__/FilePane.test.tsx (the typed path stays while its folder opens). M-267 to M-272 have their first run.
@@ -3602,11 +3604,11 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   - _Why not automatable:_ a second device and an installed app under launchd with its own processes and folders; the tests ask the server's handlers alone and search their own folders.
 
 - **M-277** SFTP on the owner's own Macs (SFTP-03, SFTP-05, SFTP-13; the owner runs it).
-  1. **owner-server:** open SFTP to one of your own servers, over the internet and through a jump host if there is one. Upload a folder, download it to another place, compare the two, and delete the uploaded one.
+  1. **owner-server:** open SFTP to one of your own servers, over the internet and through a jump host if there is one (it may ask once for each server). Upload a folder, download it to another place, compare the two, and delete the uploaded one.
   2. **owner-iphone:** with an SFTP tab open and an SSH tab shared, open the share on the iPhone.
-  3. **owner-finder:** drag with the trackpad between the panes and from Finder, in a full-screen window, and drop a file from Finder on a terminal tab.
+  3. **owner-finder:** drag with the trackpad between the panes and from Finder, in a full-screen window, and drop a file from Finder on a terminal tab. To get from Finder into the full-screen window: take the file, keep holding it, press ⌃→ until Portty is there, move the pointer, let go.
   PASS when: the files arrive whole, the iPhone shows only the shared terminal, a drag lands where the ring is, and a drop on a terminal does what it always did.
-  - _Last run:_ not run yet (30-09).
+  - _Last run:_ waits for the owner, on the first official v3.0 test build. Every step was run in portty-test on 2026-12-30 (30-09, signed 2.9.18, stand-ins for server, iPhone and trackpad) and works as written.
   - _Why not automatable:_ the owner's servers, iPhone and trackpad; Claude has none of them and doesn't touch the installed Portty.
 
 ---
