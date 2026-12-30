@@ -2422,6 +2422,7 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .sftp-list {
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable; /* WebKit keeps the rows' old width when a bar appears, which then covers the last column */
   -webkit-user-select: none;
   user-select: none;
 }

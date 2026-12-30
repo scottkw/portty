@@ -246,6 +246,10 @@ describe('LOOK-01: no hardcoded colour (Portty 02-12)', () => {
     expect(cleanCss).not.toContain('--hub-scrollbar')
   })
 
+  it('(k) a file list keeps room for a scroll bar that is always shown, so it never covers the last column (30-08)', () => {
+    expect(extractBlockBody(cleanCss, /(^|\n)\.sftp-list\s*\{/)).toMatch(/scrollbar-gutter:\s*stable/)
+  })
+
   it('(i) one :focus-visible ring on --color-focus-ring, none on mouse focus, and no other ring colour', () => {
     expect(cleanCss).toMatch(
       /(^|\n):focus-visible\s*\{\s*outline:\s*3px solid var\(--color-focus-ring\);\s*outline-offset:\s*1px;\s*\}/,
