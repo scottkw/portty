@@ -25,6 +25,9 @@ export interface PreviewEntry {
   refreshing: boolean
 }
 
+/** Whether an SFTP tab owns it: what it shows is a server's file and not a terminal's. No session's ID looks so. */
+export const ofServer = (e: { ownerTabId?: string }): boolean => e.ownerTabId?.startsWith('sftp:') ?? false
+
 type Start = Extract<PreviewEvent, { type: 'start' }>
 
 /**
@@ -94,11 +97,10 @@ export class PreviewStore {
     this.emit()
   }
 
-  closeAll(): void {
-    if (this.entries.length === 0) return
-    for (const e of this.entries) if (e.url) this.revokeURL(e.url)
-    this.entries = []
-    this.inflight.clear()
+  closeAll(which: (e: PreviewEntry) => boolean = () => true): void {
+    const gone = this.entries.filter(which)
+    if (gone.length === 0) return
+    for (const e of gone) this.drop(e)
     this.emit()
   }
 

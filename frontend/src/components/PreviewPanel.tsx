@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { DocumentIcon, DocumentTextIcon, ExclamationTriangleIcon, PhotoIcon } from '@heroicons/react/24/outline'
-import type { PreviewEntry } from '../lib/previewStore'
+import { ofServer, type PreviewEntry } from '../lib/previewStore'
 import { formatSize } from '../lib/formatSize'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ImagePreview } from './ImagePreview'
@@ -70,9 +70,9 @@ export function PreviewPanel({ entry, webMode, autoFocus = false }: PreviewPanel
 
   let content: React.ReactNode = null
   if (entry.state === 'tooLarge') {
-    content = <MessagePane heading="Too Large to Preview" body={`${name} is larger than 20 MB.`} />
+    content = <MessagePane heading="Too Large to Preview" body={`${name} is larger than 20 MB.${ofServer(entry) ? ' Download it instead.' : ''}`} />
   } else if (entry.state === 'failed') {
-    content = <MessagePane heading="Couldn't Receive File" body={`${name} didn't arrive completely. Run portty open again.`} />
+    content = <MessagePane heading="Couldn't Receive File" body={`${name} didn't arrive completely. ${ofServer(entry) ? 'Open it again from the SFTP tab.' : 'Run portty open again.'}`} />
   } else if (entry.state === 'receiving') {
     content = <Receiving entry={entry} />
   } else if (url && blob) {

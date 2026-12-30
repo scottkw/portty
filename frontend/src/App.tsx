@@ -103,7 +103,7 @@ import { LIGHT_PALETTE, DARK_PALETTE } from './lib/terminalPalettes'
 import { DEFAULT_TERMINAL_FONT_SIZE, terminalFontFamily, type TerminalFont } from './lib/terminalFont'
 import { measureInitialGrid } from './lib/initialGrid'
 import { dropPeerSnapshot, peerSnapshotHost } from './lib/peerSnapshots'
-import { PreviewStore } from './lib/previewStore'
+import { ofServer, PreviewStore } from './lib/previewStore'
 import { PREVIEW_MIMES, type PreviewEvent } from './lib/previewAssembler'
 import { PreviewPanel } from './components/PreviewPanel'
 
@@ -121,8 +121,8 @@ function insertPreviewTab(prev: Tab[], tab: Tab): Tab[] {
   return at === -1 ? [...prev, tab] : [...prev.slice(0, at + 1), tab, ...prev.slice(at + 1)]
 }
 
-/** An SFTP tab isn't a session: when the daemon's sessions are read anew it stays, and stays in front. */
-const isSFTP = (t: Tab) => t.type === 'sftp'
+/** An SFTP tab isn't a session, and neither is a preview from one: when the daemon's sessions are read anew they stay, and stay in front. */
+const isSFTP = (t: Tab) => t.type === 'sftp' || ofServer(t)
 
 /** What p says, or otherwise when it fails or takes longer than ms: a lost answer holds no dialog up. */
 const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
@@ -795,7 +795,8 @@ function App(): React.ReactElement {
   closeTabRef.current = closeTab
 
   // Phase 11: a session view's preview events. A new preview opens its tab beside the session's tab.
-  const handlePreview = useCallback((ownerTabId: string, ev: PreviewEvent) => {
+  // from: the tab the user opened it in, when that isn't its owner.
+  const handlePreview = useCallback((ownerTabId: string, ev: PreviewEvent, from = ownerTabId) => {
     const r = previewStore.handle(ownerTabId, ev)
     if (!r || ev.type !== 'start') return
     // A refresh keeps its tab (insertPreviewTab skips an id already open).
@@ -810,7 +811,7 @@ function App(): React.ReactElement {
     // while it shows this session's tab or one of its previews. Everything else is a background tab.
     const cur = activeIdRef.current
     const curOwner = tabsRef.current.find((t) => t.id === cur)?.ownerTabId
-    if (ev.focus && cur !== null && (cur === ownerTabId || curOwner === ownerTabId)) {
+    if (ev.focus && cur !== null && (cur === from || curOwner === from)) {
       setActiveId(r.tabId)
       setFocusPreview(r.tabId)
     }
@@ -834,10 +835,14 @@ function App(): React.ReactElement {
     const text = atob(r.data)
     const bytes = new Uint8Array(text.length)
     for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
-    handlePreview(ownerTabId, { type: 'start', id, name: r.name, kind, mime, size: bytes.length, key: r.key, focus: activeIdRef.current === ownerTabId })
-    handlePreview(ownerTabId, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
+    // The file can have a preview already, from another tab of the same server too, and under a link's name.
+    const old = previewStore.getSnapshot().find((e) => ofServer(e) && e.key === r.key)
+    const owner = old?.ownerTabId ?? ownerTabId
+    handlePreview(owner, { type: 'start', id, name: r.name, kind, mime, size: bytes.length, key: r.key, focus: activeIdRef.current === ownerTabId }, ownerTabId)
+    handlePreview(owner, { type: 'complete', id, blob: new Blob([bytes], { type: mime }) })
+    if (old) setTabs((prev) => prev.map((t) => (t.id === old.tabId ? { ...t, name: r.name, previewKind: kind } : t)))
     return null
-  }, [handlePreview])
+  }, [handlePreview, previewStore])
 
   useEffect(() => { previewStore.setActive(activeId) }, [previewStore, activeId])
   useEffect(() => { if (activeId !== null) lastActiveRef.current[activeId] = ++activeSeqRef.current }, [activeId])
@@ -1554,8 +1559,8 @@ function App(): React.ReactElement {
         if (removed.length > 0) {
           setFontSizes((prev) => { const n = { ...prev }; removed.forEach((t) => { delete n[t.id] }); return n })
         }
-        // The restored tabs hold no preview tab, so release every preview's blob and URL (11-REVIEW WR-04).
-        previewStore.closeAll()
+        // The restored tabs hold no terminal's preview, so release those blobs and URLs (11-REVIEW WR-04).
+        previewStore.closeAll((e) => !ofServer(e))
         setTabs((prev) => [...restoredTabs, ...prev.filter(isSFTP)])
         setActiveId((cur) => (tabsRef.current.some((t) => t.id === cur && isSFTP(t)) ? cur : restoredTabs[0].id))
       }

@@ -1,15 +1,24 @@
 // Portty 31 (FILE-01, FILE-07): a file on the server opens in a preview tab, in the real App.
 //
-// The App mounts with the Wails bridge faked (appHarness); TerminalPanel is a stub.
+// The App mounts with the Wails bridge faked (appHarness); TerminalPanel is a stub that keeps its onPreview.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import React, { act } from 'react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import { mountApp, unmountApp, flush, wailsEvents } from './appHarness'
+import type { PreviewEvent } from '../../lib/previewAssembler'
 import { parseMarkdown } from '../../lib/markdown'
 import type { SavedConnection, SFTPFolder, SFTPItem, SFTPOpened, SFTPState } from '../../wailsjs/go/main/App'
 
-vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => React.createElement('textarea', { className: 'xterm-helper-textarea' }) }))
+const terminals = vi.hoisted(() => new Map<string, (e: unknown) => void>())
+vi.mock('../TerminalPanel', () => ({
+  TerminalPanel: (p: { sessionId: string; onPreview: (e: unknown) => void }) => {
+    terminals.set(p.sessionId, p.onPreview)
+    return React.createElement('textarea', { className: 'xterm-helper-textarea' })
+  },
+}))
 vi.mock('../WebShareSessionView', () => ({ WebShareSessionView: () => null }))
 
 const blobs: Blob[] = []
@@ -22,6 +31,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountApp()
   vi.unstubAllGlobals()
+  terminals.clear()
   window.history.pushState({}, '', '/')
 })
 
@@ -47,7 +57,7 @@ const up = { tab: 'sftp-1', link: 'up', error: '', said: '', reason: '', server:
   transfers: { rows: 0, done: 0, failed: 0, retry: 0, stopped: 0, unfinished: 0, bytes: 0, size: 0, speed: 0 }, conflict: null, count: null, opening: null, macGot: 0, serverGot: 0 } as unknown as SFTPState
 
 /** An App with one SFTP tab in front, connected. open is what OpenSFTPFile answers. */
-async function connected(open: (...args: unknown[]) => unknown = () => opened()) {
+async function connected(open: (...args: unknown[]) => unknown = () => opened(), more: Parameters<typeof mountApp>[0] = {}) {
   let last = 0
   const asked: unknown[][] = []
   const folders: unknown[][] = []
@@ -64,16 +74,17 @@ async function connected(open: (...args: unknown[]) => unknown = () => opened())
       return { folder: args[1] === 'mac' ? folder(1) : folder(2, { select: to.item === LINK.id ? LINK.id : 0 }), problem: OK }
     },
     OpenSFTPFile: (...args: unknown[]) => { asked.push(args); return open(...args) },
+    ...more,
   })
   await openTab('sftp-1')
   return { asked, folders }
 }
 
 /** Opens an SFTP tab from the connection's row; it gets this ID. */
-async function openTab(tab: string) {
+async function openTab(tab: string, fresh = false) {
   const row = document.querySelector<HTMLElement>('button[data-row-key]')!
   await act(async () => { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
-  await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === 'Open SFTP')!)
+  await click(Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((i) => i.textContent === (fresh ? 'Open SFTP in New Tab' : 'Open SFTP'))!)
   await tell({ tab })
 }
 async function tell(state: Partial<SFTPState>) {
@@ -96,6 +107,7 @@ async function open(name: string, side: 'mac' | 'server' = 'server') {
 const tabs = () => Array.from(document.querySelectorAll<HTMLElement>('[role="tab"]'))
 const front = () => tabs().find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
 const picture = () => document.querySelector<HTMLImageElement>('.preview-panel img')
+const close = (name: string) => click(document.querySelector<HTMLElement>(`[aria-label="Close ${name}"]`)!)
 const tab = (name: string) => tabs().find((t) => t.textContent === name)!
 const message = () => pane('server').querySelector('.banner__message')?.textContent ?? null
 
@@ -244,8 +256,164 @@ describe('App: the other files of a server', () => {
   })
 })
 
+describe('App: a preview of a server’s file', () => {
+  it('shows the new content when the file is opened again, in the same tab, and keeps the old when that fails', async () => {
+    let answer = opened()
+    const { asked } = await connected(() => answer)
+    await open('cat.png')
+    await click(tab('shop'))
+    answer = refused('failed', { problem: { code: 'failed', reason: "it's no longer there", name: 'cat.png' } })
+    await open('cat.png')
+    expect(front()).toBe('shop')
+    expect(message()).toBe("Couldn't open “cat.png”: it's no longer there.")
+    await click(tab('cat.png'))
+    expect(picture()!.getAttribute('src')).toBe('blob:test/1')
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+
+    await click(tab('shop'))
+    answer = opened({ name: 'latest.png', mime: 'image/gif', data: btoa('GIF89a') }) // the same file by its link
+    await open('latest.png')
+    expect(asked).toHaveLength(3)
+    expect(tabs().map((t) => t.textContent)).toEqual(['shop', 'latest.png'])
+    expect(front()).toBe('latest.png')
+    expect(picture()!.getAttribute('src')).toBe('blob:test/2')
+    expect(picture()!.getAttribute('alt')).toBe('latest.png')
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test/1')
+  })
+
+  it('has one tab for all SFTP tabs of the server', async () => {
+    await connected()
+    await open('cat.png')
+    await openTab('sftp-2', true)
+    expect(tabs()).toHaveLength(3)
+    const second = front()!
+    await open('cat.png')
+    expect(tabs()).toHaveLength(3)
+    expect(front()).toBe('cat.png')
+    expect(picture()!.getAttribute('src')).toBe('blob:test/2')
+
+    // The second tab still finds it when the first one, which it belongs to, is closed.
+    await close('shop, SFTP')
+    await click(tab(second))
+    await open('cat.png')
+    expect(tabs().map((t) => t.textContent)).toEqual(['cat.png', second])
+    expect(front()).toBe('cat.png')
+    expect(picture()!.getAttribute('src')).toBe('blob:test/3')
+  })
+
+  it('never takes a terminal’s preview for its own, whatever key that one has', async () => {
+    await connected(() => opened(), { ListSessions: () => [session] })
+    await play(terminals.get('s1')!, KEY)
+    await open('cat.png')
+    expect(tabs().map((t) => t.textContent)).toEqual(['shell', 'local.png', 'shop', 'cat.png'])
+  })
+
+  it('outlives the link and its SFTP tab; closing it then goes to its neighbour', async () => {
+    await connected()
+    await open('cat.png')
+    await tell({ link: 'lost' })
+    expect(picture()).not.toBeNull()
+    await close('shop, SFTP')
+    expect(tabs().map((t) => t.textContent)).toEqual(['cat.png'])
+    expect(tabs()[0].getAttribute('aria-label')).toBe('cat.png, preview from shop')
+    expect(front()).toBe('cat.png')
+    expect(picture()!.getAttribute('src')).toBe('blob:test/1')
+
+    await openTab('sftp-2')
+    const other = front()
+    await click(tab('cat.png'))
+    await close('cat.png')
+    expect(front()).toBe(other)
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test/1')
+  })
+
+  it('outlives a restart of the background service, in front; a terminal’s preview goes', async () => {
+    const retries: ((v: unknown) => void)[] = []
+    let sessions: unknown[] = []
+    await connected(() => opened(), { ListSessions: () => sessions, RetryDaemon: () => new Promise((r) => { retries.push(r) }) })
+    await open('cat.png')
+    const recovered = () => act(async () => { wailsEvents.get('daemon:recovered')!() })
+    await recovered()
+    await recovered() // only one of them finds the terminal's preview
+    expect(retries).toHaveLength(2) // a preview of a server needs the service as little as its SFTP tab
+    sessions = [session]
+    await act(async () => { retries[0](null) })
+    await flush()
+    expect(tabs().map((t) => t.textContent)).toEqual(['shell', 'shop', 'cat.png'])
+    await play(terminals.get('s1')!, 'c'.repeat(32))
+    expect(tabs().map((t) => t.textContent)).toEqual(['shell', 'local.png', 'shop', 'cat.png'])
+
+    await act(async () => { retries[1](null) })
+    await flush()
+    expect(tabs().map((t) => t.textContent)).toEqual(['shell', 'shop', 'cat.png'])
+    expect(front()).toBe('cat.png')
+    expect(picture()!.getAttribute('src')).toBe('blob:test/1')
+    expect(URL.revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test/2')
+  })
+})
+
+describe('App: hostile files of a server', () => {
+  const fixture = (name: string) => readFileSync(resolve(process.cwd(), 'src/lib/__tests__/fixtures/preview', name), 'utf8')
+  const NESTED = `<svg xmlns="http://www.w3.org/2000/svg"><g id="a"><rect width="9" height="9"/></g>${[...'bcdefg'].map((id, i) => `<g id="${id}">${`<use href="#${'abcdef'[i]}"/>`.repeat(10)}</g>`).join('')}</svg>`
+
+  it.each([['script', fixture('hostile-script.svg')], ['external', fixture('hostile-external.svg')], ['nested', NESTED]])('an SVG (%s) is never drawn', async (_what, svg) => {
+    const answers = [
+      opened({ kind: 'text', name: 'drawing.svg', mime: 'text/plain', data: null }),
+      opened({ name: 'drawing.svg', mime: 'image/svg+xml', data: base64(svg) }), // Go never sends this, and the page doesn't take it
+      opened({ name: 'drawing.svg', data: base64(svg) }), // taken for a picture of another kind
+    ]
+    await connected(() => answers.shift())
+    await open('drawing.svg')
+    await open('drawing.svg')
+    expect(tabs()).toHaveLength(1)
+    expect(blobs).toHaveLength(0)
+
+    await open('drawing.svg')
+    const panel = document.querySelector('.preview-panel')!
+    expect(panel.querySelectorAll('img')).toHaveLength(1)
+    expect(picture()!.getAttribute('src')).toBe('blob:test/1')
+    expect(blobs[0].type).toBe('image/png') // so WebKit reads no SVG in it
+    expect(panel.querySelector('svg, script, iframe, form, object')).toBeNull()
+  })
+
+  it('Markdown gets no picture, script, frame, form or handler into the page, and no address but links', async () => {
+    stubWorker()
+    const fetched = vi.fn()
+    vi.stubGlobal('fetch', fetched)
+    const more = '\n\n![inside](data:image/svg+xml;base64,PHN2Zy8+) ![png](data:image/png;base64,iVBORw0KGgo=) ![beside](drawing.svg) ![own](blob:test/1)\n\nthe end\n'
+    await connected(() => opened({ kind: 'markdown', name: 'README.md', mime: 'text/markdown', data: base64(fixture('hostile.md') + more) }))
+    await open('README.md')
+    await shown('the end')
+    const panel = document.querySelector('.preview-panel')!
+    expect(panel.querySelector('img, picture, image, use, video, audio, script, style, link, iframe, object, embed, form, input, button, meta, base')).toBeNull()
+    for (const svg of panel.querySelectorAll('svg')) expect(svg.getAttribute('class')).toBe('md-image__icon') // Portty's own, for a picture that isn't shown
+    const outside: string[] = []
+    for (const el of panel.querySelectorAll('*')) {
+      for (const { name, value } of el.attributes) {
+        expect(name).not.toMatch(/^on|^style$|^src/)
+        if (/[a-z]+:\/?\/?|BEACON/i.test(value) && !(el.tagName === 'A' && (name === 'href' || name === 'title'))) outside.push(`${el.tagName} ${name}=${value}`)
+      }
+    }
+    expect(outside.filter((o) => !/aria-label=Image:/.test(o))).toEqual([])
+    for (const a of panel.querySelectorAll('a[href]')) expect(a.getAttribute('href')).toMatch(/^(https?:|mailto:|#)/)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+})
+
+const session = { id: 's1', name: 'shell', state: 'running', status: 'idle', createdAt: '', hostname: '', webEnabled: false, viewerCount: 0, workDir: '/' }
+
 /** Text as Go sends its bytes. */
 function base64(text: string) { return btoa(String.fromCharCode(...new TextEncoder().encode(text))) }
+
+/** A picture from `portty open` in a terminal. */
+async function play(onPreview: (e: unknown) => void, key: string) {
+  const events: PreviewEvent[] = [
+    { type: 'start', id: 1, name: 'local.png', kind: 'image', mime: 'image/png', size: 4, key, focus: false },
+    { type: 'complete', id: 1, blob: new Blob(['1234'], { type: 'image/png' }) },
+  ]
+  for (const e of events) await act(async () => { onPreview(e) })
+  await flush()
+}
 
 /** Waits until the Markdown preview has this text. */
 async function shown(text: string) {

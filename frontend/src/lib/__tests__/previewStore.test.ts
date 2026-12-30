@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { PreviewStore, PREVIEW_MAX_TABS, PREVIEW_MAX_RETAINED } from '../previewStore'
+import { ofServer, PreviewStore, PREVIEW_MAX_TABS, PREVIEW_MAX_RETAINED } from '../previewStore'
 import type { PreviewEvent } from '../previewAssembler'
 
 // jsdom has no URL.createObjectURL (RESEARCH Pitfall 10): the store takes injected URL functions.
@@ -145,6 +145,38 @@ describe('PreviewStore (PREV-01, T-11-17)', () => {
     store.closeAll()
     expect(store.getSnapshot()).toEqual([])
     expect(revokeURL.mock.calls.map((c) => c[0]).sort()).toEqual(['blob:test/1', 'blob:test/2', 'blob:test/3'])
+  })
+
+  it('closeAll with a choice keeps the others, and what is on its way to them', () => {
+    const file = open('sftp:sftp-1', hex(1))
+    open('s1', hex(2))
+    const { id } = start('sftp:sftp-2', hex(3))
+    store.closeAll((e) => !ofServer(e))
+    expect(store.getSnapshot().map((e) => e.key)).toEqual([hex(1), hex(3)])
+    expect(revokeURL.mock.calls).toEqual([['blob:test/2']])
+    expect(entry(file)?.url).toBe('blob:test/1')
+    expect(complete('sftp:sftp-2', id)).not.toBeNull()
+  })
+
+  it('tells a server\'s file by its owner, an SFTP tab', () => {
+    expect(['sftp:sftp-1', '4f2a9c', '__websession__sftp:x/1', 'desktop:sftp:1', undefined].map((ownerTabId) => ofServer({ ownerTabId }))).toEqual([true, false, false, false, false])
+  })
+
+  it('counts files of servers and of terminals together, and drops the oldest one not in front', () => {
+    const tabs = Array.from({ length: PREVIEW_MAX_TABS }, (_, i) => open(i % 2 ? 's1' : 'sftp:sftp-1', hex(i)))
+    store.setActive(tabs[0])
+    open('s1', hex(90))
+    open('sftp:sftp-1', hex(91))
+    const ids = () => store.getSnapshot().map((e) => e.tabId)
+    expect(ids()).toHaveLength(PREVIEW_MAX_TABS)
+    expect(ids().slice(0, 2)).toEqual([tabs[0], tabs[3]])
+
+    for (let i = 0; i < 3; i++) open('sftp:sftp-1', hex(100 + i), 20_000_000)
+    for (let i = 0; i < 3; i++) open('s1', hex(200 + i), 20_000_000) // 120 MB
+    expect(store.getSnapshot().reduce((n, e) => n + (e.blob?.size ?? 0), 0)).toBeLessThanOrEqual(PREVIEW_MAX_RETAINED)
+    expect(ids()).toContain(tabs[0])
+    expect(store.getSnapshot().map((e) => e.key)).not.toContain(hex(100))
+    expect(store.getSnapshot().map((e) => e.key)).toContain(hex(202))
   })
 
   it('getSnapshot returns the same array when nothing changed and notifies subscribers on change', () => {

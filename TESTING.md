@@ -1505,6 +1505,10 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | FILE-01 | app_sftp_test.go | Go | Portty 31-02: `TestSFTP_OpenFile` (stopping an opening, and its progress in the tab's state) |
 | FILE-01 | frontend/src/components/__tests__/FilePane.open.test.tsx | vitest | Portty 31-02: double-click, menu, ⌘O, ⌘↓ and Space, every message word for word, the progress after 300 ms and Cancel Opening; the look is M-278 |
 | FILE-01 | frontend/src/components/__tests__/App.sftpFiles.test.tsx | vitest | Portty 31-02: PDF and Markdown open as their tab, text opens nothing yet |
+| FILE-01 | frontend/src/components/__tests__/App.sftpFiles.test.tsx | vitest | Portty 31-02: opening again refreshes the one tab, also from a second SFTP tab; a preview outlives the link, its SFTP tab and a restart of the service |
+| FILE-01 | frontend/src/lib/__tests__/previewStore.test.ts | vitest | Portty 31-02: one limit of tabs and bytes for files of servers and of terminals; a restart drops a terminal's previews alone |
+| FILE-01 | frontend/src/components/__tests__/PreviewPanel.test.tsx | vitest | Portty 31-02: what a preview of a server's file says instead of `portty open` |
+| FILE-07 | frontend/src/components/__tests__/App.sftpFiles.test.tsx | vitest | Portty 31-02: hostile SVGs are never drawn as SVG, hostile Markdown brings no picture, script, frame, form or handler into the page; in the real web view M-279 |
 BUG-07 (#127, Phase 176-03): no traceability row added — the live dev-browser repro returned a DOES-NOT-REPRODUCE verdict (BRANCH B), so no code or test changed. Closure evidence lives in `176-03-SUMMARY.md` (screenshot + computed-style/geometry readout of `.hub-card__preview-line` and its child spans) rather than a new/updated test file.
 
 ---

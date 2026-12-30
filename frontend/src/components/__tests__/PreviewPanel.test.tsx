@@ -115,6 +115,14 @@ describe('PreviewPanel: message panes (UI-SPEC "States")', () => {
     expect(status()).toEqual({ heading: "Couldn't Receive File", body: "diagram.png didn't arrive completely. Run portty open again." })
   })
 
+  it("for a server's file, says what to do in its SFTP tab instead", () => {
+    const file = { ownerTabId: 'sftp:sftp-1', blob: undefined, url: undefined }
+    render(entry({ ...file, state: 'tooLarge' }))
+    expect(status()).toEqual({ heading: 'Too Large to Preview', body: 'diagram.png is larger than 20 MB. Download it instead.' })
+    render(entry({ ...file, state: 'failed' }))
+    expect(status()).toEqual({ heading: "Couldn't Receive File", body: "diagram.png didn't arrive completely. Open it again from the SFTP tab." })
+  })
+
   it("a renderer's onFail shows Couldn't Show File", () => {
     render(entry())
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="image-fail"]')!.click() })
