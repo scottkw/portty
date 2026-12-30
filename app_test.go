@@ -14,11 +14,14 @@ import (
 	goruntime "runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/scottkw/portty/internal/daemon"
+	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/tailnet"
+	"github.com/scottkw/portty/internal/testutil"
 	"github.com/scottkw/portty/internal/webserver"
 )
 
@@ -980,6 +983,38 @@ func TestDomReady_WaitsForStartupDone(t *testing.T) {
 	case <-returned:
 	case <-time.After(2 * time.Second):
 		t.Fatal("domReady did not return after startupDone closed")
+	}
+}
+
+// Wails sends DomReady for each finished load, Reload on the error screen too.
+// The new page knows none of the old one's SFTP tabs, so they end, without
+// holding the message loop that domReady runs on.
+func TestDomReady_ReloadEndsSFTPTabs(t *testing.T) {
+	app, home := sftpApp(t)
+	shown := 0
+	app.showWindowFunc = func() { shown++ }
+	app.domReady(context.Background()) // the first load, with nothing open
+	tab, _ := downloads(t, app, home, 2)
+	children := sshChildren(t)
+	if len(children) != 1 {
+		t.Fatalf("ssh runs as %v", children)
+	}
+	if err := syscall.Kill(children[0], syscall.SIGSTOP); err != nil { // it takes its time to end
+		t.Fatal(err)
+	}
+	began := time.Now()
+	app.domReady(context.Background())
+	if took := time.Since(began); took > time.Second || shown != 2 {
+		t.Errorf("took %v, window shown %d times", took, shown)
+	}
+	testutil.WaitFor(t, sftptab.EndWithin+time.Second, func() bool {
+		return len(sshChildren(t)) == 0 && len(unfinishedCopies(t, home)) == 0 && app.UnfinishedSFTPTransfers("") == 0
+	}, "the old page's tab goes on")
+	if got := app.SFTPState(tab); got.Link != "" {
+		t.Errorf("the tab is still there: %+v", got)
+	}
+	if next := app.OpenSFTPTab("", "box"); next.ID == "" || next.ID == tab {
+		t.Errorf("the new page's tab: %+v, the old one was %s", next, tab)
 	}
 }
 

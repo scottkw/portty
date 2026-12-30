@@ -294,13 +294,17 @@ func (a *App) awaitStartup() bool {
 	}
 }
 
-// domReady is called by Wails after the WebView DOM is ready.
+// domReady is called by Wails for each finished load of the page (WebKit's
+// didFinishNavigation): at launch, and after a reload.
 // Shows the window unless the persisted start-minimized preference is set.
 // Falls back to showing the window when the daemon is unreachable (safe default).
 func (a *App) domReady(ctx context.Context) {
 	if a.moverMode.Load() { // mover mode never shows the window
 		return
 	}
+	// A new page knows none of the old one's SFTP tabs. Not awaited: they can take
+	// seconds to end, and this is the message loop.
+	go a.closeSFTP()
 	startMinimized := false
 	ready := true
 	if a.startupDone != nil {
