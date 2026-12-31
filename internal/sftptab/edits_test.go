@@ -1119,8 +1119,8 @@ func TestEdits_Install(t *testing.T) {
 		if p := tabs.SaveEdit(s[0], s[1]); p.Code != "" {
 			t.Fatalf("%+v", p)
 		}
+		srv.waiting(t, 1) // the first text is on its way, else the upload would begin with the second
 	}
-	srv.waiting(t, 1)
 	if n, edits, begun := tabs.BeginInstall(false); n != 0 || edits.Unsent != 1 || begun {
 		t.Fatalf("%d, %+v, %v", n, edits, begun)
 	}
