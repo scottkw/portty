@@ -499,7 +499,8 @@ func TestOpen_Stop(t *testing.T) {
 			if o := tab.State().Opening; o == nil || o.Name != "cat.png" {
 				t.Errorf("before: %+v", o)
 			}
-			go c.stop(tab, srv, f)
+			stopped := make(chan struct{})
+			go func() { c.stop(tab, srv, f); close(stopped) }()
 			select {
 			case o := <-got:
 				if o.Problem != c.want || o.Data != nil || o.Kind != "" {
@@ -511,6 +512,7 @@ func TestOpen_Stop(t *testing.T) {
 			if how != "StopOpening" && how != "another opening" {
 				return
 			}
+			<-stopped // else the opening below ends the other one
 			testutil.WaitFor(t, 10*time.Second, func() bool { return tab.State().Opening == nil }, "still opening")
 			tab.openings()
 			srv.hold(0xFF, "")
