@@ -92,6 +92,22 @@ describe('ConnectionSheet: a password in iCloud Keychain', () => {
     expect(switches()).toHaveLength(0)
   })
 
+  it('offers nothing to turn on for a connection that another Mac deleted: that Mac takes the item away', async () => {
+    for (const state of ['own', 'replaced', 'gone', 'off']) {
+      has(kind(state))
+      await render({ shared: false, apart: true })
+      expect(switches()).toHaveLength(0)
+    }
+    has(kind('on'))
+    await render({ shared: false, apart: true })
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'ok' })
+    has(kind('own'))
+    await click(switches()[0])
+    await click(Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Turn Off Here')!)
+    expect(vi.mocked(SyncSignIn).mock.calls).toEqual([['c1', 'password', 'off-here', 'W1']])
+    expect([switches().length, document.activeElement?.textContent]).toEqual([0, 'Remove…'])
+  })
+
   it('keeps the switch of what is in iCloud Keychain also without sync, for a kept connection and for other details', async () => {
     has(kind('received'))
     for (const props of [{ shared: false }, { shared: false, apart: true }]) {

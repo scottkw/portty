@@ -1,8 +1,9 @@
 package daemon
 
 // The switches of the saved sign-ins (SYNC-03). A secret is moved between this Mac's Keychain and iCloud
-// Keychain here, in the background service, and the page gets a code. An ordinary write for a handoff:
-// it is over before one goes on (freezeGate).
+// Keychain here, in the background service, and the page gets a code. For a handoff it is a write like
+// others (freezeGate), but a slow Keychain can take longer than the handoff waits for it. The handoff then
+// rolls back and this service goes on. Outside the gate the service could end in the middle of a change.
 
 import (
 	"encoding/json"
@@ -26,6 +27,11 @@ func (a *API) handleSyncSignIn(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if req.Action == sshconn.SyncOffHere || req.Action == sshconn.SyncOffForAll {
 		outcome, err = sshconn.TurnSyncOff(req.ConnectionID, req.Kind, req.Action, req.Write)
+	} else if entries, _ := sshconn.OpenCatalog(daemonConfigDir()).List(); !slices.ContainsFunc(entries, func(e sshconn.Entry) bool {
+		return e.ID == req.ConnectionID && e.State == ""
+	}) {
+		// Deleted, here or on another Mac: that Mac goes on taking its items away (cloudsync's Later).
+		outcome = sshconn.SyncChanged
 	} else {
 		outcome, write, err = sshconn.TurnSyncOn(req.ConnectionID, req.Kind, req.Action, req.Write)
 	}

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"unicode/utf8"
@@ -35,7 +36,10 @@ type iCloudStore struct{}
 
 var errNoICloud = errors.New("iCloud isn't available")
 
-var iCloudNotice atomic.Pointer[func(reason int)]
+var (
+	iCloudNotice atomic.Pointer[func(reason int)]
+	iCloudEarly  earlyNotice
+)
 
 // porttyICloudChanged is called on the main thread.
 //
@@ -43,7 +47,36 @@ var iCloudNotice atomic.Pointer[func(reason int)]
 func porttyICloudChanged(reason C.int) {
 	if f := iCloudNotice.Load(); f != nil {
 		(*f)(int(reason))
+		return
 	}
+	iCloudEarly.said(int(reason), iCloudStore{}.Account())
+}
+
+// earlyNotice is what came before Start. The first question about a copy, at launch and with sync off,
+// already lets macOS download, and the storage's first word is then not said again after a turn-on.
+type earlyNotice struct {
+	mu      sync.Mutex
+	account []byte // the Apple Account at the storage's first word
+	changed bool   // the identity changed, so nobody knows whose records the storage holds now
+}
+
+func (e *earlyNotice) said(reason int, account []byte) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if reason == cloudsync.NoticeIdentity {
+		e.changed = true
+	} else if len(e.account) == 0 {
+		e.account = account
+	}
+}
+
+// counts reports whether the storage has said its first word for the present account. same isn't called with the
+// lock held: it waits for the main thread, which may be in said.
+func (e *earlyNotice) counts(same func(account []byte) bool) bool {
+	e.mu.Lock()
+	account, changed := e.account, e.changed
+	e.mu.Unlock()
+	return !changed && same(account)
 }
 
 func (iCloudStore) Start(notice func(reason int)) {
@@ -52,6 +85,9 @@ func (iCloudStore) Start(notice func(reason int)) {
 	}
 	iCloudNotice.Store(&notice)
 	C.porttyICloudStart()
+	if iCloudEarly.counts(iCloudStore{}.SameAccount) {
+		notice(0)
+	}
 }
 
 // taken copies a buffer of icloud_darwin.m and frees it.
@@ -80,16 +116,16 @@ func (iCloudStore) SameAccount(saved []byte) bool {
 }
 
 func (iCloudStore) HasCopy() bool {
-	_, names := readICloud(1)
+	_, names, _ := readICloud(1) // unread, no copy is seen
 	return slices.ContainsFunc(names, cloudsync.ConnectionKey)
 }
 
-func (iCloudStore) Read() (values map[string]string, odd []string) { return readICloud(0) }
+func (iCloudStore) Read() (values map[string]string, odd []string, err error) { return readICloud(0) }
 
 // readICloud returns the texts, and the keys of everything else; with namesOnly every key is one.
-func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
+func readICloud(namesOnly C.int) (values map[string]string, odd []string, err error) {
 	if testing.Testing() {
-		return nil, nil
+		return nil, nil, errNoICloud
 	}
 	var n C.size_t
 	p := C.porttyICloudRead(namesOnly, &n)
@@ -97,7 +133,7 @@ func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
 	var all map[string]*[]byte
 	if err := json.Unmarshal(taken(p, n), &all); err != nil {
 		log.Printf("icloud sync: reading: %v", err)
-		return nil, nil
+		return nil, nil, errNoICloud
 	}
 	values = map[string]string{}
 	for key, value := range all {
@@ -107,7 +143,7 @@ func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
 			values[key] = string(*value)
 		}
 	}
-	return values, odd
+	return values, odd, nil
 }
 
 func (iCloudStore) Write(set map[string]string, remove []string) error {

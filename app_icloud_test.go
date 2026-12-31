@@ -49,7 +49,7 @@ func startSyncApp(t *testing.T, mac *testutil.CloudMac) (*App, *atomic.Int32) {
 }
 
 // runSync does what startup does for the sync, with the iCloud of mac.
-func runSync(t *testing.T, app *App, mac *testutil.CloudMac) {
+func runSync(t *testing.T, app *App, mac appStore) {
 	t.Helper()
 	app.cloud.store = mac
 	if app.cloud.firstWait == 0 {
@@ -207,6 +207,18 @@ func TestSetICloudSync(t *testing.T) {
 	}
 }
 
+// Opening, and the rename at the end of a save: neither error may show the user's folder.
+func TestWithoutPath(t *testing.T) {
+	home := t.TempDir()
+	_, opening := os.Open(filepath.Join(home, "a"))
+	renaming := os.Rename(filepath.Join(home, "a"), filepath.Join(home, "b"))
+	for _, err := range []error{opening, renaming, fmt.Errorf("save: %w", renaming)} {
+		if got := withoutPath(err).Error(); got != "no such file or directory" {
+			t.Errorf("%T gives %q", err, got)
+		}
+	}
+}
+
 // idle waits until no pass is wanted and none runs, but for one that is just about to begin.
 func idle(t *testing.T, app *App) {
 	t.Helper()
@@ -343,6 +355,94 @@ func TestAccount_FirstWaits(t *testing.T) {
 	mac.Notify(cloudsync.NoticeAccount)
 	testutil.WaitFor(t, 5*time.Second, func() bool { _, _, writes := mac.Calls(); return writes == 1 }, "the list never went there")
 	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "on" }, "the status never changed")
+}
+
+// Another account while Portty runs, and the user turns sync on for it: nothing is read before the storage has
+// said something since, because it may still hold the records of the account before.
+func TestAccount_AnotherWaits(t *testing.T) {
+	mac := testutil.NewCloud().Mac()
+	var mayRead atomic.Bool
+	mac.OnRead = func() {
+		if !mayRead.Load() {
+			t.Error("it read before the storage said anything")
+		}
+	}
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	app.cloud.firstWait = time.Hour
+	runSync(t, app, mac)
+	waits := func() {
+		t.Helper()
+		testutil.WaitFor(t, 5*time.Second, func() bool { return !app.cloud.first.Load() }, "no pass was asked for")
+		_, before, _ := mac.Calls()
+		mayRead.Store(true)
+		mac.Notify(cloudsync.NoticeAccount)
+		testutil.WaitFor(t, 5*time.Second, func() bool { _, now, _ := mac.Calls(); return now > before }, "it never read")
+		mac.Notify(0) // one more, which nobody waits for
+		testutil.WaitFor(t, 5*time.Second, func() bool { return len(app.cloud.asked)+len(app.cloud.noticed) == 0 }, "nobody took the notice")
+	}
+	turnOn := func() {
+		t.Helper()
+		mayRead.Store(false)
+		if got := app.SetICloudSync(true); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turnOff := func() {
+		t.Helper()
+		if got := app.SetICloudSync(false); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turnOn()
+	waits()
+
+	mac.SignIn([]byte("two"), cloudsync.NoticeIdentity)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "account" }, "sync never went off")
+	turnOn()
+	waits()
+	for range 20 { // a pass that is just about to run hasn't waited, so it mustn't
+		turnOff()
+		app.askSync()
+		turnOn()
+		waits()
+	}
+}
+
+// earlyMac is a storage that spoke before it was started, as the bridge passes that on.
+type earlyMac struct{ *testutil.CloudMac }
+
+func (m earlyMac) Start(notice func(int)) {
+	m.CloudMac.Start(notice)
+	notice(0)
+}
+
+// The first turn-on of a launch doesn't wait for a word that the storage has already said. A later one does.
+func TestAccount_SpokeBefore(t *testing.T) {
+	mac := testutil.NewCloud().Mac()
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	app.cloud.firstWait = time.Hour
+	runSync(t, app, earlyMac{mac})
+	reads := func() int { _, n, _ := mac.Calls(); return n }
+	turn := func(on bool) {
+		t.Helper()
+		if got := app.SetICloudSync(on); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turn(true)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return reads() > 0 }, "it waited for a second word")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(app.cloud.asked)+len(app.cloud.noticed) == 0 }, "nobody took the notice")
+	turn(false)
+	before := reads()
+	turn(true)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return !app.cloud.first.Load() }, "no pass was asked for")
+	if n := reads(); n != before {
+		t.Errorf("the second time it read %d times at once", n-before)
+	}
+	mac.Notify(0)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return reads() > before }, "it never read")
 }
 
 // Another account while Portty runs: off, the page is told, and the banner stays until it is seen.
@@ -810,6 +910,41 @@ func TestDeleteConnection_SyncedSignIns(t *testing.T) {
 	}
 }
 
+// Another Mac turned a switch on, and its item reaches this Mac after the connection was deleted here: it goes too,
+// one kind after another, and nothing but the notes is asked for.
+func TestDeleteConnection_ItemsArriveLater(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	app, _ := syncApp(t, mac)
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	stays := saveOK(t, app, sshconn.Connection{Host: "s", Auth: sshconn.AuthAuto})
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	idle(t, app)
+	if got := app.DeleteConnection(id, nil); got != "" { // its question knew of none
+		t.Fatal(got)
+	}
+	idle(t, app)
+	for _, kind := range []string{"password", "key"} {
+		for _, id := range []string{id, stays} {
+			if err := keychain.WriteSynced(id+":"+kind, "u@h\n\nW1", []byte("late")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		again, _ := startSyncApp(t, mac)
+		idle(t, again)
+		if n := syncedOf(t, id); n != 0 {
+			t.Errorf("%d items stay in iCloud Keychain after a late %s", n, kind)
+		}
+	}
+	if n := syncedOf(t, stays); n != 2 {
+		t.Errorf("the other connection has %d, want 2", n)
+	}
+}
+
 // Deleted while sync was off: iCloud's stay for the other Macs until this one sends the deletion.
 func TestDeleteConnection_SyncOffThenOn(t *testing.T) {
 	for _, account := range []string{"account", "another"} { // the first is the one from before
@@ -905,7 +1040,7 @@ func TestArriving_LeavesICloudAlone(t *testing.T) {
 			}
 			if x.removed {
 				var on string
-				values, _ := app.cloud.store.Read()
+				values, _, _ := app.cloud.store.Read()
 				for key := range values {
 					if strings.HasPrefix(key, "on.") {
 						on += `"` + strings.TrimPrefix(key, "on.") + `",`

@@ -21,6 +21,7 @@ let container: HTMLDivElement | undefined
 const defaults: Impl = {
   GetDaemonError: () => '',
   GetTerminalFont: () => ({ family: '', size: 13 }),
+  ICloudStatus: () => ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '' }),
   ListConnections: () => ({ hosts: [], configStatus: 'none', saved: [], savedStatus: 'ok', savedPath: '' }),
 }
 

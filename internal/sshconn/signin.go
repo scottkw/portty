@@ -791,7 +791,7 @@ func (s *signIn) follow(kind string, accepted savedItem) {
 		return
 	}
 	defer clear(data)
-	r := &rewrite{}
+	r := &rewrite{noted: note} // the switch can still be turned off meanwhile, by the background service
 	if r.put(own, before, n.String(), data) != nil {
 		r.undo()
 	}

@@ -505,7 +505,7 @@ func TestSaveConnection(t *testing.T) {
 	saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
 	readOnly(t)
 	res = app.SaveConnection(sshconn.Connection{Host: "h2", Auth: sshconn.AuthAuto}, nil)
-	if res.ID != "" || res.Error == "" || strings.HasSuffix(res.Error, ".") || len(res.FieldErrors) != 0 {
+	if res.ID != "" || res.Error != "permission denied" || len(res.FieldErrors) != 0 {
 		t.Errorf("write error: %+v", res)
 	}
 }

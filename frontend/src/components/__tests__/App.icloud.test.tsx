@@ -253,7 +253,7 @@ describe('App: deleting with sync, here and elsewhere', () => {
     await flush()
   }
   const inDialog = (name: string) => Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent === name)
-  async function mount(sync: Partial<ICloudState>, first: SavedConnection[], sessions: unknown[] = []) {
+  async function mount(sync: Partial<ICloudState>, first: SavedConnection[], sessions: unknown[] = [], answer: Promise<unknown> = Promise.resolve()) {
     let list = first
     const deleted: unknown[] = []
     const told: unknown[] = []
@@ -263,7 +263,10 @@ describe('App: deleting with sync, here and elsewhere', () => {
       GetRelayPort: () => 4321,
       ListSessions: () => sessions,
       ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: list, savedStatus: 'ok', savedPath: '' }),
-      ICloudStatus: (): ICloudState => ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...sync }),
+      ICloudStatus: async (): Promise<ICloudState> => {
+        await answer
+        return { on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...sync }
+      },
       SavedSignIn: () => signIn,
       DeleteConnection: (id, kinds) => { told.push(kinds); if (reason) return reason; deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
     })
@@ -296,6 +299,29 @@ describe('App: deleting with sync, here and elsewhere', () => {
     await go.ask()
     if (typeof want === 'string') expect(body()).toBe(want)
     else expect(body()).toMatch(want)
+  })
+
+  it('waits for the first answer about the sync before it says anything or deletes', async () => {
+    let known!: (v: unknown) => void
+    const go = await mount({ on: true, ever: true, case: 'on' }, [saved('a', 'Alpha')], [], new Promise((r) => { known = r }))
+    go.has([], ['password'])
+    await go.ask()
+    expect([body(), (inDialog('Delete Connection') as HTMLButtonElement).disabled]).toEqual(['Checking…', true])
+    await press(inDialog('Delete Connection'))
+    expect(go.deleted).toEqual([])
+    await act(async () => known(null))
+    await flush()
+    expect(body()).toMatch(ON)
+    await press(inDialog('Delete Connection'))
+    expect([go.deleted, go.told]).toEqual([['a'], [['password']]])
+  })
+
+  it('needs no answer for a connection that is not synced any more', async () => {
+    const go = await mount({ on: true, ever: true, case: 'on' }, [{ ...saved('a', 'Alpha'), state: 'kept' }], [], new Promise(() => {}))
+    await go.ask()
+    expect(body()).toBe(TODAY)
+    await press(inDialog('Delete Connection'))
+    expect(go.deleted).toEqual(['a'])
   })
 
   const KEY_LAST = ' If a key file is gone, this may remove the last copy of the key.'

@@ -252,8 +252,8 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   const kinds = known?.kinds ?? []
   const syncedKinds = known?.syncedKinds ?? []
   // The other Macs have only a shared connection, so nothing is put into iCloud Keychain for another one. What is
-  // there already has its switch.
-  const switches = (known?.states ?? []).filter((s) => s.state && (s.synced || (shared && !s.differs)))
+  // there already has its switch. For one that another Mac deleted it can only be turned off: that Mac takes the item away.
+  const switches = (known?.states ?? []).filter((s) => s.state && (apart ? syncIsOn(s) : s.synced || (shared && !s.differs)))
   // A saved key stands in only for the file and details it was saved for.
   const savedKey = fields.keyFile === initial.keyFile &&
     (kinds.includes('key') ? !known!.differs : !!known?.states.some((s) => s.kind === 'key' && !s.differs))

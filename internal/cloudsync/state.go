@@ -35,11 +35,16 @@ type state struct {
 	Arrived time.Time `json:"arrived,omitzero"`
 	// Forget are the connections that other Macs deleted and whose sign-ins here still have to go.
 	Forget []string `json:"forget,omitempty"`
-	// Later are the connections deleted here while sync was off, each with the Apple Account of then. Their
-	// sign-ins in iCloud Keychain go once iCloud has the deletion.
-	Later map[string][]byte `json:"later,omitempty"`
+	// Later are the connections deleted here that other Macs may have. Their sign-ins in iCloud Keychain go
+	// once iCloud has the deletion, also those that come only then.
+	Later map[string]deletedHere `json:"later,omitempty"`
 	// Markers are those of the removals asked for here, by key, until sync is turned on again.
 	Markers map[string]string `json:"markers,omitempty"`
+}
+
+type deletedHere struct {
+	Account []byte    `json:"account,omitempty"` // the Apple Account of then
+	Sent    time.Time `json:"sent,omitzero"`     // since when iCloud has the deletion: the note stays for keepLater
 }
 
 // loadState reads the file. One that is missing, can't be read or comes from a newer Portty means

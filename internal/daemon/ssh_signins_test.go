@@ -357,6 +357,48 @@ func TestSyncSignIn_Refused(t *testing.T) {
 	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // and it does work
 }
 
+// The Mac that deleted a connection takes its items out of iCloud Keychain, also those that come later. So nothing
+// goes there for a connection that another Mac deleted, also when it stays here; what is there can be let go.
+func TestSyncSignIn_DeletedElsewhere(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	b := a.otherMac()
+	b.savePassword()
+	a.use()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	write := a.state("password").Write
+	list := sshconn.OpenCatalog(daemonConfigDir())
+	deletion := map[string][]byte{a.conn: []byte(`{"format":1,"updatedAt":"2030-01-01T00:00:00Z","deletedAt":"2030-01-01T00:00:00Z"}`)}
+	if _, err := list.Merge(deletion, map[string]sshconn.OwnKey{a.conn: sshconn.KeySaved}); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{sshconn.Marked, sshconn.Kept} {
+		if state == sshconn.Kept {
+			if err := list.Keep(a.conn); err != nil {
+				t.Fatal(err)
+			}
+			a.turn("password", sshconn.SyncOffHere, write, sshconn.SyncOK) // one that is on can always be turned off
+		}
+		if got := a.entry().State; got != state {
+			t.Fatalf("the connection is %q, want %q", got, state)
+		}
+		before := a.kept()
+		for _, action := range []string{sshconn.SyncOn, sshconn.SyncOnThisMac, sshconn.SyncOnICloud} {
+			a.turn("password", action, write, sshconn.SyncChanged)
+		}
+		if a.kept() != before {
+			t.Errorf("%s: the Keychain changed", state)
+		}
+	}
+	if err := list.Delete(a.conn); err != nil {
+		t.Fatal(err)
+	}
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncChanged)
+	if note, err := keychain.NoteSynced(a.conn + ":password"); err != nil || !strings.Contains(note, write) {
+		t.Errorf("iCloud's item: %q, %v; it isn't this Mac's to remove", note, err)
+	}
+}
+
 // A write is believed only once it was read back.
 func TestSyncSignIn_ReadBack(t *testing.T) {
 	a := firstMac(t, testutil.SSHDOptions{})

@@ -89,7 +89,7 @@ func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) S
 	case errors.Is(err, sshconn.ErrDeleted):
 		return SaveConnectionResult{Status: SaveDeleted}
 	case err != nil:
-		return SaveConnectionResult{Error: err.Error()}
+		return SaveConnectionResult{Error: withoutPath(err).Error()}
 	}
 	a.askSync()
 	return SaveConnectionResult{ID: id, Status: SaveSaved}
@@ -98,7 +98,7 @@ func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) S
 // removeSignIns removes everything saved for a connection: with synced first from iCloud Keychain, for
 // all Macs, and then here. told are the kinds in iCloud Keychain that the question named. It returns "",
 // "changed" when something else is there, or the side that failed: "icloud" or "keychain". Then the sides
-// after it are untouched. In its own process the app only reads notes and deletes.
+// after it are untouched. It reads only notes, no secret.
 func removeSignIns(id string, synced bool, told []string) string {
 	side, err := "icloud", error(nil)
 	if synced {
@@ -120,27 +120,31 @@ func removeSignIns(id string, synced bool, told []string) string {
 // DeleteConnection deletes a saved connection and what is saved for it; "" or the reason it couldn't:
 // one of removeSignIns when what is saved couldn't be removed. told is as there. Sessions to it keep
 // running. What is in iCloud Keychain goes only while the connection is synced. With sync off it goes
-// once the deletion is sent, and of one that another Mac deleted it is not this Mac's to remove.
+// once the deletion is sent, like what comes there only later (Engine.DeletedHere). Of one that another Mac
+// deleted it is not this Mac's to remove.
 func (a *App) DeleteConnection(id string, told []string) string {
 	engine := a.iCloud().engine
 	entries, _ := catalog().List()
 	shared := slices.ContainsFunc(entries, func(e sshconn.Entry) bool { return e.ID == id && e.State == "" })
 	synced := shared && engine.On()
-	if shared && !synced {
-		if err := engine.DeletedHere(id); err != nil {
-			return withoutPath(err).Error()
-		}
-	}
 	// The secrets first: a record without them is better than a secret nothing
 	// names. But only once the new list is written beside the old one, so that a
 	// connection that can't be deleted keeps them.
 	kept := ""
-	err := catalog().Delete(id, func() error {
-		if kept = removeSignIns(id, synced, told); kept != "" {
-			return errors.New(kept)
-		}
-		return nil
-	})
+	remove := func() error {
+		return catalog().Delete(id, func() error {
+			if kept = removeSignIns(id, synced, told); kept != "" {
+				return errors.New(kept)
+			}
+			return nil
+		})
+	}
+	var err error
+	if shared {
+		err = engine.DeletedHere(id, remove)
+	} else {
+		err = remove()
+	}
 	if err == nil { // once more: a tab may have saved one in between
 		kept = removeSignIns(id, false, nil)
 	}
@@ -148,7 +152,7 @@ func (a *App) DeleteConnection(id string, told []string) string {
 		return kept
 	}
 	if err != nil {
-		return err.Error()
+		return withoutPath(err).Error()
 	}
 	a.askSync()
 	a.sftpTabs().Forget("id:" + id)
@@ -202,7 +206,7 @@ func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
 }
 
 // SyncSignIn turns the switch of one kind of sign-in. Its status is an sshconn.Sync* value, or
-// "unreachable" without an answer of the background service, which alone touches the secret. It never throws.
+// "unreachable" without an answer of the background service, which moves the secret. It never throws.
 func (a *App) SyncSignIn(connectionID, kind, action, write string) daemon.SyncSignInResponse {
 	client := a.signInClient()
 	if client == nil {

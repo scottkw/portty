@@ -189,7 +189,8 @@ func NewAPI(engine *SessionEngine) *API {
 // before it exports (drainWrites), so no write that passed this check lands
 // after the snapshot.
 //
-// WR-01 (it2): the drain is short, so no slow route may hold the gate.
+// WR-01 (it2): the drain is short, so no slow route may hold the gate, but for POST /ssh-signins: it is slow only
+// with a slow Keychain, and a rolled back handoff is better than half a change (ssh_signins.go).
 // /peers/connect and /peers/desktop only cache a peer's token, which no handoff
 // moves; PUT share, PUT /desktop and POST /desktop/share take the gate themselves after their slow health check and
 // cert warm-up. POST ssh-question waits for a person, PUT for that POST and
