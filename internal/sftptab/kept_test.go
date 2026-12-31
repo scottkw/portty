@@ -1195,6 +1195,33 @@ func TestOldCopy_UploadUnreadable(t *testing.T) {
 	}
 }
 
+// Upload in the instant in which the app has emptied its file and not written it yet.
+func TestOldCopy_UploadEmptiedFirst(t *testing.T) {
+	t.Parallel()
+	d, dir, ids, copies := oldCopies(t, "a.conf")
+	id, copy := ids["a.conf"], copies["a.conf"]
+	write(t, copy, "mine\n")
+	next := d.again(t, "id:c1", "me@one:22", dir)
+	if e := editOf(t, next.tabs, id); e.State != EditKept {
+		t.Fatalf("%+v", e)
+	}
+	must(t, os.Truncate(copy, 0))
+	done := make(chan string)
+	go func() { done <- next.tabs.UploadEdit(id) }()
+	time.Sleep(lookEvery / 10)
+	if e := editOf(t, next.tabs, id); e.State != EditKept { // and nobody waits for a lock
+		t.Errorf("%+v", e)
+	}
+	write(t, copy, "mine, newer\n")
+	if conn := <-done; conn != "id:c1" {
+		t.Errorf("%q", conn)
+	}
+	testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(next.tabs, id) }, "still a row")
+	if got := content(t, filepath.Join(dir, "a.conf")); got != "mine, newer\n" {
+		t.Errorf("%q", got)
+	}
+}
+
 func TestEditCounts(t *testing.T) { // it sets replaceFile
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)

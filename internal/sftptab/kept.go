@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/scottkw/portty/internal/sshconn"
 )
@@ -66,34 +67,48 @@ func (t *Tabs) markGone() {
 }
 
 // UploadEdit uploads an edit that has no editor, with the checks and questions of every upload: at once when a tab
-// of its connection has a link, else as soon as one has. conn is the connection, "" when nothing will come of it.
-func (t *Tabs) UploadEdit(id string) (conn string) {
+// of its connection has a link, else as soon as one has. It gives the connection, "" when nothing will come of it.
+func (t *Tabs) UploadEdit(id string) string {
+	conn, early := t.uploadEdit(id, false)
+	if early { // an app empties its file and then writes it
+		time.Sleep(lookEvery)
+		conn, _ = t.uploadEdit(id, true)
+	}
+	return conn
+}
+
+// uploadEdit is UploadEdit; early: it did nothing, because the copy in a Mac app is empty now and wasn't. With empty
+// that counts too.
+func (t *Tabs) uploadEdit(id string, empty bool) (conn string, early bool) {
 	e := t.edit(id)
 	if e == nil {
-		return ""
+		return "", false
 	}
 	t.markGone()
 	t.edits.mu.Lock()
-	unwatched := e.page.App != "" && e.page.Tab == "" && e.bad == nil
+	unwatched, had := e.page.App != "" && e.page.Tab == "" && e.bad == nil, len(e.content) > 0
 	t.edits.mu.Unlock()
 	if unwatched { // the app can have saved since it was read
 		e.disk.Lock()
 		content, now, err := e.readCopy()
-		if err == nil {
+		if early = err == nil && len(content) == 0 && had && !empty; err == nil && !early {
 			e.known = now
 			t.take(e, content, false)
 		}
 		e.disk.Unlock()
+		if early {
+			return "", true
+		}
 		if err != nil {
 			if e = t.unreadable(e, err); e == nil {
-				return ""
+				return "", false
 			}
 		}
 	}
 	t.edits.mu.Lock()
 	if e.page.Tab != "" || e.page.Gone || e.bad != nil {
 		t.edits.mu.Unlock()
-		return ""
+		return "", false
 	}
 	conn = e.page.Conn
 	under := e.busy || e.page.Question != nil
@@ -102,7 +117,7 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 	}
 	t.edits.mu.Unlock()
 	if under {
-		return conn
+		return conn, false
 	}
 	t.mu.Lock()
 	open := slices.Collect(maps.Values(t.open))
@@ -114,7 +129,7 @@ func (t *Tabs) UploadEdit(id string) (conn string) {
 		}
 		tab.mu.Unlock()
 	}
-	return conn
+	return conn, false
 }
 
 // unreadable puts what the disk has of e now in its place, whose copy couldn't be read: the list then says why. It gives
