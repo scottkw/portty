@@ -461,7 +461,7 @@ func (t *Tab) takeKept(e *edit, take bool) (o Opened, open bool, err error) {
 		return o, false, errOtherServer
 	case len(kept.Kept) > 1:
 		return o, false, errSeveral
-	case q != nil && q.ID == e.getting:
+	case q != nil && q.ID == e.getting, e.busy && e.tab != t: // the upload would end with the other tab
 		return o, false, errInUse
 	}
 	if take {

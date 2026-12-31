@@ -704,6 +704,27 @@ func TestKept_OpenMyEdit(t *testing.T) {
 			t.Errorf("%+v, %q", e, content(t, a.file))
 		}
 	})
+	t.Run("not while another tab uploads it", func(t *testing.T) { // that can close, and takes the upload with it
+		t.Parallel()
+		a := start(t, "id:c1")
+		open(t, a, EditEdited)
+		a.srv.hold(reqWrite, "")
+		if p := a.tabs.SaveEdit(a.id, "mine, newer\n"); p.Code != "" {
+			t.Fatalf("%+v", p)
+		}
+		a.srv.waiting(t, 1)
+		a.tabs.CloseEdit(a.id, true)
+		other, _ := signIn(t, a.tabs, "id:c1", "me@one:22", nil)
+		if o := other.OpenKept(a.id); o.Edit != nil || o.Problem.Reason != errInUse.Error() {
+			t.Errorf("%+v", o)
+		}
+		a.srv.hold(0xFF, "")
+		a.srv.release(t, "")
+		testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(a.tabs, a.id) }, "still a row")
+		if got := content(t, a.file); got != "mine, newer\n" {
+			t.Errorf("%q", got)
+		}
+	})
 	t.Run("not when this Mac can't note it", func(t *testing.T) {
 		t.Parallel()
 		a := start(t, "id:c2")
