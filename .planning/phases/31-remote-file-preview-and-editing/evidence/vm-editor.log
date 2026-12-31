@@ -332,3 +332,222 @@ Finding: nothing tells a VoiceOver user that a file is read-only, but the banner
 
 The guest's own list of starts (its clock is six hours ahead of this Mac's): 20:36, 21:58, 22:16 and 23:38; so 14:36, 15:58, 16:16 and 17:38 here. Off for good at 18:12:02. Always without sound.
 The session that began at 21:58 has no shutdown entry: it ended hard. In the edits folder a copy of a file that hadn't been changed was left without its record, because it was just being removed; no text was lost.
+
+== big-text, decided (M-280): everything works; typing at the start of 500,000 bytes is just over the bound
+This takes the place of "NOT DECIDED" above. Times on 2.9.21, the other steps on 2.9.23.
+
+Times, with this Mac's load beside them. Bound: median under 50 ms, no key over 200 ms.
+The first part came at a load of 8 to 18, the second at 3.5 to 5, which is as calm as this Mac got.
+sum in the guest 530 ms, this Mac's load 17.6
+   small file, middle                       90 keys: median 71, 95% 106, most 164 ms
+      page process 14 ms of CPU a key; before: sum in the guest 782 ms, this Mac's load 8.4; after: sum in the guest 774 ms, this Mac's load 8.4
+      taken back: yes
+   500,000 bytes, start                     90 keys: median 117, 95% 142, most 180 ms
+      page process 77 ms of CPU a key; before: sum in the guest 1189 ms, this Mac's load 8.0; after: sum in the guest 695 ms, this Mac's load 7.6
+      taken back: yes
+   500,000 bytes, middle                    90 keys: median 100, 95% 121, most 159 ms
+      page process 70 ms of CPU a key; before: sum in the guest 748 ms, this Mac's load 7.8; after: sum in the guest 769 ms, this Mac's load 8.1
+      taken back: yes
+Portty | File | Edit | View | Window | Help | P Q 8 Wed Dec 30 10:04PM
+• main | @ find-long.txt | @ big.txt | +
+Macs.
+~/p31/text/big.txt on server | Save
+Connections
+line 00001 some words of a config file = value 7
+behind | config | line 00002 some words of | a config file = value 14
+line 00003 some words | Of | a | config | file | = value 21
+code | config
+line 00004 | some words of | a | config | file | = value 28
+extra | config | line | 00005 | some words | of | config | file | = value 35
+line | 00006 | some words | of | a | config | file | = value 42
+nop | config | line 00007 | some words | of | a | config | file | = value 49
+jump | line | 00008 | some words | of | a | config | file = value 56
+line | 00009 | some words | of | config | file = value 63
+key | line | 00010 | some words | of | a | config | file = value 70
+line | 00011 | some words | Of | a | config | file = value 77
+keyk
+line 00012 | some words of | a config | file = value 84
+liar | line 00013 some words of | a config file = value 91
+line 00014 some words of | a config file = value 98
+logsrv
+line 00015 some words of | a config | file = value | 105
+main | line 00016 | some words of a config file = value | 112
+line 00017 | some words of a config | file = value | 119
+nosftp | line 00018 some words of a config | file = value
+126
+noswap | line 00019 some words of a config file = value | 133
+line 00020 some words of a config | file = value | 140
+otp | line 00021 some words of a config | file = value | 147
+pw | line 00022 some words of a config file = value | 154
+line 00023 some words of a config file = value | 161
+pw2 | line 00024 some words of a config file = value | 168
+line 00025 some words of | a config file = value | 175
+server | config
+line 00026 some words of | a config file = value | 182
+shop | line 00027 some words of | a config file = value | 189
+line 00028 some words of | a config file = value | 196
+shr
+line 00029 some words of | a config file = value | 203
+typed | line 00030 some words of | a config file = value | 210
+line 00031 some words of a config file = value 217
+Tailscale connected
+Wed
+30
+timeout '1?0150$'
+sum in the guest 494 ms, this Mac's load 4.4
+   small file, middle                       90 keys: median 52, 95% 79, most 94 ms
+      page process 10 ms of CPU a key; before: sum in the guest 570 ms, this Mac's load 4.3; after: sum in the guest 597 ms, this Mac's load 3.7
+      taken back: yes
+   500,000 bytes, start                     90 keys: median 94, 95% 117, most 159 ms
+      page process 58 ms of CPU a key; before: sum in the guest 492 ms, this Mac's load 3.5; after: sum in the guest 677 ms, this Mac's load 3.5
+      taken back: yes
+   500,000 bytes, middle                    90 keys: median 80, 95% 124, most 185 ms
+      page process 54 ms of CPU a key; before: sum in the guest 643 ms, this Mac's load 3.6; after: sum in the guest 484 ms, this Mac's load 4.9
+      taken back: yes
+Portty | File | Edit | View | Window | Help | P_ Q 8 Wed Dec 30 10:46 PM
+- shop × | C si... ... x | shell 1 | • main | D file-l... x | @ find-... x | C big.... | +
+shell 1 | ~/p31/text/big.txt on server | Save
+Other Macs | line 00001 some words of a config file = value 7
+No shared sessions on other | line 00002 some words of | a config file = value 14
+Macs. | line 00003 | some words | of | a | config | file | = value 21
+line 00004 | some words | of | a | config | file | = value 28
+Connections | line 00005 | some words | of | config | file | = value 35
+line | 00006 | some words | of | a | config | file | = value 42
+behind | config | line 00007 | of | file
+some words | config | = value 49
+code | config | line | 00008 | some words | of | a | config | file | = value 56
+line | 00009 | some words | of | config | file | = value 63
+extra | config | line | 00010 | some words | of | a | config | file = value 70
+config | line | 00011 | some words | of | a | config | file = value 77
+hop
+line 00012 | some words of | a | config | file = value 84
+jump | line 00013 some words of | a config file = value 91
+line 00014 some words of | a config file = value 98
+key
+line 00015 some words of | a config | file = value | 105
+keyk | line 00016 | some words of a config file = value | 112
+line 00017 | some words of a config | file = value | 119
+liar
+line 00018 some words of a config | file = value | 126
+logsrv | line 00019 some words of a config file = value | 133
+line 00020 some words of a config | file = value | 140
+main | line 00021 some words of a config | file = value
+147
+nosftp | line 00022 some words of a config file = value | 154
+line 00023 some words of a config file = value | 161
+noswap | line 00024 some words of a config file = value | 168
+line 00025 some words of | a config file = value | 175
+otp
+line 00026 some words of | a config file = value | 182
+pw | line 00027 some words of | a config file = value | 189
+line 00028 some words of | a config file = value | 196
+pw2
+line 00029 some words of | a config file = value | 203
+server | config | line 00030 some words of | a config file = value | 210
+line 00031 some words of a config file = value 217
+Tailscale connected
+Wed
+30
+timeout '^line 1?0150'
+sum in the guest 296 ms, this Mac's load 5.5
+   500,000 bytes, near the end              90 keys: median 61, 95% 78, most 115 ms
+      page process 44 ms of CPU a key; before: sum in the guest 472 ms, this Mac's load 4.4; after: sum in the guest 411 ms, this Mac's load 4.5
+      taken back: yes
+   500,000 bytes, start, Find open          90 keys: median 93, 95% 120, most 139 ms
+      page process 58 ms of CPU a key; before: sum in the guest 483 ms, this Mac's load 10.9; after: sum in the guest 518 ms, this Mac's load 10.4
+      taken back: yes
+   500,000 bytes, start, again              90 keys: median 98, 95% 138, most 385 ms
+      page process 64 ms of CPU a key; before: sum in the guest 670 ms, this Mac's load 9.1; after: sum in the guest 844 ms, this Mac's load 8.5
+      taken back: yes
+   small file, middle, again                90 keys: median 51, 95% 68, most 89 ms
+      page process 8 ms of CPU a key; before: sum in the guest 746 ms, this Mac's load 10.4; after: sum in the guest 409 ms, this Mac's load 8.8
+      taken back: yes
+sum in the guest 665 ms, this Mac's load 8.5
+
+What the screen connection adds: the throwaway app of 31-01 got exactly the same 500,000 bytes (9,464 short lines) in its plain text area. It was typed into in the same way and seen from outside in the same way, while its own page took
+the time from the key to the paint. Portty was measured between its runs.
+## M-280 big-text: the same 500,000 bytes in the facts app of 31-01 and in Portty, typed at the start, the same way [18:07:33]
+    sum in the guest 873 ms, this Mac's load 7.9
+      in front: "EditFacts" 
+   facts app, start (1)                     60 keys: median 100, 95% 155, most 181 ms
+      measured inside the page: /ef-run1-keys-61-median-58-p95-75-max-111
+   same text on the server: 674abefc7347dc9b   500000
+    • shop | • sit... • not uploaded x | • main | @ longline.txt | +
+## M-280 big-text: the same 500,000 bytes in the facts app of 31-01 and in Portty, typed at the start, the same way [18:08:35]
+    sum in the guest 646 ms, this Mac's load 19.7
+   Portty, start                            60 keys: median 100, 95% 120, most 138 ms
+      page process 61 ms of CPU a key; before: sum in the guest 584 ms, this Mac's load 14.6; after: sum in the guest 629 ms, this Mac's load 12.6
+      in front: "EditFacts" 
+   facts app, start (2)                     60 keys: median 101, 95% 135, most 196 ms
+      measured inside the page: /ef-run2-keys-61-median-54-p95-73-max-124
+   Portty, start, again                     60 keys: median 101, 95% 130, most 134 ms
+      page process 58 ms of CPU a key; before: sum in the guest 520 ms, this Mac's load 9.9; after: sum in the guest 572 ms, this Mac's load 10.5
+      in front: "EditFacts" 
+   facts app, start (3)                     60 keys: median 77, 95% 105, most 148 ms
+      measured inside the page: /ef-run3-keys-61-median-40-p95-59-max-77
+    sum in the guest 536 ms, this Mac's load 8.8
+  outside minus inside: 42, 47 and 37 ms, so about 42 ms are the screen connection's.
+  Portty at a load of 3.5 to 5, less those 42 ms: about 52 ms at the start, 38 in the middle, 19 near the end. An estimate, good to some 5 ms.
+  Portty and the plain text area, outside, one after the other: 100, 101, 101 and 100, 101, 77 ms. So Portty itself adds nothing that can be seen; the time is WebKit's.
+In 31-01 the start took 22 ms, with a text of fewer and longer lines. The time grows with the number of lines below the cursor.
+Over 200 ms: one key of 90 once took 385 ms, at a load of 9. None at a load under 5.
+
+The other steps. "first change" is the time from the key to the first change on the screen, seen from outside; "still after" is of no use, it counts the blinking cursor too.
+## M-280 big-text without the times: a line of 99,000 characters, 2.9.23 [18:01:21]
+    sum in the guest 367 ms, this Mac's load 8.5
+   on the server: 72c977fbc5c4c35d    99011
+   opens: ~/p31/text/longline.txt on server | эnes / start / pлoм pлoм pлoм pлoм pлoм pлoм pлoм pлoм pлoм pлoм | pлoм pлoм pлoм pлoм pлoм pлoм pлoм pлoм / pлoм pлoм pлoм pлoм pлoм pлoм
+   a letter at the start                          first change after 277 ms, still after 7817 ms | bar: -
+    (660.5, 168.0, 79.0, 14.0, 'word word')
+   long line, start                         30 keys: median 53, 95% 67, most 72 ms
+      page process 10 ms of CPU a key; before: sum in the guest 477 ms, this Mac's load 9.3; after: sum in the guest 406 ms, this Mac's load 9.1
+      on this Mac: 374289 longline.txt |  | 99041 bytes | 035a6d517650cec9
+   letters at the end                             first change after 416 ms, still after 7934 ms | bar: -
+   at the end: word word word word word word word word word word word word word / word word word word word word word word word word word word word word word word word word / word word word word word word / end / end
+      on this Mac: 374289 longline.txt |  | 99044 bytes | 56f9c2287ae4441a
+   Find: word | ^ V 008611OL | Aa X
+   all taken back: nothing to save
+      on this Mac: 374289 longline.txt |  | 99011 bytes | 72c977fbc5c4c35d
+## M-280 big-text without the times: 500,000 bytes, 2.9.23 [18:02:57]
+    sum in the guest 619 ms, this Mac's load 9.8
+   on the server: 82a03d984d89e443   500000
+   select all                                     first change after 277 ms, still after 277 ms | bar: -
+   delete all                                     first change after 4198 ms, still after 7860 ms | bar: Edited
+665f3a big.txt |  | 0 bytes | e3b0c44298fc1c14
+   undo of that                                   first change after 272 ms, still after 334 ms | bar: -
+665f3a big.txt |  | 500000 bytes | 82a03d984d89e443
+   paste 1,000 lines at the start                 first change after 262 ms, still after 7951 ms | bar: Edited
+665f3a big.txt |  | 540000 bytes | 1cf2b8812b9ab3c4
+   first line: basted 0001 | some words of a config file
+   undo of the paste                              first change after 292 ms, still after 7988 ms | bar: -
+665f3a big.txt |  | 500000 bytes | 82a03d984d89e443
+   redo of the paste                              first change after 347 ms, still after 8016 ms | bar: Edited
+665f3a big.txt |  | 540000 bytes | 1cf2b8812b9ab3c4
+   undo again                                     first change after 281 ms, still after 7968 ms | bar: -
+665f3a big.txt |  | 500000 bytes | 82a03d984d89e443
+"delete all" took 4.2 s that one time. Twice again:
+## how long the window is away after delete all [18:04:34]
+   500,000 bytes, delete all                      first change after 202 ms, still after 5783 ms | bar: Edited
+      page process: 180 ms of CPU
+   undo                                           first change after 275 ms, still after 275 ms | bar: -
+      page process: 280 ms of CPU
+   500,000 bytes, delete all                      first change after 196 ms, still after 5767 ms | bar: Edited
+      page process: 150 ms of CPU
+   undo                                           first change after 271 ms, still after 301 ms | bar: -
+      page process: 310 ms of CPU
+sum in the guest 538 ms, this Mac's load 7.1
+## M-280 big-text without the times: over 1 MB, 2.9.23 [18:05:32]
+    sum in the guest 528 ms, this Mac's load 6.5
+   paste 594,000 bytes at the start               first change after 554 ms, still after 4531 ms | bar: Edited
+      page process: 840 ms of CPU
+665f3a big.txt |  | 1039000 bytes | 6eeb9c7fa0aaf78a
+   over 1 MB, start                         60 keys: median 134, 95% 169, most 203 ms
+      page process 96 ms of CPU a key; before: sum in the guest 662 ms, this Mac's load 7.6; after: sum in the guest 647 ms, this Mac's load 7.8
+665f3a big.txt |  | 1039061 bytes | 3e3f52fd262bc813
+   letters at the end                             first change after 715 ms, still after 2751 ms | bar: Edited
+   last lines: 66234 / line 09463 some words of | a config file = value 66241 / line 09464 some words of a config file = valu / the end
+665f3a big.txt |  | 1039068 bytes | 242f9ec163373eb2
+   save: Saved on the server at 12:06 AM after 1.7 s; on the server: 242f9ec163373eb2  1039068
+   page process, KB: 314752
+sum in the guest 562 ms, this Mac's load 7.5
+Sizes and checksums are those of the copy on this Mac: after each undo and redo exactly as before. Over 1 MB typing takes about twice as long, and it is saved whole.

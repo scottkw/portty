@@ -39,7 +39,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=lying-server item=M-279 result=PASS evidence=evidence/vm-hostile.log note=each lie has its message, Esc ends what hangs, files stop at 20 MB, an ignored save says "Not uploaded". Finding: a folder without end fills the memory (9.7 GB) until its tab is closed
 - check=hostile-in-app item=M-279 result=PARTIAL evidence=evidence/vm-hostile.log note=TextEdit and VS Code: all open as text or are refused, nothing ran, copies -rw------- and alone. From the edits folder by double-click macOS doesn't ask; Terminal says that the file can't be executed. Not checked: the same from Downloads, which macOS refuses Portty in the guest; a marked copy elsewhere is "Not Opened"
 - check=hostile-in-vscode item=M-279 result=PASS evidence=evidence/vm-hostile.log note=with VS Code's default the workspace opens in Restricted Mode and its task doesn't run; with its question about trust switched off it asks before the task
-- check=big-text item=M-280 result=PENDING evidence=evidence/vm-editor.log note=measured on a Mac too busy with other work to decide: 500,000 bytes at the start 143 ms of CPU a key and a median of 158 ms (small file 10 and 58), in 31-01 22 ms. Measure again when this Mac is calm; if it stays, a finding. Pasting, select all and over 1 MB not done yet
+- check=big-text item=M-280 result=PARTIAL evidence=evidence/vm-editor.log note=all steps work and each undo gives back the same checksum. Typing in 500,000 bytes with 9,464 short lines, at a load of 3.5 to 5: about 52 ms a key at the start (bound 50), 38 in the middle, 19 near the end, no key over 200; an estimate, from outside less what the screen connection adds. WebKit's plain text area alone takes as long. Over 1 MB about twice that
 - check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
 - check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
 - check=substitutions item=M-280 result=PASS evidence=evidence/vm-editor.log note=163 bytes typed, the same 163 on the server; TextEdit changed the same keys in seven ways. The guest's settings are back
@@ -82,7 +82,9 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-Go on with the first PENDING line. Versions 2.9.19 and 2.9.20 (81b12238) are used up; 2.9.19 is installed in portty-test. Helpers, servers and files: 31-09-NOTES.md and evidence/vm-setup.log. big-text needs a calm Mac: look at `uptime` first, and at the sum that 31-09-NOTES.md names. Of M-280, read-only and killed are done.
+31-09 has a result for each of its lines. Four that must be PASS are PARTIAL and wait for the owner: look-light, look-dark and hostile-in-app (one cause: macOS refuses Portty the Downloads folder in the guest), and big-text (52 ms at the start instead of under 50). After his answers: 31-09-NOTES.md, "What is left". Then 31-10 begins at save-other-server.
+
+Versions 2.9.19 to 2.9.24 are used up; 2.9.23 (f3ba2cb2) is installed in portty-test, 2.9.24 is the newer one for the feed. save-changed of 31-10 needs the Downloads folder too.
 
 ## Unproven
 
@@ -101,6 +103,7 @@ Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md.
 - A lying server can send the names of a folder without end; Portty reads them until its tab is closed, up to 9.7 GB in seven minutes. From phase 30 (F-2, medium).
 - The copies for Mac apps have no mark of a download, so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
 - VoiceOver doesn't say that a file is read-only (F-7, low).
+- Typing at the start of a text of 500,000 bytes with very many short lines takes about 52 ms a key in the VM, just over the bound of 50 (big-text).
 
 ## For later phases
 
