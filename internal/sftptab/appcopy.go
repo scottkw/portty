@@ -418,11 +418,18 @@ func (t *Tabs) closeClean(key string) (closed string) {
 	return closed
 }
 
-// rewrites reports whether app would save something else than its user wrote: TextEdit shows a web page instead of
-// its text (31-RESULTS.md, fact app-saves). shortcut: by the two endings that were measured, more once others are.
+// rewrites reports whether app would save something else than its user wrote, or couldn't save it: TextEdit shows a web
+// page instead of its text (31-RESULTS.md, facts app-saves and textedit-kinds). These are macOS's endings for web pages.
+// shortcut: .rtf isn't here, because that is TextEdit's own format; an ending macOS learns later has to be added.
 func (app MacApp) rewrites(file string) bool {
-	ext := strings.ToLower(path.Ext(file))
-	return app.Bundle == textEdit && (ext == ".html" || ext == ".htm")
+	if app.Bundle != textEdit {
+		return false
+	}
+	switch strings.ToLower(path.Ext(file)) {
+	case ".html", ".htm", ".shtml", ".shtm", ".xhtml", ".xhtm", ".xht", ".webarchive":
+		return true
+	}
+	return false
 }
 
 // copyOut gives e its file and a working copy of it, on the disk and with its record first; after an error nothing of

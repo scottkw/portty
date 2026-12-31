@@ -363,7 +363,8 @@ func TestAppCopy_OnDiskFirst(t *testing.T) { // it sets replaceFile and syncCopy
 func TestAppCopy_TextEditHTML(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	for _, name := range []string{"page.html", "PAGE2.HTM", "notes.txt", "html", "page.html.bak", "page.css"} {
+	for _, name := range []string{"page.html", "PAGE2.HTM", "page.shtml", "page.shtm", "page.xhtml", "page.xhtm", "page.xht",
+		"page.webarchive", "notes.txt", "html", "page.html.bak", "page.css"} {
 		write(t, filepath.Join(dir, name), "<p>hello</p>\n")
 	}
 	must(t, os.Symlink("page.html", filepath.Join(dir, "start")))
@@ -373,7 +374,8 @@ func TestAppCopy_TextEditHTML(t *testing.T) {
 	textEdit.Bundle = "com.apple.TextEdit"
 	d.inApp = func() (MacApp, Problem) { return textEdit, Problem{} }
 	read := false
-	for _, name := range []string{"page.html", "PAGE2.HTM", "start"} {
+	for _, name := range []string{"page.html", "PAGE2.HTM", "page.shtml", "page.shtm", "page.xhtml", "page.xhtm", "page.xht",
+		"page.webarchive", "start"} {
 		d.hook(func(kind byte) verdict { read = read || kind == reqOpen; return pass })
 		if o := d.in(t, name); o.Problem != (Problem{Code: "would_rewrite", Name: name}) || o.App != "Editor" || read {
 			t.Errorf("%s: %+v, read %v", name, o, read)
