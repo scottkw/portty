@@ -2647,6 +2647,7 @@ function App(): React.ReactElement {
         const sftpOpen = tabs.filter((t) => t.sftp?.rowKey === `saved:${deleteTarget?.id}`).length
         const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
         const state = (connections?.saved.find((c) => c.id === deleteTarget?.id) ?? deleteTarget)?.state // it can change under the question
+        const known = !!state || !!iCloud // until Go's first answer nobody can say what a delete does on the other Macs
         const sync = state ? 'off' : iCloud?.on ? 'on' : iCloud?.ever ? 'ever' : 'off'
         const signIns = { sync, status: saved?.status ?? 'reading', kinds: saved?.kinds ?? [], synced: saved?.syncedKinds ?? [] } as const
         return (
@@ -2656,7 +2657,7 @@ function App(): React.ReactElement {
             title={`Delete “${deleteTarget?.displayName}”?`}
             body={
               <>
-                {deleteBody(signIns)}
+                {known ? deleteBody(signIns) : 'Checking…'}
                 {running > 0 && (
                   <span className="end-session__note">
                     {running === 1
@@ -2676,6 +2677,7 @@ function App(): React.ReactElement {
               </>
             }
             confirmLabel="Delete Connection"
+            confirmDisabled={!known}
             actingLabel="Deleting…"
             cancelLabel="Cancel"
             destructive

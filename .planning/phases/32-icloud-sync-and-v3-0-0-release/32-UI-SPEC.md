@@ -287,6 +287,7 @@ The body depends on sync as below; the rest, the title and the buttons stay. A m
 
 | State | Copy |
 |-------|------|
+| Portty hasn't found out yet whether sync is on | **Checking…**, and **Delete Connection** can't be pressed. Not for a marked or kept connection |
 | Sync off | As today: **This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.** |
 | Sync on | **This removes the saved connection from Portty on this Mac, and on each other Mac that syncs when it next hears from iCloud, with the passwords saved there. A Mac with its own private key for it asks first. Your ~/.ssh/config and known hosts stay as they are.** |
 | Sync off, but it was on before on this Mac | As with sync off, with **If you turn sync on again, it's also deleted on your other Macs that sync, with the passwords saved there. A Mac with its own private key for it asks first.** after the first sentence. Not for a marked or kept connection |

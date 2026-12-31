@@ -1336,7 +1336,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SYNC-04 | app_icloud_test.go | Go | Portty 32-08: `TestDeleteConnection_SyncedSignIns`, `TestDeleteConnection_ItemsArriveLater`, `TestDeleteConnection_SyncOffThenOn`, `TestArriving_LeavesICloudAlone` |
 | SYNC-04 | frontend/src/lib/__tests__/signInCopy.test.ts | vitest | Portty 32-08: every body of Remove… and of the delete question with iCloud Keychain, letter for letter |
 | SYNC-04 | frontend/src/components/__tests__/ConnectionSheet.icloud.test.tsx | vitest | Portty 32-08: the question before a switch goes off, its buttons, failures and focus; Remove… for what iCloud Keychain has |
-| SYNC-04 | frontend/src/components/__tests__/App.icloud.test.tsx | vitest | Portty 32-08: the delete question names what is in iCloud Keychain, and asks again when that changed |
+| SYNC-04 | frontend/src/components/__tests__/App.icloud.test.tsx | vitest | Portty 32-08: the delete question names what is in iCloud Keychain, asks again when that changed, and waits until it is known whether sync is on |
 | REL-03 | notices_test.go | Go | Portty 32-08: `TestNotices` (a dependency without its licence notice fails) |
 | SYNC-05 | internal/daemon/ssh_signins_test.go | Go | Portty 32-07: `TestSyncSignIn_OwnCopyStays` (without iCloud's item, without an answer, without access), `TestSyncSignIn_Gone` (nothing is put back by itself) |
 | SYNC-05 | internal/cloudsync/remove_test.go | Go | Portty 32-05: `TestRemove_NoIdentity` (nothing is changed, also when iCloud takes the removal and then refuses it), `TestRemove_OnlyInICloud` (the question reads and merges nothing) |
