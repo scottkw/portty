@@ -94,6 +94,7 @@ export function FindBar({
   function handleContainerKeyDown(e: React.KeyboardEvent<HTMLDivElement>): void {
     if (e.key === 'Escape') {
       e.stopPropagation()
+      e.preventDefault() // or macOS takes the window out of full screen
       onClose()
     }
   }

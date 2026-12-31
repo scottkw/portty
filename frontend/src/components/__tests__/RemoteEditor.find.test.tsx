@@ -191,7 +191,7 @@ describe('RemoteEditor: Find', () => {
     await mount()
     await find('443')
     if (where === 'text') area().focus()
-    await key(where === 'text' ? area() : field(), 'Escape')
+    expect(await key(where === 'text' ? area() : field(), 'Escape')).toBe(true) // or macOS ends full screen
     expect(q('.find-bar')).toBeNull()
     expect([document.activeElement, area().selectionStart, area().selectionEnd, area().value]).toEqual([area(), 43, 46, TEXT])
     await key(area(), 'f', CMD)
