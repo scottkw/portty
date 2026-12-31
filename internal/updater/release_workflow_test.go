@@ -277,6 +277,13 @@ func TestReleaseWorkflow_InsideOutSigning(t *testing.T) {
 	if !before(sign, "bash scripts/sign-bundle.sh build/bin/Portty.app", "bash scripts/verify-bundle.sh build/bin/Portty.app --signed") {
 		t.Errorf("the sign step must run sign-bundle.sh and then the --signed gate:\n%s", sign)
 	}
+	// SIGN-03: a build macOS would kill for its entitlements stops here, not after notarization.
+	if !before(sign, "bash scripts/verify-bundle.sh build/bin/Portty.app --signed\n", "bash scripts/verify-launch.sh build/bin/Portty.app --static\n") {
+		t.Errorf("the sign step must end with the static launch check:\n%s", sign)
+	}
+	if strings.Contains(sign, "PROFILE") || strings.Contains(sign, "ENTITLEMENTS") {
+		t.Errorf("the sign step must leave profile and entitlements to sign-bundle.sh, whose defaults belong together:\n%s", sign)
+	}
 	if !strings.Contains(sign, `SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME"`) {
 		t.Errorf("the sign step does not pass the certificate name as SIGN_IDENTITY:\n%s", sign)
 	}

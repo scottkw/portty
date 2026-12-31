@@ -233,11 +233,13 @@ jobs:
       # Signs inside out, one codesign per Mach-O, identifier app.portty.Portty. The gate fails on the
       # wrong team, a missing runtime flag, no timestamp, changed entitlements, a non-arm64 slice, a
       # minos below 14.0 or a designated requirement other than v1.2's (the office Mac's grants
-      # depend on it).
+      # depend on it). The static launch check stops a build whose profile, entitlements and
+      # certificate don't belong together before an hour of notarization (SIGN-03).
       - name: Sign .app with hardened runtime
         run: |
           SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" bash scripts/sign-bundle.sh build/bin/Portty.app
           bash scripts/verify-bundle.sh build/bin/Portty.app --signed
+          bash scripts/verify-launch.sh build/bin/Portty.app --static
 
       - name: Notarize .app
         run: |

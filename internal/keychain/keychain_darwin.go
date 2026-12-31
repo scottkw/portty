@@ -1,9 +1,10 @@
 package keychain
 
-// The file-based login Keychain: no access group and no entitlement, so an
-// item's access list names the app that made it, by its signature. Interaction
-// is switched off for the process and each query also refuses a window, because
-// neither is proven to be enough alone.
+// The file-based login Keychain: no access group, so an item's access list
+// names the app that made it, by its signature. The group in Portty's
+// entitlements belongs to the other keychain, so every query says which one it
+// means. Interaction is switched off for the process and each query also
+// refuses a window, because neither is proven to be enough alone.
 
 /*
 #cgo LDFLAGS: -framework Security -framework CoreFoundation
@@ -23,6 +24,7 @@ static CFMutableDictionaryRef pk_query(const char *service, const char *account)
 	CFDictionarySetValue(q, kSecAttrService, s);
 	CFDictionarySetValue(q, kSecAttrAccount, a);
 	CFDictionarySetValue(q, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
+	CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanFalse);
 	CFRelease(s);
 	CFRelease(a);
 	return q;

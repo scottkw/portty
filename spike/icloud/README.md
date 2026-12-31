@@ -27,7 +27,6 @@ Everything it owns is its own, so it never touches an installed Portty:
 | `bridge_darwin.go`, `probe_darwin.m` | cgo bridge: key-value store, Keychain, entitlement read-back, window |
 | `main_test.go` | verdict rules and the commands with fake Apple calls |
 | `build.sh`, `Info.plist`, `entitlements.plist` | signing, the launch gate and notarizing |
-| `portty-real.entitlements.plist` | the same keys for Portty's real App ID, for the VM build only |
 
 ## Rebuild
 
