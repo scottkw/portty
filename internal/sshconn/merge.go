@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -12,6 +14,8 @@ const (
 	cloudFormat = 1
 	// localField holds what is about this Mac alone. It neither leaves the Mac nor comes in.
 	localField = "local"
+	// maxRecord bounds one record in iCloud, in bytes. A normal one has a few hundred.
+	maxRecord = 4096
 )
 
 // Merged is what a merge did here and what iCloud has to get.
@@ -35,40 +39,181 @@ func ValidID(id string) bool {
 	return true
 }
 
-// Merge takes what iCloud holds, by ID, into the list, and says what iCloud has to get.
+// Merge takes what iCloud holds, by ID, into the list, and says what iCloud has to get. The rule:
+//  1. A deletion on either side wins, whatever the times say.
+//  2. Then the later updatedAt wins; none is the oldest.
+//  3. At equal times with different content every Mac picks the same record.
+//  4. iCloud gets only what it lacks, has older, or has as the loser of rule 3. A difference in
+//     content or format alone is never a reason: two Macs would answer each other for ever.
+//
+// So nothing goes from the list because iCloud is empty or lacks it, and a record there that isn't
+// valid counts as none. A list that can't be used is an error and nothing is sent.
 func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 	m := Merged{Send: map[string][]byte{}}
 	err := c.change(func(records map[string]record) bool {
+		write := false
+		for id, r := range records {
+			if _, there := cloud[id]; !there {
+				m.send(id, judge(r))
+			}
+		}
 		for id, b := range cloud {
-			var r record
-			if records[id] != nil || !ValidID(id) || json.Unmarshal(b, &r) != nil || r == nil || deleted(r) {
+			theirs, newer := fromCloud(b)
+			if newer || !ValidID(id) {
+				m.Refused++ // and never written over
 				continue
 			}
-			delete(r, "format")
-			delete(r, localField)
-			if len(entry(id, r).FieldErrors) == 0 {
-				records[id] = r
-				m.Changed = append(m.Changed, id)
+			mine := judge(records[id])
+			if !theirs.ok {
+				// A later edit or a deletion made here goes over it.
+				late := theirs.at.IsZero() || mine.dead || mine.at.After(theirs.at)
+				if !late || !m.send(id, mine) {
+					m.Refused++
+				}
+				continue
+			}
+			switch mine.against(theirs) {
+			case 1:
+				m.send(id, mine)
+			case -1:
+				write = true
+				if local, ok := mine.record[localField]; ok && !theirs.dead {
+					theirs.record[localField] = local
+				}
+				records[id] = theirs.record
+				if !theirs.dead {
+					m.Changed = append(m.Changed, id)
+				} else if mine.record != nil {
+					m.Deleted = append(m.Deleted, id)
+				}
 			}
 		}
-		for id, r := range records {
-			if _, there := cloud[id]; !there && ValidID(id) && !deleted(r) {
-				m.Send[id] = toCloud(r)
-			}
-		}
-		return len(m.Changed) > 0
+		return write
 	})
 	if err != nil {
 		return Merged{}, err
 	}
 	slices.Sort(m.Changed)
+	slices.Sort(m.Deleted)
 	return m, nil
+}
+
+// send notes v for iCloud, unless the other Macs would refuse it.
+func (m *Merged) send(id string, v version) bool {
+	if !v.ok || !ValidID(id) {
+		return false
+	}
+	b := toCloud(v.record)
+	if len(b) > maxRecord {
+		return false
+	}
+	m.Send[id] = b
+	return true
+}
+
+// version is one side's record of a connection.
+type version struct {
+	record record    // nil: this side has none
+	at     time.Time // when it was changed; zero when it doesn't say
+	dead   bool      // deleted
+	ok     bool      // valid: it may be used and sent
+}
+
+// judge reads a record. A live one is valid as it is for a save and for a connect.
+func judge(r record) version {
+	if r == nil {
+		return version{}
+	}
+	v := version{record: r, dead: deleted(r), ok: true}
+	if value, there := r["updatedAt"]; there {
+		v.at, v.ok = readTime(value)
+	}
+	if v.dead {
+		_, readable := readTime(r["deletedAt"])
+		v.ok = v.ok && readable
+	} else {
+		v.ok = v.ok && len(entry("", r).FieldErrors) == 0
+	}
+	return v
+}
+
+// readTime refuses years after 9998: a write goes past the last time by a millisecond, and the year
+// 10000 has no form in this format.
+func readTime(value json.RawMessage) (time.Time, bool) {
+	var s string
+	if json.Unmarshal(value, &s) != nil {
+		return time.Time{}, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil || at.UTC().Year() > 9998 {
+		return time.Time{}, false
+	}
+	return at, true
+}
+
+// against compares this Mac's version with a valid one in iCloud: 1 when this one wins, -1 when
+// iCloud's does, 0 when there is nothing to do.
+func (mine version) against(theirs version) int {
+	switch {
+	case mine.record == nil:
+		return -1
+	case mine.dead && theirs.dead:
+		return 0
+	case mine.dead:
+		return 1
+	case theirs.dead:
+		return -1
+	case !mine.at.Equal(theirs.at):
+		return mine.at.Compare(theirs.at)
+	case !mine.ok:
+		return -1 // the other Macs have iCloud's
+	}
+	return bytes.Compare(fixedForm(mine.record), fixedForm(theirs.record))
+}
+
+// fixedForm is the record's content in the one form that every Mac makes of it: names sorted at
+// every depth, no spaces, numbers as written, without the fields that aren't content.
+func fixedForm(r record) []byte {
+	dec := json.NewDecoder(bytes.NewReader(compact(content(r))))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		panic(err) // it was read before
+	}
+	return compact(v)
+}
+
+// fromCloud reads a record as iCloud holds it. Nothing about it is trusted. newer says that a newer
+// Portty wrote it, in a format this one doesn't know.
+func fromCloud(b []byte) (v version, newer bool) {
+	var r record
+	if !utf8.Valid(b) || json.Unmarshal(b, &r) != nil || r == nil {
+		return version{}, false
+	}
+	var format float64
+	if json.Unmarshal(r["format"], &format) == nil && format > cloudFormat {
+		return version{}, true
+	}
+	v = judge(content(r))
+	v.ok = v.ok && format == cloudFormat && len(b) <= maxRecord && !repeatsName(b)
+	return v, false
+}
+
+// content is a copy of the record with what the Macs share: no field of one Mac alone, no format
+// number, and of a deleted connection no detail of its server.
+func content(r record) record {
+	r = maps.Clone(r)
+	delete(r, localField)
+	delete(r, "format")
+	if deleted(r) {
+		dropDetails(r)
+	}
+	return r
 }
 
 // toCloud is a record as iCloud gets it.
 func toCloud(r record) []byte {
-	r = maps.Clone(r)
-	delete(r, localField)
+	r = content(r)
 	r["format"] = raw(cloudFormat)
 	return compact(r)
 }
