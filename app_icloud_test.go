@@ -49,7 +49,7 @@ func startSyncApp(t *testing.T, mac *testutil.CloudMac) (*App, *atomic.Int32) {
 }
 
 // runSync does what startup does for the sync, with the iCloud of mac.
-func runSync(t *testing.T, app *App, mac *testutil.CloudMac) {
+func runSync(t *testing.T, app *App, mac appStore) {
 	t.Helper()
 	app.cloud.store = mac
 	if app.cloud.firstWait == 0 {
@@ -395,6 +395,42 @@ func TestAccount_AnotherWaits(t *testing.T) {
 		turnOn()
 		waits()
 	}
+}
+
+// earlyMac is a storage that spoke before it was started, as the bridge passes that on.
+type earlyMac struct{ *testutil.CloudMac }
+
+func (m earlyMac) Start(notice func(int)) {
+	m.CloudMac.Start(notice)
+	notice(0)
+}
+
+// The first turn-on of a launch doesn't wait for a word that the storage has already said. A later one does.
+func TestAccount_SpokeBefore(t *testing.T) {
+	mac := testutil.NewCloud().Mac()
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	app.cloud.firstWait = time.Hour
+	runSync(t, app, earlyMac{mac})
+	reads := func() int { _, n, _ := mac.Calls(); return n }
+	turn := func(on bool) {
+		t.Helper()
+		if got := app.SetICloudSync(on); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turn(true)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return reads() > 0 }, "it waited for a second word")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(app.cloud.asked)+len(app.cloud.noticed) == 0 }, "nobody took the notice")
+	turn(false)
+	before := reads()
+	turn(true)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return !app.cloud.first.Load() }, "no pass was asked for")
+	if n := reads(); n != before {
+		t.Errorf("the second time it read %d times at once", n-before)
+	}
+	mac.Notify(0)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return reads() > before }, "it never read")
 }
 
 // Another account while Portty runs: off, the page is told, and the banner stays until it is seen.

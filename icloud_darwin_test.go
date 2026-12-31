@@ -1,8 +1,11 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/scottkw/portty/internal/cloudsync"
 )
 
 // No test reads, writes or even wakes this Mac's iCloud.
@@ -49,5 +52,41 @@ func TestICloud_ChangeHasOnlyKnownKeys(t *testing.T) {
 	}
 	if _, err := iCloudChange(map[string]string{good: "\xff"}, nil); err == nil {
 		t.Error("a value that isn't UTF-8 wasn't refused")
+	}
+}
+
+// What the storage said before sync was turned on spares the wait only while it is surely about the same account.
+func TestICloud_EarlyNotice(t *testing.T) {
+	type said struct {
+		reason  int
+		account string // at that time
+	}
+	const identity = cloudsync.NoticeIdentity
+	for name, c := range map[string]struct {
+		said []said
+		now  string
+		want bool
+	}{
+		"nothing":                            {nil, "one", false},
+		"the first download":                 {[]said{{0, "one"}}, "one", true},
+		"its account's storage":              {[]said{{cloudsync.NoticeAccount, "one"}, {0, "one"}}, "one", true},
+		"signed out":                         {[]said{{0, ""}}, "", false},
+		"signed out, then in":                {[]said{{0, ""}, {identity, "one"}, {0, "one"}}, "one", false},
+		"only the identity":                  {[]said{{identity, "one"}}, "one", false},
+		"another account since":              {[]said{{0, "one"}, {identity, "two"}}, "two", false},
+		"another since, and a late word":     {[]said{{0, "one"}, {identity, "two"}, {0, "two"}}, "two", false},
+		"another since, and nobody said so":  {[]said{{0, "one"}, {0, "two"}}, "two", false},
+		"another one in between, back again": {[]said{{0, "one"}, {identity, "two"}, {identity, "one"}}, "one", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var e earlyNotice
+			for _, s := range c.said {
+				e.said(s.reason, []byte(s.account))
+			}
+			same := func(saved []byte) bool { return len(saved) > 0 && slices.Equal(saved, []byte(c.now)) }
+			if got := e.counts(same); got != c.want {
+				t.Errorf("it counts: %v, want %v", got, c.want)
+			}
+		})
 	}
 }

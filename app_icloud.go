@@ -25,7 +25,8 @@ const firstNotice = 10 * time.Second
 type appStore interface {
 	cloudsync.Store
 	// Start asks macOS for the storage; notice runs on the main thread when another Mac changed
-	// something, with macOS's reason. It is called once.
+	// something, with macOS's reason. It is called once. If the storage has said its first word before, for the
+	// present account, that is passed on.
 	Start(notice func(reason int))
 }
 
@@ -112,14 +113,13 @@ func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 				case <-s.noticed:
 				case <-time.After(s.firstWait):
 				}
-			} else {
+			}
+			s.turning.Lock()
+			if !s.first.Load() { // else it was turned on meanwhile, and the pass asked for then waits
 				select {
 				case <-s.noticed:
 				default:
 				}
-			}
-			s.turning.Lock()
-			if !s.first.Load() { // else it was turned on meanwhile, and the pass asked for then waits
 				a.syncPass()
 			}
 			s.turning.Unlock()
