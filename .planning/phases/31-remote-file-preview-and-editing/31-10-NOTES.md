@@ -2,6 +2,8 @@
 
 `plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). All checks have a result but the owner's three. What is left waits for the owner or for a decision; the plan has no summary yet, and neither has 31-09.
 
+The full run at the end (code as in 0fbf1e81): the Go race run without internal/desktop, all frontend tests (3926 passed (3926)), the frontend build and the three gates: green. The plan's own verify line for M-286 fails on no-secret, as it should.
+
 ## Waiting for the owner
 
 macOS refuses Portty the Downloads folder in the test VM. The owner was asked whether the switch may be turned on and hasn't answered. Nobody turns it on, resets it or works around it. He should be asked in one go about the notifications too. Until then notify, kept-actions, look-light, look-dark, hostile-in-app and a part of save-changed stay PARTIAL; the exact steps are at the end of this file.
