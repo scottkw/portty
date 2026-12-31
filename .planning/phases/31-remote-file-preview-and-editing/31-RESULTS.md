@@ -23,7 +23,7 @@ What WebKit, Mac editors and a real sshd do, measured on 2026-12-30 with a throw
 
 ## The finished phase (31-09 and 31-10)
 
-Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3, SIP and Gatekeeper on. How it was set up: `evidence/vm-setup.log`. M-278, M-279, M-280 and M-285 belong to 31-09, M-281 to M-284 and M-286 to 31-10, M-287 to the owner.
+Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3, SIP and Gatekeeper on. How it was set up: `evidence/vm-setup.log`. M-278, M-279, M-280 and M-285 belong to 31-09, M-281 to M-284 and M-286 to 31-10, M-287 to the owner. The five lines from the code review (editor-clicks to typing-find) belong to 31-10 too, though their items are M-280 and M-285.
 
 - check=preview-light item=M-278 result=PASS evidence=evidence/vm-previews.log note=PNG, JPEG, GIF, WebP, PDF, Markdown by double-click, Open, cmd O, cmd down and Space; beside portty open no pixel differs but the keyboard ring
 - check=preview-dark item=M-278 result=PASS evidence=evidence/vm-previews.log note=the same; a PDF has a white page in both ways
@@ -46,6 +46,11 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=look-light item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=every state, banner, question, row and dialog but one is as in UI-SPEC, wide and in the smallest window. Not seen: the banner "Your version is in Downloads as ...", because macOS refuses Portty that folder in the guest. The tab's state was cut away by a long name: fixed (f3ba2cb2), seen again on 2.9.23
 - check=look-dark item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=the same
 - check=voiceover item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=names, states, questions with their first button, Find, rows and list are read. That a file is read-only isn't, only the banner says it; Edited and Uploading aren't read either
+- check=editor-clicks item=M-280 result=PENDING evidence=- note=
+- check=find-esc item=M-280 result=PENDING evidence=- note=
+- check=late-file item=M-280 result=PENDING evidence=- note=
+- check=typing-find item=M-280 result=PENDING evidence=- note=
+- check=voiceover-read-only item=M-285 result=PENDING evidence=- note=
 - check=save-other-server item=M-281 result=PENDING evidence=- note=
 - check=save-keeps item=M-281 result=PENDING evidence=- note=
 - check=save-group item=M-281 result=PENDING evidence=- note=
@@ -82,7 +87,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-31-09 has a result for each of its lines. Four that must be PASS are PARTIAL and wait for the owner: look-light, look-dark and hostile-in-app (one cause: macOS refuses Portty the Downloads folder in the guest), and big-text (52 ms at the start instead of under 50). After his answers: 31-09-NOTES.md, "What is left". Then 31-10 begins at save-other-server.
+31-09 has a result for each of its lines. Four that must be PASS are PARTIAL and wait for the owner: look-light, look-dark and hostile-in-app (one cause: macOS refuses Portty the Downloads folder in the guest), and big-text (52 ms at the start instead of under 50). After his answers: 31-09-NOTES.md, "What is left". Then 31-10 begins at editor-clicks, with a new build that has the fixes of 31-REVIEW-FIX.md.
 
 Versions 2.9.19 to 2.9.24 are used up; 2.9.23 (f3ba2cb2) is installed in portty-test, 2.9.24 is the newer one for the feed. save-changed of 31-10 needs the Downloads folder too.
 
@@ -97,12 +102,10 @@ Versions 2.9.19 to 2.9.24 are used up; 2.9.23 (f3ba2cb2) is installed in portty-
 
 ## Accepted limits, for the owner
 
-Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md.
+Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folder without end) and F-7 (VoiceOver and read-only) stood here too and are fixed since the code review.
 
 - WebKit shows its own button "open in Preview" over a PDF preview. It leaves the server's PDF among this Mac's temporary files (F-1, medium).
-- A lying server can send the names of a folder without end; Portty reads them until its tab is closed, up to 9.7 GB in seven minutes. From phase 30 (F-2, medium).
 - The copies for Mac apps have no mark of a download, so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
-- VoiceOver doesn't say that a file is read-only (F-7, low).
 - Typing at the start of a text of 500,000 bytes with very many short lines takes about 52 ms a key in the VM, just over the bound of 50 (big-text).
 
 ## For later phases

@@ -4,7 +4,7 @@ Scope: what phase 31 (FILE-01 to FILE-07) changes at the security boundary of th
 
 Names of servers, users and folders are left out. "The guest" is the test VM.
 
-**Verdict:** no open finding with a high severity. Eight findings, two of them fixed here. Saving to real servers, crashes and what other devices can reach are checked in 31-10 (M-281 to M-284, M-286); where a threat below needs them, it says so.
+**Verdict:** no open finding with a high severity. Eight findings, four of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; seen in tests, not yet on a signed build). Saving to real servers, crashes and what other devices can reach are checked in 31-10 (M-281 to M-284, M-286); where a threat below needs them, it says so.
 
 ## What is new
 
@@ -44,7 +44,7 @@ script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-a
 
 No policy stops a page from being **led to another address**: `location.href`, a refresh, or a link with `target=_top` replaces Portty's page with a stranger's, and Wails takes calls from whatever page the window shows. The measured facts show that this worked (fact=nav-guard-without).
 
-`navigation_darwin.m` adds the missing question to Wails' own class. The main window shows only `wails://wails/`, a frame only `blob:` or `about:blank`, and a new window is always refused. It is installed before the page starts. If it can't be installed, Portty says so in its log and **opens no file of a server at all**. It depends on the name of a class of Wails 2.10.2; `TestNavigation_Installed` fails if an update of Wails changes that.
+`navigation_darwin.m` adds the missing question to Wails' own class. The main window shows only `wails://wails/`, a frame only `blob:` or `about:blank`, and a new window is always refused. It is installed before the page starts. If it can't be installed, Portty says so in its log and **opens no file of a server at all**: no preview and no editor, and since the code review (591ef82a) also no kept edit and no "Get Server's Version" (`TestSFTP_OpenFile`, `TestSFTP_KeptEdits`). It depends on the name of a class of Wails 2.10.2; `TestNavigation_Installed` fails if an update of Wails changes that.
 
 Both walls were found in the signed builds (walls-in-build). The rule refused nothing in the hostile checks, because the frame's policy already stopped every PDF link before the rule was asked. An `.html` file dropped from Finder on ten parts of the window changed nothing either; the page takes drops itself. So in the signed build the rule was seen installed, and seen refusing only in the measured facts (fact=nav-guard).
 
@@ -112,8 +112,9 @@ severity: medium status: open, for the owner (accepted limits)
 When the pointer is over a PDF preview, WebKit shows its own buttons. One of them opens the PDF in Preview. For that, WebKit writes it to the Mac's folder for temporary files (folder 0700, file 0400, no mark of a download), and it stays there after Preview and Portty's tab are closed. It needs a click of the user. Preview itself asked before it opened a link of that PDF. But it contradicts the design's sentence that a preview never lies on this Mac's disk; `TestOpen_NothingOnTheMac` covers Portty's own part only. The same button has been there for PDFs of this Mac's own sessions since phase 11.
 
 **F-2. A folder that never ends fills the memory.**
-severity: medium status: open, for the owner (accepted limits)
-A lying server that sends names of a folder without end is read without a limit, also after the user has gone on to another folder: in the guest Portty used up to 9.7 GB after some seven minutes. The window and the terminals went on, and closing the tab ended it and gave the memory back. It is from phase 30, not from this one, and needs a server that the user himself connected to. Files are not affected: they stop at 20 MB. A limit needs its own reading of the folder in place of the library's.
+severity: medium status: fixed (7f3d1130), not yet seen on a signed build
+A lying server that sent names of a folder without end was read without a limit, also after the user had gone on to another folder: in the guest Portty used up to 9.7 GB after some seven minutes. The window and the terminals went on, and closing the tab ended it and gave the memory back. It was from phase 30, not from this one, and needed a server that the user himself connected to. Files were not affected: they stop at 20 MB.
+Now the filter on the server's answers (`internal/sftptab/answers.go`) adds up what one reading of a folder brings, with 256 bytes for each name beside its text. Over 512 MB the reading ends with the error "the folder has too many items", never with a short list, and the connection goes on. `TestRemote_EndlessFolder`. **What it can't do:** the sum is for one folder. A tree of ever new folders, each below the limit, isn't bounded by it. A server that sends answers without a name is stopped only after about two million of them; they take time and no memory.
 
 **F-3. Copies for Mac apps have no mark of a download.**
 severity: medium status: accepted in 31-01, for the owner
@@ -132,8 +133,8 @@ severity: low status: accepted
 Only a script that already runs in the page could use it, and none does. Wails' own calls and Portty's connections would have to be listed first.
 
 **F-7. VoiceOver doesn't say that a text is read-only.**
-severity: low status: open, for the owner (accepted limits)
-No security matter by itself. It is here because the user could think that he changed a file: letters typed there do nothing.
+severity: low status: fixed (53ff867e), not yet heard with VoiceOver
+No security matter by itself. It is here because the user could think that he changed a file: letters typed there do nothing. The text area's name ends with ", read-only" now. `RemoteEditor.test.tsx`; with VoiceOver in 31-10 (check=voiceover-read-only).
 
 **F-8. A terminal that isn't on the list and says that it edits text would be accepted.**
 severity: low status: accepted
@@ -147,7 +148,7 @@ The user has to choose it himself, and the copy isn't executable.
 |--------|-----------|---------------|--------|
 | T-31-01 | Foreign script calls Portty's functions | PreviewRenderers "desktop: index.html"; fact=page-policy; VM page-policy, hostile-text | holds |
 | T-31-02 | The window is led to a stranger's page | `TestNavigation_Rule`, `_Installed`, `_BeforeRun`, `TestSFTP_OpenFile`; fact=nav-guard; VM nav-guard, hostile-pdf | holds |
-| T-31-03 | A server sends without end, lies about a size or gives empty answers | `TestOpen_StopsAtTheLimit`, `TestOpen_OKForAnAnswer`; VM lying-server | holds for files; for folders F-2 |
+| T-31-03 | A server sends without end, lies about a size or gives empty answers | `TestOpen_StopsAtTheLimit`, `TestOpen_OKForAnAnswer`, `TestRemote_EndlessFolder`; VM lying-server | holds; for folders since the fix of F-2, in tests |
 | T-31-04 | A server's file reaches a share viewer or stays on the disk | `TestOpen_NothingOnTheMac`; other devices M-286 in 31-10 | Portty writes nothing; WebKit's button does, F-1 |
 | T-31-05 | The page asks for a made-up path | `TestOpen_IDsOnly` | holds |
 | T-31-06 | A name with direction marks looks like another | `TestOpen_Picture`; VM lying-server | holds: shown as `photo\u202Egnp.command` |
