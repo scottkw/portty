@@ -277,7 +277,6 @@ type Outcome struct {
 	Changed []string // IDs of the connections that are new or different here
 	Deleted []string // IDs of those that are gone here
 	Marked  []string // IDs of those that another Mac deleted and that stay here, marked
-	Refused int      // records in iCloud that this Portty can't use
 	Err     error
 }
 
@@ -522,5 +521,5 @@ func (e *Engine) pass() Outcome {
 			return there && (want[key] == "" || set[key] != "")
 		}))
 	}
-	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Marked: m.Marked, Refused: m.Refused, Err: err}
+	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Marked: m.Marked, Err: err}
 }

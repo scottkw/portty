@@ -76,10 +76,17 @@ func TestSync_KeysAndOddValues(t *testing.T) {
 	mine := saved(t, list, "mine.example")
 	cloud.Deliver()
 
-	o := e.Pass()
-	if o.Err != nil || !reflect.DeepEqual(o.Changed, []string{good}) || len(o.Deleted) != 0 || o.Refused != 5 {
-		t.Errorf("%+v, want %s changed and 5 refused", o, good)
+	refused := func() {
+		t.Helper()
+		if st := e.Status(); st.Case != CaseRefused || st.Count != 5 {
+			t.Errorf("%+v, want 5 refused", st)
+		}
 	}
+	o := e.Pass()
+	if o.Err != nil || !reflect.DeepEqual(o.Changed, []string{good}) || len(o.Deleted) != 0 {
+		t.Errorf("%+v, want %s changed", o, good)
+	}
+	refused()
 	if got := hosts(t, list); !reflect.DeepEqual(got, map[string]string{good: "good.example", mine: "mine.example"}) {
 		t.Errorf("the list is %v", got)
 	}
@@ -99,9 +106,10 @@ func TestSync_KeysAndOddValues(t *testing.T) {
 	if _, reads, writes := mac.Calls(); reads != 1 || writes != 1 {
 		t.Errorf("%d reads and %d writes, want one each", reads, writes)
 	}
-	if o := e.Pass(); len(o.Changed) != 0 || o.Refused != 5 {
+	if o := e.Pass(); len(o.Changed) != 0 {
 		t.Errorf("the next pass: %+v", o)
 	}
+	refused()
 	if _, _, writes := mac.Calls(); writes != 1 {
 		t.Error("the next pass wrote again")
 	}
