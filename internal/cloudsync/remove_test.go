@@ -386,7 +386,7 @@ func TestRemove_NoIdentity(t *testing.T) {
 		"signed out":            {func(m *oneMac) { m.SignIn(nil) }, ErrUnavailable},
 		"another account":       {func(m *oneMac) { m.SignIn([]byte("two")) }, ErrUnavailable},
 		"another while reading": {func(m *oneMac) { m.OnRead = func() { m.SignIn([]byte("two")) } }, ErrUnavailable},
-		"the write fails":       {func(m *oneMac) { m.engine.store = failing{m} }, nil},
+		"the write fails":       {func(m *oneMac) { m.engine.store = failing{m} }, ErrUnavailable},
 		"the state can't be stored": {func(m *oneMac) {
 			dir := filepath.Dir(m.list.Path())
 			m.must(os.Chmod(dir, 0o500))
@@ -412,7 +412,7 @@ func TestRemove_NoIdentity(t *testing.T) {
 				list, server := m.text(), m.cloud.Server()
 
 				c.change(m)
-				if err := m.engine.RemoveCopy(); err == nil || c.want != nil && !errors.Is(err, c.want) {
+				if err := m.engine.RemoveCopy(); !errors.Is(err, c.want) {
 					t.Errorf("it said %v, want %v", err, c.want)
 				}
 				m.OnRead = nil

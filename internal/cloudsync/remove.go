@@ -183,13 +183,11 @@ func (e *Engine) RemoveCopy() error {
 	if err := s.save(e.path); err != nil {
 		return err
 	}
-	if !e.store.SameAccount(account) {
-		err = ErrUnavailable
-	} else {
-		err = e.store.Write(write, remove) // the markers first
+	if e.store.SameAccount(account) && e.store.Write(write, remove) == nil { // the markers first
+		return nil
 	}
-	if err != nil {
-		return errors.Join(err, before.save(e.path))
+	if err := before.save(e.path); err != nil {
+		return err
 	}
-	return nil
+	return ErrUnavailable
 }
