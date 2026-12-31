@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path"
@@ -101,9 +102,10 @@ type record struct {
 	Mode       int      `json:"mode"` // when it was opened
 	CRLF       bool     `json:"crlf"`
 	BOM        bool     `json:"bom"`
-	Baseline   string   `json:"baseline"` // the hash of what the server had last, as far as this app knows
-	Quiet      string   `json:"quiet"`    // the hash of a content that nobody would miss
-	Sending    *sending `json:"sending"`  // from before an upload until the server confirmed it
+	Baseline   string   `json:"baseline"`        // the hash of what the server had last, as far as this app knows
+	Quiet      string   `json:"quiet"`           // the hash of a content that nobody would miss
+	Sending    *sending `json:"sending"`         // from before an upload until the server confirmed it
+	Parts      [][]byte `json:"parts,omitempty"` // unfinished copies that may be on the server: their full paths, each noted before it is made
 }
 
 type sending struct {
@@ -825,6 +827,69 @@ func (e *edit) leftSo(f there, rec record) bool {
 		int64(len(f.data)) == f.now.size && bytes.HasPrefix(sent, f.data)
 }
 
+// clearParts removes the unfinished copies that a save of e left on this server, which nobody could remove since: those
+// in its record and no others. What can't be removed stays there for the next time, and holds nothing up.
+func (t *Tab) clearParts(e *edit) {
+	e.disk.Lock()
+	rec := e.rec
+	e.disk.Unlock()
+	p := t.pane(Server)
+	if len(rec.Parts) == 0 || p == nil {
+		return
+	}
+	server := p.side.(remote)
+	if server.identity != rec.Server {
+		return
+	}
+	var left [][]byte
+	for _, part := range rec.Parts {
+		if dir, name, ok := partAt(part); ok {
+			if err := (serverPlace{remote: server, dir: dir}).remove(name); err != nil && !gone(err) {
+				left = append(left, part)
+			}
+		}
+	}
+	if len(left) < len(rec.Parts) {
+		e.disk.Lock()
+		defer e.disk.Unlock()
+		_ = e.note(func(r *record) { r.Parts = left }) // else they are looked for once more
+	}
+}
+
+// leaveParts lets a tab with a link to its server remove what clearParts would have, of an edit that is gone from this
+// Mac. e.disk is held.
+func (t *Tabs) leaveParts(rec record) {
+	var left []leftover
+	for _, part := range rec.Parts {
+		if dir, name, ok := partAt(part); ok {
+			left = append(left, leftover{server: rec.Server, dir: dir, part: name})
+		}
+	}
+	if left == nil {
+		return
+	}
+	t.mu.Lock()
+	open := slices.Collect(maps.Values(t.open))
+	t.mu.Unlock()
+	for _, tab := range open {
+		tab.mu.Lock()
+		has := tab.state.Link == LinkUp && !tab.queue.closing && tab.server.side.(remote).identity == rec.Server
+		if has {
+			tab.queue.left = append(tab.queue.left, left...)
+			tab.sweep()
+		}
+		tab.mu.Unlock()
+		if has {
+			return
+		}
+	}
+}
+
+// without is parts less the one with this path.
+func (r record) without(part string) [][]byte {
+	return slices.DeleteFunc(slices.Clone(r.Parts), func(p []byte) bool { return string(p) == part })
+}
+
 // send puts content on the server, in place of what the edit began with or what the user agreed to, and
 // nothing else: for anything else the error is asks. Any other error means that Portty can't say the server
 // has it; e.rec.Sending then tells the next try what may be there. errChanged: the file changed since the look.
@@ -835,6 +900,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	if len(content) > maxOpen {
 		return errGrown
 	}
+	t.clearParts(e)
 	e.disk.Lock()
 	rec := e.rec
 	e.disk.Unlock()
@@ -889,13 +955,19 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 		t.tabs.edits.mu.Unlock()
 	}
 	if f.hash == hash { // an earlier try got through after all
-		e.confirm(hash)
+		e.confirm(hash, "")
 		return nil
 	}
 
+	part := partName(f.name)
+	partFull := f.at.at(part)
 	e.disk.Lock()
 	if err = e.write("sent", content); err == nil {
-		err = e.note(func(r *record) { found(r); r.Sending = &sending{hash, cut} })
+		err = e.note(func(r *record) {
+			found(r)
+			r.Sending = &sending{hash, cut}
+			r.Parts = append(slices.Clone(r.Parts), []byte(partFull)) // after a crash nothing else knows it
+		})
 	}
 	e.disk.Unlock()
 	if err != nil {
@@ -911,14 +983,19 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 	if missing {
 		was = nil
 	}
-	err = writeEdit(t.saving, src, f.at, f.name, was, edited{known: f.hash, mode: (&sftp.FileStat{Mode: uint32(rec.Mode)}).FileMode()}, e.got.Store)
+	err = writeEdit(t.saving, src, f.at, f.name, was, edited{known: f.hash, part: part, mode: (&sftp.FileStat{Mode: uint32(rec.Mode)}).FileMode()}, e.got.Store)
 	var left leftError
 	if errors.As(err, &left) {
+		partFull = "" // so it stays in the record
 		t.mu.Lock()
 		t.leave(f.at.remote, leftover{server: rec.Server, dir: f.at.dir, part: left.part})
 		t.mu.Unlock()
 	}
 	switch {
+	case errors.Is(err, errNoName): // it is somebody's
+		e.disk.Lock()
+		_ = e.note(func(r *record) { r.Parts = r.without(partFull) })
+		e.disk.Unlock()
 	case missing && errors.Is(err, errExists):
 		err = errChanged
 	case missing:
@@ -930,7 +1007,7 @@ func (t *Tab) send(e *edit, content []byte, hash string, agreed about) error {
 		err = t.writeInto(e, f, src, "no_swap")
 	}
 	if err == nil {
-		e.confirm(hash)
+		e.confirm(hash, partFull)
 	}
 	return err
 }
@@ -984,12 +1061,12 @@ func (t *Tab) writeInto(e *edit, f there, src *os.File, cause string) error {
 	return err
 }
 
-// confirm notes that the server has the content of this hash. That is so whatever this Mac's disk
+// confirm notes that the server has the content of this hash, and no unfinished copy at part any more. That is so whatever this Mac's disk
 // says to the note: the record on it still has sending then, by which a later run finds it out.
-func (e *edit) confirm(hash string) {
+func (e *edit) confirm(hash, part string) {
 	e.disk.Lock()
 	defer e.disk.Unlock()
-	confirmed := func(r *record) { r.Baseline, r.Quiet, r.Sending = hash, hash, nil }
+	confirmed := func(r *record) { r.Baseline, r.Quiet, r.Sending, r.Parts = hash, hash, nil, r.without(part) }
 	if e.note(confirmed) != nil {
 		confirmed(&e.rec)
 		return
@@ -1112,6 +1189,9 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 		return nil
 	}
 	err := removeFolder(e.dir) // without discard what stays holds nothing that the server hasn't got
+	if err == nil {
+		t.leaveParts(e.rec)
+	}
 	if err != nil && discard {
 		left := readEdit(e.dir)
 		t.edits.mu.Lock()

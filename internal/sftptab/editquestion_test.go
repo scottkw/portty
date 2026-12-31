@@ -1074,8 +1074,8 @@ func TestEditInto_Cut(t *testing.T) {
 		if e.State != EditOpen || e.Cut || content(t, a.file) != text {
 			t.Errorf("%+v, %d bytes", e, len(content(t, a.file)))
 		}
-		if r, _ := onDisk(t, a.tabs, a.id); r.Sending != nil {
-			t.Errorf("%+v", r)
+		if r, _ := onDisk(t, a.tabs, a.id); r.Sending != nil || len(r.Parts) != 0 || len(parts(t, a.dir)) != 0 {
+			t.Errorf("%+v, %q", r, parts(t, a.dir))
 		}
 	}
 

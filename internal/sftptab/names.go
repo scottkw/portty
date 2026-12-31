@@ -70,6 +70,13 @@ func partName(name string) string {
 	return "." + cut(name, maxName-1-len(end)) + end
 }
 
+// partAt is the folder and the name of an unfinished copy with this full path; no other path is one.
+func partAt(full []byte) (dir, name string, ok bool) {
+	at := string(full)
+	dir, name = path.Dir(at), path.Base(at)
+	return dir, name, path.IsAbs(at) && path.Clean(at) == at && strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".portty-part")
+}
+
 // ownName is the name that an item has in the middle of a change of capitals. It is the
 // user's only copy: the name shows in every list, and no cleanup may ever know it.
 func ownName(name string) string {

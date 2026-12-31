@@ -560,6 +560,10 @@ func TestEdits_OnDiskFirst(t *testing.T) {
 		text, _ := os.ReadFile(filepath.Join(tab.tabs.EditsDir, id, "text"))
 		var r record
 		_ = json.Unmarshal(b, &r)
+		made := packet[13 : 13+binary.BigEndian.Uint32(packet[9:])]
+		if len(r.Parts) != 1 || !bytes.Equal(r.Parts[0], made) {
+			t.Errorf("the server is asked for %q before the record has it: %q", made, r.Parts)
+		}
 		first = fmt.Sprintf("%d %q %q %v %v", packet[4], sent, text, r.Baseline == hashOf([]byte("one\n")), r.Sending != nil && *r.Sending == sending{Hash: hashOf([]byte("mine\n"))})
 		return false
 	}
@@ -569,6 +573,9 @@ func TestEdits_OnDiskFirst(t *testing.T) {
 	}
 	if want := fmt.Sprintf("%d %q %q true true", reqOpen, "mine\n", "mine\n"); first != want {
 		t.Errorf("at the first request that writes: %s; want %s", first, want)
+	}
+	if r, _ := onDisk(t, tab.tabs, id); len(r.Parts) != 0 {
+		t.Errorf("the record still has %q", r.Parts)
 	}
 }
 
@@ -651,6 +658,9 @@ func TestEdits_CrashAnywhere(t *testing.T) {
 					if left := tree(t, again.tabs.EditsDir); len(left) != 1 {
 						t.Errorf("left %q", left)
 					}
+					if left := parts(t, dir); len(left) != 0 {
+						t.Errorf("left on the server: %q", left)
+					}
 				})
 			}
 		}
@@ -658,6 +668,194 @@ func TestEdits_CrashAnywhere(t *testing.T) {
 	if points < 60 {
 		t.Errorf("only %d points were tried", points)
 	}
+}
+
+// cutShort is what a Portty leaves that was killed in the middle of a save of dir/a.txt: its unfinished copy on the
+// server, beside others that look the same, and the edit on this Mac.
+func cutShort(t *testing.T) (dir, part, edits, id string) {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	write(t, filepath.Join(dir, "a.txt"), "one\n")
+	tab, srv, f := opener(t, dir)
+	id = openText(t, tab, f, "a.txt").Edit.ID
+	srv.hold(reqWrite, "")
+	if p := tab.tabs.SaveEdit(id, "mine\n"); p.Code != "" {
+		t.Fatalf("%+v", p)
+	}
+	srv.waiting(t, 1)
+	edits = filepath.Join(t.TempDir(), "edits")
+	must(t, os.CopyFS(edits, os.DirFS(tab.tabs.EditsDir)))
+	srv.kill()
+	idle(t, tab.tabs, id)
+	left := parts(t, dir)
+	if len(left) != 1 {
+		t.Fatalf("%q", left)
+	}
+	part = left[0]
+	write(t, filepath.Join(dir, ".a.txt.0123456789abcdef.portty-part"), "somebody's\n")
+	write(t, filepath.Join(dir, "sub", part), "somebody's\n")
+	return dir, part, edits, id
+}
+
+// onlyOthers reports what of others' files is gone, or that the part isn't.
+func onlyOthers(t *testing.T, dir, part string) {
+	t.Helper()
+	left := parts(t, dir)
+	if want := []string{".a.txt.0123456789abcdef.portty-part", filepath.Join("sub", part)}; !slices.Equal(left, want) {
+		t.Errorf("left %q, want %q", left, want)
+	}
+}
+
+func TestEdits_PartAfterCrash(t *testing.T) {
+	t.Parallel()
+	const conn = "id:c1"
+	left := func(t *testing.T, dir, part, when string) {
+		t.Helper()
+		if _, err := os.Lstat(filepath.Join(dir, part)); err != nil || len(parts(t, dir)) != 3 {
+			t.Errorf("%s: %v, %q", when, err, parts(t, dir))
+		}
+	}
+
+	t.Run("uploaded", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		tabs := started(t, edits)
+		signIn(t, tabs, conn, "me@one:22", nil)
+		left(t, dir, part, "nobody has asked for anything")
+		tabs.UploadEdit(id)
+		testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(tabs, id) }, "still listed")
+		if content(t, filepath.Join(dir, "a.txt")) != "mine\n" {
+			t.Error("not uploaded")
+		}
+		onlyOthers(t, dir, part)
+	})
+
+	// It goes even when the upload then has a question.
+	t.Run("changed on the server", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		write(t, filepath.Join(dir, "a.txt"), "theirs\n")
+		tabs := started(t, edits)
+		signIn(t, tabs, conn, "me@one:22", nil)
+		tabs.UploadEdit(id)
+		ofKind(t, idle(t, tabs, id), "changed")
+		onlyOthers(t, dir, part)
+		if r, text := onDisk(t, tabs, id); len(r.Parts) != 0 || text != "mine\n" {
+			t.Errorf("%q, %q", r.Parts, text)
+		}
+	})
+
+	t.Run("gone already", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		must(t, os.Remove(filepath.Join(dir, part)))
+		tabs := started(t, edits)
+		signIn(t, tabs, conn, "me@one:22", nil)
+		tabs.UploadEdit(id)
+		testutil.WaitFor(t, 10*time.Second, func() bool { return !listed(tabs, id) }, "still listed")
+		onlyOthers(t, dir, part)
+	})
+
+	t.Run("can't be removed", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		tabs := started(t, edits)
+		tab, srv := signIn(t, tabs, conn, "me@one:22", nil)
+		adopt(t, tab, id)
+		srv.hook(nth(reqRemove, 1, deny))
+		if e := save(t, tabs, id, "newer\n"); e.State != EditOpen || content(t, filepath.Join(dir, "a.txt")) != "newer\n" {
+			t.Errorf("%+v", e)
+		}
+		left(t, dir, part, "refused")
+		if r, _ := onDisk(t, tabs, id); len(r.Parts) != 1 || string(r.Parts[0]) != filepath.Join(dir, part) {
+			t.Errorf("%q", r.Parts)
+		}
+		if e := save(t, tabs, id, "newest\n"); e.State != EditOpen {
+			t.Errorf("%+v", e)
+		}
+		onlyOthers(t, dir, part)
+	})
+
+	t.Run("another server", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		tabs := started(t, edits)
+		tab, srv := signIn(t, tabs, conn, "me@two:22", nil)
+		srv.hook(func(kind byte) verdict {
+			if kind == reqRemove {
+				t.Error("another server was asked to remove something")
+			}
+			return pass
+		})
+		tabs.UploadEdit(id)
+		idle(t, tabs, id)
+		if d := tabs.DiscardEdit(id); d.Problem != (Problem{}) || listed(tabs, id) {
+			t.Errorf("%+v", d)
+		}
+		tab.queue.working.Wait()
+		left(t, dir, part, "another server")
+	})
+
+	t.Run("discarded", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		tabs := started(t, edits)
+		signIn(t, tabs, "id:c2", "me@two:22", nil)
+		signIn(t, tabs, conn, "me@one:22", nil)
+		if d := tabs.DiscardEdit(id); d.Problem != (Problem{}) || listed(tabs, id) {
+			t.Errorf("%+v", d)
+		}
+		testutil.WaitFor(t, 10*time.Second, func() bool { return len(parts(t, dir)) == 2 }, "the unfinished copy is still there")
+		onlyOthers(t, dir, part)
+		if got := content(t, filepath.Join(dir, "a.txt")); got != "one\n" {
+			t.Errorf("%q", got)
+		}
+	})
+
+	t.Run("discarded without a connection", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		tabs := started(t, edits)
+		if d := tabs.DiscardEdit(id); d.Problem != (Problem{}) || listed(tabs, id) {
+			t.Errorf("%+v", d)
+		}
+		left(t, dir, part, "no connection")
+	})
+
+	// What isn't the name of an unfinished copy is never removed, whatever the record says; and one without the names is
+	// as good as ever.
+	t.Run("another record", func(t *testing.T) {
+		t.Parallel()
+		dir, part, edits, id := cutShort(t)
+		rewrite(t, edits, id, func(r *record) {
+			r.Parts = nil
+			for _, bad := range []string{"a.txt", ".hidden", "", "/", "sub/../" + part} {
+				write(t, filepath.Join(dir, ".hidden"), "x\n")
+				r.Parts = append(r.Parts, []byte(dir+"/"+bad))
+			}
+			r.Parts = append(r.Parts, []byte(part))
+		})
+		tabs := started(t, edits)
+		tab, srv := signIn(t, tabs, conn, "me@one:22", nil)
+		srv.hook(func(kind byte) verdict {
+			if kind == reqRemove {
+				t.Error("something was removed")
+			}
+			return pass
+		})
+		adopt(t, tab, id)
+		if e := save(t, tabs, id, "mine\n"); e.State != EditOpen || content(t, filepath.Join(dir, "a.txt")) != "mine\n" {
+			t.Errorf("%+v", e)
+		}
+		left(t, dir, part, "not in the record")
+		if r, _ := onDisk(t, tabs, id); len(r.Parts) != 0 {
+			t.Errorf("%q", r.Parts)
+		}
+		if b := content(t, filepath.Join(edits, id, "edit.json")); strings.Contains(b, "parts") { // as an earlier build wrote it
+			t.Error(b)
+		}
+	})
 }
 
 func TestEdits_Draft(t *testing.T) {
