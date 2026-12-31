@@ -295,3 +295,40 @@ earlier run and not again. No defect of Portty was found. The check typed into r
 or to closed dialogs meanwhile, which may beep too. Not known for certain.
 
 guest on 13:16:03, off 14:13:08; on 14:14:55 (without sound), off 14:32:44.
+
+== look-light and look-dark (M-285), 2.9.19, the tabs again on 2.9.21 and 2.9.23
+Each state was made for real in Portty (a cut with the packet filter, a changed or deleted file, a taken right, a full stop of the server), then photographed four times: light and dark, full width (1024 points) and the
+smallest window (800 by about 634 points). The words were read from the picture and compared with 31-UI-SPEC.md; the pictures were looked at. With a name of 200 characters and a long path.
+Seen, all as in UI-SPEC:
+  editor bar and tab: as on the server; Edited; Uploading; Saved on the server at ...; Not uploaded; Waiting for your answer; read-only; another tab in front while a question waits
+  banners: link lost; Connecting; Couldn't reconnect; another key; another server now; this tab can't reconnect; cut short; the copy can't be kept; you chose Cancel; no permission; read-only
+  the five questions: changed on the server (also where the server's version is too large to open here), gone, write into the existing file (folder without right, other owner), has an edit already, save before closing
+    (edited, not uploaded, cut short, not kept, during an upload)
+  the list "Edits Not on the Server" with two and with all kinds of entries, one of them unreadable; Discard; Save a Copy
+  rows: editing, opening, uploading, link lost, together with a transfer; the row of the app in Settings; Remove Copies; the banner at the start; Find with 1 of 1
+  the added lines in the questions for closing an SFTP tab, for quitting and for deleting a connection
+NOT seen: the banner "Your version is in Downloads as ...". macOS refuses Portty the Downloads folder in this guest since an earlier check, and the guest's privacy settings are not to be changed. What Portty does
+then was seen: the question stays open and says "Couldn't put your version in Downloads: you don't have permission. Nothing was changed." The server's file and the edit were untouched.
+One difference was found and fixed: with a long name the tab cut its state away ("not uploaded" became "..."). First fix b17b8348 (2.9.21) wasn't enough, the second is f3ba2cb2 (2.9.23).
+2.9.23, seen again: at full width with four tabs the names are cut and "edited" and "not uploaded" are whole, light and dark. In the smallest window with four tabs both are cut; the bar below says the state in full.
+
+== voiceover (M-285), 2.9.19, by the caption panel; no speech, no sound
+VoiceOver was switched on for this and off again. Left the key pressed, right what the panel said; the instructions of VoiceOver itself are left out.
+  into the text                  sites.conf, {path} on {server}, text entry area
+  a read-only file               root.conf, {path} on {server}, clickable, text entry area      (no word for read-only)
+  shift+Tab                      Save, button
+  Edited, Uploading              not read
+  after the save                 Saved on the server at 9:52 PM
+  after a failed save            Not uploaded
+  the file changed               "sites.conf" changed on the server, web dialog, Cancel, button; then Get Server's Version; Overwrite
+  Esc or an answer               back in the text
+  closing                        Save your changes to "sites.conf"?, web dialog, Cancel, button
+  it has an edit already         "crash.txt" has an edit that isn't on the server, web dialog, Open My Edit, button
+  quitting                       Quit Portty?, web dialog, Keep Running, button
+  cmd+F                          Find in sites.conf, search; 1 of 2; Previous match; Next match; Case sensitive, toggle button; Close find bar
+  the rows                       Editing, region; Stop Uploading find.txt; Upload crash.txt; Details crash.txt
+  the list                       Edits Not on the Server, web dialog, Close, button; Save a Copy gone.conf; Discard gone.conf
+Finding: nothing tells a VoiceOver user that a file is read-only, but the banner above the text, which has to be looked for.
+
+The guest's own list of starts (its clock is six hours ahead of this Mac's): 20:36, 21:58, 22:16 and 23:38; so 14:36, 15:58, 16:16 and 17:38 here. Off for good at 18:12:02. Always without sound.
+The session that began at 21:58 has no shutdown entry: it ended hard. In the edits folder a copy of a file that hadn't been changed was left without its record, because it was just being removed; no text was lost.

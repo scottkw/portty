@@ -43,9 +43,9 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
 - check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
 - check=substitutions item=M-280 result=PASS evidence=evidence/vm-editor.log note=163 bytes typed, the same 163 on the server; TextEdit changed the same keys in seven ways. The guest's settings are back
-- check=look-light item=M-285 result=PENDING evidence=- note=
-- check=look-dark item=M-285 result=PENDING evidence=- note=
-- check=voiceover item=M-285 result=PENDING evidence=- note=
+- check=look-light item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=every state, banner, question, row and dialog but one is as in UI-SPEC, wide and in the smallest window. Not seen: the banner "Your version is in Downloads as ...", because macOS refuses Portty that folder in the guest. The tab's state was cut away by a long name: fixed (f3ba2cb2), seen again on 2.9.23
+- check=look-dark item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=the same
+- check=voiceover item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=names, states, questions with their first button, Find, rows and list are read. That a file is read-only isn't, only the banner says it; Edited and Uploading aren't read either
 - check=save-other-server item=M-281 result=PENDING evidence=- note=
 - check=save-keeps item=M-281 result=PENDING evidence=- note=
 - check=save-group item=M-281 result=PENDING evidence=- note=
