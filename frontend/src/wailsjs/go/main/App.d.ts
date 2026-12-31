@@ -51,12 +51,15 @@ export interface SavedConnection extends Connection {
   /** Field name to message; set means the record never connects. */
   fieldErrors?: Record<string, string>
 }
+// status is saved, changed (it isn't as opened any more), deleted, or '' with fieldErrors or error. Nothing is
+// stored but with saved. opened is the connection as the sheet was opened with it; null writes over any change.
 export interface SaveConnectionResult {
   id: string
+  status: '' | 'saved' | 'changed' | 'deleted'
   fieldErrors?: Record<string, string>
   error: string
 }
-export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
+export function SaveConnection(c: Connection, opened: Connection | null): Promise<SaveConnectionResult>
 
 // Portty 32: sync with iCloud. SetICloudSync resolves to '' or the sentence to show; then it is as before.
 // The event connections:changed says that a sync has changed the list, icloud:changed that the status may

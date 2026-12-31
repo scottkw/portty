@@ -94,7 +94,7 @@ func TestKept_List(t *testing.T) {
 	t.Parallel()
 	dir, edits, ids := crashed(t, "a.conf", "clean", "cut", "damaged", "deleted")
 	connections := t.TempDir()
-	conn, err := sshconn.OpenCatalog(connections).Save(sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	conn, err := sshconn.OpenCatalog(connections).Save(sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto}, nil)
 	must(t, err)
 	for name, id := range ids {
 		rewrite(t, edits, id, func(r *record) {

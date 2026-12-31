@@ -6,6 +6,7 @@ import {
   type Connection, type SavedSignInResult,
 } from '../wailsjs/go/main/App'
 import { removeBody, savedLine } from '../lib/signInCopy'
+import { CHANGED, DELETED, noKeyFile, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 
@@ -31,11 +32,15 @@ interface ConnectionSheetProps {
   initial: Connection
   /** An invalid record's errors, shown from the start. */
   initialErrors?: Record<string, string>
+  /** It isn't in the list any more. */
+  deleted?: boolean
+  /** The connection is shared with the user's other Macs, or will be once it is saved. */
+  shared?: boolean
   onSaved: () => void
   onClose: () => void
 }
 
-export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: ConnectionSheetProps): React.ReactElement {
+export function ConnectionSheet({ initial, initialErrors, deleted = false, shared = false, onSaved, onClose }: ConnectionSheetProps): React.ReactElement {
   const [fields, setFields] = useState(initial)
   const [errors, setErrors] = useState(initialErrors ?? {})
   // Errors wait for the first Save; an invalid record shows them at once.
@@ -46,6 +51,11 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   // What is saved in the Keychain for this connection; null while it is read.
   const [signIn, setSignIn] = useState<SavedSignInResult | null>(null)
   const [removing, setRemoving] = useState(false)
+  // Another change meanwhile: the question whether to write over it, and what had the focus before.
+  const [asking, setAsking] = useState(false)
+  const askedFromRef = useRef<HTMLElement | null>(null)
+  const [refused, setRefused] = useState(false) // a save said that it was deleted
+  const gone = !!initial.id && (deleted || refused)
   // Remove takes its own button away: the focus then goes to Offer to save.
   const removedRef = useRef(false)
   const fieldsRef = useRef(fields)
@@ -98,21 +108,30 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
     setRemoving(false)
   }
 
+  // Saving dims its button, which can lose it the focus before the question opens.
+  useEffect(() => {
+    if (asking) return
+    askedFromRef.current?.focus()
+    askedFromRef.current = null
+  }, [asking])
+
   function set(field: Field | 'offerToSave', value: string) {
     fieldsRef.current = { ...fieldsRef.current, [field]: value }
     setFields(fieldsRef.current)
     void check(fieldsRef.current, true)
   }
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
+  async function save(overwrite: boolean) {
     if (savingRef.current) return // a second Return must not save twice
     savingRef.current = true
     checkRef.current++
     setSaving(true)
     setFailure(null)
+    const from = document.activeElement as HTMLElement | null
+    let changed = false
     try {
-      const r = await SaveConnection(fieldsRef.current)
+      const c = gone ? { ...fieldsRef.current, id: '' } : fieldsRef.current
+      const r = await SaveConnection(c, c.id && !overwrite ? initial : null)
       if (r.fieldErrors) {
         setShown(true)
         setErrors(r.fieldErrors)
@@ -120,6 +139,11 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
         if (first) inputs.current[first]?.focus()
       } else if (r.error) {
         setFailure(r.error)
+      } else if (r.status === 'changed') {
+        changed = true
+        askedFromRef.current = from
+      } else if (r.status === 'deleted') {
+        setRefused(true)
       } else {
         onSaved()
         return
@@ -129,6 +153,7 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
     }
     savingRef.current = false
     setSaving(false)
+    setAsking(changed)
   }
 
   async function choose() {
@@ -164,18 +189,20 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
   const offer = OFFER.find((o) => o.id === fields.offerToSave)
   const offerCaption = offer?.id === 'key' && fields.auth === 'password' ? "Keys aren't used while Authentication is Password." : offer?.caption
   const missing = fields.auth === 'key' && keyMissing
-  const kinds = signIn?.status === 'ok' ? signIn.kinds : []
+  const kinds = !gone && signIn?.status === 'ok' ? signIn.kinds : []
   // A saved key stands in only for the file and details it was saved for.
   const savedKey = kinds.includes('key') && !signIn!.differs && fields.keyFile === initial.keyFile
   const unlessSaved = (caption: string) =>
     kinds.length ? caption.replace(' in the tab.', " in the tab, unless it's saved.") : caption
-  const savedText = signIn && (
+  const savedText = !gone && signIn && (
     signIn.status === 'locked' ? "Couldn't check what's saved: the Keychain on this Mac is locked or didn't answer."
       : signIn.status === 'daemon_outdated'
         ? "Portty's background service on this Mac is too old to manage saved sign-ins. Relaunch Portty to update it."
         : kinds.length === 0 ? 'Nothing is saved for this connection.'
           : savedLine(kinds, signIn.target) + (signIn.differs ? ' Those details have changed, so Portty asks again.' : '')
   )
+
+  const name = initial.name || (initial.user ? `${initial.user}@${initial.host}` : initial.host)
 
   return (
     <>
@@ -187,7 +214,7 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
         aria-modal="true"
         aria-labelledby="connection-sheet-title"
         noValidate
-        onSubmit={(e) => void save(e)}
+        onSubmit={(e) => { e.preventDefault(); void save(false) }}
       >
         <h2 className="dialog__title" id="connection-sheet-title">{initial.id ? 'Edit Connection' : 'New Connection'}</h2>
         <div className="dialog__body">
@@ -264,7 +291,7 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
               </div>
               {missing && (
                 <p className="connection-sheet__caption" id="connection-key-missing">
-                  {`No file at this path on this Mac.${savedKey ? ' The saved key is used.' : ''}`}
+                  {noKeyFile(shared, savedKey)}
                 </p>
               )}
               {errorLine('keyFile')}
@@ -319,21 +346,22 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
           <p className="connection-sheet__caption connection-sheet__field">
             Other options, such as ProxyJump, come from ~/.ssh/config.
           </p>
+          {gone && <p className="dialog__error" role="alert">{DELETED}</p>}
           {failure && (
             <p className="dialog__error" role="alert">{`Couldn't save the connection: ${failure}. Fix that, then save again.`}</p>
           )}
         </div>
         <div className="dialog__buttons">
           <button type="button" className="button button--secondary" data-dialog-cancel="" disabled={saving} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button button--primary" data-dialog-primary="" disabled={saving}>Save Connection</button>
+          <button type="submit" className="button button--primary" data-dialog-primary="" disabled={saving}>{gone ? SAVE_AS_NEW : 'Save Connection'}</button>
         </div>
       </form>
     </div>
     {/* After the sheet in the DOM, so it is the topmost dialog. */}
     <RegenerateKeyModal
-      isOpen={removing}
+      isOpen={removing && !gone}
       titleId="remove-saved-title"
-      title={`Remove what's saved for “${initial.name || (initial.user ? `${initial.user}@${initial.host}` : initial.host)}”?`}
+      title={`Remove what's saved for “${name}”?`}
       body={kinds.length ? removeBody(kinds) : ''}
       confirmLabel="Remove Saved Sign-In"
       actingLabel="Removing…"
@@ -341,6 +369,18 @@ export function ConnectionSheet({ initial, initialErrors, onSaved, onClose }: Co
       destructive
       onConfirm={removeSaved}
       onCancel={() => setRemoving(false)}
+    />
+    <RegenerateKeyModal
+      isOpen={asking && !gone}
+      titleId="connection-changed-title"
+      title={CHANGED.title(name)}
+      body={CHANGED.body}
+      confirmLabel={CHANGED.confirm}
+      actingLabel={CHANGED.acting}
+      cancelLabel="Cancel"
+      destructive
+      onConfirm={() => save(true)}
+      onCancel={() => setAsking(false)}
     />
     </>
   )

@@ -86,7 +86,7 @@ func TestAccount_NoIdentity(t *testing.T) {
 		func() error { m.restart(); return nil },
 		func() error { m.Notify(0); return nil },
 		func() error {
-			_, err := m.list.Save(sshconn.Connection{ID: edited, Host: "after.example", Auth: sshconn.AuthAuto})
+			_, err := m.list.Save(sshconn.Connection{ID: edited, Host: "after.example", Auth: sshconn.AuthAuto}, nil)
 			return err
 		},
 		func() error { m.Notify(NoticeAccount); return nil },

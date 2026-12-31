@@ -929,7 +929,7 @@ func TestTab_ReconnectUsesNewDetails(t *testing.T) {
 	t.Cleanup(tabs.CloseAll)
 	catalog := sshconn.OpenCatalog(tabs.Connections)
 	record := sshconn.Connection{Host: "127.0.0.1", User: "tester", Port: strconv.Itoa(first.Port), Auth: sshconn.AuthKey, KeyFile: key}
-	if record.ID, err = catalog.Save(record); err != nil {
+	if record.ID, err = catalog.Save(record, nil); err != nil {
 		t.Fatal(err)
 	}
 	target, _, err := sshconn.SavedTarget(tabs.Connections, record.ID)
@@ -962,7 +962,7 @@ func TestTab_ReconnectUsesNewDetails(t *testing.T) {
 	}
 
 	record.Port = strconv.Itoa(second.Port)
-	if _, err := catalog.Save(record); err != nil {
+	if _, err := catalog.Save(record, nil); err != nil {
 		t.Fatal(err)
 	}
 	tab.Reconnect()

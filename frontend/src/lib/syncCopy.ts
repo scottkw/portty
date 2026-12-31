@@ -1,4 +1,4 @@
-// Every text about iCloud sync (32-UI-SPEC sections 1 to 3). Go says which case it is
+// Every text about iCloud sync (32-UI-SPEC sections 1 to 3, 5 and 6). Go says which case it is
 // (cloudsync.Status), the words are here. A text says what Portty has seen, never that something
 // reached iCloud or another Mac: Apple gives no way to know that.
 import type { ICloudState } from '../wailsjs/go/main/App'
@@ -34,6 +34,20 @@ export const removeCopyFailed = (reason: string): string => `Couldn't remove the
 export const onlyInICloud = (n: number): string => n === 1
   ? "1 connection in iCloud isn't on this Mac. It's lost unless another Mac has it."
   : `${n.toLocaleString()} connections in iCloud aren't on this Mac. They're lost unless another Mac has them.`
+
+// Something else changed or deleted a connection while its sheet was open (section 6).
+export const CHANGED = {
+  title: (name: string): string => `“${name}” has changed`,
+  body: 'It was changed while this sheet was open. Overwriting replaces that change with everything in this sheet. With iCloud sync on, that applies to all your Macs. To see the change, cancel here, then close and reopen the sheet.',
+  confirm: 'Overwrite',
+  acting: 'Saving…',
+}
+export const DELETED = 'This connection was deleted while the sheet was open. Saving makes a new connection with these details, without saved sign-ins.'
+export const SAVE_AS_NEW = 'Save as New Connection'
+
+/** shared: the connection is synced, and its key file's path with it. */
+export const noKeyFile = (shared: boolean, savedKey: boolean): string =>
+  `No file at this path on this Mac.${shared ? ' Your Macs share this path, so changing it here changes it on all of them.' : ''}${savedKey ? ' The saved key is used.' : ''}`
 
 /** A date from Go in the Mac's form. */
 const shown = (date: string): string => new Date(date).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })

@@ -383,7 +383,7 @@ func savedRecord(t *testing.T) Target {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	id, err := OpenCatalog(dir).Save(Connection{Host: "box", Auth: AuthAuto})
+	id, err := OpenCatalog(dir).Save(Connection{Host: "box", Auth: AuthAuto}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

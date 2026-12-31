@@ -28,7 +28,7 @@ func syncedMac(t *testing.T, mac *testutil.CloudMac) (*Engine, *sshconn.Catalog)
 
 func saved(t *testing.T, list *sshconn.Catalog, host string) string {
 	t.Helper()
-	id, err := list.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto})
+	id, err := list.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

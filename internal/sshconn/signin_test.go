@@ -257,7 +257,7 @@ func offeredRecord(t *testing.T) (reports func() string) {
 		t.Fatal(err)
 	}
 	c := OpenCatalog(dir)
-	if _, err := c.Save(Connection{ID: connID, Host: "box", Auth: AuthAuto}); err != nil {
+	if _, err := c.Save(Connection{ID: connID, Host: "box", Auth: AuthAuto}, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(c.Path()) })

@@ -67,7 +67,7 @@ export const RetrySFTPTransfers      = (tab, rows) => Call('main.App.RetrySFTPTr
 export const SFTPTransferDetails     = (tab, row) => Call('main.App.SFTPTransferDetails', [tab, row])
 export const ClearSFTPTransfers      = (tab) => Call('main.App.ClearSFTPTransfers', [tab])
 export const UnfinishedSFTPTransfers = (tab) => Call('main.App.UnfinishedSFTPTransfers', [tab])
-export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
+export const SaveConnection          = (c, opened) => Call('main.App.SaveConnection', [c, opened])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
 export const ICloudStatus            = ()    => Call('main.App.ICloudStatus', [])
 export const SetICloudSync           = (on)  => Call('main.App.SetICloudSync', [on])

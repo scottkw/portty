@@ -2582,6 +2582,8 @@ function App(): React.ReactElement {
         <ConnectionSheet
           initial={sheet.initial}
           initialErrors={sheet.errors}
+          deleted={!!connections && connections.savedStatus !== 'unreadable' && !connections.saved.some((c) => c.id === sheet.initial.id)}
+          shared={!!iCloud?.on}
           onSaved={() => {
             setSheet(null)
             void readConnections()

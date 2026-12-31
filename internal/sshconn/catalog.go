@@ -124,13 +124,21 @@ func (c *Catalog) List() (entries []Entry, status string) {
 	return entries, status
 }
 
-// Save stores conn and returns its ID; an empty ID creates a record. A deleted
-// record with that ID comes back, because the user has just asked for it.
-func (c *Catalog) Save(conn Connection) (id string, err error) {
+// Why Save stores nothing.
+var (
+	ErrChanged = errors.New("the connection was changed meanwhile")
+	ErrDeleted = errors.New("the connection was deleted")
+)
+
+// Save stores conn and returns its ID; an empty ID creates a record. seen is the connection as the
+// user began to change it: if other values are stored now, the answer is ErrChanged. Without it conn
+// goes over whatever is there. A deleted record never comes back: ErrDeleted.
+func (c *Catalog) Save(conn Connection, seen *Connection) (id string, err error) {
 	if len(Validate(conn)) != 0 {
 		return "", errors.New("the connection isn't valid")
 	}
 	conn = conn.trimmed()
+	conn.Offer = knownOffer(conn.Offer)
 	if conn.Auth != AuthKey {
 		conn.KeyFile = "" // left in the sheet by another choice, and never checked
 	}
@@ -142,24 +150,33 @@ func (c *Catalog) Save(conn Connection) (id string, err error) {
 		}
 		id = hex.EncodeToString(b)
 	}
+	var refused error
 	err = c.change(func(records map[string]record) bool {
 		r := records[id]
-		if r == nil {
+		switch {
+		case r != nil && deleted(r), r == nil && conn.ID != "" && seen != nil:
+			refused = ErrDeleted
+			return false
+		case r == nil:
 			r = record{}
 			records[id] = r
+		case seen != nil:
+			if now := entry(id, r).Connection; now != *seen && now != conn {
+				refused = ErrChanged
+				return false
+			}
 		}
 		r["updatedAt"] = c.stamp(r)
-		delete(r, "deletedAt")
 		for field, value := range map[string]any{
 			"name": conn.Name, "host": conn.Host, "port": port,
 			"user": conn.User, "auth": conn.Auth, "keyFile": conn.KeyFile,
-			"offerToSave": knownOffer(conn.Offer),
+			"offerToSave": conn.Offer,
 		} {
 			r[field] = raw(value)
 		}
 		return true
 	})
-	if err != nil {
+	if err = errors.Join(err, refused); err != nil {
 		return "", err
 	}
 	return id, nil

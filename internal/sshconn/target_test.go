@@ -27,7 +27,7 @@ func TestSavedTarget(t *testing.T) {
 	}
 	save := func(c Connection) string {
 		t.Helper()
-		id, err := OpenCatalog(dir).Save(c)
+		id, err := OpenCatalog(dir).Save(c, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func lostSaved(t *testing.T, auth string) savedTab {
 	if auth == AuthKey {
 		s.record.KeyFile = key
 	}
-	if s.record.ID, err = s.catalog.Save(s.record); err != nil {
+	if s.record.ID, err = s.catalog.Save(s.record, nil); err != nil {
 		t.Fatal(err)
 	}
 	target, _, err := SavedTarget(filepath.Join(base, "portty"), s.record.ID)
@@ -211,7 +211,7 @@ func TestReconnect_Edited(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.record.Host, s.record.Port = "127.1", strconv.Itoa(other.Port)
-	if _, err := s.catalog.Save(s.record); err != nil {
+	if _, err := s.catalog.Save(s.record, nil); err != nil {
 		t.Fatal(err)
 	}
 	s.send("\r")
@@ -359,7 +359,7 @@ func TestAgain(t *testing.T) {
 	dir, home := t.TempDir(), t.TempDir()
 	c := OpenCatalog(dir)
 	record := Connection{Host: "h", User: "u", Port: "2222", Auth: AuthAuto}
-	id, err := c.Save(record)
+	id, err := c.Save(record, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

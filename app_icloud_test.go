@@ -80,7 +80,7 @@ func TestSync_OneConnectionArrives(t *testing.T) {
 	cloud := testutil.NewCloud()
 	there, theirs := otherMac(t, cloud.Mac())
 	want := sshconn.Connection{Name: "Büro", Host: "box.example", Port: "2222", User: "me", Auth: sshconn.AuthKey, KeyFile: "~/.ssh/id", Offer: sshconn.OfferKey}
-	id, err := theirs.Save(want)
+	id, err := theirs.Save(want, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestSync_OffSendsNothing(t *testing.T) {
 	wake := make(chan wakewatch.Reason)
 	cloud := testutil.NewCloud()
 	there, theirs := otherMac(t, cloud.Mac())
-	if _, err := theirs.Save(sshconn.Connection{Host: "theirs.example", Auth: sshconn.AuthAuto}); err != nil {
+	if _, err := theirs.Save(sshconn.Connection{Host: "theirs.example", Auth: sshconn.AuthAuto}, nil); err != nil {
 		t.Fatal(err)
 	}
 	pass(t, there)
@@ -167,7 +167,7 @@ func TestSync_OffSendsNothing(t *testing.T) {
 		t.Fatal(got)
 	}
 	_, reads, writes = mine.Calls()
-	app.SaveConnection(sshconn.Connection{ID: id, Host: "later.example", Auth: sshconn.AuthAuto})
+	app.SaveConnection(sshconn.Connection{ID: id, Host: "later.example", Auth: sshconn.AuthAuto}, nil)
 	app.syncPass()
 	if _, r, w := mine.Calls(); r != reads || w != writes {
 		t.Errorf("turned off: %d more reads, %d more writes", r-reads, w-writes)
@@ -222,7 +222,7 @@ func TestSync_NoNotice(t *testing.T) {
 	arrives := func(app *App, host string) {
 		t.Helper()
 		idle(t, app)
-		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}); err != nil {
+		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}, nil); err != nil {
 			t.Fatal(err)
 		}
 		pass(t, there)
@@ -402,7 +402,7 @@ func TestRemove_Bindings(t *testing.T) {
 	cloud := testutil.NewCloud()
 	there, theirs := otherMac(t, cloud.Mac())
 	for _, host := range []string{"one.example", "two.example"} {
-		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}); err != nil {
+		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

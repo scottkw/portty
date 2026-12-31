@@ -226,14 +226,14 @@ func randomRun(t *testing.T, seed uint64) string {
 			}
 			id := hex.EncodeToString(b)
 			note("%d saves %.4s", mac, id)
-			_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("h%d.example", step), Auth: sshconn.AuthAuto})
+			_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("h%d.example", step), Auth: sshconn.AuthAuto}, nil)
 			w.must(err)
 			ids = append(ids, id)
 			seen(mac, id)
 		case 2, 3:
 			id := live[rng.IntN(len(live))]
 			note("%d edits %.4s", mac, id)
-			_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("h%d.example", step), Auth: sshconn.AuthAuto})
+			_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("h%d.example", step), Auth: sshconn.AuthAuto}, nil)
 			w.must(err)
 			seen(mac, id)
 		case 4:
@@ -334,7 +334,7 @@ func TestConverge_LateMac(t *testing.T) {
 	w.cloud.Deliver()
 	w.pass(1)
 	w.clocks[2] = 90 * 24 * time.Hour
-	_, err := w.lists[2].Save(sshconn.Connection{ID: id, Host: "edited.example", Auth: sshconn.AuthAuto})
+	_, err := w.lists[2].Save(sshconn.Connection{ID: id, Host: "edited.example", Auth: sshconn.AuthAuto}, nil)
 	w.must(err)
 	w.pass(2)
 
@@ -370,7 +370,7 @@ func TestConverge_SameSecond(t *testing.T) {
 					t.Run(fmt.Sprintf("%d Macs, %d deletes, sent %v, looked %v", macs, deletes, sends, looks), func(t *testing.T) {
 						w := newWorld(t, macs)
 						id := strings.Repeat("a", 32)
-						_, err := w.lists[0].Save(sshconn.Connection{ID: id, Host: "before.example", Auth: sshconn.AuthAuto})
+						_, err := w.lists[0].Save(sshconn.Connection{ID: id, Host: "before.example", Auth: sshconn.AuthAuto}, nil)
 						w.must(err)
 						w.settle()
 						w.now = w.now.Add(time.Hour)
@@ -379,7 +379,7 @@ func TestConverge_SameSecond(t *testing.T) {
 								w.must(list.Delete(id))
 								continue
 							}
-							_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("mac%d.example", i), Auth: sshconn.AuthAuto})
+							_, err := list.Save(sshconn.Connection{ID: id, Host: fmt.Sprintf("mac%d.example", i), Auth: sshconn.AuthAuto}, nil)
 							w.must(err)
 						}
 						for i := range w.macs {

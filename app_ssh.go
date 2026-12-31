@@ -60,25 +60,39 @@ func (a *App) ListConnections() ConnectionList {
 	return list
 }
 
-// SaveConnectionResult is the saved record's ID, or what is wrong with its
-// fields, or why the file couldn't be written.
+// SaveConnectionResult says what became of a save: a Save* status, or what is wrong with the fields,
+// or why the file couldn't be written.
 type SaveConnectionResult struct {
 	ID          string            `json:"id"`
+	Status      string            `json:"status"`
 	FieldErrors map[string]string `json:"fieldErrors,omitempty"`
 	Error       string            `json:"error"`
 }
 
-// SaveConnection creates (empty ID) or changes a saved connection.
-func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
+// The statuses of a save. Nothing is stored after the last two.
+const (
+	SaveSaved   = "saved"
+	SaveChanged = "changed" // it isn't any more as the sheet was opened with it
+	SaveDeleted = "deleted"
+)
+
+// SaveConnection creates (empty ID) or changes a saved connection. opened is the connection as the
+// sheet was opened with it, nil once the user wants to write over another change.
+func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) SaveConnectionResult {
 	if errs := sshconn.Validate(c); len(errs) > 0 {
 		return SaveConnectionResult{FieldErrors: errs}
 	}
-	id, err := catalog().Save(c)
-	if err != nil {
+	id, err := catalog().Save(c, opened)
+	switch {
+	case errors.Is(err, sshconn.ErrChanged):
+		return SaveConnectionResult{Status: SaveChanged}
+	case errors.Is(err, sshconn.ErrDeleted):
+		return SaveConnectionResult{Status: SaveDeleted}
+	case err != nil:
 		return SaveConnectionResult{Error: err.Error()}
 	}
 	a.askSync()
-	return SaveConnectionResult{ID: id}
+	return SaveConnectionResult{ID: id, Status: SaveSaved}
 }
 
 // DeleteConnection deletes a saved connection and what is saved for it in the

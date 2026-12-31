@@ -60,7 +60,7 @@ func save(t *testing.T, c *Catalog, conn Connection) string {
 	if conn.Auth == "" {
 		conn.Auth = AuthAuto
 	}
-	id, err := c.Save(conn)
+	id, err := c.Save(conn, nil)
 	if err != nil {
 		t.Fatalf("Save(%+v): %v", conn, err)
 	}
@@ -113,7 +113,7 @@ func TestCatalog_FirstSave(t *testing.T) {
 
 func TestCatalog_RefusesInvalidAndStoresNoStrayKey(t *testing.T) {
 	c, path := catalogIn(t, "")
-	if _, err := c.Save(Connection{Host: "-oProxyCommand=x", Auth: AuthAuto}); err == nil {
+	if _, err := c.Save(Connection{Host: "-oProxyCommand=x", Auth: AuthAuto}, nil); err == nil {
 		t.Error("an invalid connection was saved")
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -189,10 +189,103 @@ func TestCatalog_UnknownFieldsAndTombstone(t *testing.T) {
 		t.Errorf("a second delete wrote: %s", after)
 	}
 
-	// The user asks for it to exist again.
-	save(t, c, Connection{ID: "a", Host: "back.example"})
-	if a := check("save again")["a"]; a["deletedAt"] != nil || a["host"] != "back.example" {
-		t.Errorf("brought back: %v", a)
+	// It stays deleted, whoever asks for it to come back.
+	stays := func(step string, err, want error) {
+		t.Helper()
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", step, err, want)
+		}
+		if after := read(t, path); !bytes.Equal(before, after) {
+			t.Errorf("%s wrote: %s", step, after)
+		}
+	}
+	_, err := c.Save(Connection{ID: "a", Host: "back.example", Auth: AuthAuto}, nil)
+	stays("save", err, ErrDeleted)
+	stays("offer", c.SetOffer("a", OfferKey), ErrNotFound)
+
+	c, path = catalogIn(t, listOf(map[string]string{mid("a"): `{"updatedAt":"2026-01-01T00:00:00Z","deletedAt":"2026-01-01T00:00:00Z"}`}))
+	before = read(t, path)
+	_, err = c.Merge(map[string][]byte{mid("a"): inCloud(`{"updatedAt":"2027-01-01T00:00:00Z","host":"back.example"}`)})
+	stays("merge", err, nil)
+}
+
+// The sheet was open while something else changed the connection.
+func TestCatalog_SaveChanged(t *testing.T) {
+	c, path := catalogIn(t, unknownFields)
+	opened := list(t, c, CatalogOK)["a"].Connection
+	mine := opened
+	mine.Name = "Mine"
+
+	// Stored again without a change: another time, the same values.
+	if err := c.SetOffer("a", opened.Offer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Save(mine, &opened); err != nil {
+		t.Fatalf("the same values with another time: %v", err)
+	}
+	if got := list(t, c, CatalogOK)["a"].Connection; got != mine {
+		t.Errorf("saved %+v, want %+v", got, mine)
+	}
+
+	opened = mine
+	theirs := opened
+	theirs.Host = "theirs.example"
+	if _, err := c.Save(theirs, &opened); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, path)
+	mine.User = "me"
+	if _, err := c.Save(mine, &opened); !errors.Is(err, ErrChanged) {
+		t.Errorf("changed meanwhile: %v", err)
+	}
+	if after := read(t, path); !bytes.Equal(before, after) {
+		t.Errorf("a refused save wrote: %s", after)
+	}
+	if _, err := c.Save(theirs, &opened); err != nil {
+		t.Errorf("what is stored already, the same edit made twice: %v", err)
+	}
+	_, records := stored(t, path)
+	last := records["a"]["updatedAt"].(string)
+	if _, err := c.Save(mine, nil); err != nil { // Overwrite
+		t.Fatal(err)
+	}
+	_, records = stored(t, path)
+	if got := list(t, c, CatalogOK)["a"].Connection; got != mine || records["a"]["updatedAt"].(string) <= last || records["a"]["color"] != "red" {
+		t.Errorf("overwritten: %+v at %v, want %+v after %s", got, records["a"], mine, last)
+	}
+}
+
+func TestCatalog_SaveDeleted(t *testing.T) {
+	c, path := catalogIn(t, unknownFields)
+	opened := list(t, c, CatalogOK)["a"].Connection
+	if err := c.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, path)
+	never := opened
+	never.ID = "never"
+	for name, save := range map[string]func() (string, error){
+		"seen":      func() (string, error) { return c.Save(opened, &opened) },
+		"overwrite": func() (string, error) { return c.Save(opened, nil) },
+		"no record": func() (string, error) { return c.Save(never, &never) },
+	} {
+		if id, err := save(); !errors.Is(err, ErrDeleted) || id != "" {
+			t.Errorf("%s: %q, %v", name, id, err)
+		}
+		if after := read(t, path); !bytes.Equal(before, after) {
+			t.Errorf("%s wrote: %s", name, after)
+		}
+	}
+
+	again := opened
+	again.ID = ""
+	id, err := c.Save(again, &opened)
+	if err != nil || id == "a" || id == "" {
+		t.Fatalf("without the ID: %q, %v", id, err)
+	}
+	_, records := stored(t, path)
+	if records["a"]["deletedAt"] == nil || records["a"]["host"] != nil || records[id]["host"] != "a.example" {
+		t.Errorf("records %v", records)
 	}
 }
 
@@ -264,10 +357,10 @@ func TestCatalog_NeverWritten(t *testing.T) {
 			if name == "newer" && got["a"].Host != "a.example" {
 				t.Errorf("a newer file lists %v", got)
 			}
-			if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}); err == nil {
+			if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}, nil); err == nil {
 				t.Error("Save wrote")
 			}
-			if _, err := c.Save(Connection{ID: "a", Host: "box", Auth: AuthAuto}); err == nil {
+			if _, err := c.Save(Connection{ID: "a", Host: "box", Auth: AuthAuto}, nil); err == nil {
 				t.Error("Save wrote over a record")
 			}
 			if err := c.Delete("a"); err == nil {
@@ -287,7 +380,7 @@ func TestCatalog_NoReadPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	list(t, c, CatalogUnreadable)
-	if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}); err == nil {
+	if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}, nil); err == nil {
 		t.Error("Save wrote")
 	}
 	if err := c.Delete("a"); err == nil {
@@ -309,7 +402,7 @@ func TestCatalog_DanglingLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	list(t, c, CatalogUnreadable)
-	if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}); err == nil {
+	if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}, nil); err == nil {
 		t.Error("Save wrote")
 	}
 	if got, err := os.Readlink(path); err != nil || got != target {
@@ -326,7 +419,7 @@ func TestCatalog_NoWritePermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	if _, err := c.Save(Connection{Host: "other", Auth: AuthAuto}); err == nil {
+	if _, err := c.Save(Connection{Host: "other", Auth: AuthAuto}, nil); err == nil {
 		t.Error("Save succeeded in a read-only folder")
 	}
 	if err := c.Delete(id); err == nil {
@@ -346,7 +439,7 @@ func TestCatalog_TwoWritersKeepEveryRecord(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 50 {
-				if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}); err != nil {
+				if _, err := c.Save(Connection{Host: "box", Auth: AuthAuto}, nil); err != nil {
 					t.Errorf("Save: %v", err)
 					return
 				}
