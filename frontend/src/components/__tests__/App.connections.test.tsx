@@ -419,7 +419,7 @@ describe('App: saved connections', () => {
     ['a password', ['password'], 'ok', "The saved password in this Mac's Keychain is also removed."],
     ['all three', ['password', 'passphrase', 'key'], 'ok',
       "The saved password, key passphrase and private key in this Mac's Keychain are also removed." + ONLY_COPY],
-    ['a Keychain that can’t be read', [], 'locked', "Anything saved for it in this Mac's Keychain is also removed."],
+    ['a Keychain that can’t be read', [], 'locked', "Anything saved for it in this Mac's Keychain is also removed. Anything in iCloud Keychain stays for your other Macs."],
   ])('says before deleting what else goes: %s', async (_name, kinds, status, sentence) => {
     const d = fakeDaemon(running(1), [conn('c1', 'Office')])
     d.saved(kinds, status)
@@ -429,9 +429,9 @@ describe('App: saved connections', () => {
       `${WARNING} ${sentence}1 session to this server is running. It stays open until it ends. If one loses its connection, it can't reconnect.`)
   })
 
-  it('says that a saved sign-in that can’t be removed stops the delete', async () => {
+  it.each(['keychain', 'icloud'])('says that a saved sign-in that can’t be removed stops the delete: %s', async (side) => {
     const d = fakeDaemon([], [conn('c1', 'Office')])
-    d.failDelete('keychain')
+    d.failDelete(side)
     await mountApp(d.impl)
     await menu(savedRow('Office'), 'Delete…')
     await press('Delete Connection')

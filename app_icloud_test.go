@@ -141,7 +141,7 @@ func TestSync_OffSendsNothing(t *testing.T) {
 	app.wakeWatchFunc = func(context.Context) <-chan wakewatch.Reason { return wake }
 	app.startWakeWatcher(context.Background())
 	id := saveOK(t, app, sshconn.Connection{Host: "mine.example", Auth: sshconn.AuthAuto})
-	if got := app.DeleteConnection(saveOK(t, app, sshconn.Connection{Host: "gone.example", Auth: sshconn.AuthAuto})); got != "" {
+	if got := app.DeleteConnection(saveOK(t, app, sshconn.Connection{Host: "gone.example", Auth: sshconn.AuthAuto}), nil); got != "" {
 		t.Fatal(got)
 	}
 	app.ListConnections() // the page does this at launch and when the window gets the focus
@@ -487,6 +487,9 @@ func arriving(t *testing.T) (app *App, id, dir string, told *atomic.Int32, gone 
 	t.Cleanup(func() { // whatever happened: no detail of a deleted one is in iCloud
 		app.syncPass()
 		cloud.Deliver()
+		if app.ICloudStatus().Case == "removed" {
+			return
+		}
 		if s, _ := cloud.Server()["c."+id].(string); !strings.Contains(s, "deletedAt") || strings.Contains(s, "secret") {
 			t.Errorf("iCloud holds %s", s)
 		}
@@ -671,7 +674,7 @@ func TestDeleteConnection_Synced(t *testing.T) {
 	}
 	remove := func(name string) {
 		t.Helper()
-		if got := app.DeleteConnection(ids[name]); got != "" {
+		if got := app.DeleteConnection(ids[name], nil); got != "" {
 			t.Fatal(got)
 		}
 	}
@@ -726,6 +729,204 @@ func TestDeleteConnection_Synced(t *testing.T) {
 	settle()
 	if !gone("off") {
 		t.Errorf("sync on again: iCloud holds %s", in("off"))
+	}
+}
+
+// What a delete here does in iCloud Keychain while sync is on, or was never on.
+func TestDeleteConnection_SyncedSignIns(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	shared := t.TempDir()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	app, _ := syncApp(t, mac)
+	ids := map[string]string{}
+	for _, name := range []string{"never", "on", "no access", "marked", "kept"} {
+		ids[name] = saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	}
+	try := func(name string, told []string, want string, there bool, own, synced int) {
+		t.Helper()
+		id := ids[name]
+		if got := app.DeleteConnection(id, told); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+		if is := slices.ContainsFunc(app.ListConnections().Saved, func(c SavedConnection) bool { return c.ID == id }); is != there {
+			t.Errorf("%s: in the list: %v", name, is)
+		}
+		if n, s := itemsOf(t, id), syncedOf(t, id); n != own || s != synced {
+			t.Errorf("%s: %d own items and %d in iCloud Keychain, want %d and %d", name, n, s, own, synced)
+		}
+	}
+	for _, id := range ids {
+		savedItems(t, id)
+		syncedItems(t, id)
+	}
+	try("never", nil, "", false, 0, 2)
+
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	idle(t, app)
+	try("on", nil, "changed", true, 3, 2) // its question was about none
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+	keychain.OnTestChange = func(synced bool, _ string, data []byte) ([]byte, error) {
+		if synced {
+			return nil, keychain.ErrLocked
+		}
+		t.Error("an own one went before iCloud's")
+		return data, nil
+	}
+	try("on", allKinds, "icloud", true, 3, 2)
+	keychain.OnTestChange = nil
+	try("on", allKinds, "", false, 0, 0)
+
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", "") // a build without iCloud Keychain
+	if got := app.DeleteConnection(ids["no access"], nil); got != "" || itemsOf(t, ids["no access"]) != 0 {
+		t.Errorf("no access: %q", got)
+	}
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+
+	idle(t, app)
+	cloud.Deliver()
+	// Another Mac deleted these two. What is in iCloud Keychain was that Mac's to remove.
+	for _, name := range []string{"marked", "kept"} {
+		cloud.Put("c."+ids[name], `{"format":1,"updatedAt":"2026-01-01T00:00:00Z","deletedAt":"2026-01-01T00:00:00Z"}`)
+	}
+	mac.Download()
+	idle(t, app)
+	for _, c := range app.ListConnections().Saved {
+		if c.State != sshconn.Marked {
+			t.Fatalf("%+v isn't marked", c)
+		}
+	}
+	if got := app.KeepConnection(ids["kept"]); got != "" {
+		t.Fatal(got)
+	}
+	try("marked", allKinds, "", false, 0, 2)
+	try("kept", allKinds, "", false, 0, 2)
+	idle(t, app)
+	if syncedOf(t, ids["marked"])+syncedOf(t, ids["kept"]) != 4 {
+		t.Error("a pass removed what is in iCloud Keychain")
+	}
+}
+
+// Deleted while sync was off: iCloud's stay for the other Macs until this one sends the deletion.
+func TestDeleteConnection_SyncOffThenOn(t *testing.T) {
+	for _, account := range []string{"account", "another"} { // the first is the one from before
+		t.Run(account, func(t *testing.T) {
+			testutil.ScratchSSH(t, "")
+			t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+			cloud := testutil.NewCloud()
+			mac := cloud.Mac()
+			app, _ := syncApp(t, mac)
+			id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+			stays := saveOK(t, app, sshconn.Connection{Host: "s", Auth: sshconn.AuthAuto})
+			savedItems(t, id, stays)
+			syncedItems(t, id, stays)
+			turn := func(on bool) {
+				t.Helper()
+				if got := app.SetICloudSync(on); got != "" {
+					t.Fatal(got)
+				}
+				idle(t, app)
+				cloud.Deliver()
+			}
+			turn(true)
+			turn(false)
+			if got := app.DeleteConnection(id, nil); got != "" {
+				t.Fatal(got)
+			}
+			idle(t, app)
+			if n, s := itemsOf(t, id), syncedOf(t, id); n != 0 || s != 2 {
+				t.Errorf("sync off: %d own items and %d in iCloud Keychain, want 0 and 2", n, s)
+			}
+
+			mac.SignIn([]byte(account))
+			keychain.OnTestChange = func(synced bool, _ string, data []byte) ([]byte, error) {
+				if s, _ := cloud.Server()["c."+id].(string); synced && data == nil && !strings.Contains(s, "deletedAt") && !mac.Unsent()["c."+id] {
+					t.Error("they go before the deletion")
+				}
+				return data, nil
+			}
+			t.Cleanup(func() { keychain.OnTestChange = nil })
+			turn(true)
+			want := map[string]int{"account": 0, "another": 2}[account]
+			if s := syncedOf(t, id); s != want {
+				t.Errorf("on again: %d in iCloud Keychain, want %d", s, want)
+			}
+			if itemsOf(t, stays) != 3 || syncedOf(t, stays) != 2 {
+				t.Error("the other connection's went too")
+			}
+		})
+	}
+}
+
+// T-32-38: what another Mac did, a deletion or the removal of the copy, takes nothing from iCloud Keychain.
+func TestArriving_LeavesICloudAlone(t *testing.T) {
+	for name, x := range map[string]struct {
+		own     []string // kinds with an own copy here
+		locked  bool
+		kept    bool
+		removed bool // the copy in iCloud, as well
+	}{
+		"nothing own":        {},
+		"no key":             {own: []string{"password", "passphrase"}},
+		"an own key":         {own: allKinds},
+		"kept":               {own: allKinds, kept: true},
+		"can't tell":         {own: []string{"password"}, locked: true},
+		"a marker, no key":   {removed: true},
+		"a marker and a key": {own: allKinds, removed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+			app, id, dir, _, gone := arriving(t)
+			syncedItems(t, id)
+			for _, kind := range x.own {
+				item(t, id, kind, "x")
+			}
+			t.Cleanup(func() { keychain.OnTestChange = nil })
+			keychain.OnTestChange = func(synced bool, account string, data []byte) ([]byte, error) {
+				if synced {
+					t.Errorf("iCloud Keychain is changed: %s", account)
+				}
+				return data, nil
+			}
+			if x.locked {
+				unlock := lockKeychain(t, dir)
+				gone()
+				unlock()
+			} else {
+				gone()
+			}
+			if x.kept {
+				if got := app.KeepConnection(id); got != "" {
+					t.Fatal(got)
+				}
+			}
+			if x.removed {
+				var on string
+				values, _ := app.cloud.store.Read()
+				for key := range values {
+					if strings.HasPrefix(key, "on.") {
+						on += `"` + strings.TrimPrefix(key, "on.") + `",`
+					}
+				}
+				marker := `{"date":"2026-01-01T00:00:00Z","ids":[` + strings.TrimSuffix(on, ",") + `]}`
+				if err := app.cloud.store.Write(map[string]string{"rm." + strings.Repeat("0", 32): marker}, nil); err != nil {
+					t.Fatal(err)
+				}
+				app.syncPass()
+				if app.ICloudStatus().On {
+					t.Error("the marker turned nothing off")
+				}
+			}
+			for range 2 {
+				app.syncPass()
+			}
+			if n := syncedOf(t, id); n != 2 {
+				t.Errorf("%d items in iCloud Keychain, want 2", n)
+			}
+		})
 	}
 }
 

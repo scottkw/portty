@@ -95,25 +95,57 @@ func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) S
 	return SaveConnectionResult{ID: id, Status: SaveSaved}
 }
 
-// DeleteConnection deletes a saved connection and what is saved for it in the
-// Keychain; "" or the reason it couldn't, "keychain" when what is saved couldn't
-// be removed. Sessions to it keep running.
-func (a *App) DeleteConnection(id string) string {
+// removeSignIns removes everything saved for a connection: with synced first from iCloud Keychain, for
+// all Macs, and then here. told are the kinds in iCloud Keychain that the question named. It returns "",
+// "changed" when something else is there, or the side that failed: "icloud" or "keychain". Then the sides
+// after it are untouched. In its own process the app only reads notes and deletes.
+func removeSignIns(id string, synced bool, told []string) string {
+	side, err := "icloud", error(nil)
+	if synced {
+		err = sshconn.RemoveSynced(id, told)
+	}
+	if err == nil {
+		side, err = "keychain", sshconn.RemoveSaved(id)
+	}
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, sshconn.ErrUntold):
+		return "changed"
+	}
+	log.Printf("remove what is saved: %s: %v", side, err)
+	return side
+}
+
+// DeleteConnection deletes a saved connection and what is saved for it; "" or the reason it couldn't:
+// one of removeSignIns when what is saved couldn't be removed. told is as there. Sessions to it keep
+// running. What is in iCloud Keychain goes only while the connection is synced. With sync off it goes
+// once the deletion is sent, and of one that another Mac deleted it is not this Mac's to remove.
+func (a *App) DeleteConnection(id string, told []string) string {
+	engine := a.iCloud().engine
+	entries, _ := catalog().List()
+	shared := slices.ContainsFunc(entries, func(e sshconn.Entry) bool { return e.ID == id && e.State == "" })
+	synced := shared && engine.On()
+	if shared && !synced {
+		if err := engine.DeletedHere(id); err != nil {
+			return withoutPath(err).Error()
+		}
+	}
 	// The secrets first: a record without them is better than a secret nothing
 	// names. But only once the new list is written beside the old one, so that a
-	// connection that can't be deleted keeps them. In its own process the app only
-	// reads notes and deletes.
-	var kept error
+	// connection that can't be deleted keeps them.
+	kept := ""
 	err := catalog().Delete(id, func() error {
-		kept = sshconn.RemoveSaved(id)
-		return kept
+		if kept = removeSignIns(id, synced, told); kept != "" {
+			return errors.New(kept)
+		}
+		return nil
 	})
 	if err == nil { // once more: a tab may have saved one in between
-		kept = sshconn.RemoveSaved(id)
+		kept = removeSignIns(id, false, nil)
 	}
-	if kept != nil {
-		log.Printf("delete connection: %v", kept)
-		return "keychain"
+	if kept != "" {
+		return kept
 	}
 	if err != nil {
 		return err.Error()
@@ -184,13 +216,10 @@ func (a *App) SyncSignIn(connectionID, kind, action, write string) daemon.SyncSi
 	return reply
 }
 
-// RemoveSavedSignIn removes everything saved for a connection; "" or "locked".
-func (a *App) RemoveSavedSignIn(connectionID string) string {
-	if err := sshconn.RemoveSaved(connectionID); err != nil {
-		log.Printf("remove saved sign-in: %v", err)
-		return "locked"
-	}
-	return ""
+// RemoveSavedSignIn removes everything saved for a connection, also from iCloud Keychain. The kinds told
+// and the answer are those of removeSignIns.
+func (a *App) RemoveSavedSignIn(connectionID string, told []string) string {
+	return removeSignIns(connectionID, true, told)
 }
 
 // ConnectionCheck is what the sheet shows while its fields change.

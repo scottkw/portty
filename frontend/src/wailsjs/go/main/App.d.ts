@@ -96,7 +96,7 @@ export function ICloudOnlyCount(): Promise<number>
 export function RemoveICloudCopy(): Promise<string>
 
 // Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
-// kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.
+// kinds are password, passphrase and key.
 export interface SavedSignInResult {
   status: string
   kinds: string[]
@@ -121,15 +121,17 @@ export interface SignInState {
   write: string
 }
 /**
- * Turns the switch of one kind. action is on, on-this-mac or on-icloud; write names the item in iCloud Keychain that
- * the user was asked about. status is ok, differs (then with the write that is there), changed, locked, no_access,
- * failed or unreachable.
+ * Turns the switch of one kind. action is on, on-this-mac, on-icloud, off-here or off-for-all; write names the item in
+ * iCloud Keychain that the user was asked about. status is ok, differs (then with the write that is there), changed,
+ * locked, no_access, failed, still_synced (off here, but not removed from iCloud Keychain) or unreachable.
  */
 export function SyncSignIn(connectionID: string, kind: string, action: string, write: string): Promise<{ status: string; write?: string }>
 export function SavedSignIn(connectionID: string): Promise<SavedSignInResult>
-export function RemoveSavedSignIn(connectionID: string): Promise<string>
-// '' or the reason it couldn't be deleted: keychain when what is saved couldn't be removed.
-export function DeleteConnection(id: string): Promise<string>
+// These two also remove what is in iCloud Keychain, for all Macs. told are the kinds there that the question named.
+// '' or: changed (there is another one there, and nothing was removed), icloud or keychain (that side couldn't be
+// removed, and nothing after it was). DeleteConnection has other reasons too, as a text.
+export function RemoveSavedSignIn(connectionID: string, told: string[]): Promise<string>
+export function DeleteConnection(id: string, told: string[]): Promise<string>
 export function ValidateConnection(c: Connection): Promise<{ fieldErrors: Record<string, string>; keyMissing: boolean }>
 // '~/…' or an absolute path, '' on cancel.
 export function ChooseKeyFile(): Promise<string>

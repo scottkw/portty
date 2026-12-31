@@ -314,6 +314,6 @@ func TestRoom_QuotaNotice(t *testing.T) {
 }
 
 // failing is a storage that takes nothing.
-type failing struct{ *oneMac }
+type failing struct{ Store }
 
 func (failing) Write(map[string]string, []string) error { return errors.New("refused") }

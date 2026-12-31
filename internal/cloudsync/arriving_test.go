@@ -20,6 +20,8 @@ type ring struct {
 	keys   map[string]bool
 	others map[string]bool
 	locked bool
+	// removed are the connections whose sign-ins a pass took out of iCloud Keychain.
+	removed []string
 }
 
 func newRing(t testing.TB) *ring {
@@ -51,6 +53,10 @@ func (r *ring) engine(store Store, list *sshconn.Catalog) *Engine {
 			return errors.New("locked")
 		}
 		delete(r.others, id)
+		return nil
+	}
+	e.removeSynced = func(id string) error {
+		r.removed = append(r.removed, id)
 		return nil
 	}
 	return e

@@ -551,14 +551,14 @@ func TestDeleteConnection(t *testing.T) {
 	app := &App{}
 	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
 	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
-	if reason := app.DeleteConnection(id); reason != "" {
+	if reason := app.DeleteConnection(id, nil); reason != "" {
 		t.Fatalf("DeleteConnection = %q", reason)
 	}
 	if got := app.ListConnections().Saved; len(got) != 1 || got[0].ID != keep {
 		t.Errorf("after the delete: %+v", got)
 	}
 	readOnly(t)
-	if reason := app.DeleteConnection(keep); reason == "" || strings.HasSuffix(reason, ".") {
+	if reason := app.DeleteConnection(keep, nil); reason == "" || strings.HasSuffix(reason, ".") {
 		t.Errorf("write error: reason %q", reason)
 	}
 }
@@ -685,7 +685,7 @@ func TestRemoveSavedSignIn(t *testing.T) {
 	savedItems(t, id, keep)
 
 	unlock := lockKeychain(t, dir)
-	if got := app.RemoveSavedSignIn(id); got != "locked" {
+	if got := app.RemoveSavedSignIn(id, nil); got != "keychain" {
 		t.Errorf("locked: %q", got)
 	}
 	unlock()
@@ -693,7 +693,7 @@ func TestRemoveSavedSignIn(t *testing.T) {
 		t.Errorf("%d items after a refused remove", n)
 	}
 	for range 2 { // nothing saved is fine
-		if got := app.RemoveSavedSignIn(id); got != "" {
+		if got := app.RemoveSavedSignIn(id, nil); got != "" {
 			t.Fatalf("RemoveSavedSignIn = %q", got)
 		}
 	}
@@ -702,6 +702,98 @@ func TestRemoveSavedSignIn(t *testing.T) {
 	}
 	if len(app.ListConnections().Saved) != 2 {
 		t.Error("a connection went with its saved sign-in")
+	}
+}
+
+// syncedItems puts an item of every kind into iCloud Keychain, the passphrase in its key's.
+func syncedItems(t *testing.T, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		for kind, note := range map[string]string{"password": "u@h\n\nW1", "key": "u@h\n\nW1\npassphrase"} {
+			if err := keychain.WriteSynced(id+":"+kind, note, []byte("iCloud's of "+id)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// syncedOf counts the connection's items in iCloud Keychain.
+func syncedOf(t *testing.T, id string) (n int) {
+	t.Helper()
+	for _, kind := range []string{"password", "passphrase", "key"} {
+		_, err := keychain.NoteSynced(id + ":" + kind)
+		if err == nil {
+			n++
+		} else if !errors.Is(err, keychain.ErrNotFound) {
+			t.Fatal(err)
+		}
+	}
+	return n
+}
+
+// allKinds is what a question names that says all of them go.
+var allKinds = []string{"password", "passphrase", "key"}
+
+// Remove… takes iCloud's first, and only what its question named.
+func TestRemoveSignIn_Synced(t *testing.T) {
+	dir, shared := testutil.ScratchSSH(t, ""), t.TempDir()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	keep := saveOK(t, app, sshconn.Connection{Host: "k", Auth: sshconn.AuthAuto})
+	savedItems(t, id, keep)
+	syncedItems(t, id, keep)
+	remove := func(step, want string, told []string, own, synced int) {
+		t.Helper()
+		if got := app.RemoveSavedSignIn(id, told); got != want {
+			t.Errorf("%s: %q, want %q", step, got, want)
+		}
+		if n, s := itemsOf(t, id), syncedOf(t, id); n != own || s != synced {
+			t.Errorf("%s: %d own items and %d in iCloud Keychain, want %d and %d", step, n, s, own, synced)
+		}
+	}
+	remove("the question named none in iCloud Keychain", "changed", nil, 3, 2)
+	remove("the question didn't name the key's passphrase", "changed", []string{"password", "key"}, 3, 2)
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+	keychain.OnTestChange = func(synced bool, _ string, data []byte) ([]byte, error) {
+		if synced {
+			return nil, keychain.ErrLocked
+		}
+		t.Error("an own one went before iCloud's")
+		return data, nil
+	}
+	remove("iCloud's side refuses", "icloud", allKinds, 3, 2)
+	keychain.OnTestChange = func(synced bool, account string, data []byte) ([]byte, error) {
+		if !synced && strings.HasSuffix(account, ":key") {
+			return nil, keychain.ErrLocked
+		}
+		return data, nil
+	}
+	remove("this Mac's side refuses the key", "keychain", allKinds, 1, 0)
+	keychain.OnTestChange = nil
+	if got := app.SavedSignIn(id); !slices.Equal(got.Kinds, []string{"key"}) || len(got.SyncedKinds) != 0 {
+		t.Errorf("the sheet shows %+v, want the own key", got)
+	}
+	remove("then", "", nil, 0, 0)
+	if itemsOf(t, keep) != 3 || syncedOf(t, keep) != 2 {
+		t.Error("the other connection's went too")
+	}
+
+	id = keep
+	unlock := lockKeychain(t, shared)
+	if got := app.RemoveSavedSignIn(id, allKinds); got != "icloud" || itemsOf(t, id) != 3 {
+		t.Errorf("iCloud's side locked: %q", got)
+	}
+	unlock()
+	unlock = lockKeychain(t, dir)
+	if got := app.RemoveSavedSignIn(id, allKinds); got != "keychain" {
+		t.Errorf("this Mac's locked: %q", got)
+	}
+	unlock()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", "") // a build without iCloud Keychain
+	if got := app.RemoveSavedSignIn(id, nil); got != "" || itemsOf(t, id) != 0 {
+		t.Errorf("without access: %q", got)
 	}
 }
 
@@ -717,7 +809,7 @@ func TestDeleteConnection_AllKinds(t *testing.T) {
 	}
 	refused := func(what string) {
 		t.Helper()
-		if reason := app.DeleteConnection(id); reason != "keychain" {
+		if reason := app.DeleteConnection(id, nil); reason != "keychain" {
 			t.Errorf("%s: reason %q, want keychain", what, reason)
 		}
 		if !record(id) {
@@ -746,7 +838,7 @@ func TestDeleteConnection_AllKinds(t *testing.T) {
 	}
 	savedItems(t, id)
 
-	if reason := app.DeleteConnection(id); reason != "" {
+	if reason := app.DeleteConnection(id, nil); reason != "" {
 		t.Fatalf("DeleteConnection = %q", reason)
 	}
 	if n, there := itemsOf(t, id), record(id); n != 0 || there {
@@ -759,7 +851,7 @@ func TestDeleteConnection_AllKinds(t *testing.T) {
 	// A connection that stays keeps what is saved for it, whatever refused.
 	stays := func(what string) {
 		t.Helper()
-		if reason := app.DeleteConnection(keep); reason == "" || reason == "keychain" {
+		if reason := app.DeleteConnection(keep, nil); reason == "" || reason == "keychain" {
 			t.Errorf("%s: reason %q", what, reason)
 		}
 		if n := itemsOf(t, keep); n != 3 {
@@ -795,7 +887,7 @@ func TestDeleteConnection_AllKinds(t *testing.T) {
 	if err := catalog().Delete(keep); err != nil {
 		t.Fatal(err)
 	}
-	if reason := app.DeleteConnection(keep); reason != "" || itemsOf(t, keep) != 0 {
+	if reason := app.DeleteConnection(keep, nil); reason != "" || itemsOf(t, keep) != 0 {
 		t.Errorf("already deleted: reason %q, %d items", reason, itemsOf(t, keep))
 	}
 }

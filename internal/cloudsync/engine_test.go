@@ -4,8 +4,10 @@ package cloudsync
 // are internal/sshconn/merge_test.go's.
 
 import (
+	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,4 +280,106 @@ func TestLastArrival(t *testing.T) {
 			t.Errorf("%s: the next pass made it %v", name, at)
 		}
 	}
+}
+
+// Deleted here while sync was off: the sign-ins in iCloud Keychain go once iCloud has the deletion, not before.
+func TestLater(t *testing.T) {
+	// deleted is a Mac with sync off again that has just deleted a connection which both had.
+	deleted := func(t *testing.T) (w *world, id string) {
+		w = newWorld(t, 2)
+		id = saved(t, w.lists[0], "box.example")
+		w.settle()
+		w.must(w.engines[0].TurnOff())
+		w.must(w.engines[0].DeletedHere(id))
+		w.must(w.lists[0].Delete(id))
+		w.pass(0)
+		if got := w.rings[0].removed; len(got) != 0 {
+			t.Errorf("sync is off, and it removed %v", got)
+		}
+		return w, id
+	}
+	is := func(t *testing.T, w *world, when string, removed ...string) {
+		t.Helper()
+		if got := w.rings[0].removed; !slices.Equal(got, removed) {
+			t.Errorf("%s: removed %v, want %v", when, got, removed)
+		}
+		if got := w.rings[1].removed; len(got) != 0 {
+			t.Errorf("%s: the other Mac removed %v", when, got)
+		}
+	}
+
+	t.Run("sent", func(t *testing.T) {
+		w, id := deleted(t)
+		w.restart(0)
+		w.must(w.engines[0].TurnOn())
+		w.settle()
+		is(t, w, "on again", id)
+		w.pass(0)
+		is(t, w, "once is enough", id)
+	})
+	t.Run("a refusal", func(t *testing.T) {
+		w, id := deleted(t)
+		w.must(w.engines[0].TurnOn())
+		remove := w.engines[0].removeSynced
+		w.engines[0].removeSynced = func(string) error { return errors.New("locked") }
+		if o := w.engines[0].Pass(); o.Err == nil {
+			t.Error("nobody hears of it")
+		}
+		w.restart(0)
+		w.engines[0].removeSynced = remove
+		w.pass(0)
+		is(t, w, "the next launch", id)
+	})
+	t.Run("not sent", func(t *testing.T) {
+		w, id := deleted(t)
+		w.must(w.engines[0].TurnOn())
+		w.engines[0].store = failing{w.macs[0]}
+		if o := w.engines[0].Pass(); o.Err == nil {
+			t.Error("nobody hears of it")
+		}
+		is(t, w, "iCloud took nothing")
+		w.engines[0].store = w.macs[0]
+		w.pass(0)
+		is(t, w, "then", id)
+	})
+	t.Run("another account", func(t *testing.T) {
+		w, id := deleted(t)
+		w.macs[0].SignIn([]byte("another"))
+		w.must(w.engines[0].TurnOn())
+		w.pass(0)
+		is(t, w, "the other account")
+		w.must(w.engines[0].TurnOff())
+		w.macs[0].SignIn([]byte("account"))
+		w.must(w.engines[0].TurnOn())
+		w.pass(0)
+		is(t, w, "the first one again", id)
+	})
+	t.Run("the delete failed, and another Mac's comes", func(t *testing.T) {
+		w := newWorld(t, 2)
+		id := saved(t, w.lists[0], "box.example")
+		w.settle()
+		w.must(w.engines[0].TurnOff())
+		w.must(w.engines[0].DeletedHere(id)) // and Portty ends, or the Keychain refuses
+		w.must(w.lists[1].Delete(id))
+		w.pass(1)
+		w.cloud.Deliver()
+		w.must(w.engines[0].TurnOn())
+		w.settle()
+		if len(hosts(t, w.lists[0])) != 0 {
+			t.Fatal("the deletion didn't arrive")
+		}
+		is(t, w, "it wasn't deleted here")
+	})
+	t.Run("no reason to wait", func(t *testing.T) {
+		w := newWorld(t, 1)
+		w.must(w.engines[0].DeletedHere("on")) // the delete removes them itself
+		if s := loadState(w.engines[0].path); len(s.Later) != 0 {
+			t.Errorf("sync on: %v", s.Later)
+		}
+		never := New(w.macs[0], w.lists[0], t.TempDir())
+		w.must(never.DeletedHere("never"))
+		if s := loadState(never.path); len(s.Later) != 0 {
+			t.Errorf("sync never on: %v", s.Later)
+		}
+	})
 }

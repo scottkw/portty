@@ -18,12 +18,12 @@ const (
 
 // goListDeps returns `go list -deps` output. Any failure to run, or a
 // non-zero exit, is an error: a broken go list must never read as "fake absent".
-func goListDeps(tags, pkg string) (string, error) {
+func goListDeps(tags, pkg string, flags ...string) (string, error) {
 	args := []string{"list", "-deps"}
 	if tags != "" {
 		args = append(args, "-tags", tags)
 	}
-	args = append(args, pkg)
+	args = append(append(args, flags...), pkg)
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command("go", args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

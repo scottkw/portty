@@ -226,9 +226,12 @@ const (
 	SyncOn        = "on"
 	SyncOnThisMac = "on-this-mac" // this Mac's copy replaces the one in iCloud Keychain
 	SyncOnICloud  = "on-icloud"   // and the other way round
+
+	SyncOffHere   = "off-here"
+	SyncOffForAll = "off-for-all" // and remove it from iCloud Keychain
 )
 
-// What becomes of it. After all but SyncOK everything is as before.
+// What becomes of it. After all but SyncOK and SyncStill everything is as before.
 const (
 	SyncOK       = "ok"
 	SyncDiffers  = "differs"
@@ -236,7 +239,11 @@ const (
 	SyncLocked   = "locked"
 	SyncNoAccess = "no_access"
 	SyncFailed   = "failed"
+	SyncStill    = "still_synced" // off here, but the item is still in iCloud Keychain
 )
+
+// ErrUntold: more is in iCloud Keychain than the user was asked about.
+var ErrUntold = errors.New("the question didn't name what is in iCloud Keychain")
 
 var (
 	errMeanwhile = errors.New("the item was changed meanwhile")
@@ -261,26 +268,32 @@ func syncOutcome(err error) string {
 // turning is held while a switch is turned: each reads several items and then writes them.
 var turning sync.Mutex
 
+// switchOf is the state of one kind's switch, with the notes of this Mac and of iCloud Keychain.
+func switchOf(connectionID, kind string) (own, synced map[string]itemNote, now KindState, err error) {
+	if own, err = notesOf(connectionID, false); err != nil {
+		return nil, nil, now, err
+	}
+	if synced, err = notesOf(connectionID, true); err != nil {
+		return nil, nil, now, err
+	}
+	all := states(own, synced)
+	i := slices.IndexFunc(all, func(k KindState) bool { return k.Kind == kind && k.State != "" })
+	if i < 0 {
+		return nil, nil, now, errNothing
+	}
+	return own, synced, all[i], nil
+}
+
 // TurnSyncOn turns the switch of one kind on. seen is the write of the item in iCloud Keychain that the
 // user was asked about. After SyncDiffers, write names the one there now. err is for the log; it holds
 // no name and no secret.
 func TurnSyncOn(connectionID, kind, action, seen string) (outcome, write string, err error) {
 	turning.Lock()
 	defer turning.Unlock()
-	own, err := notesOf(connectionID, false)
+	own, synced, now, err := switchOf(connectionID, kind)
 	if err != nil {
 		return syncOutcome(err), "", err
 	}
-	synced, err := notesOf(connectionID, true)
-	if err != nil {
-		return syncOutcome(err), "", err
-	}
-	all := states(own, synced)
-	i := slices.IndexFunc(all, func(k KindState) bool { return k.Kind == kind && k.State != "" })
-	if i < 0 {
-		return SyncFailed, "", errNothing
-	}
-	now := all[i]
 	switch {
 	case action != SyncOn && (now.Write != seen || seen == ""):
 		return SyncChanged, "", nil
@@ -324,7 +337,7 @@ func TurnSyncOn(connectionID, kind, action, seen string) (outcome, write string,
 		case theirs.Write != seen:
 			return SyncChanged, "", nil
 		case action == SyncOnICloud:
-			err := takeSynced(connectionID, kind, theirs, synced[kind], items)
+			err := takeSynced(connectionID, kind, theirs, synced[kind], items, theirs.Write)
 			return syncOutcome(err), "", err
 		}
 	}
@@ -346,6 +359,98 @@ func TurnSyncOn(connectionID, kind, action, seen string) (outcome, write string,
 		r.undo()
 	}
 	return syncOutcome(err), "", err
+}
+
+// TurnSyncOff turns the switch of one kind off on this Mac, and with SyncOffForAll then removes the item
+// from iCloud Keychain. seen is the write of the item that the user was asked about. In both cases this
+// Mac's own copy is written and read back first; it is made from iCloud's only where there is none. err is
+// for the log, as for TurnSyncOn.
+func TurnSyncOff(connectionID, kind, action, seen string) (outcome string, err error) {
+	turning.Lock()
+	defer turning.Unlock()
+	_, synced, now, err := switchOf(connectionID, kind)
+	switch {
+	case errors.Is(err, errNothing):
+		return SyncChanged, nil
+	case err != nil:
+		return syncOutcome(err), err
+	case now.State != StateOn && now.State != StateReceived, now.Write != seen:
+		return SyncChanged, nil
+	}
+
+	there := place{true, account(connectionID, kind)}
+	var data []byte
+	var theirs savedItem
+	if !now.Own || action == SyncOffForAll {
+		data, err = there.read()
+		defer clear(data)
+		if errors.Is(err, keychain.ErrNotFound) {
+			err = errMeanwhile
+		}
+		if err == nil {
+			theirs, err = parseSynced(data)
+			defer theirs.clear()
+		}
+		if err == nil && theirs.Write != seen {
+			err = errMeanwhile
+		}
+		if err != nil {
+			return syncOutcome(err), err
+		}
+	}
+	if now.Own {
+		mine, items, readErr := readOwn(connectionID, kind)
+		defer func() {
+			mine.clear()
+			for _, item := range items {
+				clear(item.data)
+			}
+		}()
+		if err = readErr; err == nil {
+			err = markOwn(&rewrite{}, items, "")
+		}
+	} else {
+		err = takeSynced(connectionID, kind, theirs, synced[kind], nil, "")
+	}
+	if err != nil || action == SyncOffHere {
+		return syncOutcome(err), err
+	}
+
+	r := &rewrite{}
+	defer r.forget() // never put back
+	if err = r.put(there, data, "", nil); err != nil {
+		if _, gone := there.note(); !errors.Is(gone, keychain.ErrNotFound) {
+			return SyncStill, err
+		}
+	}
+	return SyncOK, nil
+}
+
+// RemoveSynced removes everything saved for a connection from iCloud Keychain, on all the user's Macs;
+// nothing there is fine, and so is a build without access. told are the kinds that the user has read of
+// and chose to remove. With another one there it is ErrUntold, and nothing is removed.
+func RemoveSynced(connectionID string, told []string) error {
+	notes, err := notesOf(connectionID, true)
+	if errors.Is(err, keychain.ErrNoAccess) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, kind := range SyncedKinds(states(nil, notes)) {
+		if !slices.Contains(told, kind) {
+			return ErrUntold
+		}
+	}
+	for _, kind := range savedKinds {
+		if _, there := notes[kind]; !there {
+			continue
+		}
+		if err := keychain.DeleteSynced(account(connectionID, kind)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ownItem is an own item as it was read.
@@ -408,8 +513,9 @@ func markOwn(r *rewrite, items []ownItem, id string) error {
 }
 
 // takeSynced makes this Mac's copy the one of iCloud Keychain, for a key both parts at once. items are
-// the own ones as they were read.
-func takeSynced(connectionID, kind string, theirs savedItem, note itemNote, items []ownItem) (err error) {
+// the own ones as they were read, none where this Mac has none. write is noted as the one the switch was
+// turned on with, "" for a switch that is off.
+func takeSynced(connectionID, kind string, theirs savedItem, note itemNote, items []ownItem, write string) (err error) {
 	r := &rewrite{}
 	defer func() {
 		if err != nil {
@@ -424,27 +530,33 @@ func takeSynced(connectionID, kind string, theirs savedItem, note itemNote, item
 			return err
 		}
 		defer clear(data)
-		n := itemNote{target: note.target, keyFile: bound.KeyFile, write: theirs.Write}
+		n := itemNote{target: note.target, keyFile: bound.KeyFile, write: write}
 		return r.put(place{false, account(connectionID, kind)}, before, n.String(), data)
 	}
-	if err := put(kind, items[0].data, theirs.Binding, theirs.Secret); err != nil || kind != SecretKey {
+	phrase := place{false, account(connectionID, SecretPassphrase)}
+	if len(theirs.Passphrase) > 0 { // before its key, so that no stop in between leaves a new key without it
+		before, err := phrase.read() // also one of another key: there is one place for a passphrase
+		if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+			return err
+		}
+		defer clear(before)
+		bound := theirs.Binding
+		bound.KeyFile, bound.Fingerprint = keyName(bound.KeyFile), ""
+		if err := put(SecretPassphrase, before, bound, theirs.Passphrase); err != nil {
+			return err
+		}
+	}
+	var before []byte
+	if len(items) > 0 {
+		before = items[0].data
+	}
+	if err := put(kind, before, theirs.Binding, theirs.Secret); err != nil {
 		return err
 	}
-	phrase := place{false, account(connectionID, SecretPassphrase)}
-	if len(theirs.Passphrase) == 0 {
-		if len(items) < 2 {
-			return nil
-		}
+	if len(theirs.Passphrase) == 0 && len(items) > 1 {
 		return r.put(phrase, items[1].data, "", nil)
 	}
-	before, err := phrase.read() // also one of another key: there is one place for a passphrase
-	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
-		return err
-	}
-	defer clear(before)
-	bound := theirs.Binding
-	bound.KeyFile, bound.Fingerprint = keyName(bound.KeyFile), ""
-	return put(SecretPassphrase, before, bound, theirs.Passphrase)
+	return nil
 }
 
 // place is one item: an own one, or one in iCloud Keychain.
