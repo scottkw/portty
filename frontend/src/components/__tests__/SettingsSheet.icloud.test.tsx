@@ -101,6 +101,8 @@ describe('SettingsSheet: iCloud', () => {
     expect(described().slice(1)).toEqual(['Waiting for iCloud', statusRow().querySelector('.settings-row__description')!.textContent])
     expect(described()[2]).toMatch(/^iCloud isn't available on this Mac\. .* Your connections work as before\.$/)
     expect(dots()).toEqual([['ts-status__dot ts-status__dot--warn', 'true']])
+    await show({ on: true, case: 'noRoom', count: 1200, copy: true })
+    expect(described().slice(1)).toEqual(['Partly synced', `iCloud has no room for ${(1200).toLocaleString()} connections, so they stay on this Mac.`])
     await show({ on: true, case: 'arrived', date: '2026-12-31T09:04:00Z' })
     expect(dots()).toEqual([['ts-status__dot ts-status__dot--ok', 'true']])
     await show({ on: true, case: 'on' })

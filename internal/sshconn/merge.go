@@ -21,6 +21,8 @@ const (
 // Merged is what a merge did here and what iCloud has to get.
 type Merged struct {
 	Send    map[string][]byte // records by ID: iCloud lacks them or has older ones
+	Live    map[string]bool   // IDs of the connections here whose record is in iCloud or in Send
+	TooLong int               // connections whose record is too long for iCloud
 	Changed []string          // IDs of the connections that are new or different here
 	Deleted []string          // IDs of those that are gone here
 	Arrived bool              // something of iCloud's is in the list now, a deletion of an unknown ID too
@@ -51,7 +53,7 @@ func ValidID(id string) bool {
 // changes nothing here and stays, until this Mac has a later edit or a deletion for it; one of a newer
 // Portty stays in any case. A list that can't be used is an error, and nothing is sent.
 func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
-	m := Merged{Send: map[string][]byte{}}
+	m := Merged{Send: map[string][]byte{}, Live: map[string]bool{}}
 	err := c.change(func(records map[string]record) bool {
 		write := false
 		for id, r := range records {
@@ -75,6 +77,8 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 				continue
 			}
 			switch mine.against(theirs) {
+			case 0:
+				m.Live[id] = !mine.dead
 			case 1:
 				m.send(id, mine)
 			case -1:
@@ -83,6 +87,7 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 					theirs.record[localField] = local
 				}
 				records[id] = theirs.record
+				m.Live[id] = !theirs.dead
 				if !theirs.dead {
 					m.Changed = append(m.Changed, id)
 				} else if mine.record != nil {
@@ -106,10 +111,20 @@ func (m *Merged) send(id string, v version) bool {
 		return false
 	}
 	b := toCloud(v.record)
+	if len(b) > maxRecord && v.dead {
+		// It has to go: without what a newer Portty may have left in it.
+		r := record{"deletedAt": v.record["deletedAt"]}
+		if at, there := v.record["updatedAt"]; there {
+			r["updatedAt"] = at
+		}
+		b = toCloud(r)
+	}
 	if len(b) > maxRecord {
+		m.TooLong++
 		return false
 	}
 	m.Send[id] = b
+	m.Live[id] = !v.dead
 	return true
 }
 

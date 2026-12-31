@@ -6,6 +6,7 @@ package cloudsync
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,7 +16,11 @@ import (
 )
 
 // connectionKey and a connection's ID are its key in iCloud. The value is the record in JSON.
-const connectionKey = "c."
+const (
+	connectionKey = "c."
+	turnOnKey     = "on." // and a turn-on ID: a Mac that has sync on
+	markerKey     = "rm." // and an ID: somebody removed the copy
+)
 
 // ConnectionKey reports whether this is the key of a connection.
 func ConnectionKey(key string) bool {
@@ -25,12 +30,18 @@ func ConnectionKey(key string) bool {
 
 // KnownKey reports whether Portty writes this key. iCloud's storage ends the app when a key is too
 // long, so nothing else may be handed to it.
-func KnownKey(key string) bool { return ConnectionKey(key) }
+func KnownKey(key string) bool {
+	return slices.ContainsFunc([]string{connectionKey, turnOnKey, markerKey}, func(kind string) bool {
+		id, ok := strings.CutPrefix(key, kind)
+		return ok && sshconn.ValidID(id)
+	})
+}
 
 // What macOS says of the storage, as far as it matters here: NSUbiquitousKeyValueStoreChangeReasonKey,
 // and one of our own.
 const (
 	NoticeIdentity = -1 // the iCloud identity is there, gone or another one; nothing about the storage
+	NoticeQuota    = 2  // no room, as macOS sees it
 	NoticeAccount  = 3  // the storage is another account's now
 )
 
@@ -62,6 +73,8 @@ type Engine struct {
 	fresh    bool        // sync was just turned on: what macOS said until the first pass is about the start
 	away     bool        // the account was gone or is new: macOS's next word of a switch is about its return
 	refused  int         // of the last pass
+	left     int         // connections that the last pass had no room for
+	full     atomic.Bool // macOS said that there is no room, and nothing was written since
 }
 
 // New is the sync of catalog, with its state in dir. It touches nothing.
@@ -74,7 +87,10 @@ func (e *Engine) On() bool { return loadState(e.path).On }
 
 // Notice takes what macOS said. It never waits, so the main thread may call it. A pass has to follow.
 func (e *Engine) Notice(reason int) {
-	if reason == NoticeAccount {
+	switch reason {
+	case NoticeQuota:
+		e.full.Store(true)
+	case NoticeAccount:
 		e.switched.Store(true)
 	}
 }
@@ -94,7 +110,8 @@ func (e *Engine) TurnOn() error {
 	if err := on.save(e.path); err != nil {
 		return err
 	}
-	e.fresh, e.away, e.refused = true, false, 0
+	e.fresh, e.away, e.refused, e.left = true, false, 0, 0
+	e.full.Store(false)
 	return nil
 }
 
@@ -147,6 +164,7 @@ const (
 	CaseAccount   Case = "account"   // off: another Apple Account
 	CaseOff       Case = "off"       // off
 	CaseNoAccount Case = "noAccount" // on, without an iCloud identity
+	CaseNoRoom    Case = "noRoom"    // on, Count connections have no room in iCloud; 0 when only macOS says so
 	CaseRefused   Case = "refused"   // on, Count records can't be used
 	CaseOn        Case = "on"        // on, nothing has come from another Mac
 	CaseArrived   Case = "arrived"   // on, something has, the last time At
@@ -186,6 +204,8 @@ func (e *Engine) Status() Status {
 		st.Case = CaseOff
 	case e.store.Account() == nil:
 		st.Case = CaseNoAccount
+	case e.left > 0 || e.full.Load():
+		st.Case, st.Count = CaseNoRoom, e.left
 	case e.refused > 0:
 		st.Case, st.Count = CaseRefused, e.refused
 	case s.Arrived.IsZero():
@@ -283,17 +303,36 @@ func (e *Engine) Pass() Outcome {
 	if err != nil {
 		return Outcome{Err: err}
 	}
-	e.refused = m.Refused
+	have := map[string]string{} // Portty's keys
+	for key, value := range values {
+		if KnownKey(key) {
+			have[key] = value
+		}
+	}
+	for _, key := range odd {
+		if KnownKey(key) {
+			have[key] = "" // its size isn't known
+		}
+	}
+	want, live := map[string]string{}, map[string]bool{}
+	for id, record := range m.Send {
+		want[connectionKey+id] = string(record)
+	}
+	for id, is := range m.Live {
+		live[connectionKey+id] = is
+	}
+	set, remove, left := room(have, want, live)
+	e.refused, e.left = m.Refused, left+m.TooLong
 	if m.Arrived {
 		s.Arrived = time.Now()
 		err = s.save(e.path)
 	}
-	if len(m.Send) > 0 && e.store.SameAccount(s.Account) {
-		set := map[string]string{}
-		for id, record := range m.Send {
-			set[connectionKey+id] = string(record)
+	if len(set)+len(remove) > 0 && e.store.SameAccount(s.Account) {
+		full := e.full.Swap(false) // before it, since macOS may say so again
+		if werr := e.store.Write(set, remove); werr != nil {
+			err = errors.Join(err, werr)
+			e.full.CompareAndSwap(false, full)
 		}
-		err = errors.Join(err, e.store.Write(set, nil))
 	}
 	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Refused: m.Refused, Err: err}
 }

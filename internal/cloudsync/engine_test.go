@@ -151,6 +151,13 @@ func TestStatus_Rows(t *testing.T) {
 		}
 	}
 	pass := func(m mac) { m.cloud.Deliver(); m.engine.Pass() }
+	tooLong := func(m mac) {
+		b := `{"schemaVersion":1,"connections":{"` + strings.Repeat("e", 32) + `":{"host":"h.example","x":"` + strings.Repeat("x", 5000) + `"}}}`
+		if err := os.WriteFile(m.list.Path(), []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quota := func(m mac) { m.engine.Notice(NoticeQuota) }
 	account := func(token string) func(mac) {
 		return func(m mac) {
 			m.Token = nil
@@ -175,6 +182,11 @@ func TestStatus_Rows(t *testing.T) {
 		"6 no account":              {[]func(mac){on, account("")}, Status{On: true, Case: CaseNoAccount}},
 		"6 never one":               {[]func(mac){account(""), on, pass}, Status{On: true, Case: CaseNoAccount, NoAccount: true}},
 		"6 before 8 and 10":         {[]func(mac){on, arrive, refused, pass, account("")}, Status{On: true, Case: CaseNoAccount}},
+		"7 one is too long":         {[]func(mac){on, tooLong, pass}, Status{On: true, Case: CaseNoRoom, Count: 1}},
+		"7 before 8 and 10":         {[]func(mac){on, tooLong, arrive, refused, pass}, Status{On: true, Case: CaseNoRoom, Count: 1, Copy: true}},
+		"7 as macOS says":           {[]func(mac){on, arrive, pass, quota, pass}, Status{On: true, Case: CaseNoRoom, Copy: true}},
+		"7 not with sync off":       {[]func(mac){on, tooLong, pass, quota, off}, Status{Case: CaseOff}},
+		"7 not after 6":             {[]func(mac){on, tooLong, pass, account("")}, Status{On: true, Case: CaseNoAccount}},
 		"8 refused":                 {[]func(mac){on, refused, pass}, Status{On: true, Case: CaseRefused, Count: 1, Copy: true}},
 		"8 before 10":               {[]func(mac){on, arrive, refused, pass}, Status{On: true, Case: CaseRefused, Count: 1, Copy: true}},
 		"9 on":                      {[]func(mac){on, pass}, Status{On: true, Case: CaseOn}},

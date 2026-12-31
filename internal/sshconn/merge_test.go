@@ -524,3 +524,21 @@ func TestMerge_UnknownFieldsTravel(t *testing.T) {
 		t.Errorf("and back: %+v", m)
 	}
 }
+
+// What is too long for iCloud is counted and stays; a deletion goes without what makes it long.
+func TestMerge_TooLong(t *testing.T) {
+	long := `"x":"` + strings.Repeat("x", 4096) + `"`
+	c, _ := catalogIn(t, listOf(map[string]string{
+		mid("a"): `{"host":"a.example",` + long + `}`,
+		mid("b"): `{"deletedAt":"2026-05-01T12:00:00Z","updatedAt":"2026-05-01T12:00:00Z",` + long + `}`,
+		mid("c"): `{"host":"c.example"}`,
+	}))
+	m := merge(t, c, map[string][]byte{mid("b"): inCloud(`{"host":"b.example"}`)})
+	if m.TooLong != 1 || len(m.Send) != 2 || len(m.Live) != 2 || !m.Live[mid("c")] || m.Live[mid("b")] {
+		t.Errorf("%+v", m)
+	}
+	want := `{"format":1,"deletedAt":"2026-05-01T12:00:00Z","updatedAt":"2026-05-01T12:00:00Z"}`
+	if got := m.Send[mid("b")]; got == nil || !same(t, got, []byte(want)) {
+		t.Errorf("the deletion is sent as %.200s", got)
+	}
+}

@@ -41,6 +41,14 @@ export function syncStatus(s: ICloudState): SyncStatus {
         dot: 'warn',
         text: `${DRIVE} ${s.noAccount ? 'Syncing starts once this Mac is signed in, with the Apple Account it then uses. ' : ''}Your connections work as before.`,
       }
+    case 'noRoom': // count is 0 when only macOS says so
+      return {
+        word: 'Partly synced',
+        dot: 'warn',
+        text: s.count === 0 ? 'iCloud has no room for more connections, so some changes stay on this Mac.'
+          : s.count === 1 ? 'iCloud has no room for 1 connection, so it stays on this Mac.'
+          : `iCloud has no room for ${s.count.toLocaleString()} connections, so they stay on this Mac.`,
+      }
     case 'refused':
       return {
         word: 'Partly synced',

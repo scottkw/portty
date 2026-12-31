@@ -65,7 +65,7 @@ export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
 // itself off, until DismissICloudNotice, or ''.
 export interface ICloudState {
   on: boolean
-  case: 'list' | 'account' | 'off' | 'noAccount' | 'refused' | 'on' | 'arrived'
+  case: 'list' | 'account' | 'off' | 'noAccount' | 'noRoom' | 'refused' | 'on' | 'arrived'
   count: number
   date: string
   copy: boolean

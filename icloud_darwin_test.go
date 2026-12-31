@@ -34,7 +34,12 @@ func TestICloud_ChangeHasOnlyKnownKeys(t *testing.T) {
 	if want := `{"set":{"` + good + `":"{\"name\":\"\u003cü\u003e\"}"},"remove":["` + good + `"]}`; err != nil || string(b) != want {
 		t.Errorf("%s, %v; want %s", b, err, want)
 	}
-	for _, key := range []string{"", "c.", good + "0", good[:33], "x." + good[2:], strings.ToUpper(good), "c." + strings.Repeat("é", 16), strings.Repeat("k", 2000)} {
+	for _, kind := range []string{"on.", "rm."} { // turn-on IDs and markers
+		if _, err := iCloudChange(map[string]string{kind + good[2:]: "1"}, []string{kind + good[2:]}); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	for _, key := range []string{"on.", "rm." + good, "", "c.", good + "0", good[:33], "x." + good[2:], strings.ToUpper(good), "c." + strings.Repeat("é", 16), strings.Repeat("k", 2000)} {
 		if _, err := iCloudChange(map[string]string{key: "{}"}, nil); err == nil {
 			t.Errorf("setting %.40q wasn't refused", key)
 		}
