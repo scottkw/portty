@@ -3,8 +3,8 @@
 Branch gsd/v3.0-32-04, from 6e53d889 (also in `gsd-plan-head-before-32-06` of the git folder).
 
 - Task 1 (the save with its three answers): done, d32017ab.
-- Task 2 (a deletion arrives; the mark, Keep): done.
-- Task 3 (the delete question with sync, open tabs, TESTING.md): open.
+- Task 2 (a deletion arrives; the mark, Keep): done, bd7471b0.
+- Task 3 (the delete question with sync, open tabs, TESTING.md): done.
 - Then: full runs, 32-06-SUMMARY.md.
 
 ## How it is built
@@ -14,3 +14,6 @@ Branch gsd/v3.0-32-04, from 6e53d889 (also in `gsd-plan-head-before-32-06` of th
 - `Merge(cloud, keys)`: keys are the answers of `OwnKeys` for `Incoming(cloud)`. An arriving deletion without an answer waits.
 - Engine: `forget` in the state file is the note of sign-ins still to remove. `Engine.forget` runs at the end of every pass, also with sync off, asks for a key again and removes only with the answer "none".
 - `DeletedNoticeSeen(ids)` takes the IDs, so that a mark that came meanwhile isn't taken as seen.
+- `deleteBody({sync, status, kinds})` in signInCopy.ts builds the whole delete question. A comment marks where 32-08 puts the sentence about iCloud Keychain; it adds its own input then.
+- `Status.Ever` / `ICloudState.ever`: sync is or was on; "off, but on before" has its own sentence.
+- A test with an SSH tab that reconnects must set PORTTY_TEST_DAEMON_SOCKET, or its supervisor waits about 30 s for a daemon in the test's empty HOME.

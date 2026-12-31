@@ -74,6 +74,8 @@ export function SaveConnection(c: Connection, opened: Connection | null): Promis
 // itself off, until DismissICloudNotice, or ''.
 export interface ICloudState {
   on: boolean
+  /** It is on or was at some time on this Mac. */
+  ever: boolean
   case: 'list' | 'account' | 'removed' | 'off' | 'noAccount' | 'noRoom' | 'refused' | 'on' | 'arrived'
   count: number
   date: string

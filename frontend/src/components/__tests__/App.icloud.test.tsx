@@ -62,7 +62,7 @@ describe('App: connections from another Mac', () => {
 describe('App: sync that turned itself off', () => {
   const banner = () => Array.from(document.querySelectorAll('.banner')).find((b) => b.textContent!.includes('iCloud'))
   const button = (name: string) => Array.from(banner()!.querySelectorAll('button')).find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!
-  const off = (s: Partial<ICloudState>): ICloudState => ({ on: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
+  const off = (s: Partial<ICloudState>): ICloudState => ({ on: false, ever: true, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
   // Go as far as this needs it.
   async function mount(first: ICloudState) {
     let now = first
@@ -140,7 +140,7 @@ describe('App: a connection that another Mac deleted, and that has its own priva
     await mountApp({
       GetRelayPort: () => 4321,
       ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: list, savedStatus: 'ok', savedPath: '' }),
-      ICloudStatus: (): ICloudState => ({ on: sync, case: sync ? 'on' : 'off', count: 0, date: '', copy: true, noAccount: false, banner: '' }),
+      ICloudStatus: (): ICloudState => ({ on: sync, ever: true, case: sync ? 'on' : 'off', count: 0, date: '', copy: true, noAccount: false, banner: '' }),
       KeepConnection: (id) => {
         calls.kept.push(id)
         if (!reason) change(id, { state: 'kept', unsure: undefined })
@@ -235,5 +235,84 @@ describe('App: a connection that another Mac deleted, and that has its own priva
     expect(sheet()!.textContent).not.toContain('synced')
     await press(Array.from(sheet()!.querySelectorAll('button')).find((b) => b.textContent === 'Save Connection'))
     expect(go.calls.saved).toEqual([[{ id: '', name: 'Alpha copy', host: 'a.example', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '' }, null]])
+  })
+})
+
+// UI-SPEC section 5 and "A tab is open": the words themselves are signInCopy.test.ts's.
+describe('App: deleting with sync, here and elsewhere', () => {
+  const ON = /^This removes the saved connection from Portty on this Mac, and on each other Mac that syncs/
+  const EVER = / If you turn sync on again, it's also deleted on your other Macs that sync/
+  const TODAY = 'This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.'
+  const session = {
+    id: 's1', name: 'Alpha', state: 'running', status: 'idle', createdAt: '2026-01-01T00:00:00Z', hostname: '', webEnabled: false,
+    viewerCount: 0, workDir: '', ssh: { connectionId: 'a', name: 'Alpha', server: 'a.example' },
+  }
+  const body = () => document.querySelector('[role="dialog"] p')?.textContent
+  const press = async (el: Element | null | undefined) => {
+    await act(async () => { (el as HTMLElement).click() })
+    await flush()
+  }
+  const inDialog = (name: string) => Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent === name)
+  async function mount(sync: Partial<ICloudState>, first: SavedConnection[], sessions: unknown[] = []) {
+    let list = first
+    const deleted: unknown[] = []
+    await mountApp({
+      GetRelayPort: () => 4321,
+      ListSessions: () => sessions,
+      ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: list, savedStatus: 'ok', savedPath: '' }),
+      ICloudStatus: (): ICloudState => ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...sync }),
+      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false }),
+      DeleteConnection: (id) => { deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
+    })
+    return {
+      deleted,
+      ask: async () => {
+        await act(async () => { rows()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
+        await press(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === 'Delete…'))
+      },
+      arrive: async (next: SavedConnection[]) => {
+        list = next
+        await act(async () => { wailsEvents.get('connections:changed')!() })
+        await flush()
+      },
+    }
+  }
+
+  it.each([
+    ['never on', {}, {}, TODAY],
+    ['on', { on: true, ever: true, case: 'on' }, {}, ON],
+    ['off, on before', { ever: true }, {}, EVER],
+    ['on, marked', { on: true, ever: true, case: 'on' }, { state: 'marked', seen: true }, TODAY],
+    ['on, kept', { on: true, ever: true, case: 'on' }, { state: 'kept' }, TODAY],
+    ['off, on before, kept', { ever: true }, { state: 'kept' }, TODAY],
+  ] as [string, Partial<ICloudState>, Partial<SavedConnection>, string | RegExp][])('says what a delete does: sync %s', async (_name, sync, more, want) => {
+    const go = await mount(sync, [{ ...saved('a', 'Alpha'), ...more }])
+    await go.ask()
+    if (typeof want === 'string') expect(body()).toBe(want)
+    else expect(body()).toMatch(want)
+  })
+
+  it('keeps an open question right when the other Mac deletes the connection first', async () => {
+    const go = await mount({ on: true, ever: true, case: 'on' }, [saved('a', 'Alpha'), saved('b', 'Bravo')])
+    await go.ask()
+    await go.arrive([{ ...saved('a', 'Alpha'), state: 'marked' }, saved('b', 'Bravo')]) // with an own key here
+    expect(body()).toBe(TODAY)
+    await go.arrive([saved('b', 'Bravo')]) // without one
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Delete “Alpha”?')
+    await press(inDialog('Delete Connection'))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(go.deleted).toEqual(['a'])
+    expect(document.activeElement).toBe(rows()[0])
+  })
+
+  it('says in the row of an open tab that its connection is gone, or marked', async () => {
+    const go = await mount({ on: true, ever: true, case: 'on' }, [saved('a', 'Alpha')], [session])
+    const hint = () => document.querySelector('.sidebar__group .sidebar__rows--nested')!.closest('li')!.querySelector('.sidebar__row-hint')?.textContent
+    expect(hint()).toBeUndefined()
+    await go.arrive([{ ...saved('a', 'Alpha'), state: 'marked' }])
+    expect(hint()).toBe('deleted elsewhere')
+    await go.arrive([])
+    expect(hint()).toBe('deleted')
+    expect(document.querySelectorAll('.sidebar__rows--nested button')).toHaveLength(1) // it goes on
   })
 })

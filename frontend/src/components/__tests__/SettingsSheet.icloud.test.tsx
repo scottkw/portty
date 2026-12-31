@@ -36,7 +36,7 @@ afterEach(async () => {
 // What Go says now; App reads it when the sheet asks.
 let now: ICloudState
 const state = (s: Partial<ICloudState>): ICloudState =>
-  ({ on: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
+  ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
 function Sheet({ focusICloud }: { focusICloud: boolean }) { // as App has it
   const [, again] = useState(0)
   return <SettingsSheet isOpen onClose={() => {}} tailscaleHealth={null} iCloud={now} readICloud={async () => again((n) => n + 1)} focusICloud={focusICloud} />

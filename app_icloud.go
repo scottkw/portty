@@ -146,6 +146,7 @@ func withoutPath(err error) error {
 // ICloudState is what Settings shows of the sync (cloudsync.Status). syncCopy.ts has the words.
 type ICloudState struct {
 	On        bool   `json:"on"`
+	Ever      bool   `json:"ever"`
 	Case      string `json:"case"`
 	Count     int    `json:"count"`
 	Date      string `json:"date"` // RFC 3339, or ""
@@ -161,7 +162,7 @@ func (a *App) ICloudStatus() ICloudState {
 	if !s.At.IsZero() {
 		date = s.At.Format(time.RFC3339)
 	}
-	return ICloudState{On: s.On, Case: string(s.Case), Count: s.Count, Date: date, Copy: s.Copy, NoAccount: s.NoAccount, Banner: s.Banner}
+	return ICloudState{On: s.On, Ever: s.Ever, Case: string(s.Case), Count: s.Count, Date: date, Copy: s.Copy, NoAccount: s.NoAccount, Banner: s.Banner}
 }
 
 // DismissICloudNotice takes the banner away for good.

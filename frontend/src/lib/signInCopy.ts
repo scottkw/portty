@@ -73,11 +73,23 @@ export function removeBody(kinds: string[]): string {
   return kinds.includes('key') ? `${body} Your key files aren't touched. ${ONLY_COPY}` : body
 }
 
-/** What a delete says about the Keychain; '' when nothing is saved. */
-export function deleteSentence(status: string, kinds: string[]): string {
-  if (status !== 'ok') return "Anything saved for it in this Mac's Keychain is also removed."
-  if (kinds.length === 0) return ''
+/**
+ * The question before a connection is deleted (32-UI-SPEC section 5). sync: ever is off now and on before on this Mac.
+ * A marked or kept connection is deleted as with sync off. status and kinds are SavedSignIn's.
+ */
+export function deleteBody({ sync, status, kinds }: { sync: 'off' | 'ever' | 'on'; status: string; kinds: string[] }): string {
+  const known = status === 'ok'
+  const key = kinds.includes('key')
   const { list, verb } = listed(kinds)
-  const sentence = `The saved ${list} in this Mac's Keychain ${verb} also removed.`
-  return kinds.includes('key') ? `${sentence} ${ONLY_COPY}` : sentence
+  return [
+    sync === 'on'
+      ? 'This removes the saved connection from Portty on this Mac, and on each other Mac that syncs when it next hears from iCloud, with the passwords saved there. A Mac with its own private key for it asks first.'
+      : 'This removes the saved connection from Portty.',
+    sync === 'ever' && "If you turn sync on again, it's also deleted on your other Macs that sync, with the passwords saved there. A Mac with its own private key for it asks first.",
+    'Your ~/.ssh/config and known hosts stay as they are.',
+    !known ? "Anything saved for it in this Mac's Keychain is also removed."
+      : kinds.length > 0 && `The saved ${list} in this Mac's Keychain ${verb} also removed.`,
+    // What is in iCloud Keychain is said here (32-08).
+    sync === 'on' ? (key || !known) && 'If a key file is gone, this may remove the last copy of the key.' : known && key && ONLY_COPY,
+  ].filter(Boolean).join(' ')
 }

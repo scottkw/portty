@@ -219,7 +219,10 @@ func TestStatus_Rows(t *testing.T) {
 			if dated := !got.At.IsZero(); dated != (got.Case == CaseArrived || got.Case == CaseRemoved) {
 				t.Errorf("the date is %v", got.At)
 			}
-			got.At = time.Time{}
+			if got.On && !got.Ever || len(c.steps) == 0 && got.Ever {
+				t.Errorf("ever on: %v", got.Ever)
+			}
+			got.At, got.Ever = time.Time{}, false
 			if got != c.want {
 				t.Errorf("%+v, want %+v", got, c.want)
 			}

@@ -84,7 +84,7 @@ import { NewSessionModal } from './components/NewSessionModal'
 import { SharePopover } from './components/SharePopover'
 import { clean, menuShareError, menuStopError } from './lib/shareCopy'
 import { SaveSignInBanner } from './components/SaveSignInBanner'
-import { deleteSentence } from './lib/signInCopy'
+import { deleteBody } from './lib/signInCopy'
 import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
@@ -2646,7 +2646,8 @@ function App(): React.ReactElement {
         const running = sessions.filter((s) => s.ssh?.connectionId === deleteTarget?.id).length
         const sftpOpen = tabs.filter((t) => t.sftp?.rowKey === `saved:${deleteTarget?.id}`).length
         const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
-        const sentence = deleteSentence(saved?.status ?? 'reading', saved?.kinds ?? [])
+        const state = (connections?.saved.find((c) => c.id === deleteTarget?.id) ?? deleteTarget)?.state // it can change under the question
+        const sync = state ? 'off' : iCloud?.on ? 'on' : iCloud?.ever ? 'ever' : 'off'
         return (
           <RegenerateKeyModal
             isOpen={!!deleteTarget}
@@ -2654,8 +2655,7 @@ function App(): React.ReactElement {
             title={`Delete “${deleteTarget?.displayName}”?`}
             body={
               <>
-                This removes the saved connection from Portty. Your ~/.ssh/config and known hosts stay as they are.
-                {sentence && ` ${sentence}`}
+                {deleteBody({ sync, status: saved?.status ?? 'reading', kinds: saved?.kinds ?? [] })}
                 {running > 0 && (
                   <span className="end-session__note">
                     {running === 1

@@ -193,6 +193,7 @@ const (
 // Status is what this Mac knows of its sync. Nothing in it says that something reached iCloud.
 type Status struct {
 	On        bool
+	Ever      bool // it is on or was at some time
 	Case      Case
 	Count     int
 	At        time.Time
@@ -207,6 +208,7 @@ func (e *Engine) Status() Status {
 	s := loadState(e.path)
 	st := Status{
 		On:        s.On,
+		Ever:      s.Ever,
 		Copy:      (len(s.Account) == 0 || e.store.SameAccount(s.Account)) && e.store.HasCopy(),
 		NoAccount: s.On && len(s.Account) == 0,
 	}

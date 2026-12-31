@@ -7,7 +7,7 @@ import raw from '../syncCopy.ts?raw'
 import type { ICloudState } from '../../wailsjs/go/main/App'
 
 const state = (s: Partial<ICloudState>): ICloudState =>
-  ({ on: true, case: 'on', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
+  ({ on: true, ever: true, case: 'on', count: 0, date: '', copy: false, noAccount: false, banner: '', ...s })
 
 const ROWS: [string, Partial<ICloudState>, string, 'on' | 'warn' | null, string][] = [
   ['1', { case: 'list' }, 'Paused', 'warn', "This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar."],

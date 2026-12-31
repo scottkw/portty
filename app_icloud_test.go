@@ -6,10 +6,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,7 +19,9 @@ import (
 	"time"
 
 	"github.com/scottkw/portty/internal/cloudsync"
+	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/keychain"
+	"github.com/scottkw/portty/internal/sftptab"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 	"github.com/scottkw/portty/internal/wakewatch"
@@ -634,4 +638,225 @@ func TestKeep(t *testing.T) {
 	state("kept", sshconn.Kept)
 	app.syncPass()
 	state("after a pass", sshconn.Kept)
+}
+
+// What a delete here does in iCloud, with sync on, off, and for one that another Mac deleted before.
+func TestDeleteConnection_Synced(t *testing.T) {
+	testutil.ScratchSSH(t, "") // the stand-in Keychain
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	app, _ := syncApp(t, mac)
+	if app.ICloudStatus().Ever {
+		t.Error("sync was never on")
+	}
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	ids := map[string]string{}
+	for _, name := range []string{"on", "off", "marked", "kept"} {
+		ids[name] = saveOK(t, app, sshconn.Connection{Host: name + ".example", Auth: sshconn.AuthAuto})
+	}
+	settle := func() {
+		t.Helper()
+		idle(t, app)
+		cloud.Deliver()
+	}
+	settle()
+	in := func(name string) string {
+		s, _ := cloud.Server()["c."+ids[name]].(string)
+		return s
+	}
+	gone := func(name string) bool {
+		return strings.Contains(in(name), "deletedAt") && !strings.Contains(in(name), "example")
+	}
+	remove := func(name string) {
+		t.Helper()
+		if got := app.DeleteConnection(ids[name]); got != "" {
+			t.Fatal(got)
+		}
+	}
+	for name := range ids {
+		if !strings.Contains(in(name), name+".example") {
+			t.Fatalf("iCloud holds %q of %s", in(name), name)
+		}
+	}
+
+	remove("on")
+	settle()
+	if !gone("on") {
+		t.Errorf("sync on: iCloud holds %s", in("on"))
+	}
+
+	// Another Mac deletes two that have an own key here.
+	const theirs = `{"format":1,"updatedAt":"2026-01-01T00:00:00Z","deletedAt":"2026-01-01T00:00:00Z"}`
+	for _, name := range []string{"marked", "kept"} {
+		item(t, ids[name], "key", "k")
+		cloud.Put("c."+ids[name], theirs)
+	}
+	mac.Download()
+	settle()
+	if got := app.KeepConnection(ids["kept"]); got != "" {
+		t.Fatal(got)
+	}
+	settle()
+	remove("marked")
+	remove("kept")
+	settle()
+	if len(app.ListConnections().Saved) != 1 || itemsOf(t, ids["marked"])+itemsOf(t, ids["kept"]) != 0 {
+		t.Errorf("left are %+v", app.ListConnections().Saved)
+	}
+	if in("marked") != theirs || in("kept") != theirs {
+		t.Errorf("iCloud got something new: %s and %s", in("marked"), in("kept"))
+	}
+
+	if got := app.SetICloudSync(false); got != "" {
+		t.Fatal(got)
+	}
+	if s := app.ICloudStatus(); s.On || !s.Ever {
+		t.Errorf("turned off: %+v", s)
+	}
+	remove("off")
+	settle()
+	if gone("off") {
+		t.Error("sync off, and the deletion was sent")
+	}
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	settle()
+	if !gone("off") {
+		t.Errorf("sync on again: iCloud holds %s", in("off"))
+	}
+}
+
+// openTabs is an app with sync on, a server, and an SSH tab and an SFTP tab to it whose password is
+// saved. Both have lost their link. theirs is the other Mac's list, and arrive brings its change here.
+type openTabs struct {
+	app    *App
+	page   *sftpPage
+	sftp   string // the tab
+	ssh    *viewer
+	conn   sshconn.Connection
+	theirs *sshconn.Catalog
+	arrive func()
+}
+
+func tabsOpen(t *testing.T, srv *testutil.SSHD, known string) *openTabs {
+	t.Helper()
+	dir := testutil.ScratchSSH(t, "")
+	if err := os.WriteFile(filepath.Join(dir, "known_hosts"), []byte(known), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home, old := t.TempDir(), sftpHome
+	sftpHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { sftpHome = old })
+	app := testApp(t)
+	// A reconnect waits for the service: this test's, not the one that HOME would name.
+	t.Setenv("PORTTY_TEST_DAEMON_SOCKET", fmt.Sprintf("/tmp/aht%d_%d.sock", os.Getpid(), testSockSeq.Load()))
+	o := &openTabs{app: app, page: newSFTPPage(t, app, "first")}
+	t.Cleanup(app.closeSFTP)
+	cloud := testutil.NewCloud()
+	there, theirs := otherMac(t, cloud.Mac())
+	o.theirs = theirs
+	runSync(t, app, cloud.Mac())
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	o.conn = sshconn.Connection{Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), User: "tester", Auth: sshconn.AuthPassword}
+	o.conn.ID = saveOK(t, app, o.conn)
+	o.arrive = func() {
+		t.Helper()
+		idle(t, app)
+		cloud.Deliver()
+		pass(t, there)
+		cloud.Deliver()
+		app.syncPass()
+	}
+	o.arrive()
+
+	o.sftp = o.page.open(o.conn.ID)
+	o.page.list(o.sftp)
+	if got := app.AnswerSFTPSave(o.sftp, o.page.question(o.sftp).ID, "save"); got != "saved" {
+		t.Fatal(got)
+	}
+	res := app.CreateSSHSession(daemon.SSHSessionRequest{ConnectionID: o.conn.ID, Name: "box", Cols: 200, Rows: 24})
+	if res.SessionID == "" {
+		t.Fatalf("CreateSSHSession = %+v", res)
+	}
+	t.Cleanup(func() { _ = app.client.KillSession(res.SessionID) })
+	o.ssh = joinViewer(t, app, res.SessionID)
+	o.ssh.expect("signing in with the saved password")
+	o.ssh.expect("ready")
+	srv.Reset()
+	o.page.until(o.sftp, sftptab.LinkLost)
+	o.ssh.expect("Press Return to reconnect")
+	return o
+}
+
+func TestOpenTab_EditedElsewhere(t *testing.T) {
+	serve := testutil.SFTPServer(t.TempDir())
+	first := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "first", Greeting: "ready\r\n", SFTP: serve})
+	second := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "second", Greeting: "at the second\r\n", SFTP: serve})
+	o := tabsOpen(t, first, first.KnownHostsLine(first.HostKey)+second.KnownHostsLine(second.HostKey))
+	edited := o.conn
+	edited.Port = strconv.Itoa(second.Port)
+	if _, err := o.theirs.Save(edited, nil); err != nil {
+		t.Fatal(err)
+	}
+	o.arrive()
+	o.page.mu.Lock()
+	o.page.typed = "second"
+	o.page.mu.Unlock()
+
+	_, asked, _ := o.page.told(o.sftp)
+	o.app.ReconnectSFTP(o.sftp)
+	o.page.until(o.sftp, sftptab.LinkUp)
+	if s, now, _ := o.page.told(o.sftp); s.Port != second.Port || now != asked+1 {
+		t.Errorf("SFTP: port %d, asked %d times; want %d and once", s.Port, now-asked, second.Port)
+	}
+	o.ssh.typeKeys("\r")
+	o.ssh.expect("Portty: this connection's details changed since the sign-in was saved, so the saved one isn't used.")
+	o.ssh.expect("password:")
+	o.ssh.typeKeys("second\r")
+	o.ssh.expect("at the second")
+	if n := second.AuthAttempts(); n != 2 { // what was typed, once in each tab
+		t.Errorf("the second server got %d passwords, want 2: the saved one is for the first", n)
+	}
+	if n := first.Accepted(); n != 2 {
+		t.Errorf("the first server was asked again: %d connections", n)
+	}
+}
+
+func TestOpenTab_DeletedElsewhere(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		t.Run(fmt.Sprintf("own key %v", own), func(t *testing.T) {
+			srv := testutil.StartSSHD(t, testutil.SSHDOptions{Password: "first", Greeting: "ready\r\n", SFTP: testutil.SFTPServer(t.TempDir())})
+			o := tabsOpen(t, srv, srv.KnownHostsLine(srv.HostKey))
+			if own {
+				item(t, o.conn.ID, "key", "k")
+			}
+			if err := o.theirs.Delete(o.conn.ID); err != nil {
+				t.Fatal(err)
+			}
+			o.arrive()
+			o.app.ReconnectSFTP(o.sftp)
+			o.ssh.typeKeys("\r")
+			if own {
+				o.page.until(o.sftp, sftptab.LinkUp)
+				testutil.WaitFor(t, 15*time.Second, func() bool { return strings.Count(o.ssh.output(), "ready") == 2 }, "it never reconnected")
+				if n := itemsOf(t, o.conn.ID); n != 2 {
+					t.Errorf("%d items left, want 2", n)
+				}
+				return
+			}
+			o.page.until(o.sftp, sftptab.LinkGone)
+			o.ssh.expect("Portty: this connection was deleted, so this tab can't reconnect.")
+			if n := srv.Accepted(); n != 2 {
+				t.Errorf("%d connections, want no more than the first two", n)
+			}
+			if n := itemsOf(t, o.conn.ID); n != 0 {
+				t.Errorf("%d items left", n)
+			}
+		})
+	}
 }
