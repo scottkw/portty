@@ -357,6 +357,39 @@ describe('App: a text file on the server', () => {
     await click(front())
     expect(document.activeElement).toBe(area())
   })
+
+  it('that was complete when another one was asked for opens behind it, for Go has it open', async () => {
+    const answers: ((o: SFTPOpened) => void)[] = []
+    const calls = await connected(() => new Promise<SFTPOpened>((r) => { answers.push(r) }))
+    const other = { id: 'e2', key: 'b'.repeat(32), name: 'notes.markdown' }
+    await open('nginx.conf')
+    await open('notes.markdown')
+    await act(async () => { answers[0](opened()) })
+    await flush()
+    expect([tabs().map((t) => t.textContent), front().textContent]).toEqual([['shop', 'nginx.conf'], 'shop'])
+    await act(async () => { answers[1](opened(other, 'notes')) })
+    await flush()
+    expect([tabs().map((t) => t.textContent), front().textContent, area().value]).toEqual([['shop', 'nginx.conf', 'notes.markdown'], 'notes.markdown', 'notes'])
+
+    // The same file twice is one edit, and one tab.
+    await click(document.querySelector<HTMLElement>('[aria-label="Close nginx.conf"]')!)
+    await click(tabs()[0])
+    await open('nginx.conf')
+    await open('nginx.conf')
+    await act(async () => { answers[2](opened({ id: 'e3' })) })
+    await act(async () => { answers[3](opened({ id: 'e3' })) })
+    await flush()
+    expect([tabs().map((t) => t.textContent), front().textContent]).toEqual([['shop', 'notes.markdown', 'nginx.conf'], 'nginx.conf'])
+
+    // Of one that is only read Go keeps nothing.
+    await click(tabs()[0])
+    await open('notes.markdown')
+    await open('nginx.conf')
+    await act(async () => { answers[4](opened({ ...other, id: 'r1', readOnly: true })) })
+    await flush()
+    expect(tabs()).toHaveLength(3)
+    expect(calls.filter(([name]) => name === 'CloseSFTPEdit')).toEqual([['CloseSFTPEdit', 'e1', true]])
+  })
 })
 
 describe('App: the file changed on the server', () => {

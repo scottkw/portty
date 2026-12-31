@@ -977,14 +977,15 @@ function App(): React.ReactElement {
   }, [previewStore])
 
   // Phase 31: a text of a server, in an editor tab beside the SFTP tab that has the edit. One that is open comes to the front.
-  const showEditor = useCallback((from: string, first: SFTPEdit, text: string, copy?: string) => {
+  // behind: another file was asked for meanwhile, so it leaves that tab in front.
+  const showEditor = useCallback((from: string, first: SFTPEdit, text: string, copy?: string, behind = false) => {
     const id = `__edit__${first.id}`
     const ownerTabId = tabsRef.current.find((t) => t.sftp?.id === first.tab)?.id ?? from
     // Go keeps nothing of a file that is open for reading only, so it comes anew each time and takes the place of its tab.
     const old = (t: Tab) => !!t.edit?.first.readOnly && t.edit.first.key === first.key
     setTabs((prev) => insertPreviewTab(prev.filter((t) => !old(t)), { id, name: first.name, sessionId: id, type: 'editor', ownerTabId, edit: { first, text, copy } }))
     const front = activeIdRef.current
-    if (front !== from && !tabsRef.current.some((t) => t.id === front && old(t))) return
+    if ((behind || front !== from) && !tabsRef.current.some((t) => t.id === front && old(t))) return
     focusTerminalRef.current = id
     setActiveId(id)
   }, [])
@@ -1057,9 +1058,11 @@ function App(): React.ReactElement {
     const o = fileOpeningRef.current
     const id = o.of[ownerTabId] = ++o.last
     const r = await OpenSFTPFile(sftp, folder, item, how)
-    if (o.of[ownerTabId] !== id || !tabsRef.current.some((t) => t.id === ownerTabId)) return null
+    if (!tabsRef.current.some((t) => t.id === ownerTabId)) return null
+    const late = o.of[ownerTabId] !== id
+    if (late && (!r.edit || r.edit.readOnly)) return null // else Go has it open, and would show this text the next time
     if (r.problem.code) return { ...r.problem, size: r.size, other: r.other }
-    if (r.kind === 'text' && r.edit) { showEditor(ownerTabId, r.edit, r.text); return null }
+    if (r.kind === 'text' && r.edit) { showEditor(ownerTabId, r.edit, r.text, undefined, late); return null }
     if (r.kept) {
       if (!(await askKept(ownerTabId, id, r.name, r.kept))) return null
       const mine = await OpenKeptSFTPEdit(sftp, r.kept[0].id)
