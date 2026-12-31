@@ -22,7 +22,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetAppearance: vi.fn().mockResolvedValue(undefined),
   GetTerminalFont: vi.fn().mockResolvedValue({ family: '', size: 13 }),
   SFTPEditorApp: async () => undefined,
-  ICloudStatus: async () => undefined,
   SetTerminalFont: vi.fn().mockResolvedValue(undefined),
   RegenerateSigningKey: vi.fn().mockResolvedValue(undefined),
   GetDesktopStatus: vi.fn(),

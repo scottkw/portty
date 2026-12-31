@@ -39,12 +39,20 @@ func startSyncApp(t *testing.T, mac *testutil.CloudMac) (*App, *atomic.Int32) {
 			told.Add(1)
 		}
 	}}
+	runSync(t, app, mac)
+	return app, told
+}
+
+// runSync does what startup does for the sync, with the iCloud of mac.
+func runSync(t *testing.T, app *App, mac *testutil.CloudMac) {
+	t.Helper()
 	app.cloud.store = mac
-	app.cloud.firstWait = time.Millisecond
+	if app.cloud.firstWait == 0 {
+		app.cloud.firstWait = time.Millisecond
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := app.startICloud(ctx)
 	t.Cleanup(func() { cancel(); <-done })
-	return app, told
 }
 
 // otherMac is a second Mac with sync on.
@@ -299,5 +307,91 @@ func TestICloud_RealStoreIsTheDefault(t *testing.T) {
 	app.syncPass()
 	if b, err := os.ReadFile(filepath.Join(configDir(), "icloud-sync.json")); err != nil || strings.Contains(string(b), "account") {
 		t.Errorf("without an iCloud identity: %s, %v", b, err)
+	}
+}
+
+// Turned on without an iCloud identity: the list goes to the first account that appears, once the
+// storage of that account has said something.
+func TestAccount_FirstWaits(t *testing.T) {
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	mac.SignIn(nil)
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	app.cloud.firstWait = time.Hour
+	runSync(t, app, mac)
+	saveOK(t, app, sshconn.Connection{Host: "mine.example", Auth: sshconn.AuthAuto})
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	if s := app.ICloudStatus(); !s.On || s.Case != "noAccount" || !s.NoAccount {
+		t.Errorf("the status is %+v", s)
+	}
+	mac.Notify(0) // the wait after turning on ends
+	testutil.WaitFor(t, 5*time.Second, func() bool { return !app.cloud.first.Load() && len(app.cloud.noticed) == 0 }, "the wait after turning on never ended")
+
+	mac.SignIn([]byte("first"), cloudsync.NoticeIdentity)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return !app.ICloudStatus().NoAccount }, "the account wasn't taken")
+	if _, reads, _ := mac.Calls(); reads != 0 {
+		t.Errorf("%d reads before the storage said anything", reads)
+	}
+	mac.Notify(cloudsync.NoticeAccount)
+	testutil.WaitFor(t, 5*time.Second, func() bool { _, _, writes := mac.Calls(); return writes == 1 }, "the list never went there")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "on" }, "the status never changed")
+}
+
+// Another account while Portty runs: off, the page is told, and the banner stays until it is seen.
+func TestAccount_ChangedTellsThePage(t *testing.T) {
+	mac := testutil.NewCloud().Mac()
+	t.Setenv("HOME", t.TempDir())
+	var app *App
+	seen := make(chan ICloudState, 99)
+	app = &App{emitEventFunc: func(name string, _ any) {
+		if name == "icloud:changed" {
+			seen <- app.ICloudStatus() // as the page does
+		}
+	}}
+	runSync(t, app, mac)
+	until := func(what string, right func(ICloudState) bool) {
+		t.Helper()
+		for {
+			select {
+			case s := <-seen:
+				if right(s) {
+					return
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("the page never heard of %s; it is %+v", what, app.ICloudStatus())
+			}
+		}
+	}
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	idle(t, app)
+	mac.SignIn([]byte("two"), cloudsync.NoticeAccount, cloudsync.NoticeIdentity)
+	until("the other account", func(s ICloudState) bool {
+		return s == ICloudState{Case: "account", Banner: "account"}
+	})
+	app.DismissICloudNotice()
+	until("the end of the banner", func(s ICloudState) bool { return s == ICloudState{Case: "account"} })
+}
+
+func TestICloudStatus_Date(t *testing.T) {
+	cloud := testutil.NewCloud()
+	cloud.Put("c."+strings.Repeat("a", 32), `{"format":1,"host":"theirs.example"}`)
+	mac := cloud.Mac()
+	mac.Download()
+	app, _ := syncApp(t, mac)
+	if s := app.ICloudStatus(); s.On || s.Case != "off" || !s.Copy {
+		t.Errorf("off: %+v", s)
+	}
+	before := time.Now().Truncate(time.Second)
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "arrived" }, "nothing arrived")
+	if at, err := time.Parse(time.RFC3339, app.ICloudStatus().Date); err != nil || at.Before(before) || at.After(time.Now()) {
+		t.Errorf("it arrived at %v, %v", at, err)
 	}
 }

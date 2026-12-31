@@ -25,8 +25,8 @@ const firstNotice = 10 * time.Second
 type appStore interface {
 	cloudsync.Store
 	// Start asks macOS for the storage; notice runs on the main thread when another Mac changed
-	// something. It is called once.
-	Start(notice func())
+	// something, with macOS's reason. It is called once.
+	Start(notice func(reason int))
 }
 
 // appSync is the app's side of the sync, through iCloud().
@@ -61,8 +61,11 @@ func (s *appSync) start() {
 	if s.started.Swap(true) {
 		return
 	}
-	s.store.Start(func() {
-		signal1(s.noticed)
+	s.store.Start(func(reason int) {
+		s.engine.Notice(reason)
+		if reason != cloudsync.NoticeIdentity { // that says nothing about the first download
+			signal1(s.noticed)
+		}
 		signal1(s.asked)
 	})
 }
@@ -94,7 +97,11 @@ func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 				return
 			case <-s.asked:
 			}
-			if s.first.Swap(false) {
+			taken, err := s.engine.FirstAccount()
+			if err != nil {
+				log.Printf("icloud sync: %v", withoutPath(err))
+			}
+			if s.first.Swap(false) || taken {
 				select {
 				case <-ctx.Done():
 					return
@@ -108,14 +115,20 @@ func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-// syncPass does one pass and tells the page if the list is another one now.
+// syncPass does one pass and tells the page if the list is another one now. With sync on it also tells
+// it to ask for the status again.
 func (a *App) syncPass() {
-	o := a.iCloud().engine.Pass()
+	engine := a.iCloud().engine
+	on := engine.On()
+	o := engine.Pass()
 	if o.Err != nil {
 		log.Printf("icloud sync: %v", withoutPath(o.Err))
 	}
 	if len(o.Changed)+len(o.Deleted) > 0 {
 		a.emitEvent("connections:changed", nil)
+	}
+	if on {
+		a.emitEvent("icloud:changed", nil)
 	}
 }
 
@@ -127,13 +140,34 @@ func withoutPath(err error) error {
 	return err
 }
 
-// ICloudState is what Settings shows of the sync.
+// ICloudState is what Settings shows of the sync (cloudsync.Status). syncCopy.ts has the words.
 type ICloudState struct {
-	On bool `json:"on"`
+	On        bool   `json:"on"`
+	Case      string `json:"case"`
+	Count     int    `json:"count"`
+	Date      string `json:"date"` // RFC 3339, or ""
+	Copy      bool   `json:"copy"`
+	NoAccount bool   `json:"noAccount"`
+	Banner    string `json:"banner"`
 }
 
-// ICloudStatus never throws and asks iCloud nothing.
-func (a *App) ICloudStatus() ICloudState { return ICloudState{On: a.iCloud().engine.On()} }
+// ICloudStatus never throws. With sync off it asks iCloud only whether there is a copy.
+func (a *App) ICloudStatus() ICloudState {
+	s := a.iCloud().engine.Status()
+	date := ""
+	if !s.At.IsZero() {
+		date = s.At.Format(time.RFC3339)
+	}
+	return ICloudState{On: s.On, Case: string(s.Case), Count: s.Count, Date: date, Copy: s.Copy, NoAccount: s.NoAccount, Banner: s.Banner}
+}
+
+// DismissICloudNotice takes the banner away for good.
+func (a *App) DismissICloudNotice() {
+	if err := a.iCloud().engine.DismissNotice(); err != nil {
+		log.Printf("icloud sync: %v", withoutPath(err))
+	}
+	a.emitEvent("icloud:changed", nil)
+}
 
 // SetICloudSync turns the sync on or off; "" or the sentence to show, and then it is as before.
 func (a *App) SetICloudSync(on bool) string {

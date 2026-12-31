@@ -59,12 +59,22 @@ export interface SaveConnectionResult {
 export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
 
 // Portty 32: sync with iCloud. SetICloudSync resolves to '' or the sentence to show; then it is as before.
-// The event connections:changed says that a sync has changed the list.
+// The event connections:changed says that a sync has changed the list, icloud:changed that the status may
+// be another one. case is a row of 32-UI-SPEC section 2, with its count or its date ('' or RFC 3339); copy: a
+// copy is seen in iCloud; noAccount: on, and no Apple Account has been seen since; banner: why sync turned
+// itself off, until DismissICloudNotice, or ''.
 export interface ICloudState {
   on: boolean
+  case: 'list' | 'account' | 'off' | 'noAccount' | 'refused' | 'on' | 'arrived'
+  count: number
+  date: string
+  copy: boolean
+  noAccount: boolean
+  banner: '' | 'account'
 }
 export function ICloudStatus(): Promise<ICloudState>
 export function SetICloudSync(on: boolean): Promise<string>
+export function DismissICloudNotice(): Promise<void>
 
 // Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
 // kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.

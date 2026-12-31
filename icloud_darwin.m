@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern void porttyICloudChanged(void);
+extern void porttyICloudChanged(int reason);
 
 static void onMain(dispatch_block_t block) {
 	if ([NSThread isMainThread]) {
@@ -43,7 +43,16 @@ static NSUbiquitousKeyValueStore *store(void) {
 			            object:kv
 			             queue:[NSOperationQueue mainQueue]
 			        usingBlock:^(NSNotification *n) {
-				        porttyICloudChanged();
+				        id reason = [[n userInfo] objectForKey:NSUbiquitousKeyValueStoreChangeReasonKey];
+				        porttyICloudChanged([reason isKindOfClass:[NSNumber class]] ? [reason intValue] : 0);
+			        }];
+		// Someone signed in or out, or turned iCloud Drive on or off.
+		[[NSNotificationCenter defaultCenter]
+			addObserverForName:NSUbiquityIdentityDidChangeNotification
+			            object:nil
+			             queue:[NSOperationQueue mainQueue]
+			        usingBlock:^(NSNotification *n) {
+				        porttyICloudChanged(-1); // cloudsync.NoticeIdentity
 			        }];
 	});
 	return kv;
@@ -95,8 +104,9 @@ int porttyICloudSameAccount(const void *saved, size_t len) {
 	return same;
 }
 
-// porttyICloudRead returns {key: base64 of the text, or null for a value that isn't a text}.
-void *porttyICloudRead(size_t *len) {
+// porttyICloudRead returns {key: base64 of the text, or null for a value that isn't a text}. With
+// namesOnly every value is null.
+void *porttyICloudRead(int namesOnly, size_t *len) {
 	__block void *out = NULL;
 	onMain(^{
 		@autoreleasepool {
@@ -109,7 +119,7 @@ void *porttyICloudRead(size_t *len) {
 					continue; // no key of Portty's
 				}
 				id value = [all objectForKey:key];
-				NSData *text = [value isKindOfClass:[NSString class]] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
+				NSData *text = !namesOnly && [value isKindOfClass:[NSString class]] ? [value dataUsingEncoding:NSUTF8StringEncoding] : nil;
 				[texts setObject:(text != nil ? (id)[text base64EncodedStringWithOptions:0] : (id)[NSNull null]) forKey:key];
 			}
 			out = copied([NSJSONSerialization dataWithJSONObject:texts options:0 error:NULL], len);

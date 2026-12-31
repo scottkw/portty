@@ -42,6 +42,8 @@ import {
   SavedSignIn,
   type SavedSignInResult,
   ListConnections,
+  ICloudStatus,
+  DismissICloudNotice,
   ListSessions,
   ListSessionsChecked,
   KillSession,
@@ -70,7 +72,7 @@ import {
   AnswerSSHSave,
 } from './wailsjs/go/main/App'
 import { aggregateProgress } from './lib/aggregateProgress'
-import type { Connection, ConnectionList, SavedConnection, SessionInfo, RemotePeerSessions, SFTPEdit, SFTPEditQuestion, SSHQuestion } from './wailsjs/go/main/App'
+import type { Connection, ConnectionList, ICloudState, SavedConnection, SessionInfo, RemotePeerSessions, SFTPEdit, SFTPEditQuestion, SSHQuestion } from './wailsjs/go/main/App'
 import type { RemotePeerSessions as SidebarPeer } from './lib/remoteSession'
 import type { DesktopRowState } from './lib/sidebarPeers'
 import { daemon } from './wailsjs/go/models'
@@ -85,6 +87,7 @@ import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
 import { desktopConnectHost, peerView, shortHost } from './lib/sidebarPeers'
+import { SYNC_BANNER } from './lib/syncCopy'
 import type { AdaptedRemoteSessionInfo } from './lib/remoteAdapter'
 import { ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { TailscaleBanner } from './components/TailscaleBanner'
@@ -384,6 +387,10 @@ function App(): React.ReactElement {
   const [updateNeeded, setUpdateNeeded] = useState('')
   // NAV-03: Settings is a sheet over the window (menu Settings… ⌘,), never a tab.
   const [showSettings, setShowSettings] = useState(false)
+  // Phase 32: the sync with iCloud as Go told it last, and whether Settings was opened for it.
+  const [iCloud, setICloud] = useState<ICloudState | null>(null)
+  const iCloudReadRef = useRef(0)
+  const [settingsForICloud, setSettingsForICloud] = useState(false)
   const [quitSessions, setQuitSessions] = useState<Array<{ id: string; name: string }> | null>([])
   const [quitTransfers, setQuitTransfers] = useState(0)
   const [quitEdits, setQuitEdits] = useState<SFTPEditCounts>()
@@ -1447,6 +1454,30 @@ function App(): React.ReactElement {
     return () => { window.removeEventListener('focus', read); off?.() }
   }, [mode, readConnections])
 
+  const readICloud = useCallback(async () => {
+    const mine = ++iCloudReadRef.current
+    try {
+      const now = await ICloudStatus()
+      if (now && mine === iCloudReadRef.current) setICloud(now) // else a later answer is on its way
+    } catch (err) {
+      console.warn('[App] ICloudStatus failed:', err)
+    }
+  }, [])
+  useEffect(() => {
+    if (mode === 'web') return
+    const read = () => void readICloud()
+    read()
+    window.addEventListener('focus', read)
+    const off = EventsOn('icloud:changed', read)
+    return () => { window.removeEventListener('focus', read); off?.() }
+  }, [readICloud, showSettings])
+  useEffect(() => { if (!showSettings) setSettingsForICloud(false) }, [showSettings])
+  const iCloudBanner = iCloud ? SYNC_BANNER[iCloud.banner] : ''
+  const dismissICloud = () => {
+    setICloud((s) => s && { ...s, banner: '' })
+    void DismissICloudNotice().catch((err) => console.warn('[App] DismissICloudNotice failed:', err))
+  }
+
   const editConnection = useCallback((c: SavedConnection) => {
     // A late answer from a connect never replaces a sheet that is already open.
     setSheet((open) => open ?? { initial: toConnection(c), errors: c.fieldErrors })
@@ -2027,6 +2058,7 @@ function App(): React.ReactElement {
           secureInputBanner ||
           share.stoppedNotice ||
           found.length > 0 ||
+          iCloudBanner !== '' ||
           pluginToggleBanners.length > 0) && (
           <div className="banner-stack">
             {tailscaleOff && <TailscaleBanner />}
@@ -2042,6 +2074,17 @@ function App(): React.ReactElement {
                 </span>
                 <button type="button" className="banner__action" onClick={() => setShowKept(true)}>Show…</button>
                 <button type="button" className="banner__dismiss" onClick={() => setFoundEdits(new Set())} aria-label="Dismiss">
+                  <XMarkIcon aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {/* Phase 32: sync turned itself off. It stays, also over a restart, until it was seen. */}
+            {iCloudBanner !== '' && (
+              <div className="banner banner--info" role="status">
+                <InformationCircleIcon className="banner__icon" aria-hidden="true" />
+                <span className="banner__message">{iCloudBanner}</span>
+                <button type="button" className="banner__action" onClick={() => { dismissICloud(); setSettingsForICloud(true); setShowSettings(true) }}>Settings…</button>
+                <button type="button" className="banner__dismiss" onClick={dismissICloud} aria-label="Dismiss">
                   <XMarkIcon aria-hidden="true" />
                 </button>
               </div>
@@ -2273,6 +2316,9 @@ function App(): React.ReactElement {
             onPluginToggleSideEffect={handlePluginToggleSideEffect}
             onAppearanceChange={setAppearance}
             onTerminalFontChange={setTerminalFont}
+            iCloud={iCloud}
+            readICloud={readICloud}
+            focusICloud={settingsForICloud}
             share={{ active: share.state.active, viewers: share.state.viewers.length, onOpen: share.openSheet }}
           />
         )}

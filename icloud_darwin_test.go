@@ -8,9 +8,12 @@ import (
 // No test reads, writes or even wakes this Mac's iCloud.
 func TestICloud_BridgeRefusesInTests(t *testing.T) {
 	var s iCloudStore
-	s.Start(func() { t.Error("a notice came") })
+	s.Start(func(int) { t.Error("a notice came") })
 	if got := s.Account(); got != nil {
 		t.Errorf("Account: %d bytes", len(got))
+	}
+	if s.HasCopy() {
+		t.Error("HasCopy says yes")
 	}
 	if s.SameAccount([]byte("x")) || s.SameAccount(nil) {
 		t.Error("SameAccount says yes")

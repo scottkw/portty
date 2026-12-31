@@ -23,6 +23,7 @@ type Merged struct {
 	Send    map[string][]byte // records by ID: iCloud lacks them or has older ones
 	Changed []string          // IDs of the connections that are new or different here
 	Deleted []string          // IDs of those that are gone here
+	Arrived bool              // something of iCloud's is in the list now, a deletion of an unknown ID too
 	Refused int               // records in iCloud that this Portty can't use
 }
 
@@ -77,7 +78,7 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 			case 1:
 				m.send(id, mine)
 			case -1:
-				write = true
+				write, m.Arrived = true, true
 				if local, ok := mine.record[localField]; ok && !theirs.dead {
 					theirs.record[localField] = local
 				}

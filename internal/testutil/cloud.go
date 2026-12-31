@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -22,7 +23,7 @@ func NewCloud() *Cloud { return &Cloud{server: map[string]any{}} }
 
 // CloudMac is one Mac's copy. It has the methods of cloudsync.Store.
 type CloudMac struct {
-	Token   []byte // the Apple Account; nil is a Mac without an iCloud identity
+	Token   []byte // the Apple Account; nil is a Mac without an iCloud identity. SignIn while the app runs
 	OnRead  func() // runs before each Read
 	OnWrite func() // runs before each Write
 	Quiet   bool   // this Mac never gets a notice, as one of the two real ones
@@ -33,7 +34,7 @@ type CloudMac struct {
 	out           map[string]bool // own keys that aren't at the server yet
 	reads, writes int
 	starts        int
-	notice        func()
+	notice        func(reason int)
 }
 
 // Mac adds a Mac that is signed in and has nothing of the server yet.
@@ -121,7 +122,28 @@ func (m *CloudMac) Download(keys ...string) {
 	notice := m.notice
 	m.cloud.mu.Unlock()
 	if changed && notice != nil && !m.Quiet {
-		notice()
+		notice(0) // NSUbiquitousKeyValueStoreServerChange
+	}
+}
+
+// SignIn makes token this Mac's account, nil for none, and gives notice for each of the reasons. What
+// the storage holds stays: macOS doesn't say when it changes.
+func (m *CloudMac) SignIn(token []byte, reasons ...int) {
+	m.cloud.mu.Lock()
+	m.Token = token
+	m.cloud.mu.Unlock()
+	for _, reason := range reasons {
+		m.Notify(reason)
+	}
+}
+
+// Notify is a notice of macOS's own.
+func (m *CloudMac) Notify(reason int) {
+	m.cloud.mu.Lock()
+	notice := m.notice
+	m.cloud.mu.Unlock()
+	if notice != nil {
+		notice(reason)
 	}
 }
 
@@ -140,17 +162,34 @@ func (m *CloudMac) Calls() (starts, reads, writes int) {
 	return m.starts, m.reads, m.writes
 }
 
-func (m *CloudMac) Start(notice func()) {
+func (m *CloudMac) Start(notice func(reason int)) {
 	m.cloud.mu.Lock()
 	defer m.cloud.mu.Unlock()
 	m.starts++
 	m.notice = notice
 }
 
-func (m *CloudMac) Account() []byte { return m.Token }
+func (m *CloudMac) Account() []byte {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
+	return m.Token
+}
 
 func (m *CloudMac) SameAccount(saved []byte) bool {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
 	return m.Token != nil && bytes.Equal(m.Token, saved)
+}
+
+func (m *CloudMac) HasCopy() bool {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
+	for key := range m.seen {
+		if strings.HasPrefix(key, "c.") {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *CloudMac) Read() (values map[string]string, odd []string) {

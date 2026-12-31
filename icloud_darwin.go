@@ -10,7 +10,7 @@ package main
 void porttyICloudStart(void);
 void *porttyICloudAccount(size_t *len);
 int porttyICloudSameAccount(const void *saved, size_t len);
-void *porttyICloudRead(size_t *len);
+void *porttyICloudRead(int namesOnly, size_t *len);
 int porttyICloudWrite(const void *json, size_t len);
 */
 import "C"
@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"unicode/utf8"
@@ -34,18 +35,18 @@ type iCloudStore struct{}
 
 var errNoICloud = errors.New("iCloud isn't available")
 
-var iCloudNotice atomic.Pointer[func()]
+var iCloudNotice atomic.Pointer[func(reason int)]
 
 // porttyICloudChanged is called on the main thread.
 //
 //export porttyICloudChanged
-func porttyICloudChanged() {
+func porttyICloudChanged(reason C.int) {
 	if f := iCloudNotice.Load(); f != nil {
-		(*f)()
+		(*f)(int(reason))
 	}
 }
 
-func (iCloudStore) Start(notice func()) {
+func (iCloudStore) Start(notice func(reason int)) {
 	if testing.Testing() {
 		return
 	}
@@ -78,12 +79,20 @@ func (iCloudStore) SameAccount(saved []byte) bool {
 	return C.porttyICloudSameAccount(unsafe.Pointer(&saved[0]), C.size_t(len(saved))) != 0
 }
 
-func (iCloudStore) Read() (values map[string]string, odd []string) {
+func (iCloudStore) HasCopy() bool {
+	_, names := readICloud(1)
+	return slices.ContainsFunc(names, cloudsync.ConnectionKey)
+}
+
+func (iCloudStore) Read() (values map[string]string, odd []string) { return readICloud(0) }
+
+// readICloud returns the texts, and the keys of everything else; with namesOnly every key is one.
+func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
 	if testing.Testing() {
 		return nil, nil
 	}
 	var n C.size_t
-	p := C.porttyICloudRead(&n)
+	p := C.porttyICloudRead(namesOnly, &n)
 	// Each text as base64, so that no odd one can spoil the rest; null is a value that isn't a text.
 	var all map[string]*[]byte
 	if err := json.Unmarshal(taken(p, n), &all); err != nil {

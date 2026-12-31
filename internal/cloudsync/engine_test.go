@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
@@ -104,47 +105,6 @@ func TestSync_KeysAndOddValues(t *testing.T) {
 	}
 }
 
-// Without an identity, or with another one than sync was turned on for, a pass does nothing at all.
-func TestSync_OtherAccount(t *testing.T) {
-	cloud := testutil.NewCloud()
-	cloud.Put("c."+strings.Repeat("a", 32), `{"format":1,"host":"foreign.example"}`)
-	for name, c := range map[string]struct {
-		atTurnOn, later, whileReading []byte
-	}{
-		"none at all":           {nil, nil, nil},
-		"signed out since":      {[]byte("one"), nil, nil},
-		"another one since":     {[]byte("one"), []byte("two"), nil},
-		"none at turning on":    {nil, []byte("one"), []byte("one")},
-		"changed while reading": {[]byte("one"), []byte("one"), []byte("two")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			mac := cloud.Mac()
-			mac.Token = c.atTurnOn
-			e, list := syncedMac(t, mac)
-			mac.Token = c.later
-			mac.OnRead = func() { mac.Token = c.whileReading }
-			saved(t, list, "mine.example")
-			cloud.Deliver()
-			before, err := os.ReadFile(list.Path())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if o := e.Pass(); !reflect.DeepEqual(o, Outcome{}) {
-				t.Errorf("%+v", o)
-			}
-			if after, _ := os.ReadFile(list.Path()); string(after) != string(before) {
-				t.Errorf("the list is now %s", after)
-			}
-			if _, _, writes := mac.Calls(); writes != 0 || len(cloud.Server()) != 1 {
-				t.Errorf("%d writes, iCloud holds %d keys", writes, len(cloud.Server()))
-			}
-			if !e.On() {
-				t.Error("sync is off")
-			}
-		})
-	}
-}
-
 // A list that can't be used is an error, and iCloud keeps what it has.
 func TestSync_UnusableList(t *testing.T) {
 	cloud := testutil.NewCloud()
@@ -160,5 +120,134 @@ func TestSync_UnusableList(t *testing.T) {
 	}
 	if _, _, writes := mac.Calls(); writes != 0 {
 		t.Error("it wrote")
+	}
+}
+
+// Every row of 32-UI-SPEC section 2 by what is true on this Mac, and which one wins.
+func TestStatus_Rows(t *testing.T) {
+	const theirs = `{"format":1,"host":"theirs.example"}`
+	id := strings.Repeat("a", 32)
+	type mac struct {
+		*testutil.CloudMac
+		cloud  *testutil.Cloud
+		engine *Engine
+		list   *sshconn.Catalog
+	}
+	arrive := func(m mac) { m.cloud.Put("c."+id, theirs) }
+	refused := func(m mac) { m.cloud.Put("c."+strings.Repeat("b", 32), "{}") }
+	unusable := func(m mac) {
+		if err := os.WriteFile(m.list.Path(), []byte(`{"schemaVersion":2}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := func(m mac) {
+		if err := m.engine.TurnOn(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	off := func(m mac) {
+		if err := m.engine.TurnOff(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass := func(m mac) { m.cloud.Deliver(); m.engine.Pass() }
+	account := func(token string) func(mac) {
+		return func(m mac) {
+			m.Token = nil
+			if token != "" {
+				m.Token = []byte(token)
+			}
+		}
+	}
+	for name, c := range map[string]struct {
+		steps []func(mac)
+		want  Status
+	}{
+		"1 the list, off":           {[]func(mac){unusable}, Status{Case: CaseList}},
+		"1 before everything":       {[]func(mac){on, arrive, refused, pass, unusable, account("")}, Status{On: true, Case: CaseList}},
+		"3 another account":         {[]func(mac){on, account("two"), pass}, Status{Case: CaseAccount, Banner: OffAccount}},
+		"3 with its copy":           {[]func(mac){on, account("two"), arrive, pass}, Status{Case: CaseAccount, Banner: OffAccount}},
+		"5 off":                     {nil, Status{Case: CaseOff}},
+		"5 off, a copy":             {[]func(mac){arrive, pass}, Status{Case: CaseOff, Copy: true}},
+		"5 turned off":              {[]func(mac){on, arrive, pass, off}, Status{Case: CaseOff, Copy: true}},
+		"5 off, signed out since":   {[]func(mac){on, arrive, pass, off, account("")}, Status{Case: CaseOff}},
+		"5 off by hand after row 3": {[]func(mac){on, account("two"), pass, on, off}, Status{Case: CaseOff}},
+		"6 no account":              {[]func(mac){on, account("")}, Status{On: true, Case: CaseNoAccount}},
+		"6 never one":               {[]func(mac){account(""), on, pass}, Status{On: true, Case: CaseNoAccount, NoAccount: true}},
+		"6 before 8 and 10":         {[]func(mac){on, arrive, refused, pass, account("")}, Status{On: true, Case: CaseNoAccount}},
+		"8 refused":                 {[]func(mac){on, refused, pass}, Status{On: true, Case: CaseRefused, Count: 1, Copy: true}},
+		"8 before 10":               {[]func(mac){on, arrive, refused, pass}, Status{On: true, Case: CaseRefused, Count: 1, Copy: true}},
+		"9 on":                      {[]func(mac){on, pass}, Status{On: true, Case: CaseOn}},
+		"9 after row 3":             {[]func(mac){on, arrive, pass, account("two"), pass, on}, Status{On: true, Case: CaseOn, Copy: true}},
+		"10 arrived":                {[]func(mac){on, arrive, pass}, Status{On: true, Case: CaseArrived, Copy: true}},
+		"10 off and on again":       {[]func(mac){on, arrive, pass, off, on}, Status{On: true, Case: CaseArrived, Copy: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			cloud := testutil.NewCloud()
+			m := mac{CloudMac: cloud.Mac(), cloud: cloud, list: sshconn.OpenCatalog(dir)}
+			m.engine = New(m, m.list, dir)
+			for _, step := range c.steps {
+				step(m)
+			}
+			got := m.engine.Status()
+			if dated := !got.At.IsZero(); dated != (got.Case == CaseArrived) {
+				t.Errorf("the date is %v", got.At)
+			}
+			got.At = time.Time{}
+			if got != c.want {
+				t.Errorf("%+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// Row 10's date is another Mac's record's, never that of an own one that comes back.
+func TestLastArrival(t *testing.T) {
+	w := newWorld(t, 2)
+	arrived := func() time.Time { return loadState(w.engines[0].path).Arrived } // row 8 hides it from the status
+	mine := saved(t, w.lists[0], "mine.example")
+	w.pass(0)
+	w.cloud.Deliver()
+	w.pass(0)
+	if at := arrived(); !at.IsZero() {
+		t.Errorf("its own record arrived at %v", at)
+	}
+	w.cloud.Put("c."+strings.Repeat("b", 32), `{"format":1}`)
+	w.cloud.Put("c."+strings.Repeat("c", 32), `{"format":2,"host":"newer.example"}`)
+	w.cloud.Deliver()
+	w.pass(0)
+	if at := arrived(); !at.IsZero() {
+		t.Errorf("a refused record arrived at %v", at)
+	}
+	w.pass(1) // it has mine now, and nothing to say
+	w.cloud.Deliver()
+	w.pass(0)
+	if at := arrived(); !at.IsZero() {
+		t.Errorf("an own record that was read elsewhere arrived at %v", at)
+	}
+
+	last := time.Time{}
+	for name, change := range map[string]func(){
+		"a new one":  func() { saved(t, w.lists[1], "theirs.example") },
+		"a deletion": func() { w.must(w.lists[1].Delete(mine)) },
+		"a deletion of one that was never here": func() {
+			w.cloud.Put("c."+strings.Repeat("d", 32), `{"format":1,"deletedAt":"2026-01-01T00:00:00Z"}`)
+		},
+	} {
+		change()
+		w.pass(1)
+		w.cloud.Deliver()
+		before := time.Now()
+		w.pass(0)
+		if at := arrived(); at.Before(before.Truncate(time.Microsecond)) || at.After(time.Now()) || !at.After(last) {
+			t.Errorf("%s: it arrived at %v, before that %v", name, at, last)
+		} else {
+			last = at
+		}
+		w.pass(0)
+		if at := arrived(); !at.Equal(last) {
+			t.Errorf("%s: the next pass made it %v", name, at)
+		}
 	}
 }

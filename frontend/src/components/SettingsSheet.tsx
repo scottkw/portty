@@ -19,9 +19,9 @@ import {
   ChooseSFTPEditorApp,
   ResetSFTPEditorApp,
   RemoveSFTPCopies,
-  ICloudStatus,
   SetICloudSync,
   type DesktopStatusResult,
+  type ICloudState,
   type SFTPEditorAppInfo,
 } from '../wailsjs/go/main/App'
 import { ClipboardSetText } from '../wailsjs/wailsjs/runtime/runtime'
@@ -41,6 +41,7 @@ import {
   sharedWithPeople,
 } from '../lib/shareDesktopCopy'
 import { formatSize } from '../lib/formatSize'
+import { SYNC_DESCRIPTION, SYNC_FOOTNOTE, SYNC_LABEL, syncFailed, syncStatus } from '../lib/syncCopy'
 import { TAILSCALE_OFF_REASON, USERSPACE_SENTENCE, type TailscaleHealth } from '../lib/tailscale'
 import { shortHost } from '../lib/sidebarPeers'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -59,6 +60,11 @@ interface SettingsSheetProps {
   onTerminalFontChange?: (font: TerminalFont) => void
   // Phase 22: the click-to-share the sharer started and how to open its sheet (Row 6).
   share?: ShareRowProps
+  // Phase 32: iCloud's state as App read it last (null hides the group), how to read it again, and whether
+  // Settings was opened for it.
+  iCloud?: ICloudState | null
+  readICloud?: () => Promise<void>
+  focusICloud?: boolean
 }
 
 /** What Row 6 needs of the click-to-share: whether one is active, how many are watching, and the way to its sheet. */
@@ -99,10 +105,6 @@ const DESKTOP_OFF_DESCRIPTION =
   "View and control this Mac's screen, and hear its sound, from your other devices any time, even when Portty is quit. Only devices signed in to your Tailscale account can open it."
 const DESKTOP_FOOTNOTE =
   'While it is plugged in, Portty keeps this Mac from sleeping on its own, though the display may still sleep. Closing the lid or choosing Sleep still puts it to sleep. On battery, including a low battery, it sleeps as usual. Nothing can wake it from here. macOS asks you to approve Screen Recording again about once a month, at the Mac. The first time Chrome opens the link, it may ask to find devices nearby. Choose Allow.'
-const ICLOUD_DESCRIPTION =
-  "Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them on in a connection's settings."
-const ICLOUD_FOOTNOTE =
-  "If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is lost. A deletion always wins, also when you turn sync on again later. Known hosts, ~/.ssh/config, key files and Portty's settings aren't synced."
 const COPY_FAILED = "Couldn't copy the link. Try again."
 
 // The Background service row's description by GetDaemonRepair kind (19-UI-SPEC Row 5).
@@ -485,7 +487,7 @@ export function SettingsSheet(props: SettingsSheetProps): React.ReactElement | n
   return <SettingsSheetContent {...props} />
 }
 
-function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffect, onAppearanceChange, onTerminalFontChange, share = NO_SHARE_ROW }: SettingsSheetProps): React.ReactElement {
+function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffect, onAppearanceChange, onTerminalFontChange, share = NO_SHARE_ROW, iCloud = null, readICloud, focusICloud = false }: SettingsSheetProps): React.ReactElement {
   const [pane, setPane] = useState<Pane>('general')
   const [appearance, setAppearanceState] = useState<Appearance>('system')
   const [appearanceLoaded, setAppearanceLoaded] = useState(false)
@@ -525,24 +527,26 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
   }, [removingCopies])
   const copies = editorApp?.copies ?? 0
 
-  // Sync connections with iCloud (Phase 32). null until Go has answered.
-  const [iCloudOn, setICloudOn] = useState<boolean | null>(null)
+  // Sync connections with iCloud (Phase 32).
   const [iCloudSaving, setICloudSaving] = useState(false)
   const [iCloudError, setICloudError] = useState('')
-  useEffect(() => {
-    ICloudStatus()
-      .then((s) => { if (s) setICloudOn(s.on) })
-      .catch((err) => console.error('[SettingsSheet] ICloudStatus:', err))
-  }, [])
+  const iCloudSwitchRef = useRef<HTMLDivElement>(null)
+  const focusSwitch = (): void => iCloudSwitchRef.current?.querySelector('button')?.focus()
+  const iCloudKnown = iCloud !== null
+  useEffect(() => { if (focusICloud && iCloudKnown) focusSwitch() }, [focusICloud, iCloudKnown])
+  const sync = iCloud && syncStatus(iCloud)
+  // VoiceOver hears another case, not another date.
+  const syncSaid = useRef({ case: '', text: '' })
+  if (iCloud && sync && syncSaid.current.case !== iCloud.case) syncSaid.current = { case: iCloud.case, text: `${sync.word}. ${sync.text}` }
   async function toggleICloud(): Promise<void> {
     setICloudSaving(true)
     setICloudError('')
     try {
-      const reason = await SetICloudSync(!iCloudOn)
+      const reason = await SetICloudSync(!iCloud?.on)
       if (reason) setICloudError(reason)
-      else setICloudOn(!iCloudOn)
+      await readICloud?.()
     } catch (err) {
-      setICloudError(`Couldn't change iCloud sync: ${err instanceof Error ? err.message : String(err)}.`)
+      setICloudError(syncFailed(err instanceof Error ? err.message : String(err)))
     } finally {
       setICloudSaving(false)
     }
@@ -845,26 +849,33 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
               {editorApp?.error && <p className="settings-sheet__error" role="alert">{editorApp.error}</p>}
               {toggleError && <p className="settings-sheet__error" role="alert">{toggleError}</p>}
 
-              {iCloudOn !== null && (
+              {iCloud && sync && (
                 <>
                   <h3 className="settings-section">iCloud</h3>
-                  <div className="settings-group">
+                  <div className="settings-group" ref={iCloudSwitchRef}>
                     <Row
-                      label="Sync connections with iCloud"
+                      label={SYNC_LABEL}
                       htmlFor="icloud-sync"
-                      description={ICLOUD_DESCRIPTION}
+                      description={SYNC_DESCRIPTION}
                       descriptionId="icloud-sync-description"
                     >
                       <Switch
                         id="icloud-sync"
-                        checked={iCloudOn}
+                        checked={iCloud.on}
                         saving={iCloudSaving}
-                        describedBy="icloud-sync-description"
+                        describedBy="icloud-sync-description icloud-status icloud-status-text"
                         onChange={() => void toggleICloud()}
                       />
                     </Row>
+                    <Row label="Status" description={sync.text} descriptionId="icloud-status-text">
+                      <span className="ts-status">
+                        <StatusDot kind={sync.dot} />
+                        <span className="ts-status__text" id="icloud-status">{sync.word}</span>
+                      </span>
+                    </Row>
                   </div>
-                  <p className="settings-sheet__footnote">{ICLOUD_FOOTNOTE}</p>
+                  <p className="visually-hidden" aria-live="polite">{syncSaid.current.text}</p>
+                  <p className="settings-sheet__footnote">{SYNC_FOOTNOTE}</p>
                   {iCloudError && <p className="settings-sheet__error" role="alert">{iCloudError}</p>}
                 </>
               )}
