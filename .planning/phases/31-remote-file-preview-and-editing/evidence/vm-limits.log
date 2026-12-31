@@ -417,3 +417,93 @@ s)
    started, banner: 1 "into.conf" has an edit that isn't on the server.
    Upload asks: + / Write into "into.conf"? / 98T / The file belongs to another user or group, and a new file would belong | 0.0.1 / to you. / check/p31/s10/lim / Portty can write into the existing file instead. If the connection drops / Na | while it writes, the file on the server stays cut short until you save | Modified / again. Your edit st
    Write into File: on the server 7778af997a60 387011 bytes -rw-rw-rw- other:staff inode 862002 | the kept text: True | the same inode and owner: True True | part files, new: none | edit: nothing kept
+
+
+==== signed 2.9.34 from 535bf30d, 2026-12-31, 14:42 to 15:18: renamed-unsaved, and crash-typing-2s in the large text ====
+The Mac: on battery (76 to 67 %), pmset said lowpowermode 1 before and after, no Go test running; load as printed. Portty starts, Settings opens (looked at: General, "Sync connections with iCloud" off). te3.txt in the banner and the list is an old edit of 2.9.29, renamed before a save, listed now by b8fa9867; it was left alone.
+
+-- renamed-unsaved. un1.conf: the driver was too fast for TextEdit's title, the new name went into the text and was saved and uploaded as such; not counted, done again with un3.conf --
+   version 2.9.34 | load 5.1
+   banner at the first start: 1 "te3.txt" has an edit that isn't on the server.
+   Settings opens: General / 503 | (<-») / General | Sharing | Security | copies: no line about copies
+## M-283 renamed-unsaved, 2.9.34 [14:46:14]
+   un1.conf with cmd+E: in front "TextEdit" after 5 s
+   its folder: un1.conf 29 bytes ddaea6d7e300
+        8.7 s row: un1.conf | Open in TextEdit | Stop Uploading
+   un1.conf renamed to notes by TextEdit's title before any save, then saved: un1.conf 33 bytes 573ae4c84d78
+   un2.conf with cmd+E: in front "TextEdit" after 5 s
+   un2.conf renamed in a shell to .un2-hidden.conf, then saved in TextEdit: .un2-hidden.conf 63 bytes 1647a64a3a88
+   rows: 6 items | 1 of 2 selected / Editing 3 files / un1.conf | Saved on the server at 8:48 PM | Stop Uploading / un2.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading / te3.txt | Portty can't read this copy: it's no longer there | Details...
+   server unchanged: False True
+   un3.conf with cmd+E: in front "TextEdit" after 3 s
+   its folder: un3.conf 29 bytes ca0dafeac4c2
+   after the rename: notes.conf 29 bytes ca0dafeac4c2
+        8.8 s row: un2.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading | un3.conf | Open in TextEdit | Stop Uploading
+       11.4 s row: un2.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading | un3.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading
+       11.9 s notification: "un3.conf" isn't uploaded any more / Its copy was renamed, moved or deleted, so / later saves stay on this Mac. Open the file in / Portty again. / /s10/lim | + / fied | Size / 6, 8:48 PM | 33 bytes / 6, 8:46 PM | 29 bytes / 6, 8:49 PM | 29 bytes
+   un3.conf renamed to notes by TextEdit's title before any save, then a line saved: notes.conf 56 bytes 576d2311eb3f | server unchanged: True
+## Quit Everything, start [14:50:16]
+   question: Quit Portty? / 1 file has an edit that isn't on the server. Quit Everything keeps it on / this Mac for later. / 2 files are open in other apps. After Quit Everything, later saves there / stay on this Mac. / Keep Running | Quit GUI Only | Quit Everything
+   banner: 1 3 files have edits that aren't on the server.
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / tes.txt / ~/p31/s10/apps/te3.txt on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy... | Discard... / un2.conf / ~/p31/s10/lim/un2.conf on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy... | Discard... / un3.conf | the / ~/p31/s10/lim/un3.conf on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy... | Discard... / Close
+## Remove Copies [14:51:24]
+   before: 2d9580: te3.txtnewer window. .txt  ; 56763a: un1.conf  ; 74af01: notes.conf  ; c8cef6: .un2-hidden.conf
+   Settings: 1 unchanged copy of server files, 33 bytes, is on this Mac.
+   after: 2d9580: te3.txtnewer window. .txt  ; 74af01: notes.conf  ; c8cef6: .un2-hidden.conf
+   Downloads before: nothing
+   Discard Edit on un3.conf (notes.conf 56 bytes 576d2311eb3f): Edits Not on the Server / They stay on this Mac until you upload or discard them. / tes.txt / ~/p31/s10/apps/te3.txt on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy….. | Discard... / un2.conf / ~/p31/s10/lim/un2.conf on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy... | Discard... / "notes.conf" was beside your edit and is in Downloads now. / the / Close
+     Downloads: notes.conf -rw------- 56 bytes 576d2311eb3f | its folder: gone
+   Discard Edit on un2.conf (.un2-hidden.conf 63 bytes 1647a64a3a88): Edits Not on the Server / They stay on this Mac until you upload or discard them. / tes.txt / ~/p31/s10/apps/te3.txt on server / Portty can't read this copy: it's no longer there. / Upload | Save a Copy….. | Discard... / ".un2-hidden.conf" was beside your edit and is in Downloads now. / Close / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 96T
+     Downloads: .un2-hidden.conf -rw------- 63 bytes 1647a64a3a88 ; notes.conf -rw------- 56 bytes 576d2311eb3f | its folder: gone
+   server unchanged: True True
+
+-- crash-typing-2s, a key every 100 ms. First run: te3's banner had moved the text down, so the window wasn't read ("up to 000" isn't a result); missing 2.5 s in all --
+## M-282 crash-typing-2s, 2.9.34: numbers typed at the start, kill -9 about 12 s later [14:53:31]
+ - big1.txt, 499000 bytes, 10.0 keys a second, load 4.2 to 4.5: 129 keys in 13.1 s, in the window at the end about 1 (up to 000), kept 106, exactly the text up to there: True
+      missing: 23 keys, the first 2.5 s before the end; of these typed but not yet in the window: 128 (13.0 s); in the window and not kept: 0 (0.0 s)
+      copies on the disk at second 2.54, 4.78, 6.84, 8.92, 10.97 | the longest gap 2.54 s | copy to kill 2.10 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 / 023 024 025 026 02li
+      saved: Saved on the server at 8:54 PM | on the server 4655975ab275 499106 bytes | the kept text: True | the server was unchanged before: True
+   second run: "big2" wasn't opened, the keys went into big1.txt, which was still open. By the picture of the window right before the kill, and by the kept text: 120 keys typed, all in the window (up to 030), kept 106 (up to "026 02"), missing 14 keys, about 1.5 s
+-- the driver now closes the banner and looks at the tab's name first --
+## M-282 crash-typing-2s, 2.9.34: numbers typed at the start, kill -9 about 12 s later [14:57:03]
+ - bigone.txt, 499000 bytes, 10.0 keys a second, load 4.6 to 5.4: 129 keys in 13.0 s, in the window at the end about 129 (up to 032), kept 126, exactly the text up to there: True
+      missing: 3 keys, the first 0.4 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 3 (0.4 s)
+      copies on the disk at second 2.53, 4.48, 6.66, 8.71, 10.73, 12.90 | the longest gap 2.53 s | copy to kill 0.11 s
+      banner: 1 2 files have edits that aren't on the server.
+## M-282 crash-typing-2s, 2.9.34: numbers typed at the start, kill -9 about 12 s later [14:59:10]
+ - bigtwo.txt, 499000 bytes, 10.0 keys a second, load 4.5 to 5.2: 120 keys in 12.2 s, in the window at the end about 113 (up to 028), kept 97, exactly the text up to there: True
+      missing: 23 keys, the first 2.5 s before the end; of these typed but not yet in the window: 7 (0.9 s); in the window and not kept: 16 (1.6 s)
+      copies on the disk at second 2.82, 5.12, 7.47, 9.30, 10.92 | the longest gap 2.82 s | copy to kill 1.24 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 / 023 024 0line 00001 
+      saved: Saved on the server at 9:02 PM | on the server a8801d3de21e 499097 bytes | the kept text: True | the server was unchanged before: True
+ - bigsix.txt, 499000 bytes, 10.0 keys a second, load 5.0 to 7.1: 113 keys in 11.4 s, in the window at the end about 113 (up to 028), kept 105, exactly the text up to there: True
+      missing: 8 keys, the first 0.9 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 8 (0.9 s)
+      copies on the disk at second 2.53, 4.58, 6.68, 8.86, 10.74 | the longest gap 2.53 s | copy to kill 0.65 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 / 023 024 025 026 0lin
+      saved: Saved on the server at 9:03 PM | on the server dd16b56cab5e 499105 bytes | the kept text: True | the server was unchanged before: True
+ - bigfor.txt, 499000 bytes, 10.0 keys a second, load 4.6 to 15.1: 124 keys in 12.5 s, in the window at the end about 121 (up to 030), kept 105, exactly the text up to there: True
+      missing: 19 keys, the first 2.0 s before the end; of these typed but not yet in the window: 3 (0.4 s); in the window and not kept: 16 (1.6 s)
+      copies on the disk at second 2.54, 4.65, 6.73, 8.73, 10.83 | the longest gap 2.54 s | copy to kill 1.70 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 / 023 024 025 026 0lin
+      saved: Saved on the server at 9:07 PM | on the server dd16b56cab5e 499105 bytes | the kept text: True | the server was unchanged before: True
+-- a key every 200 ms. The second one began at load 7.4, over the bound of 5, after four minutes of waiting --
+## M-282 crash-typing-2s, 2.9.34: numbers typed at the start, kill -9 about 12 s later [15:07:43]
+ - bigred.txt, 499000 bytes, 5.0 keys a second, load 5.0 to 5.5: 64 keys in 12.9 s, in the window at the end about 64 (up to 016), kept 55, exactly the text up to there: True
+      missing: 9 keys, the first 1.9 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 9 (1.9 s)
+      copies on the disk at second 2.40, 4.63, 6.75, 9.00, 11.34 | the longest gap 2.40 s | copy to kill 1.55 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014line 00001 some words of a config / file = value 7
+      saved: Saved on the server at 9:11 PM | on the server 89b6490d0d8b 499055 bytes | the kept text: True | the server was unchanged before: True
+ - bigsun.txt, 499000 bytes, 5.0 keys a second, load 7.4 to 6.0: 58 keys in 11.7 s, in the window at the end about 57 (up to 014), kept 55, exactly the text up to there: True
+      missing: 3 keys, the first 0.7 s before the end; of these typed but not yet in the window: 1 (0.3 s); in the window and not kept: 2 (0.4 s)
+      copies on the disk at second 2.57, 4.67, 6.77, 9.12, 11.18 | the longest gap 2.57 s | copy to kill 0.50 s
+      banner: 1 2 files have edits that aren't on the server.
+      opened again: 001 002 003 004 005 006 007 008 009 010 011 012 013 014line 00001 some words of a config / file = value 7
+      saved: Saved on the server at 9:17 PM | on the server 89b6490d0d8b 499055 bytes | the kept text: True | the server was unchanged before: True
+
+Afterwards: my edits, the folder lim, the two files in Downloads and the watcher removed; guest off 15:18, image detached.

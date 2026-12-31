@@ -2,7 +2,9 @@
 
 The owner's answer of 2026-12-31 to the 13 limits of 31-RESULTS.md was "Fix three, accept ten". The three are fixed on branch `gsd/v3.0-31-limits`: c80b3e99 (a renamed copy), 8c237f7e (steady typing), bd8b13c4 (the part file). Below is the run for all three.
 
-**Outcome, 2026-12-31, signed 2.9.33 from db9cd6f7 (evidence/vm-limits.log):** renamed, renamed-open, renamed-discard, saves-not-missing, big-text-2s, crash-part-upload, crash-part-discard and crash-part-into PASS. crash-typing-2s is PARTIAL: a small file loses at most 2.0 s, but in 499,000 bytes keys pile up in front of the page when the Mac is slow, and a crash takes those too (up to 6.2 s in all, at most 2.1 s of what was in the window). The Mac ran on battery in Low Power Mode; run part 2, step 2 again at full speed: `python3 r31.py cr.py big1.txt:10:12.9 big2.txt:10:12 big3.txt:10:11.3`. No key waits for a copy, so the 2 s stay and no code was changed. Two small findings are in deferred-items.md.
+**Outcome, 2026-12-31, signed 2.9.33 from db9cd6f7 (evidence/vm-limits.log):** renamed, renamed-open, renamed-discard, saves-not-missing, big-text-2s, crash-part-upload, crash-part-discard and crash-part-into PASS. crash-typing-2s was PARTIAL there: in 499,000 bytes keys piled up in front of the page on the busy Mac, and a crash took those too (up to 6.2 s in all, at most 2.1 s of what was in the window).
+
+**The same day, signed 2.9.34 from 535bf30d:** crash-typing-2s PASS. Six runs at 100 ms lost at most 1.6 s of what was in the window and 2.5 s in all, two at 200 ms at most 1.9 s. The Mac was still on battery in Low Power Mode, so this isn't a measurement at full speed. renamed-unsaved (a copy renamed before its first save, b8fa9867) PASS, with an ordinary name and with one that begins with a dot. No key waits for a copy, so the 2 s stay. Two small findings are in deferred-items.md.
 
 The guest, its helpers and its traps are in 31-10-NOTES.md: start and stop scripts, no sound, wait 90 seconds after a restart, click a window's edge and not its title, close all tabs before a new check. Everything below runs in portty-test, never on this Mac. Write results as `res.py` lines into 31-RESULTS.md under the names given here, and set the "Last run" lines of M-282 and M-283.
 
@@ -25,7 +27,9 @@ Set-up: TextEdit is the app for server files, a tab of the guest's sshd is open 
 11. Once with a name that begins with a dot, given with `mv` in a shell to a copy that isn't open: Discard puts that one into Downloads too. Before the fix it was deleted.
 12. Ten saves each in TextEdit, VS Code and vim: the row never says that the copy is missing. The longest save measured has no file for 182 ms, the row waits for ten looks, one a second.
 
-Lines: `renamed`, `renamed-open`, `renamed-discard`, `saves-not-missing`, all item=M-283.
+13. **renamed-unsaved:** rename a copy before anything was saved in it, then save a line under the new name: once by TextEdit's title, once with `mv` to a name that begins with a dot. **Quit Everything**, start: both are in **Edits Not on the Server**, **Remove Copies…** leaves them, **Discard…** puts each into Downloads byte for byte and says so.
+
+Lines: `renamed`, `renamed-open`, `renamed-discard`, `saves-not-missing`, `renamed-unsaved`, all item=M-283.
 
 ## 2. kept-steady (M-282 step 8)
 

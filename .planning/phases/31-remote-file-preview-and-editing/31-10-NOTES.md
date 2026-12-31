@@ -13,7 +13,7 @@ no-secret (a3b1b253, the folder is `edits.noindex`) and reopen-after-quit-gui (2
 ## The guest
 
 - Off and the image detached, unless a check runs. Always without sound: `bash $S/p30/on.sh` refuses to start without `--no-audio`. (`$S` is the session's scratchpad.) Stop: `bash $S/p30/off.sh`, then `hdiutil detach /Volumes/PorttyVMs`.
-- 2.9.33 is installed (from db9cd6f7, 2026-12-31), also on the image in `p31/2.9.33`. Next free: 2.9.34.
+- 2.9.34 is installed (from 535bf30d, 2026-12-31), also on the image in `p31/2.9.34`. Next free: 2.9.35. An old edit, `te3.txt` from 2.9.29, stands in **Edits Not on the Server** since then: its copy was renamed before a save. Its banner moves a tab's text down by 41 points; close it before a driver reads the window.
 - `edits.noindex` has one unchanged copy that was renamed in TextEdit. The copies in Downloads are removed. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
 - For about 90 seconds after a restart Portty's page doesn't appear, in 2.9.28 too: wait before a check.
 - A notification stays about five seconds: click it at once (`nt3.py`), a later click meets what is behind it.

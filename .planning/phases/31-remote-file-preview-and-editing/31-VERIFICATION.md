@@ -40,7 +40,7 @@ human_verification:
 **Status:** human_needed
 **Re-verification:** No - initial verification
 
-**Answered since, 2026-12-31:** the owner accepted ten limits, with 500,000 bytes of text, F-1 and F-3 among them, and had three fixed: W3, W6 and the five seconds of typing that a crash could cost (c80b3e99, 8c237f7e, bd8b13c4). What follows is the report on 06bd36ac, with these answers put in where it says so. **The three fixes are newer than the report:** no verifier has looked at their code. They were seen on signed 2.9.33 on 2026-12-31 (evidence/vm-limits.log): eight of nine checks PASS. crash-typing-2s is PARTIAL: PASS for a small file, and in 499,000 bytes keys that weren't in the window yet were lost too, on a Mac in Low Power Mode.
+**Answered since, 2026-12-31:** the owner accepted ten limits, with 500,000 bytes of text, F-1 and F-3 among them, and had three fixed: W3, W6 and the five seconds of typing that a crash could cost (c80b3e99, 8c237f7e, bd8b13c4). What follows is the report on 06bd36ac, with these answers put in where it says so. **The three fixes are newer than the report:** no verifier has looked at their code. They were seen on signed 2.9.33 on 2026-12-31 (evidence/vm-limits.log): eight of nine checks PASS. The ninth, crash-typing-2s, was PARTIAL there in 499,000 bytes and is PASS on signed 2.9.34 the same day: at most 1.6 s of the text in the window at a key every 100 ms, 1.9 s at one every 200 ms, on a Mac still in Low Power Mode. A copy renamed before its first save, a finding on 2.9.33, is fixed in b8fa9867 and PASS on 2.9.34 (renamed-unsaved).
 
 No gap was found. The five success criteria hold in the code, in single tests run at this commit and on signed builds in the VM. What is open needs the owner.
 
