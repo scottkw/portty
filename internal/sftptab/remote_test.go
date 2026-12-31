@@ -249,6 +249,77 @@ func TestRemote_ServerWords(t *testing.T) {
 	}
 }
 
+// bottomless is a folder without end: each answer has so many names of it.
+type bottomless struct {
+	liar
+	names int
+}
+
+func (b bottomless) Filelist(*sftp.Request) (sftp.ListerAt, error) { return b, nil }
+func (b bottomless) ListAt(to []fs.FileInfo, _ int64) (int, error) {
+	n := min(b.names, len(to))
+	for i := range n {
+		to[i] = sized{1}
+	}
+	return n, nil
+}
+
+// The library collects a folder's names until the server says that there are no more.
+func TestRemote_EndlessFolder(t *testing.T) { // it sets maxListing
+	was := maxListing
+	maxListing = 1 << 20
+	t.Cleanup(func() { maxListing = was })
+
+	for what, names := range map[string]int{"names": 100, "answers without a name": 0} {
+		r, done := served(t, bottomless{names: names}), make(chan error)
+		go func() {
+			items, more, err := r.list("/")
+			if len(items) != 0 || more { // half a folder would pass for all of it
+				t.Errorf("%s: %d items", what, len(items))
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err != errTooMany {
+				t.Errorf("%s: %v", what, err)
+			}
+		case <-time.After(time.Minute):
+			t.Fatalf("%s: it reads on", what)
+		}
+		if _, err := r.stat("/"); errors.Is(err, errLost) { // the connection goes on
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	tab := openTab(t, t.TempDir())
+	connected(t, tab, func(conn io.ReadWriteCloser) {
+		b := bottomless{names: 100}
+		_ = sftp.NewRequestServer(conn, sftp.Handlers{FileGet: b, FilePut: b, FileCmd: b, FileList: b}).Serve()
+	})
+	if f, p := tab.Go(Server, Where{Typed: "/"}); p.Code != "failed" || p.Reason != "the folder has too many items" || len(f.Items) != 0 {
+		t.Errorf("%d items, %+v", len(f.Items), p)
+	}
+
+	// Honest folders pass, one after the other with the same handle, and what is in a file doesn't count.
+	dir := t.TempDir()
+	for i := range 500 {
+		write(t, filepath.Join(dir, strconv.Itoa(i)), "")
+	}
+	srv := startServer(t)
+	for range 10 { // more than the limit together
+		if items, more, err := srv.list(dir); len(items) != 500 || more || err != nil {
+			t.Fatalf("%d items, %v", len(items), err)
+		}
+	}
+	write(t, filepath.Join(dir, "large"), text(int(3*maxListing)))
+	f, err := srv.open(filepath.Join(dir, "large"))
+	must(t, err)
+	if n, err := f.WriteTo(io.Discard); n != 3*maxListing || err != nil {
+		t.Errorf("%d bytes, %v", n, err)
+	}
+	must(t, f.Close())
+}
+
 // A server that answers one kind of request with the status OK and does nothing else for it. The
 // library takes that for success also where something is due, such as attributes or a handle.
 func TestRemote_OKForEverything(t *testing.T) {

@@ -39,7 +39,7 @@ type made struct {
 
 // newRemote starts SFTP on conn, which leads to a server.
 func newRemote(conn io.ReadWriteCloser) (remote, error) {
-	conn = &answers{ReadWriteCloser: conn, owed: map[uint32]bool{}}
+	conn = &answers{ReadWriteCloser: conn, most: maxListing, owed: map[uint32]string{}, taken: map[string]int64{}}
 	client, err := sftp.NewClientPipe(conn, conn)
 	return remote{client: client, made: new(atomic.Pointer[made])}, err
 }
@@ -193,7 +193,7 @@ func (r remote) inside(dir, item string) (bool, error) {
 	return err == nil && (dir == item || strings.HasPrefix(dir, item+"/")), said(err)
 }
 
-// list reads the whole folder, which is all the library offers.
+// list reads the whole folder, which is all the library offers. One that takes more than maxListing is an error.
 //
 // shortcut: about half a KB of memory per item, read in pieces if folders of a
 // million items turn up.
@@ -227,8 +227,11 @@ func said(err error) error {
 	text := err.Error()
 	var status *sftp.StatusError
 	if errors.As(err, &status) {
-		if status.Code == noAnswer {
+		switch status.Code {
+		case noAnswer:
 			return errAnswer
+		case tooMany:
+			return errTooMany
 		}
 		// The library keeps the words to itself: `sftp: "words" (code)`.
 		if quoted, qerr := strconv.QuotedPrefix(strings.TrimPrefix(text, "sftp: ")); qerr == nil {
