@@ -141,7 +141,7 @@ const isSFTP = (t: Tab) => t.type === 'sftp' || ofServer(t)
 const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([p.catch(() => otherwise), new Promise<T>((r) => { setTimeout(() => r(otherwise), ms) })])
 
-/** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text, unless its question is open. */
+/** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text, unless a dialog is over that. */
 function focusTerminal(tabId: string): void {
   const panel = document.getElementById(`tabpanel-${tabId}`)
   if (panel?.hasAttribute('inert')) return
@@ -1985,7 +1985,10 @@ function App(): React.ReactElement {
             sftp: t.sftp && sftpNow(t.sftp), word: t.edit ? editWords[t.id] : rowsOf(t).some((e) => e.state === 'failed') && !rowsOf(t).some((e) => e.question) ? 'not uploaded' : undefined,
           }))}
           activeId={activeId}
-          onSelect={setActiveId}
+          onSelect={(id) => {
+            if (mode !== 'web' && id === activeId) focusTerminal(id) // WebKit took the keyboard from it, and no effect gives it back
+            setActiveId(id)
+          }}
           onClose={closeTab}
           onRename={(id, name) => void renameSession(id, name)}
           onEndSession={setEndSessionTarget}
@@ -2373,7 +2376,7 @@ function App(): React.ReactElement {
           if (!tab.edit) return null
           const hidden = tab.id !== activeId
           const { first, text, copy } = tab.edit
-          const asked = askingEdit?.tab.id === tab.id || closingTab?.id === tab.id
+          const asked = dialogOpen || turn !== undefined // under any dialog it takes no keys: they would go into the server's file
           const now = edits.find((e) => e.id === first.id) ?? first
           return (
             <div

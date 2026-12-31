@@ -330,6 +330,33 @@ describe('App: a text file on the server', () => {
     expect(area().value).toBe('new')
     expect(front().getAttribute('aria-label')).toBe('nginx.conf, editing on shop 2')
   })
+
+  it.each(['menu:settings', 'menu:new-session', 'app:quit-requested'])('takes no keys from the dialog of %s when it arrives behind it', async (event) => {
+    let answer = (_: SFTPOpened) => {}
+    await connected(() => new Promise<SFTPOpened>((r) => { answer = r }))
+    await open('nginx.conf')
+    await act(async () => { wailsEvents.get(event)!() })
+    await flush()
+    const modal = document.querySelector<HTMLElement>('[aria-modal="true"]')!
+    expect(modal.contains(document.activeElement)).toBe(true)
+    await act(async () => { answer(opened()) })
+    await flush()
+    expect([front().textContent, shown().hasAttribute('inert')]).toEqual(['nginx.conf', true])
+    expect(modal.contains(document.activeElement)).toBe(true)
+
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
+    await flush()
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull()
+    expect([shown().hasAttribute('inert'), document.activeElement]).toEqual([false, area()])
+  })
+
+  it('has the keyboard again after a click on its own tab', async () => {
+    await connected()
+    await open('nginx.conf')
+    front().focus() // WebKit takes it from the text; jsdom doesn't
+    await click(front())
+    expect(document.activeElement).toBe(area())
+  })
 })
 
 describe('App: the file changed on the server', () => {
@@ -366,6 +393,18 @@ describe('App: the file changed on the server', () => {
     expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).toHaveLength(1)
     expect(dialog()?.textContent ?? '').not.toContain('changed on the server')
     expect(calls).toEqual([])
+  })
+
+  it('leaves the keyboard to Settings over its question', async () => {
+    await asked()
+    await waits()
+    await act(async () => { wailsEvents.get('menu:settings')!() })
+    await flush()
+    expect(document.querySelectorAll('[aria-modal="true"]')).toHaveLength(1)
+    expect(document.querySelector('[aria-modal="true"]')!.contains(document.activeElement)).toBe(true)
+    await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })) })
+    await flush()
+    expect(document.activeElement!.textContent).toBe('Cancel')
   })
 
   it('opens the question also for a file that is opened again, and keeps the keyboard in it', async () => {

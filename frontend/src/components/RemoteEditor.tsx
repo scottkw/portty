@@ -201,7 +201,8 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   }, [])
 
   const last = useRef<HTMLElement>(null) // what had the keyboard here
-  useEffect(() => { if (active) (last.current?.isConnected ? last.current : area.current!).focus({ preventScroll: true }) }, [active])
+  const takeKeys = () => (last.current?.isConnected ? last.current : area.current!).focus({ preventScroll: true })
+  useEffect(() => { if (active) takeKeys() }, [active])
 
   // Find. A text area can't mark a match while another field has the keyboard, so a copy of the text lies behind it with the mark.
   const [find, setFind] = useState<Find | null>(null)
@@ -304,9 +305,13 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   const unsafe = edit.unsafe || refused
   const hit = find && find.at >= 0 ? find.hits[find.at] : -1
   return (
-    // A click on a button leaves the keyboard where it is.
+    // A click on anything but a field leaves the keyboard here: ⌘S and ⌘F are heard nowhere else.
     <div ref={root} className="editor" onKeyDown={onKeyDown} onFocus={(e) => { last.current = e.target }}
-      onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault() }}>
+      onMouseDown={(e) => {
+        if ((e.target as Element).closest('textarea, input')) return
+        e.preventDefault()
+        if (!root.current!.contains(document.activeElement)) takeKeys()
+      }}>
       <div className="editor__bar">
         <span className="editor__path" title={place}>{place}</span>
         <span className="editor__state">

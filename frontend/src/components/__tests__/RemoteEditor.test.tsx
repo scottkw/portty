@@ -444,9 +444,21 @@ describe('RemoteEditor: typing', () => {
       await ed.tell(e)
       expect([now(), document.activeElement]).toEqual([was, ed.area])
     }
-    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-    ed.save()!.dispatchEvent(down)
-    expect(down.defaultPrevented).toBe(true) // a click on Save leaves the keyboard in the text
+  })
+
+  it('keeps the keyboard, or gets it, with a click on anything but a field', async () => {
+    const ed = await mount({ readOnly: false, state: 'failed', reason: 'the disk is full' })
+    const down = (on: Element) => {
+      const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+      on.dispatchEvent(e)
+      return e.defaultPrevented // else WebKit takes the keyboard from the text
+    }
+    const others = ['.editor__path', '.editor__state', '.editor__bar .button', '.banner__message', '.banner__action'].map((css) => ed.q(css)!)
+    expect(others.map(down)).toEqual(others.map(() => true))
+    expect(down(ed.area)).toBe(false) // it sets the cursor
+    ed.area.blur()
+    down(ed.q('.editor__path')!)
+    expect(document.activeElement).toBe(ed.area)
   })
 })
 
