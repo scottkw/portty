@@ -2,13 +2,15 @@
 // It holds no validation rule: Go judges the fields and words the messages.
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, ValidateConnection,
-  type Connection, type SavedSignInResult,
+  ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, SyncSignIn, ValidateConnection,
+  type Connection, type SavedSignInResult, type SignInState,
 } from '../wailsjs/go/main/App'
-import { removeBody, savedLine } from '../lib/signInCopy'
+import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncProblem } from '../lib/signInCopy'
 import { CHANGED, DELETED, noKeyFile, NOT_SYNCED, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
+import { EditQuestionDialog } from './EditQuestionDialog'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
+import { Switch } from './Switch'
 
 const AUTH = [
   { id: 'auto', label: 'Automatic', caption: 'Uses your SSH config, SSH agent and keys, then asks for a password.' },
@@ -53,6 +55,12 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   // What is saved in the Keychain for this connection; null while it is read.
   const [signIn, setSignIn] = useState<SavedSignInResult | null>(null)
   const [removing, setRemoving] = useState(false)
+  // The switch at work, by its kind, and why the last one couldn't be turned on.
+  const [turning, setTurning] = useState<string | null>(null)
+  const turningRef = useRef(false)
+  const [syncError, setSyncError] = useState<{ kind: string; text: string } | null>(null)
+  // iCloud Keychain has another one, put there by write: the question which of the two to keep.
+  const [other, setOther] = useState<{ kind: string; write: string } | null>(null)
   // Another change meanwhile: the question whether to write over it, and what had the focus before.
   const [asking, setAsking] = useState(false)
   const askedFromRef = useRef<HTMLElement | null>(null)
@@ -109,6 +117,47 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
     await readSaved()
     setRemoving(false)
   }
+
+  /** Turns a sign-in's switch on. The background service moves the secret; here is only what became of it. */
+  async function turnOn(kind: string, action: string, write: string) {
+    if (turningRef.current) return
+    turningRef.current = true
+    setTurning(kind)
+    setSyncError(null)
+    let status = 'unreachable'
+    let there = ''
+    try {
+      const r = await SyncSignIn(initial.id, kind, action, write)
+      status = r.status
+      there = r.write ?? ''
+    } catch (err) {
+      console.warn('[ConnectionSheet] SyncSignIn failed:', err)
+    }
+    if (status !== 'ok' && status !== 'differs') setSyncError({ kind, text: syncProblem(status) })
+    // After these nothing has changed, and a Keychain that doesn't answer has no new state to show.
+    if (!['locked', 'no_access', 'unreachable'].includes(status)) await readSaved()
+    turningRef.current = false
+    setTurning(null)
+    if (status !== 'differs') return
+    document.getElementById(`connection-sync-${kind}`)?.focus() // a click alone doesn't focus it; the question gives the focus back
+    setOther({ kind, write: there })
+  }
+
+  function answerOther(action: string) {
+    const asked = other!
+    setOther(null)
+    if (action !== 'cancel') void turnOn(asked.kind, action, asked.write)
+  }
+
+  // A switch can go while it works, as when its sign-in was removed elsewhere. The focus isn't lost with it.
+  const wasTurning = useRef(false)
+  useEffect(() => {
+    const over = wasTurning.current && turning === null
+    wasTurning.current = turning !== null
+    if (!over || document.activeElement !== document.body) return
+    const dialog = dialogRef.current
+    ;(dialog?.querySelector<HTMLElement>('[data-remove-saved]') ?? dialog?.querySelector<HTMLElement>('[data-offer][tabindex="0"]'))?.focus()
+  }, [turning])
 
   // Saving dims its button, which can lose it the focus before the question opens.
   useEffect(() => {
@@ -191,18 +240,49 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   const offer = OFFER.find((o) => o.id === fields.offerToSave)
   const offerCaption = offer?.id === 'key' && fields.auth === 'password' ? "Keys aren't used while Authentication is Password." : offer?.caption
   const missing = fields.auth === 'key' && keyMissing
-  const kinds = !gone && signIn?.status === 'ok' ? signIn.kinds : []
+  const known = !gone && signIn?.status === 'ok' ? signIn : null
+  const kinds = known?.kinds ?? []
+  const syncedKinds = known?.syncedKinds ?? []
+  // The other Macs have only a shared connection, so nothing is put into iCloud Keychain for another one. What is
+  // there already has its switch.
+  const switches = (known?.states ?? []).filter((s) => s.state && (s.synced || (shared && !s.differs)))
   // A saved key stands in only for the file and details it was saved for.
-  const savedKey = kinds.includes('key') && !signIn!.differs && fields.keyFile === initial.keyFile
+  const savedKey = fields.keyFile === initial.keyFile &&
+    (kinds.includes('key') ? !known!.differs : !!known?.states.some((s) => s.kind === 'key' && !s.differs))
   const unlessSaved = (caption: string) =>
-    kinds.length ? caption.replace(' in the tab.', " in the tab, unless it's saved.") : caption
+    kinds.length + syncedKinds.length ? caption.replace(' in the tab.', " in the tab, unless it's saved.") : caption
   const savedText = !gone && signIn && (
     signIn.status === 'locked' ? "Couldn't check what's saved: the Keychain on this Mac is locked or didn't answer."
       : signIn.status === 'daemon_outdated'
         ? "Portty's background service on this Mac is too old to manage saved sign-ins. Relaunch Portty to update it."
-        : kinds.length === 0 ? 'Nothing is saved for this connection.'
-          : savedLine(kinds, signIn.target) + (signIn.differs ? ' Those details have changed, so Portty asks again.' : '')
+        : [
+            kinds.length > 0 && savedLine(kinds, signIn.target),
+            kinds.length > 0 && signIn.differs && 'Those details have changed, so Portty asks again.',
+            syncedKinds.length > 0 && syncedLine(syncedKinds, signIn.states.find((s) => s.synced)!.target),
+          ].filter(Boolean).join(' ') || 'Nothing is saved for this connection.'
   )
+  const signInSwitch = (s: SignInState) => {
+    const id = `connection-sync-${s.kind}`
+    const note = syncNote(s)
+    return (
+      <div className="connection-sheet__sync" key={s.kind}>
+        <div className="connection-sheet__saved">
+          <label className="connection-sheet__grow" htmlFor={id}>{syncLabel(s)}</label>
+          <Switch
+            id={id}
+            checked={syncIsOn(s)}
+            saving={turning !== null}
+            // A switch that is on can't be turned off yet (32-08).
+            blocked={syncIsOn(s)}
+            describedBy={[note && `${id}-note`, 'connection-sync-caption'].filter(Boolean).join(' ')}
+            onChange={() => void turnOn(s.kind, 'on', s.write)}
+          />
+        </div>
+        {note && <p className="connection-sheet__caption" id={`${id}-note`}>{note}</p>}
+        {syncError?.kind === s.kind && <p className="dialog__error" role="alert">{syncError.text}</p>}
+      </div>
+    )
+  }
 
   const name = initial.name || (initial.user ? `${initial.user}@${initial.host}` : initial.host)
 
@@ -339,10 +419,16 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
             <div className="connection-sheet__field connection-sheet__saved">
               <p className="connection-sheet__caption connection-sheet__grow" id="connection-saved">{savedText}</p>
               {kinds.length > 0 && (
-                <button type="button" className="button button--secondary" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
+                <button type="button" className="button button--secondary" data-remove-saved="" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
                   Remove…
                 </button>
               )}
+            </div>
+          )}
+          {switches.length > 0 && (
+            <div className="connection-sheet__field">
+              {switches.map(signInSwitch)}
+              <p className="connection-sheet__caption" id="connection-sync-caption">{SYNC_SIGN_IN_CAPTION}</p>
             </div>
           )}
           {apart && <p className="connection-sheet__caption connection-sheet__field">{NOT_SYNCED}</p>}
@@ -373,6 +459,10 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
       onConfirm={removeSaved}
       onCancel={() => setRemoving(false)}
     />
+    {other && !gone && (() => {
+      const ask = syncAsk(other.kind, name)
+      return <EditQuestionDialog ask={{ ...ask, body: <p>{ask.body}</p> }} problem="" busy={false} onAnswer={answerOther} />
+    })()}
     <RegenerateKeyModal
       isOpen={asking && !gone}
       titleId="connection-changed-title"

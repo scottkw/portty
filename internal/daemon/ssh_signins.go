@@ -1,0 +1,29 @@
+package daemon
+
+// The switches of the saved sign-ins (SYNC-03). A secret is moved between this Mac's Keychain and iCloud
+// Keychain here, in the background service, and the page gets a code. An ordinary write for a handoff:
+// it is over before one goes on (freezeGate).
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+	"slices"
+
+	"github.com/scottkw/portty/internal/sshconn"
+)
+
+func (a *API) handleSyncSignIn(w http.ResponseWriter, r *http.Request) {
+	var req SyncSignInRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSSHQuestion)).Decode(&req); err != nil ||
+		!sshconn.ValidID(req.ConnectionID) ||
+		!slices.Contains([]string{sshconn.SecretPassword, sshconn.SecretPassphrase, sshconn.SecretKey}, req.Kind) ||
+		!slices.Contains([]string{sshconn.SyncOn, sshconn.SyncOnThisMac, sshconn.SyncOnICloud}, req.Action) {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	outcome, write, err := sshconn.TurnSyncOn(req.ConnectionID, req.Kind, req.Action, req.Write)
+	// err has macOS's status number, and no name.
+	log.Printf("ssh-signins: %s %s: %s, %v", req.Kind, req.Action, outcome, err)
+	writeJSON(w, http.StatusOK, SyncSignInResponse{Status: outcome, Write: write})
+}

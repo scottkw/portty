@@ -108,11 +108,27 @@ type StyledTailLinesResponse struct {
 // send no "api" field and count as 1. 3 adds the preview route (PreviewAPI);
 // 4 adds path clicks (viewers gate them on the replay meta's pathClick bit);
 // 5 adds remote localhost forwards (PortProxyAPI); 6 adds SSH sessions
-// (SSHAPI); 7 adds the question to save a sign-in (SignInAPI).
-const APIVersion = 7
+// (SSHAPI); 7 adds the question to save a sign-in; 8 uses the
+// sign-ins in iCloud Keychain and turns their switches (SignInAPI).
+const APIVersion = 8
 
-// SignInAPI is the lowest daemon API with the ssh-question routes.
-const SignInAPI = 7
+// SignInAPI is the lowest daemon API that knows everything the sheet shows of saved sign-ins.
+const SignInAPI = 8
+
+// SyncSignInRequest is the body of POST /ssh-signins: one switch of a connection's sheet. Neither it nor
+// the answer ever holds a secret.
+type SyncSignInRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Kind         string `json:"kind"`   // sshconn.Secret*
+	Action       string `json:"action"` // sshconn.SyncOn, SyncOnThisMac, SyncOnICloud
+	Write        string `json:"write"`  // of the item in iCloud Keychain that the user was asked about
+}
+
+// SyncSignInResponse answers it.
+type SyncSignInResponse struct {
+	Status string `json:"status"`          // sshconn.SyncOK and the others
+	Write  string `json:"write,omitempty"` // with SyncDiffers: of the item that is there
+}
 
 // The bodies of /sessions/{id}/ssh-question (ssh_question.go). The question
 // itself is sshconn.SaveQuestion. None of them holds a secret.

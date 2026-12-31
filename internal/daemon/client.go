@@ -976,6 +976,13 @@ func (c *DaemonClient) AnswerSSHSave(sessionID, id, action string) (string, erro
 	return reply.Outcome, err
 }
 
+// SyncSignIn turns a switch of a saved sign-in (POST /ssh-signins).
+func (c *DaemonClient) SyncSignIn(req SyncSignInRequest) (SyncSignInResponse, error) {
+	var reply SyncSignInResponse
+	err := c.doJSON(http.MethodPost, "/ssh-signins", req, &reply)
+	return reply, err
+}
+
 // PeerSSHQuestion reads (no id, no action) or answers the question of a session
 // this Mac views on another one.
 func (c *DaemonClient) PeerSSHQuestion(sessionID, id, action string) (SSHPeerReply, error) {

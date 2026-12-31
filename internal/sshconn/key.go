@@ -146,7 +146,7 @@ func (s *signIn) useSavedKey(dir string, fallbacks []string) []string {
 		s.say(changedLine)
 		return nil
 	}
-	private := s.openSaved(got.item.Secret, saved.KeyFile)
+	private := s.openSaved(got)
 	if private == nil {
 		return nil
 	}
@@ -191,15 +191,20 @@ func (s *signIn) keyRefused() {
 // savedKeyRefused: ssh was given the saved key, and the server didn't take it.
 func (s *signIn) savedKeyRefused() bool { return s.keyRead.Load() && !s.keyUsed.Load() }
 
-// openSaved opens the saved key, with the saved passphrase when it is locked;
-// nil and a line in the tab when it can't. The caller holds one.
-func (s *signIn) openSaved(data []byte, path string) any {
+// openSaved opens the saved key, with the passphrase saved with it when it is
+// locked; nil and a line in the tab when it can't. The caller holds one.
+func (s *signIn) openSaved(key *savedRead) any {
+	data := key.item.Secret
 	private, err := ssh.ParseRawPrivateKey(data)
 	var locked *ssh.PassphraseMissingError
-	if errors.As(err, &locked) {
+	if errors.As(err, &locked) && key.synced {
+		if len(key.item.Passphrase) > 0 {
+			private, err = ssh.ParseRawPrivateKeyWithPassphrase(data, key.item.Passphrase)
+		}
+	} else if errors.As(err, &locked) {
 		got := s.load(SecretPassphrase)
 		want := s.bound
-		want.KeyFile = keyName(path)
+		want.KeyFile = keyName(key.item.Binding.KeyFile)
 		switch {
 		case errors.Is(got.err, keychain.ErrNotFound):
 			s.say(unusableLine)

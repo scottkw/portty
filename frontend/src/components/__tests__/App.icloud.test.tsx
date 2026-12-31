@@ -149,7 +149,7 @@ describe('App: a connection that another Mac deleted, and that has its own priva
       DeletedNoticeSeen: (ids) => { calls.seen.push(ids); for (const id of ids as string[]) change(id, { seen: true }) },
       ValidateConnection: () => ({ fieldErrors: {}, keyMissing: false }),
       SaveConnection: (...args) => { calls.saved.push(args); return { id: 'new', status: 'saved', error: '' } },
-      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false }),
+      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false, states: [], syncedKinds: [] }),
       DeleteConnection: (id) => { calls.deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
     })
     return {
@@ -261,7 +261,7 @@ describe('App: deleting with sync, here and elsewhere', () => {
       ListSessions: () => sessions,
       ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: list, savedStatus: 'ok', savedPath: '' }),
       ICloudStatus: (): ICloudState => ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...sync }),
-      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false }),
+      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false, states: [], syncedKinds: [] }),
       DeleteConnection: (id) => { deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
     })
     return {

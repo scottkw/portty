@@ -1224,6 +1224,9 @@ html.is-inactive .sidebar__row[aria-current="page"] {
 .connection-sheet__saved .connection-sheet__caption {
   margin: 0;
 }
+.connection-sheet__sync + .connection-sheet__sync {
+  margin-top: 8px;
+}
 
 /* --- New Session dialog content --- */
 .new-session-modal__section-label {

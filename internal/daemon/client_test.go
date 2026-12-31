@@ -47,8 +47,8 @@ func TestHealthInfo(t *testing.T) {
 
 	_, client, _ := testDaemon(t)
 	h, err = client.HealthInfo()
-	if err != nil || DaemonAPI(h) != 7 || APIVersion != 7 || SignInAPI != 7 || SSHAPI != 6 || PortProxyAPI != 5 || PreviewAPI != 3 {
-		t.Fatalf("this build's health = %+v, %v; want API 7 (SignInAPI 7, SSHAPI 6, PortProxyAPI 5, PreviewAPI 3)", h, err)
+	if err != nil || DaemonAPI(h) != 8 || APIVersion != 8 || SignInAPI != 8 || SSHAPI != 6 || PortProxyAPI != 5 || PreviewAPI != 3 {
+		t.Fatalf("this build's health = %+v, %v; want API 8 (SignInAPI 8, SSHAPI 6, PortProxyAPI 5, PreviewAPI 3)", h, err)
 	}
 }
 

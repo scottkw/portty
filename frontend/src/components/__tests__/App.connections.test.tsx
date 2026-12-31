@@ -32,7 +32,7 @@ function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
   const sessions = [...start]
   let savedList = [...saved]
   let deleteReason = ''
-  let signIn = { status: 'ok', kinds: [] as string[], target: '', differs: false }
+  let signIn = { status: 'ok', kinds: [] as string[], target: '', differs: false, states: [], syncedKinds: [] }
   const changes = { saved: [] as Connection[], deleted: [] as string[] }
   const calls = { list: 0, order: [] as string[], create: [] as unknown[], kill: [] as unknown[] }
   let refuse: { errorCode: string; detail: string } | null = null

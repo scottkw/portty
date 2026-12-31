@@ -1,6 +1,7 @@
 // Phase 29 (CRED-02, CRED-03): every word of the question to save (UI-SPEC
 // section 2). The words come from the kinds and codes alone, so text from
 // another Mac is never shown.
+import type { SignInState } from '../wailsjs/go/main/App'
 
 /** session is the tab's name; mac the Mac running the tab, null when it is this one. */
 export interface SaveAsk {
@@ -65,6 +66,50 @@ function listed(kinds: string[]): { list: string; verb: string } {
 
 export function savedLine(kinds: string[], target: string): string {
   return `Saved on this Mac: ${listed(kinds).list}, for ${target}.`
+}
+
+// The switches for iCloud Keychain (32-UI-SPEC section 4). No text says that something was synced: Portty can't know.
+export const syncedLine = (kinds: string[], target: string): string => `In iCloud Keychain: ${listed(kinds).list}, for ${target}.`
+
+export const SYNC_SIGN_IN_CAPTION =
+  "Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If you turned the same one on on another Mac, wait until it shows here: turning it on too early can replace the other Mac's."
+
+export const syncIsOn = ({ state }: SignInState): boolean => state === 'on' || state === 'received'
+
+export function syncLabel({ kind, passphrase }: SignInState): string {
+  return `Sync ${KINDS[kind]}${kind === 'key' && passphrase ? ' and its passphrase' : ''} with iCloud`
+}
+
+/** What the switch alone doesn't say, or ''. */
+export function syncNote(s: SignInState): string {
+  const kind = KINDS[s.kind]
+  if (syncIsOn(s)) return s.differs ? 'This Mac reaches the server with other details, so Portty asks.' : ''
+  switch (s.state) {
+    case 'own': return `This Mac uses its own ${kind}, not the one in iCloud Keychain.`
+    case 'replaced': return `Another Mac replaced the ${kind} in iCloud Keychain. This Mac still uses its own.`
+    case 'gone': return `The ${kind} isn't in iCloud Keychain now. This Mac uses its own copy.`
+  }
+  return ''
+}
+
+/** The question when this Mac and iCloud Keychain have different ones. The buttons' actions are SyncSignIn's. */
+export function syncAsk(kind: string, name: string): { title: string; body: string; buttons: { label: string; action: string }[] } {
+  return {
+    title: `iCloud Keychain has another ${KINDS[kind]} for “${name}”`,
+    body: "Use This Mac's replaces the one in iCloud Keychain, for the Macs that use it. Use iCloud's replaces this Mac's copy." +
+      (kind === 'key' ? ' A Mac with its own key keeps it. If a key file is gone, the one replaced may be the last copy.' : ''),
+    buttons: [{ label: 'Cancel', action: 'cancel' }, { label: "Use iCloud's", action: 'on-icloud' }, { label: "Use This Mac's", action: 'on-this-mac' }],
+  }
+}
+
+/** Why a switch couldn't be turned on, by SyncSignIn's status. */
+export function syncProblem(status: string): string {
+  switch (status) {
+    case 'changed': return 'What is in iCloud Keychain has just changed, so nothing was done. Try again.'
+    case 'no_access': return "Couldn't turn this on: this copy of Portty can't use iCloud Keychain."
+    case 'unreachable': return "Couldn't turn this on: Portty's background service on this Mac didn't answer. Try again."
+  }
+  return "Couldn't turn this on: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again."
 }
 
 export function removeBody(kinds: string[]): string {

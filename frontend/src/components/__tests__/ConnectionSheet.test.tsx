@@ -12,13 +12,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RemoveSavedSignIn: vi.fn(),
   SavedSignIn: vi.fn(),
   SaveConnection: vi.fn(),
+  SyncSignIn: vi.fn(),
   ValidateConnection: vi.fn(),
 }))
 
 const EMPTY: Connection = { id: '', name: '', host: '', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: '' }
 const valid = { fieldErrors: {}, keyMissing: false }
 const saved = (kinds: string[] = [], more: { status?: string; differs?: boolean } = {}) =>
-  ({ status: 'ok', kinds, target: 'me@h:2222', differs: false, ...more })
+  ({ status: 'ok', kinds, target: 'me@h:2222', differs: false, states: [], syncedKinds: [], ...more })
 
 let container: HTMLDivElement
 let root: Root
