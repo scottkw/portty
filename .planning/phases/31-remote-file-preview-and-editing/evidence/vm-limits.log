@@ -1,0 +1,419 @@
+Phase 31, the three fixed limits (31-LIMITS-NOTES.md). Signed 2.9.33 (db9cd6f7) in portty-test, macOS 27.3, 2026-12-31, 12:02 to 13:47.
+Names and lines as in vm-saving.log. The first part is put together from the drivers' output, without what other windows showed; the rest is their output.
+The Mac ran on battery with Low Power Mode on, so everything was slower than on 2026-12-30: the small sum in the guest took 500 to 1200 ms instead of 293. "load" is this Mac's, beside other work.
+
+== renamed: PASS (M-283 step 8; 31-LIMITS-NOTES.md, part 1, steps 1 to 6)
+## M-283 renamed, 2.9.33, steps 1 to 5 [12:14:05]
+   on the server: 965f8bfcca6b 29 bytes -rw-r--r-- user:staff inode 860377 | this Mac's load 9.6
+   ren.conf with cmd+E: in front "TextEdit" after 5 s
+   first save: on the server after 4.1 s 02d98e4c38d3 42 bytes -rw-r--r-- user:staff inode 866311
+   row: ren.conf | Saved on the server at 6:14 PM | Stop Uploading
+   the copy's folder: ren.conf 42 bytes 02d98e4c38d3
+   renamed to "other" by a click on TextEdit's title, Return at 12:14:49. Seconds after Return, TextEdit in front:
+        0.6 s row: ren.conf | Saved on the server at 6:14 PM | Stop Uploading
+       11.4 s row: ren.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading
+       12.2 s notification: "ren.conf" isn't uploaded any more / Its copy was renamed, moved or deleted, so later saves stay on this Mac. Open the file in Portty again.
+       16.4 s notification: gone
+   watched for 30 s: no other one. Portty's log: one identifier dispatched at 18:15:00 (two lines) and accepted
+   the folder now: other.conf 42 bytes 02d98e4c38d3 | server unchanged: True
+   the tab: main not uploaded | the pointer over the row's text: Not uploaded: its copy was renamed, moved or deleted, so later saves stay on this Mac. Open the file again to go on.
+   The window was 1024 points wide: the row cuts the sentence after "stay on", the pointer shows all of it.
+## step 5: typed and saved in TextEdit under the new name [12:15:41]
+        0.6 s row: ren.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading
+   watched for 14 s: no other row and no notification; no new line about one in Portty's log
+   server unchanged: True | the copy's folder: other.conf 78 bytes 1400859479af
+## step 6: its old name again [12:16:05]
+   on the server 3.2 s after Return, the asking included: 1400859479af 78 bytes -rw-r--r-- user:staff inode 866471
+   row: ren.conf | Saved on the server at 6:16 PM | Stop Uploading
+   the copy's folder: ren.conf 78 bytes 1400859479af
+
+== renamed-open: PASS (M-283 step 9; steps 7 to 9)
+## step 7 [12:16:31]: renamed to "other" once more, a line typed and saved
+       11.7 s row: ren.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading
+       12.4 s notification: "ren.conf" isn't uploaded any more / (as above)
+   server unchanged: True | the renamed file: other.conf 109 bytes a381e561a306
+   cmd+E on ren.conf in the list: TextEdit's windows "other" and "ren.conf" | rows: ren.conf | Open in TextEdit | Stop Uploading (one row; the old one is gone)
+   edits of ren.conf: befb65: ren.conf 78 bytes 1400859479af (the server's text) ; d39dd4: other.conf 109 bytes a381e561a306
+   saved in the new window: on the server after 2.9 s 07bcbb7dd490 98 bytes -rw-r--r-- user:staff inode 866665
+   rows: ren.conf | Saved on the server at 6:17 PM | Stop Uploading | the renamed file untouched: True
+## step 8 [12:17:37]: cmd+W on the SFTP tab
+   Close "main"? / 1 file is open in TextEdit. After closing, later saves there stay on this Mac. / Keep Open | Close Tab
+## M-283 step 9 [12:18:01]: the new copy moved to the Desktop by the menu Where under TextEdit's title
+       11.5 s row: ren.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading, with its notification
+   its folder is empty | Desktop: -rw------- ren.conf 98 bytes
+   cmd+W with that row: the same question with the same one line; nothing about edits that aren't on the server
+   Stop Uploading: no row left, the tab says main
+## Remove Copies [12:19:38]
+   Settings: 3 unchanged copies of server files, 160 bytes, are on this Mac. | Remove Copies...
+   before: ren.conf, te3.txt under another name, .hidden.conf, ren.conf, (empty), other.conf, te2.txt | after: te3.txt under another name, .hidden.conf, (empty), other.conf
+   So the three unchanged ones are gone, and every renamed one stays; ren.conf on the Desktop is 07bcbb7dd490 as before.
+
+== renamed-discard: PASS (M-283 step 9; steps 10 and 11)
+## Quit Everything, start [12:20:04]
+   ended after 0.3 s | banner: "ren.conf" has an edit that isn't on the server.
+   list: twice ren.conf (edited 6:17 PM, on the Desktop now, and 6:16 PM, renamed), each: Portty can't read this copy: it's no longer there. / Upload | Save a Copy... (both grey) | Discard...
+   Discard... on the renamed one: Discard your edit of "ren.conf"? / Your changes from 12/31/26, 6:16 PM are deleted from this Mac. The file on the server stays as it is. This can't be undone. If it's still open in TextEdit, close it there without saving. / Cancel | Discard Edit
+   after Discard Edit: "other.conf" was beside your edit and is in Downloads now. | Downloads: other.conf -rw------- 109 bytes a381e561a306 | server unchanged: True
+   Discard Edit on the one that was moved to the Desktop: the entry goes, nothing more in Downloads, Desktop still 07bcbb7dd490
+## a copy that isn't open any more, renamed in a shell to .hidden2.conf [12:21:20]
+   ren2.conf with cmd+E, one save: on the server after 2.0 s 48e529b35ad3 43 bytes; its window closed, mv, a line added
+       11.8 s row: ren2.conf | Not uploaded: its copy was renamed, moved or deleted, so later saves stay on... | Stop Uploading
+   its folder: .hidden2.conf 68 bytes a4fcc22b1725 | after a new start, banner: "ren2.conf" has an edit that isn't on the server.
+   after Discard Edit: ".hidden2.conf" was beside your edit and is in Downloads now. | Downloads: .hidden2.conf -rw------- 68 bytes a4fcc22b1725 | server unchanged: True
+
+   Found beside it: dot.conf was opened and never saved, then renamed in the shell to .hidden.conf with a line added. The row said that it is missing, as above. After the new start it wasn't in the list, and Settings doesn't count it either: the text stays in edits.noindex (.hidden.conf 53 bytes 15fdb2f122ca), and nothing in Portty leads there. te3.txt, left from 2.9.29, was the same.
+
+== saves-not-missing: PASS (M-283 step 10; step 12)
+Ten saves, one every 1.6 s, the row read about once a second for 40 s. "the copy": a look at the file every half millisecond in the guest.
+ - TextEdit: ten1.txt [12:22:48], this Mac's load 9.7
+      the copy: never missing | changed 10 times | on the server bbb53a26964e 60 bytes, the same as the copy, with s1 to s10
+      rows: 3 x Open in TextEdit, 38 x Saved on the server at 6:23 PM, 4 x Uploading... | said missing: False
+ - VS Code: ten2.conf [12:25:35], opened beside TextEdit in the same copy
+      the copy: never missing | changed 15 times | on the server 286fb4b4070a 74 bytes, the same as the copy, with s1 to s10
+      rows: 44 x Saved on the server at 6:25 PM, 6 x Uploading... | said missing: False
+      A first round had VS Code over Portty's rows and its first keys before it was ready; it counts for nothing.
+ - vim 9.1 in a terminal, its own defaults: ten3.conf [12:26:29]
+      the copy: missing 9 times, ms: 78 90 204 214 157 312 228 244 456 | on the server 183f570f30d9 61 bytes, the same as the copy, with s1 to s10
+      rows: 1 x Open in TextEdit, 44 x Saved on the server at 6:26 PM or 6:27 PM, 1 x Uploading... | said missing: False
+   456 ms is more than the 182 ms of 31-01: the guest was slower (see below). The row waits for ten looks, one a second.
+
+   TextEdit hung twice before these checks, each time in its own save; Portty had nothing to do with it. Once it was the TextEdit that macOS had opened again at the login: a sample showed a thread of its save that macOS had stopped after an exception (HIServices: SOME_OTHER_THREAD_SWALLOWED_AT_LEAST_ONE_EXCEPTION). Once the driver sent cmd+S while TextEdit was still opening its first window. The server's file and the copy stayed as they were, and the row went on saying Open in TextEdit. With a TextEdit started afresh and given time all went well.
+
+== crash-typing-2s: PASS for a small file; for 499,000 bytes the window's text is kept, but not always what was typed ahead (M-282 step 8)
+Numbers typed at the start of the text, a key every 100 ms, kill -9 after about 12 s, then a new start, Open My Edit and a save. "in the window": read from a picture taken right before the kill, by the last whole number, so about 3 keys uncertain. Copies: when the text on this Mac was replaced.
+
+                      load      missing in all   typed, not yet in the window   in the window, not kept
+   small file         12 to 92  0.4, 1.3, 0.6 s  not looked at
+   small file         12 to 15  1.9 s            0                              1.9 s
+   small file         7 to 10   0.7, 1.8, 1.1 s  0, 0, 0                        0.7, 1.8, 1.1 s
+   small file         3 to 16   0.2, 1.9, 2.0 s  0, 0.2, 0.3 s                  0.2, 1.7, 1.7 s
+   499,000 bytes      11 to 19  4.2, 2.8, 3.9 s  not looked at
+   499,000 bytes      13 to 14  2.9 s            1.7 s                          1.2 s
+   499,000 bytes      5 to 8    6.2, 1.6, 1.0 s  4.6, 0.4, 0 s                  1.6, 1.2, 1.0 s
+   499,000 bytes      3 to 4    2.6, 0.5 s       0.5, 0 s                       2.1, 0.5 s
+
+Copies came about every 2 s (1.9 to 2.3), the first one after 2.2 to 2.8 s, once after 4.6. Each had the text that the window had by then. In 499,000 bytes a key took 86 to 157 ms (medians of the runs) on this slowed Mac, so with a key every 100 ms they pile up in front of the page, and a crash takes those too. On a Mac at full speed (62 ms a key on 2026-12-30) they wouldn't; that wasn't measured.
+What was kept is in every run exactly the beginning of what was typed, byte for byte, and was uploaded after the new start.
+One more small file, right after the guest's start and at a load of 14 to 20, isn't in the table: the driver lost the time of the kill. 92 keys were kept, so at least 2.8 s of keys were missing.
+A tenth run in 499,000 bytes broke off before the kill: the guest gave no picture for 25 s, at a load of 20.
+
+## M-282 crash-typing-2s, 2.9.33: a character every 100 ms, kill -9 at second 12 [13:04:07]
+ - st1.conf, 29 bytes, load 12.3 to 12.4: 127 characters in 12.7 s (10.0 a second), kept 123: from '031' on 4 keys are missing, the first of them 0.4 s before the end | what is kept is exactly the text up to there: True
+      banner: 1 "st1.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:05 PM | on the server 242af748bd90 152 bytes | the kept text: True
+ - st2.conf, 29 bytes, load 48.6 to 92.1: 117 characters in 11.7 s (10.0 a second), kept 104: from '26 ' on 13 keys are missing, the first of them 1.3 s before the end | what is kept is exactly the text up to there: True
+      banner: 1 "st2.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:06 PM | on the server 1e8b10a09dda 133 bytes | the kept text: True
+ - st3.conf, 29 bytes, load 63.1 to 42.6: 131 characters in 13.1 s (10.0 a second), kept 124: from '31 ' on 7 keys are missing, the first of them 0.6 s before the end | what is kept is exactly the text up to there: True
+      banner: 1 "st3.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:07 PM | on the server 47a121e94a80 153 bytes | the kept text: True
+## M-282 crash-typing-2s, 2.9.33: a character every 100 ms, kill -9 at second 12 [13:08:02]
+ - big1.txt, 499000 bytes, load 19.1 to 15.6: 124 characters in 12.4 s (10.0 a second), kept 82: from ' 02' on 42 keys are missing, the first of them 4.2 s before the end | what is kept is exactly the text up to there: True
+      copies on the disk at second 2.63, 4.88, 6.95, 9.12, 11.28 | the longest gap 2.63 s | copy to kill 1.11 s
+      banner: 1 "big1.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:09 PM | on the server ef1684ad57ac 499082 bytes | the kept text: True
+ - big2.txt, 499000 bytes, load 15.0 to 16.1: 119 characters in 11.9 s (10.0 a second), kept 90: from ' 02' on 29 keys are missing, the first of them 2.8 s before the end | what is kept is exactly the text up to there: True
+      copies on the disk at second 2.57, 4.58, 6.61, 8.93, 10.98 | the longest gap 2.57 s | copy to kill 0.87 s
+      banner: 1 "big2.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:10 PM | on the server 834275042fa7 499090 bytes | the kept text: True
+ - big3.txt, 499000 bytes, load 11.2 to 14.6: 134 characters in 13.3 s (10.0 a second), kept 94: from ' 02' on 40 keys are missing, the first of them 3.9 s before the end | what is kept is exactly the text up to there: True
+      copies on the disk at second 2.81, 4.80, 6.92, 8.88, 10.92, 13.03 | the longest gap 2.81 s | copy to kill 0.30 s
+      banner: 1 "big3.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:12 PM | on the server e61112cf8d03 499094 bytes | the kept text: True
+## M-282 crash-typing-2s, 2.9.33: numbers typed at the start, kill -9 about 12 s later [13:12:17]
+ - big1.txt, 499000 bytes, 10.0 keys a second, load 12.5 to 14.0: 120 keys in 12.2 s, in the window at the end about 105 (up to 026), kept 93, exactly the text up to there: True
+      missing: 27 keys, the first 2.9 s before the end; of these typed but not yet in the window: 15 (1.7 s); in the window and not kept: 12 (1.2 s)
+      copies on the disk at second 2.63, 4.75, 6.84, 8.85, 10.92 | the longest gap 2.63 s | copy to kill 1.26 s
+      banner: 1 "big1.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:13 PM | on the server ccb0b750ae9c 499093 bytes | the kept text: True
+ - st1.conf, 29 bytes, 10.0 keys a second, load 11.8 to 15.2: 120 keys in 12.2 s, in the window at the end about 120 (up to 030), kept 103, exactly the text up to there: True
+      missing: 17 keys, the first 1.9 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 17 (1.9 s)
+      copies on the disk at second 2.32, 4.37, 6.37, 8.44, 10.47 | the longest gap 2.32 s | copy to kill 1.71 s
+      banner: 1 "st1.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:14 PM | on the server 3462cff19e8f 132 bytes | the kept text: True
+## M-282 crash-typing-2s, 2.9.33: numbers typed at the start, kill -9 about 12 s later [13:15:48]
+ - st1.conf, 29 bytes, 10.0 keys a second, load 10.3 to 7.8: 129 keys in 13.0 s, in the window at the end about 129 (up to 032), kept 123, exactly the text up to there: True
+      missing: 6 keys, the first 0.7 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 6 (0.7 s)
+      copies on the disk at second 2.24, 4.33, 6.30, 8.30, 10.43, 12.42 | the longest gap 2.24 s | copy to kill 0.55 s
+      banner: 1 "st1.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:21 PM | on the server 242af748bd90 152 bytes | the kept text: True
+ - st2.conf, 29 bytes, 10.0 keys a second, load 7.5 to 7.8: 120 keys in 12.1 s, in the window at the end about 120 (up to 030), kept 103, exactly the text up to there: True
+      missing: 17 keys, the first 1.8 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 17 (1.8 s)
+      copies on the disk at second 2.33, 4.44, 6.49, 8.56, 10.78 | the longest gap 2.33 s | copy to kill 1.34 s
+      banner: 1 "st2.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:22 PM | on the server 9fb5292b1a5f 132 bytes | the kept text: True
+ - st3.conf, 29 bytes, 10.0 keys a second, load 7.3 to 7.1: 113 keys in 11.4 s, in the window at the end about 113 (up to 028), kept 103, exactly the text up to there: True
+      missing: 10 keys, the first 1.1 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 10 (1.1 s)
+      copies on the disk at second 2.28, 4.20, 6.34, 8.29, 10.39 | the longest gap 2.28 s | copy to kill 0.99 s
+      banner: 1 "st3.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:23 PM | on the server c1440266d949 132 bytes | the kept text: True
+ - big1.txt, 499000 bytes, 10.0 keys a second, load 6.6 to 8.0: 129 keys in 13.1 s, in the window at the end about 85 (up to 021), kept 69, exactly the text up to there: True
+      missing: 60 keys, the first 6.2 s before the end; of these typed but not yet in the window: 44 (4.6 s); in the window and not kept: 16 (1.6 s)
+      copies on the disk at second 4.60, 5.20, 7.15, 9.29, 11.37 | the longest gap 4.60 s | copy to kill 1.71 s
+      banner: 1 "big1.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:25 PM | on the server 984e7828dc8c 499069 bytes | the kept text: True
+ - big2.txt, 499000 bytes, 10.0 keys a second, load 7.4 to 6.6: 120 keys in 12.1 s, in the window at the end about 117 (up to 029), kept 105, exactly the text up to there: True
+      missing: 15 keys, the first 1.6 s before the end; of these typed but not yet in the window: 3 (0.4 s); in the window and not kept: 12 (1.2 s)
+      copies on the disk at second 2.70, 4.55, 6.74, 8.80, 10.75 | the longest gap 2.70 s | copy to kill 1.36 s
+      banner: 1 "big2.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:26 PM | on the server dd16b56cab5e 499105 bytes | the kept text: True
+ - big3.txt, 499000 bytes, 10.0 keys a second, load 5.9 to 5.1: 113 keys in 11.5 s, in the window at the end about 113 (up to 028), kept 105, exactly the text up to there: True
+      missing: 8 keys, the first 1.0 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 8 (1.0 s)
+      copies on the disk at second 2.55, 4.79, 6.66, 8.73, 10.89 | the longest gap 2.55 s | copy to kill 0.60 s
+      banner: 1 "big3.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:27 PM | on the server dd16b56cab5e 499105 bytes | the kept text: True
+## M-282 crash-typing-2s, 2.9.33: numbers typed at the start, kill -9 about 12 s later [13:31:17]
+ - big1.txt, 499000 bytes, 10.0 keys a second, load 3.5 to 3.4: 129 keys in 13.0 s, in the window at the end about 125 (up to 031), kept 104, exactly the text up to there: True
+      missing: 25 keys, the first 2.6 s before the end; of these typed but not yet in the window: 4 (0.5 s); in the window and not kept: 21 (2.1 s)
+      copies on the disk at second 2.69, 4.62, 6.62, 8.63, 10.83 | the longest gap 2.69 s | copy to kill 2.21 s
+      banner: 1 "big1.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:32 PM | on the server e450dc9ff2b3 499104 bytes | the kept text: True
+ - big2.txt, 499000 bytes, 10.0 keys a second, load 3.1 to 3.1: 129 keys in 13.0 s, in the window at the end about 129 (up to 032), kept 125, exactly the text up to there: True
+      missing: 4 keys, the first 0.5 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 4 (0.5 s)
+      copies on the disk at second 2.60, 4.45, 6.60, 8.56, 10.80, 12.77 | the longest gap 2.60 s | copy to kill 0.27 s
+      banner: 1 "big2.txt" has an edit that isn't on the server.
+      saved: Saved on the server at 7:33 PM | on the server f3114f2fb73e 499125 bytes | the kept text: True
+## M-282 crash-typing-2s, 2.9.33: numbers typed at the start, kill -9 about 12 s later [13:42:20]
+ - st1.conf, 29 bytes, 10.0 keys a second, load 2.5 to 2.8: 124 keys in 12.5 s, in the window at the end about 124 (up to 031), kept 123, exactly the text up to there: True
+      missing: 1 keys, the first 0.2 s before the end; of these typed but not yet in the window: 0 (0.0 s); in the window and not kept: 1 (0.2 s)
+      copies on the disk at second 2.37, 4.39, 6.41, 8.30, 10.40, 12.45 | the longest gap 2.37 s | copy to kill 0.02 s
+      banner: 1 "st1.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:43 PM | on the server 242af748bd90 152 bytes | the kept text: True
+ - st2.conf, 29 bytes, 10.0 keys a second, load 5.8 to 5.3: 122 keys in 12.3 s, in the window at the end about 121 (up to 030), kept 104, exactly the text up to there: True
+      missing: 18 keys, the first 1.9 s before the end; of these typed but not yet in the window: 1 (0.2 s); in the window and not kept: 17 (1.7 s)
+      copies on the disk at second 2.31, 4.46, 6.46, 8.49, 10.63 | the longest gap 2.31 s | copy to kill 1.64 s
+      banner: 1 "st2.conf" has an edit that isn't on the server.
+      saved: Saved on the server at 7:44 PM | on the server 1e8b10a09dda 133 bytes | the kept text: True
+ - st3.conf, 29 bytes, 10.0 keys a second, load 16.3 to 13.6: 123 keys in 12.4 s, in the window at the end about 121 (up to 030), kept 104, exactly the text up to there: True
+      missing: 19 keys, the first 2.0 s before the end; of these typed but not yet in the window: 2 (0.3 s); in the window and not kept: 17 (1.7 s)
+      copies on the disk at second 2.49, 4.46, 6.55, 8.75, 10.69 | the longest gap 2.49 s | copy to kill 1.75 s
+      banner: 1 "st3.conf" has an edit that isn't on the server.
+
+== big-text-2s: PASS, no change of the interval (M-282 step 8)
+A key every 112 to 150 ms at the start of the text; ms from the key to its picture, seen through the screen connection. A key is "beside a copy" when it was on its way at some moment of the 120 ms before the text on this Mac was replaced. The same is counted 1 s after each copy, when there is none.
+
+The last four runs in the large text, key by key, load 3 to 7: at 38 copies the slowest key beside it was +5 ms (median) on top of the run's median, once more than 50 ms. At 142 moments without a copy (0.7, 1.0 and 1.4 s later) it was +7 to +9 ms, five times more than 50 ms, one of them more than 150.
+## M-282 big-text-2s, 2.9.33: four times 30 s in 499,000 bytes, key by key [13:37:25]
+   499,000 bytes, 8 a second: 197 keys in 30 s, median 86, 95% 120, most 136 ms | page 48 ms of CPU a key
+      before: sum in the guest 563 ms, this Mac's load 3.5; after: sum in the guest 520 ms, this Mac's load 3.0
+      13 copies, 2.46 s apart | keys beside a copy: 10, median 86, 95% 102, most 102 | all others: 187, median 86, 95% 120, most 136 | on top: -0 (median), +16 (the slowest)
+      the same, but 1 s after each copy, when there is none: 18 keys, median 96, 95% 121, most 121
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 4, 80, 90; 300..350: 2, 122, 122; 250..300: 1, 81, 81; 200..250: 5, 85, 103; 150..200: 2, 87, 87; 100..150: 4, 81, 91; 50..100: 1, 82, 82; 0..50: 2, 88, 88; -50..0: 5, 85, 127; -100..-50: 1, 78, 78; -150..-100: 6, 89, 102; -200..-150: 4, 109, 130
+      the slowest six, and how long after them the next copy ended: 136 ms (0.49 s), 130 ms (1.87 s), 127 ms (2.04 s), 122 ms (1.60 s), 122 ms (0.32 s), 122 ms (1.44 s)
+   499,000 bytes, 7.3 a second: 180 keys in 30 s, median 91, 95% 129, most 358 ms | page 52 ms of CPU a key
+      before: sum in the guest 498 ms, this Mac's load 3.3; after: sum in the guest 711 ms, this Mac's load 7.2
+      14 copies, 2.10 s apart | keys beside a copy: 17, median 98, 95% 121, most 121 | all others: 163, median 89, 95% 129, most 358 | on top: +8 (median), +31 (the slowest)
+      the same, but 1 s after each copy, when there is none: 14 keys, median 100, 95% 358, most 358
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 8, 89, 132; 300..350: 2, 87, 87; 250..300: 1, 90, 90; 200..250: 8, 96, 103; 150..200: 2, 78, 78; 100..150: 2, 106, 106; 50..100: 8, 98, 121; 0..50: 1, 76, 76; -50..0: 4, 90, 96; -100..-50: 5, 86, 120; -150..-100: 2, 98, 98; -200..-150: 4, 84, 119
+      the slowest six, and how long after them the next copy ended: 358 ms (1.33 s), 254 ms (0.65 s), 199 ms (1.27 s), 165 ms (1.74 s), 134 ms (1.44 s), 132 ms (0.37 s)
+   499,000 bytes, 6.7 a second: 171 keys in 30 s, median 89, 95% 129, most 207 ms | page 51 ms of CPU a key
+      before: sum in the guest 495 ms, this Mac's load 7.0; after: sum in the guest 498 ms, this Mac's load 5.1
+      14 copies, 2.14 s apart | keys beside a copy: 19, median 90, 95% 190, most 190 | all others: 152, median 89, 95% 129, most 207 | on top: +2 (median), +102 (the slowest)
+      the same, but 1 s after each copy, when there is none: 16 keys, median 98, 95% 183, most 183
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 4, 89, 207; 300..350: 5, 96, 106; 250..300: 2, 71, 71; 200..250: 4, 87, 92; 150..200: 5, 88, 94; 100..150: 4, 91, 120; 50..100: 4, 90, 127; 0..50: 5, 97, 190; -50..0: 4, 88, 106; -100..-50: 1, 125, 125; -150..-100: 5, 77, 98; -200..-150: 3, 85, 89
+      the slowest six, and how long after them the next copy ended: 207 ms (0.40 s), 190 ms (0.01 s), 183 ms (1.26 s), 168 ms (2.44 s), 166 ms (0.51 s), 148 ms (0.57 s)
+   499,000 bytes, 8 a second: 195 keys in 30 s, median 90, 95% 122, most 195 ms | page 50 ms of CPU a key
+      before: sum in the guest 502 ms, this Mac's load 4.7; after: sum in the guest 605 ms, this Mac's load 4.2
+      12 copies, 2.30 s apart | keys beside a copy: 11, median 82, 95% 109, most 109 | all others: 184, median 90, 95% 122, most 195 | on top: -9 (median), +19 (the slowest)
+      the same, but 1 s after each copy, when there is none: 19 keys, median 86, 95% 170, most 170
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 1, 84, 84; 300..350: 1, 99, 99; 250..300: 5, 85, 125; 150..200: 4, 84, 88; 100..150: 1, 106, 106; 50..100: 2, 81, 81; 0..50: 4, 96, 109; -50..0: 2, 100, 100; -100..-50: 3, 92, 107; -150..-100: 4, 105, 106; -200..-150: 2, 100, 100
+      the slowest six, and how long after them the next copy ended: 195 ms (0.85 s), 170 ms (1.37 s), 153 ms (1.55 s), 148 ms (0.44 s), 141 ms (1.04 s), 132 ms (1.91 s)
+   small file, 8 a second: 201 keys in 30 s, median 69, 95% 90, most 93 ms | page 5 ms of CPU a key
+      before: sum in the guest 664 ms, this Mac's load 3.9; after: sum in the guest 504 ms, this Mac's load 3.8
+      13 copies, 2.35 s apart | keys beside a copy: 11, median 71, 95% 92, most 92 | all others: 190, median 69, 95% 90, most 93 | on top: +1 (median), +23 (the slowest)
+      the same, but 1 s after each copy, when there is none: 20 keys, median 69, 95% 87, most 87
+      by the time from the key to the end of the copy (ms: keys, median, most): 300..350: 7, 67, 74; 200..250: 2, 69, 69; 150..200: 5, 69, 80; 50..100: 5, 84, 92; 0..50: 2, 71, 71; -50..0: 1, 90, 90; -100..-50: 6, 82, 91; -200..-150: 4, 78, 88
+      the slowest six, and how long after them the next copy ended: 93 ms (0.87 s), 92 ms (1.77 s), 92 ms (0.05 s), 91 ms (2.02 s), 91 ms (1.23 s), 91 ms (2.04 s)
+499,000 bytes, 8 a second load 3.1 median 86
+   copy    7 places, slowest key there on top of the median: median -0, over 50 ms 0, over 150 ms 0
+   +0.7 s  12 places, slowest key there on top of the median: median +15, over 50 ms 0, over 150 ms 0
+   +1.0 s  12 places, slowest key there on top of the median: median +15, over 50 ms 0, over 150 ms 0
+   +1.4 s  12 places, slowest key there on top of the median: median +8, over 50 ms 0, over 150 ms 0
+   slow keys (ms over median, column, second, seconds to the next copy's end): []
+499,000 bytes, 7.3 a second load 7.2 median 91
+   copy    11 places, slowest key there on top of the median: median +12, over 50 ms 0, over 150 ms 0
+   +0.7 s  11 places, slowest key there on top of the median: median +4, over 50 ms 0, over 150 ms 0
+   +1.0 s  11 places, slowest key there on top of the median: median +10, over 50 ms 2, over 150 ms 1
+   +1.4 s  12 places, slowest key there on top of the median: median +15, over 50 ms 0, over 150 ms 0
+   slow keys (ms over median, column, second, seconds to the next copy's end): [(267, 12, 26.3, 1.33), (164, 15, 27.0, 0.65), (108, 24, 28.5, 1.27)]
+499,000 bytes, 6.7 a second load 5.1 median 89
+   copy    13 places, slowest key there on top of the median: median +2, over 50 ms 1, over 150 ms 0
+   +0.7 s  11 places, slowest key there on top of the median: median +3, over 50 ms 0, over 150 ms 0
+   +1.0 s  13 places, slowest key there on top of the median: median +9, over 50 ms 1, over 150 ms 0
+   +1.4 s  12 places, slowest key there on top of the median: median +13, over 50 ms 0, over 150 ms 0
+   slow keys (ms over median, column, second, seconds to the next copy's end): [(118, 7, 6.4, 0.4), (101, 9, 6.8, 0.01)]
+499,000 bytes, 8 a second load 4.2 median 90
+   copy    7 places, slowest key there on top of the median: median -2, over 50 ms 0, over 150 ms 0
+   +0.7 s  12 places, slowest key there on top of the median: median +8, over 50 ms 0, over 150 ms 0
+   +1.0 s  12 places, slowest key there on top of the median: median -1, over 50 ms 1, over 150 ms 0
+   +1.4 s  12 places, slowest key there on top of the median: median +6, over 50 ms 1, over 150 ms 0
+   slow keys (ms over median, column, second, seconds to the next copy's end): [(104, 29, 3.9, 0.85)]
+small file, 8 a second load 3.8 median 69
+   copy    7 places, slowest key there on top of the median: median +6, over 50 ms 0, over 150 ms 0
+   +0.7 s  12 places, slowest key there on top of the median: median -0, over 50 ms 0, over 150 ms 0
+   +1.0 s  12 places, slowest key there on top of the median: median +1, over 50 ms 0, over 150 ms 0
+   +1.4 s  12 places, slowest key there on top of the median: median +5, over 50 ms 0, over 150 ms 0
+   slow keys (ms over median, column, second, seconds to the next copy's end): []
+('big', 'copy') places 38 over 50: 1 over 150: 0 median +5
+('big', '+0.7 s') places 46 over 50: 0 over 150: 0 median +7
+('big', '+1.0 s') places 48 over 50: 4 over 150: 1 median +9
+('big', '+1.4 s') places 48 over 50: 1 over 150: 0 median +8
+('small', 'copy') places 7 over 50: 0 over 150: 0 median +6
+('small', '+0.7 s') places 12 over 50: 0 over 150: 0 median -0
+('small', '+1.0 s') places 12 over 50: 0 over 150: 0 median +1
+('small', '+1.4 s') places 12 over 50: 0 over 150: 0 median +5
+
+The runs before, with the Mac slower still or at more load. Single keys took 300 to 775 ms, beside a copy and away from it; in the last runs that didn't come again:
+## M-282 big-text-2s, 2.9.33: 499,000 bytes, typed at the start for 30 s [12:31:55]
+   load 3.8
+   8 a second: 177 keys in 30 s, median 107, 95% 200, most 481 ms | page 69 ms of CPU a key
+      before: sum in the guest 706 ms, this Mac's load 4.3; after: sum in the guest 772 ms, this Mac's load 4.0
+      14 copies, 2.10 s apart | keys beside a copy: 16, median 138, 95% 345, most 345 | all others: 161, median 106, 95% 168, most 481 | on top: +33 (median), +239 (the slowest)
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 3, 102, 120; 300..350: 5, 128, 345; 250..300: 3, 116, 138; 200..250: 3, 145, 200; 150..200: 4, 133, 218; 100..150: 3, 160, 168; 50..100: 2, 106, 106; 0..50: 2, 147, 147; -50..0: 3, 107, 131; -100..-50: 6, 113, 202; -150..-100: 4, 117, 158; -200..-150: 3, 94, 99
+      the slowest six, and how long after them the next copy ended: 481 ms (0.61 s), 345 ms (0.30 s), 264 ms (1.51 s), 256 ms (0.73 s), 221 ms (1.21 s), 218 ms (0.17 s)
+   kept on this Mac: text 499183 bytes 9d6aab434cf7
+   8 a second, again: 183 keys in 30 s, median 108, 95% 155, most 356 ms | page 68 ms of CPU a key
+      before: sum in the guest 660 ms, this Mac's load 4.0; after: sum in the guest 1124 ms, this Mac's load 5.6
+      14 copies, 2.12 s apart | keys beside a copy: 19, median 117, 95% 200, most 200 | all others: 164, median 107, 95% 150, most 356 | on top: +10 (median), +93 (the slowest)
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 6, 118, 148; 300..350: 3, 134, 166; 250..300: 5, 104, 143; 200..250: 3, 117, 117; 150..200: 2, 102, 102; 100..150: 6, 122, 200; 50..100: 4, 136, 193; 0..50: 4, 115, 133; -50..0: 4, 110, 125; -100..-50: 3, 100, 105; -150..-100: 4, 110, 115; -200..-150: 4, 117, 119
+      the slowest six, and how long after them the next copy ended: 356 ms (0.69 s), 200 ms (0.11 s), 193 ms (2.09 s), 193 ms (0.05 s), 180 ms (0.88 s), 166 ms (0.31 s)
+## M-282 big-text-2s, 2.9.33: 499,000 bytes, typed at the start, 30 s each [12:35:06]
+   load 6.3
+   8 a second: 144 keys in 30 s, median 157, 95% 231, most 259 ms | page 92 ms of CPU a key
+      before: sum in the guest 964 ms, this Mac's load 7.5; after: sum in the guest 831 ms, this Mac's load 7.7
+      13 copies, 2.11 s apart | keys beside a copy: 15, median 171, 95% 234, most 234 | all others: 129, median 157, 95% 231, most 259 | on top: +13 (median), +77 (the slowest)
+      the same, but 1 s after each copy, when there is none: 15 keys, median 167, 95% 244, most 244
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 1, 190, 190; 300..350: 8, 171, 202; 200..250: 4, 132, 234; 150..200: 2, 155, 155; 100..150: 7, 175, 183; 50..100: 3, 184, 193; -50..0: 4, 150, 193; -100..-50: 6, 154, 185; -150..-100: 2, 259, 259; -200..-150: 3, 167, 170
+      the slowest six, and how long after them the next copy ended: 259 ms (1.99 s), 257 ms (0.98 s), 247 ms (0.48 s), 244 ms (1.45 s), 240 ms (0.99 s), 234 ms (0.24 s)
+   7.3 a second: 154 keys in 30 s, median 137, 95% 200, most 344 ms | page 89 ms of CPU a key
+      before: sum in the guest 834 ms, this Mac's load 7.3; after: sum in the guest 939 ms, this Mac's load 7.7
+      13 copies, 2.15 s apart | keys beside a copy: 17, median 153, 95% 247, most 247 | all others: 137, median 135, 95% 199, most 344 | on top: +18 (median), +113 (the slowest)
+      the same, but 1 s after each copy, when there is none: 16 keys, median 135, 95% 214, most 214
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 2, 166, 166; 300..350: 2, 178, 178; 250..300: 6, 146, 189; 200..250: 1, 177, 177; 150..200: 2, 200, 200; 100..150: 4, 186, 192; 50..100: 3, 143, 156; 0..50: 4, 140, 247; -50..0: 1, 138, 138; -100..-50: 6, 170, 344; -150..-100: 3, 135, 175; -200..-150: 1, 133, 133
+      the slowest six, and how long after them the next copy ended: 344 ms (99.00 s), 247 ms (0.04 s), 216 ms (1.87 s), 214 ms (1.00 s), 209 ms (0.49 s), 207 ms (0.47 s)
+   8.9 a second: 147 keys in 30 s, median 152, 95% 222, most 295 ms | page 93 ms of CPU a key
+      before: sum in the guest 859 ms, this Mac's load 6.9; after: sum in the guest 1184 ms, this Mac's load 7.8
+      14 copies, 2.11 s apart | keys beside a copy: 17, median 159, 95% 228, most 228 | all others: 130, median 152, 95% 222, most 295 | on top: +7 (median), +77 (the slowest)
+      the same, but 1 s after each copy, when there is none: 19 keys, median 162, 95% 222, most 222
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 2, 156, 156; 300..350: 5, 170, 191; 250..300: 4, 168, 205; 200..250: 3, 164, 228; 150..200: 3, 142, 184; 100..150: 4, 142, 147; 50..100: 2, 159, 159; 0..50: 3, 160, 166; -50..0: 6, 152, 205; -100..-50: 2, 137, 137; -150..-100: 2, 164, 164; -200..-150: 3, 136, 190
+      the slowest six, and how long after them the next copy ended: 295 ms (0.52 s), 255 ms (1.87 s), 246 ms (0.96 s), 228 ms (0.21 s), 227 ms (0.70 s), 226 ms (0.99 s)
+   the three together, by the time from the key to the end of the copy (ms: keys, median, 95%, most):
+        500..600    25 keys   167   215   295
+        400..500    16 keys   160   247   247
+        300..400    20 keys   166   202   202
+        200..300    18 keys   164   234   234
+        100..200    22 keys   155   192   200
+          0..100    15 keys   149   247   247
+       -100..0      25 keys   150   205   344
+       -200..-100   14 keys   164   259   259
+       -300..-200   21 keys   137   216   255
+       -400..-300   23 keys   151   188   199
+   kept on this Mac: text 499461 bytes 6f57f7034722
+## M-282 big-text-2s, 2.9.33, the Mac calm: 499,000 bytes and a small file, typed at the start, 30 s each [13:28:42]
+   load 3.9
+   499,000 bytes: 151 keys in 30 s, median 128, 95% 214, most 775 ms | page 78 ms of CPU a key
+      before: sum in the guest 981 ms, this Mac's load 3.4; after: sum in the guest 820 ms, this Mac's load 5.5
+      13 copies, 2.13 s apart | keys beside a copy: 17, median 134, 95% 331, most 331 | all others: 134, median 128, 95% 205, most 775 | on top: +6 (median), +203 (the slowest)
+      the same, but 1 s after each copy, when there is none: 14 keys, median 158, 95% 199, most 199
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 3, 111, 294; 300..350: 5, 132, 189; 250..300: 3, 129, 132; 200..250: 2, 207, 207; 150..200: 4, 104, 124; 100..150: 4, 153, 244; 50..100: 2, 134, 134; 0..50: 4, 214, 331; -50..0: 4, 157, 183; -100..-50: 4, 162, 185; -150..-100: 2, 165, 165; -200..-150: 2, 159, 159
+      the slowest six, and how long after them the next copy ended: 775 ms (1.76 s), 349 ms (0.77 s), 331 ms (0.05 s), 294 ms (0.37 s), 265 ms (1.52 s), 251 ms (2.09 s)
+   499,000 bytes, again: 170 keys in 30 s, median 116, 95% 168, most 356 ms | page 67 ms of CPU a key
+      before: sum in the guest 804 ms, this Mac's load 5.3; after: sum in the guest 707 ms, this Mac's load 4.1
+      13 copies, 2.13 s apart | keys beside a copy: 20, median 127, 95% 356, most 356 | all others: 150, median 109, 95% 167, most 201 | on top: +17 (median), +246 (the slowest)
+      the same, but 1 s after each copy, when there is none: 18 keys, median 115, 95% 132, most 132
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 2, 118, 118; 300..350: 5, 132, 356; 250..300: 4, 132, 158; 200..250: 2, 126, 126; 150..200: 6, 127, 223; 100..150: 2, 151, 151; 50..100: 4, 128, 134; 0..50: 4, 103, 143; -50..0: 4, 166, 168; -100..-50: 5, 132, 176; -150..-100: 3, 97, 120; -200..-150: 2, 126, 126
+      the slowest six, and how long after them the next copy ended: 356 ms (0.34 s), 223 ms (0.16 s), 201 ms (1.00 s), 191 ms (0.42 s), 188 ms (0.64 s), 184 ms (0.64 s)
+   small file: 167 keys in 25 s, median 67, 95% 94, most 172 ms | page 6 ms of CPU a key
+      before: sum in the guest 797 ms, this Mac's load 3.9; after: sum in the guest 665 ms, this Mac's load 3.4
+      11 copies, 2.36 s apart | keys beside a copy: 7, median 66, 95% 94, most 94 | all others: 160, median 67, 95% 95, most 172 | on top: -1 (median), +27 (the slowest)
+      the same, but 1 s after each copy, when there is none: 16 keys, median 82, 95% 95, most 95
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 3, 87, 87; 300..350: 3, 85, 172; 250..300: 1, 74, 74; 200..250: 4, 94, 95; 100..150: 3, 66, 78; 50..100: 3, 66, 81; -50..0: 5, 54, 72; -100..-50: 1, 60, 60; -150..-100: 1, 79, 79; -200..-150: 5, 66, 81
+      the slowest six, and how long after them the next copy ended: 172 ms (0.31 s), 102 ms (0.87 s), 98 ms (0.77 s), 97 ms (1.27 s), 96 ms (1.13 s), 96 ms (1.52 s)
+   load 3.4
+
+## what the page's own thread does for one copy: sampled each ms while typing in 499,000 bytes [12:38:14]
+   page's process: 3680
+   8 a second, sampled: 118 keys in 30 s, median 195, 95% 282, most 323 ms | page 116 ms of CPU a key
+      before: sum in the guest 971 ms, this Mac's load 8.1; after: sum in the guest 997 ms, this Mac's load 9.2
+      11 copies, 3.22 s apart | keys beside a copy: 15, median 215, 95% 294, most 294 | all others: 103, median 192, 95% 282, most 323 | on top: +22 (median), +102 (the slowest)
+      the same, but 1 s after each copy, when there is none: 10 keys, median 207, 95% 283, most 283
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 1, 289, 289; 300..350: 2, 279, 279; 250..300: 4, 196, 252; 200..250: 1, 198, 198; 150..200: 1, 264, 264; 100..150: 2, 187, 187; 50..100: 2, 294, 294; 0..50: 4, 246, 253; -50..0: 1, 204, 204; -100..-50: 2, 253, 253; -150..-100: 2, 181, 181
+      the slowest six, and how long after them the next copy ended: 323 ms (1.54 s), 294 ms (0.10 s), 293 ms (0.43 s), 289 ms (0.36 s), 283 ms (4.27 s), 282 ms (2.17 s)
+   In that sample the page's own thread has 11538 looks in 20 s. All its timers together, the copy among them, have 5 of them (WebCore::DOMTimer::fired), handing the text over 1 (UserMessageHandler::postMessage): about 9 ms in 20 s, so about 1 ms for a copy.
+## what Portty's own main thread does for one copy: sampled while typing in 499,000 bytes [13:35:07]
+   8 a second, Portty sampled: 193 keys in 30 s, median 90, 95% 123, most 379 ms | page 48 ms of CPU a key
+      before: sum in the guest 504 ms, this Mac's load 3.5; after: sum in the guest 630 ms, this Mac's load 3.5
+      13 copies, 2.11 s apart | keys beside a copy: 17, median 91, 95% 379, most 379 | all others: 176, median 90, 95% 123, most 250 | on top: +2 (median), +289 (the slowest)
+      the same, but 1 s after each copy, when there is none: 17 keys, median 100, 95% 121, most 121
+      by the time from the key to the end of the copy (ms: keys, median, most): 350..400: 3, 121, 379; 300..350: 5, 95, 116; 250..300: 2, 83, 83; 200..250: 5, 91, 103; 150..200: 4, 88, 100; 100..150: 1, 98, 98; 50..100: 5, 88, 106; 0..50: 4, 99, 111; -50..0: 6, 108, 116; -100..-50: 2, 98, 98; -150..-100: 5, 100, 117; -200..-150: 6, 99, 117
+      the slowest six, and how long after them the next copy ended: 379 ms (0.35 s), 250 ms (0.42 s), 198 ms (1.09 s), 135 ms (1.25 s), 133 ms (0.86 s), 130 ms (1.42 s)
+s)
+   In that sample Portty's own thread has 12750 looks in 20 s, 2 of them in taking over the page's messages (WebUserContentControllerProxy::didPostMessage).
+   So neither the page nor Portty's window waits for a copy, not even at half speed.
+
+== crash-part-upload: PASS (M-282 step 9)
+"noswap" is the same server by port 2225, which counts as another one and logs each request. The other one: .{name}.0123456789abcdef.portty-part, made by hand.
+## M-282 crash-part-upload, 2.9.33 [12:51:28]
+   server before: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 861493
+   net: slow 22 1 since 18:52:00
+   net: drop 22 since 18:52:06
+   8.7 s after the save | bar: 0/lim/part1.conf on server | Uploading... | Save | kill -9: gone
+   kept on this Mac: text 387012 bytes fd753a332e4e
+   in its record, base64 undone: ['…/lim/.part1.conf.bbc7f1d5db6704e6.portty-part'] | sending | exactly the file on the server: True ['…/lim/.part1.conf.bbc7f1d5db6704e6.portty-part']
+   the server's file unchanged: True
+   net: rules removed 18:52:15
+   packets pass again, Portty is off: the part file: there, the other one: there
+   started, banner: 1 "part1.conf" has an edit that isn't on the server.
+   a start alone: the part file: there, the other one: there
+   a tab of the server on port 2225: tabs • noswap | × | + | the part file: there, the other one: there | its log since: 37 lines, opendir 4, remove 0, portty-part 0
+   record: ['…/lim/.part1.conf.bbc7f1d5db6704e6.portty-part']
+   Portty started again, no tab; banner: 1 "part1.conf" has an edit that isn't on the server.
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / part1.conf / ~/p31/s10/lim/part1.conf on server, edited / 12/31/26, 6:51 PM / Upload | Save a Copy... | Discard... / Close / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   Upload: on the server after 1.8 s fd753a332e4e 387012 bytes -rw-r--r-- user:staff inode 877223 | the kept text: True | begins: # NEW part1 location /00001 {
+   the part file: GONE, the other one: there
+   the edit on this Mac: nothing kept | no record
+   all part files: ['…/lim/.part1.conf.0123456789abcdef.portty-part'] | log of 2225: 0 lines, opendir 0, remove 0, portty-part 0
+   question: none | tabs: • main | × | +
+== crash-part-discard: PASS (M-282 step 10)
+## M-282 crash-part-discard, 2.9.33: with a tab of that server [12:57:24]
+   server before: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 861636
+   net: slow 22 1 since 18:57:56
+   net: drop 22 since 18:58:04
+   10.4 s after the save | bar: 0/lim/part2.conf on server | Uploading... | Save | kill -9: gone
+   kept on this Mac: text 387012 bytes ccbb895fb266
+   in its record, base64 undone: ['…/lim/.part2.conf.b31fdc957ccb82f3.portty-part'] | sending | exactly the file on the server: True
+   the server's file unchanged: True
+   net: rules removed 18:58:15
+   started, banner: 1 "part2.conf" has an edit that isn't on the server.
+   with a tab of port 22: the part file: there, the other one: there
+   Discard Edit: after 0.9 s the part file: GONE, the other one: there | the server's file as before: True | edit: nothing kept
+   what Portty says: This Mac | Upload | server | Download / ~/p30/G | T | ~/p31/s10/lim / Name ^ | Modified | Size | Name ^ | Modified | Size / gap.bin | 12/30/26, 3:07 AM | 21.0 MB | big1.txt |
+## crash-part-discard once more, without any SFTP tab [12:59:01]
+   server before: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 861705
+   net: slow 22 1 since 18:59:35
+   net: drop 22 since 18:59:41
+   8.7 s after the save | bar: 0/lim/part3.conf on server | Uploading... | Save | kill -9: gone
+   kept on this Mac: text 387012 bytes 7559b6506d2c
+   in its record, base64 undone: ['…/lim/.part3.conf.b724d9cb541dbb3b.portty-part'] | sending | exactly the file on the server: True
+   the server's file unchanged: True
+   net: rules removed 18:59:49
+   started, banner: © "part3.conf" has an edit that isn't on the server. | tabs: +
+   Discard Edit: what Portty says: No Open Sessions / Start a new shell, or open a session from the / sidebar.
+   the part file: there, the other one: there | the server's file as before: True | edit: nothing kept
+   a tab opened later: the part file: there, the other one: there
+   The part file that is left when nobody is connected is the limit that remains. A first round of both was worthless: the driver took the other file for the part file and killed Portty before there was one.
+
+== crash-part-into: PASS (31-LIMITS-NOTES.md, part 3, step 8)
+## M-282 crash-part-into, 2.9.33: another user's file, written into, killed in the middle [13:00:40]
+   server before: bbf46abf485f 387000 bytes -rw-rw-rw- other:staff inode 862002
+   net: slow 22 1 since 19:01:17
+   question: Waiting for your answer / Write into "into.conf"? / The file belongs to another user or group, and a new file would belong / 1 / to you. / Portty can write into the existing file i
+   net: drop 22 since 19:01:34
+   11.0 s after the save | bar: 10/lim/into.conf on server | Uploading... | Save | kill -9: gone
+   part files beside it, new ones: none
+   record: parts ['…/lim/.into.conf.bb66a5ab9a351ef7.portty-part'] sending | of these on the server: none
+   kept: text 387011 bytes 7778af997a60 | the server has 9bd1b26fa953 98304 bytes -rw-rw-rw- other:staff inode 862002
+   net: rules removed 19:01:43
+   started, banner: 1 "into.conf" has an edit that isn't on the server.
+   Upload asks: + / Write into "into.conf"? / 98T / The file belongs to another user or group, and a new file would belong | 0.0.1 / to you. / check/p31/s10/lim / Portty can write into the existing file instead. If the connection drops / Na | while it writes, the file on the server stays cut short until you save | Modified / again. Your edit st
+   Write into File: on the server 7778af997a60 387011 bytes -rw-rw-rw- other:staff inode 862002 | the kept text: True | the same inode and owner: True True | part files, new: none | edit: nothing kept

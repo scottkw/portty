@@ -13,8 +13,8 @@ no-secret (a3b1b253, the folder is `edits.noindex`) and reopen-after-quit-gui (2
 ## The guest
 
 - Off and the image detached, unless a check runs. Always without sound: `bash $S/p30/on.sh` refuses to start without `--no-audio`. (`$S` is the session's scratchpad.) Stop: `bash $S/p30/off.sh`, then `hdiutil detach /Volumes/PorttyVMs`.
-- 2.9.29 is installed (from 28862488), also on the image in `p31/2.9.29`; 2.9.27 and 2.9.28 there are from 0fbf1e81. Next free: 2.9.30.
-- `edits.noindex` has two unchanged copies, one of them renamed in TextEdit. The copies in Downloads are removed. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
+- 2.9.33 is installed (from db9cd6f7, 2026-12-31), also on the image in `p31/2.9.33`. Next free: 2.9.34.
+- `edits.noindex` has one unchanged copy that was renamed in TextEdit. The copies in Downloads are removed. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
 - For about 90 seconds after a restart Portty's page doesn't appear, in 2.9.28 too: wait before a check.
 - A notification stays about five seconds: click it at once (`nt3.py`), a later click meets what is behind it.
 - Never run `python3`, `git` or `strings` in the guest: macOS then offers to install the developer tools. It happened twice; nothing was installed.

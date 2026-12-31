@@ -1,10 +1,14 @@
 # The three fixed limits: what to see in the VM
 
-The owner's answer of 2026-12-31 to the 13 limits of 31-RESULTS.md was "Fix three, accept ten". The three are fixed on branch `gsd/v3.0-31-limits`: c80b3e99 (a renamed copy), 8c237f7e (steady typing), bd8b13c4 (the part file). **Nothing of it was seen on a build.** Below is one run for all three, on the first signed build that has these commits.
+The owner's answer of 2026-12-31 to the 13 limits of 31-RESULTS.md was "Fix three, accept ten". The three are fixed on branch `gsd/v3.0-31-limits`: c80b3e99 (a renamed copy), 8c237f7e (steady typing), bd8b13c4 (the part file). Below is the run for all three.
+
+**Outcome, 2026-12-31, signed 2.9.33 from db9cd6f7 (evidence/vm-limits.log):** renamed, renamed-open, renamed-discard, saves-not-missing, big-text-2s, crash-part-upload, crash-part-discard and crash-part-into PASS. crash-typing-2s is PARTIAL: a small file loses at most 2.0 s, but in 499,000 bytes keys pile up in front of the page when the Mac is slow, and a crash takes those too (up to 6.2 s in all, at most 2.1 s of what was in the window). The Mac ran on battery in Low Power Mode; run part 2, step 2 again at full speed: `python3 r31.py cr.py big1.txt:10:12.9 big2.txt:10:12 big3.txt:10:11.3`. No key waits for a copy, so the 2 s stay and no code was changed. Two small findings are in deferred-items.md.
 
 The guest, its helpers and its traps are in 31-10-NOTES.md: start and stop scripts, no sound, wait 90 seconds after a restart, click a window's edge and not its title, close all tabs before a new check. Everything below runs in portty-test, never on this Mac. Write results as `res.py` lines into 31-RESULTS.md under the names given here, and set the "Last run" lines of M-282 and M-283.
 
 ## 1. renamed (M-283 steps 8 to 10)
+
+Leave TextEdit time to open its window before the first ⌘S, and don't use the one that macOS opens again at a login: it hung there twice.
 
 Set-up: TextEdit is the app for server files, a tab of the guest's sshd is open at `~/p31/s10/apps`, notifications are allowed. Take a new file, `ren.conf`.
 
@@ -54,6 +58,6 @@ The main session ran the full ones on ffa34783 on 2026-12-31, all passed: Go wit
 
 Before that, also passed: all of internal/sftptab without the race detector, and its new tests with it; `TestEditNotice` of the app; the page's tests of the editor, the editor tabs, the kept edits, the bottom list and opening; `go vet`, tsc, the page's build, the three gates.
 
-## Afterwards
+## Afterwards (done on 2026-12-31)
 
 When all lines are PASS: take "not yet seen on a signed build" out of 31-RESULTS.md (Accepted limits) and deferred-items.md, and change the "Last run" lines in TESTING.md.

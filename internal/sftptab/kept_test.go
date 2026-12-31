@@ -1146,7 +1146,7 @@ func TestDiscard_KeepsOtherFiles(t *testing.T) {
 func TestDiscard_KeepsRenamedCopy(t *testing.T) {
 	t.Parallel()
 	for _, now := range []string{"copy/b.conf", "copy/.a.conf", "copy/a.conf~", "b.conf", ".hidden", "elsewhere/a.conf"} {
-		for _, how := range []string{"watched", "after a new start", "an unsent edit"} {
+		for _, how := range []string{"watched", "after a new start", "never saved, after a new start", "an unsent edit"} {
 			t.Run(now+", "+how, func(t *testing.T) {
 				t.Parallel()
 				w := watching(t, "one\n")
@@ -1156,7 +1156,7 @@ func TestDiscard_KeepsRenamedCopy(t *testing.T) {
 				if how == "an unsent edit" {
 					write(t, w.copy, "mine\n")
 					w.tabs.StopEdit(w.id)
-				} else {
+				} else if how != "never saved, after a new start" {
 					write(t, w.copy, "two\n")
 					w.look(t, 2)
 					w.arrived(t, "two\n")
@@ -1174,7 +1174,7 @@ func TestDiscard_KeepsRenamedCopy(t *testing.T) {
 				switch how {
 				case "watched":
 					w.missed(t)
-				case "after a new start":
+				case "after a new start", "never saved, after a new start":
 					w.tabs.Close(w.ID)
 					tabs = started(t, w.tabs.EditsDir)
 					tabs.Downloads = w.tabs.Downloads

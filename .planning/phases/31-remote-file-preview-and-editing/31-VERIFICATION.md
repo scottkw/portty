@@ -40,7 +40,7 @@ human_verification:
 **Status:** human_needed
 **Re-verification:** No - initial verification
 
-**Answered since, 2026-12-31:** the owner accepted ten limits, with 500,000 bytes of text, F-1 and F-3 among them, and had three fixed: W3, W6 and the five seconds of typing that a crash could cost (c80b3e99, 8c237f7e, bd8b13c4). What follows is the report on 06bd36ac, with these answers put in where it says so. **The three fixes are newer than the report:** no verifier has looked at them, and they weren't seen on a signed build (31-LIMITS-NOTES.md).
+**Answered since, 2026-12-31:** the owner accepted ten limits, with 500,000 bytes of text, F-1 and F-3 among them, and had three fixed: W3, W6 and the five seconds of typing that a crash could cost (c80b3e99, 8c237f7e, bd8b13c4). What follows is the report on 06bd36ac, with these answers put in where it says so. **The three fixes are newer than the report:** no verifier has looked at their code. They were seen on signed 2.9.33 on 2026-12-31 (evidence/vm-limits.log): eight of nine checks PASS. crash-typing-2s is PARTIAL: PASS for a small file, and in 499,000 bytes keys that weren't in the window yet were lost too, on a Mac in Low Power Mode.
 
 No gap was found. The five success criteria hold in the code, in single tests run at this commit and on signed builds in the VM. What is open needs the owner.
 
@@ -132,10 +132,10 @@ Last product commit of this phase: 28862488, which is build 2.9.29. None of thes
 |---|---|---|
 | W1 | `internal/sftptab/text.go:10` | Text over 500,000 bytes is refused with a button for the Mac app; the owner had agreed to 1 MB. An SVG from a server isn't previewed. Both are fallbacks that UI-SPEC foresaw, chosen by the main session. The roadmap names no size. The 500,000 bytes are accepted by the owner, 2026-12-31; the SVG wasn't asked. |
 | W2 | `31-RESULTS.md`, voiceover | PARTIAL: Edited and Uploading aren't read out. |
-| W3 | `internal/sftptab/appcopy.go:561` | A copy that is renamed or moved in its app is waited for without end. Later saves stay on this Mac, and the row still says "Open in {app}". Nothing is deleted, but the user isn't told. Worth a line in the row. Fixed on 2026-12-31 (c80b3e99). |
+| W3 | `internal/sftptab/appcopy.go:561` | A copy that is renamed or moved in its app is waited for without end. Later saves stay on this Mac, and the row still says "Open in {app}". Nothing is deleted, but the user isn't told. Worth a line in the row. Fixed on 2026-12-31 (c80b3e99), seen on signed 2.9.33. |
 | W4 | `openwith_darwin.go:63` | The list of terminals can't know every terminal (F-8). An unknown one that says it edits text would be accepted. The copy still isn't executable. |
 | W5 | `evidence/vm-saving.log:126-131` | save-gone: the log shows mode 644 before and 640 after, and doesn't show that the check itself had set 640 in between. The claim "with the mode it had" is right; `TestEditGone` covers it. |
-| W6 | server side | A crash in the middle of a save can leave `.name.….portty-part` beside the file. Known, in deferred-items.md. Fixed on 2026-12-31 (bd8b13c4). |
+| W6 | server side | A crash in the middle of a save can leave `.name.….portty-part` beside the file. Known, in deferred-items.md. Fixed on 2026-12-31 (bd8b13c4), seen on signed 2.9.33. |
 | W7 | deferred-items.md | Small and known: an empty window while the page loads, "Edited" for a moment after an upload, TextEdit hung once in its own save, one unsteady test (MarkdownPreview). |
 
 ### Override
