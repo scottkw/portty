@@ -403,12 +403,15 @@ func (a *App) DeleteSFTPItems(tab string, count int) sftptab.Problem {
 	return sftptab.Problem{Code: "cancelled"}
 }
 
+// notGuarded is the answer to all that would bring a server's file into a window without navigationGuarded.
+var notGuarded = sftptab.Problem{Code: "failed", Reason: "Portty's window isn't protected. Restart Portty"}
+
 // OpenSFTPFile reads a file of the server's pane for the page to show. Nothing of a server gets
 // there while the window could be led to a stranger's page, which could call all of this. how is
 // open, edit for the text of a file that has a preview, or app for the Mac's app for texts.
 func (a *App) OpenSFTPFile(tab string, folder, item int, how string) sftptab.Opened {
 	if !navigationGuarded.Load() {
-		return sftptab.Opened{Problem: sftptab.Problem{Code: "failed", Reason: "Portty's window isn't protected. Restart Portty"}}
+		return sftptab.Opened{Problem: notGuarded}
 	}
 	if t := a.sftpTabs().Get(tab); t != nil {
 		return t.Open(folder, item, how)

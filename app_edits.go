@@ -68,11 +68,19 @@ func (a *App) CloseSFTPEdit(id string, keep bool) { a.sftpTabs().CloseEdit(id, k
 // AnswerSFTPEdit answers an edit's question: cancel, overwrite, server, create or into. An answer to a
 // question that isn't open any more, or of another kind, does nothing.
 func (a *App) AnswerSFTPEdit(id string, question int, action string) sftptab.EditAnswer {
+	if action == "server" && !navigationGuarded.Load() { // as OpenSFTPFile
+		no := notGuarded
+		no.Name = a.editName(id)
+		return sftptab.EditAnswer{Problem: no}
+	}
 	return a.sftpTabs().AnswerEdit(id, question, action)
 }
 
 // OpenKeptSFTPEdit opens an editor for an edit that has none, in a tab that leads to its server.
 func (a *App) OpenKeptSFTPEdit(tab, id string) sftptab.Opened {
+	if !navigationGuarded.Load() { // as OpenSFTPFile
+		return sftptab.Opened{Problem: notGuarded}
+	}
 	if t := a.sftpTabs().Get(tab); t != nil {
 		return t.OpenKept(id)
 	}
@@ -86,21 +94,24 @@ func (a *App) UploadSFTPEdit(id string) string { return a.sftpTabs().UploadEdit(
 // SaveSFTPEditCopy saves the text of an edit where the user says in macOS's own panel. The page never names a
 // path. No name and no problem: the user cancelled.
 func (a *App) SaveSFTPEditCopy(id string) sftptab.EditCopy {
-	tabs := a.sftpTabs()
-	name := ""
-	for _, e := range tabs.Edits() {
-		if e.ID == id {
-			name = e.Name
-		}
-	}
-	to, err := a.saveFileDialogFunc(a.ctx, runtime.SaveDialogOptions{Title: "Save a Copy", DefaultFilename: name, CanCreateDirectories: true})
+	to, err := a.saveFileDialogFunc(a.ctx, runtime.SaveDialogOptions{Title: "Save a Copy", DefaultFilename: a.editName(id), CanCreateDirectories: true})
 	if err != nil {
 		return sftptab.EditCopy{Problem: sftptab.Problem{Code: "failed", Reason: err.Error()}}
 	}
 	if to == "" {
 		return sftptab.EditCopy{}
 	}
-	return tabs.SaveEditCopy(id, to)
+	return a.sftpTabs().SaveEditCopy(id, to)
+}
+
+// editName is what an edit is called, "" when there is none.
+func (a *App) editName(id string) string {
+	for _, e := range a.sftpTabs().Edits() {
+		if e.ID == id {
+			return e.Name
+		}
+	}
+	return ""
 }
 
 // DiscardSFTPEdit deletes an edit from this Mac for good. A problem: it is still there. moved is what lay

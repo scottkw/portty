@@ -63,7 +63,7 @@ func TestSFTP_EditEndToEnd(t *testing.T) {
 			t.Errorf("%q: %+v, %+v", id, p, q)
 		}
 		app.CloseSFTPEdit(id, false)
-		if a := app.AnswerSFTPEdit(id, 0, "server"); a != (sftptab.EditAnswer{}) {
+		if a := app.AnswerSFTPEdit(id, 0, "overwrite"); a != (sftptab.EditAnswer{}) {
 			t.Errorf("%q: %+v", id, a)
 		}
 	}
@@ -246,6 +246,20 @@ func TestSFTP_KeptEdits(t *testing.T) {
 	if o := next.OpenSFTPFile("sftp-1", files.ID, files.Items[1].ID, "open"); len(o.Kept) != 1 || o.Kept[0].ID != ids[1] || o.Edit != nil {
 		t.Errorf("%+v", o)
 	}
+	// Nothing of a server comes into a window without its guard, by no way.
+	navigationGuarded.Store(false)
+	if o := next.OpenKeptSFTPEdit("sftp-1", ids[1]); o.Edit != nil || o.Text != "" || o.Problem != notGuarded {
+		t.Errorf("%+v", o)
+	}
+	named := notGuarded
+	named.Name = "b.conf"
+	if a := next.AnswerSFTPEdit(ids[1], 1, "server"); a != (sftptab.EditAnswer{Problem: named}) {
+		t.Errorf("%+v", a)
+	}
+	if a := next.AnswerSFTPEdit(ids[1], 1, "cancel"); a != (sftptab.EditAnswer{}) {
+		t.Errorf("%+v", a)
+	}
+	navigationGuarded.Store(true)
 	if o := next.OpenKeptSFTPEdit("sftp-1", ids[1]); o.Edit == nil || o.Edit.Tab != "sftp-1" || o.Text != "mine\n" {
 		t.Errorf("%+v", o)
 	}
