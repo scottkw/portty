@@ -35,6 +35,9 @@ type state struct {
 	Arrived time.Time `json:"arrived,omitzero"`
 	// Forget are the connections that other Macs deleted and whose sign-ins here still have to go.
 	Forget []string `json:"forget,omitempty"`
+	// Later are the connections deleted here while sync was off, each with the Apple Account of then. Their
+	// sign-ins in iCloud Keychain go once iCloud has the deletion.
+	Later map[string][]byte `json:"later,omitempty"`
 	// Markers are those of the removals asked for here, by key, until sync is turned on again.
 	Markers map[string]string `json:"markers,omitempty"`
 }

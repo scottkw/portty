@@ -268,7 +268,7 @@ func TestSFTP_KeptEdits(t *testing.T) {
 		t.Errorf("%+v", o)
 	}
 
-	if reason := next.DeleteConnection(box); reason != "" {
+	if reason := next.DeleteConnection(box, nil); reason != "" {
 		t.Fatal(reason)
 	}
 	if e := next.SFTPEdits()[0]; e.ID != ids[1] || !e.Gone || next.UploadSFTPEdit(e.ID) != "" {

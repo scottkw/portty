@@ -242,6 +242,9 @@ const (
 	SyncStill    = "still_synced" // off here, but the item is still in iCloud Keychain
 )
 
+// ErrUntold: more is in iCloud Keychain than the user was asked about.
+var ErrUntold = errors.New("the question didn't name what is in iCloud Keychain")
+
 var (
 	errMeanwhile = errors.New("the item was changed meanwhile")
 	errReadBack  = errors.New("the item didn't come back as it was written")
@@ -421,6 +424,33 @@ func TurnSyncOff(connectionID, kind, action, seen string) (outcome string, err e
 		}
 	}
 	return SyncOK, nil
+}
+
+// RemoveSynced removes everything saved for a connection from iCloud Keychain, on all the user's Macs;
+// nothing there is fine, and so is a build without access. told are the kinds that the user has read of
+// and chose to remove. With another one there it is ErrUntold, and nothing is removed.
+func RemoveSynced(connectionID string, told []string) error {
+	notes, err := notesOf(connectionID, true)
+	if errors.Is(err, keychain.ErrNoAccess) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, kind := range SyncedKinds(states(nil, notes)) {
+		if !slices.Contains(told, kind) {
+			return ErrUntold
+		}
+	}
+	for _, kind := range savedKinds {
+		if _, there := notes[kind]; !there {
+			continue
+		}
+		if err := keychain.DeleteSynced(account(connectionID, kind)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ownItem is an own item as it was read.

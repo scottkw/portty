@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ConnectionSheet } from '../ConnectionSheet'
-import { SavedSignIn, SyncSignIn, ValidateConnection, type Connection, type SignInState } from '../../wailsjs/go/main/App'
+import { RemoveSavedSignIn, SavedSignIn, SyncSignIn, ValidateConnection, type Connection, type SignInState } from '../../wailsjs/go/main/App'
 
 // Portty 32 (SYNC-03): the sign-ins that the user picks for all their Macs (32-UI-SPEC section 4). The secrets stay
 // in the background service; here its codes are faked.
@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.mocked(ValidateConnection).mockReset().mockResolvedValue({ fieldErrors: {}, keyMissing: false })
   vi.mocked(SavedSignIn).mockReset()
   vi.mocked(SyncSignIn).mockReset()
+  vi.mocked(RemoveSavedSignIn).mockReset()
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -295,6 +296,59 @@ describe('ConnectionSheet: iCloud Keychain has another one', () => {
     await ask(kind('own'))
     await act(async () => root.render(<ConnectionSheet initial={record} shared deleted onSaved={vi.fn()} onClose={vi.fn()} />))
     expect([question(), switches().length]).toEqual([undefined, 0])
+  })
+})
+
+describe('ConnectionSheet: Remove… with iCloud Keychain', () => {
+  const remove = () => container.querySelector<HTMLButtonElement>('[data-remove-saved]')
+  const confirm = () => document.querySelectorAll<HTMLElement>('[role="dialog"]')[1]
+  const body = () => confirm().querySelector('p')!.textContent
+  const alert = () => confirm().querySelector('[role="alert"]')?.textContent
+  const go = () => click(Array.from(confirm().querySelectorAll('button')).find((b) => b.textContent === 'Remove Saved Sign-In')!)
+  const THERE = 'The password in iCloud Keychain is removed for all your Macs. A Mac without its own copy asks at the next sign-in.'
+  const OWN = 'The saved password is removed from the Keychain on this Mac. Portty asks again at the next sign-in.'
+  const REFUSED = "Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again."
+
+  it('is there for what only iCloud Keychain has, and says that all Macs lose it', async () => {
+    has(kind('received'))
+    await render()
+    await click(remove()!)
+    expect([body(), document.activeElement!.textContent]).toEqual([THERE, 'Cancel'])
+    expect(RemoveSavedSignIn).not.toHaveBeenCalled()
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('')
+    has()
+    await go()
+    expect(vi.mocked(RemoveSavedSignIn).mock.calls).toEqual([['c1', ['password']]])
+    expect([confirm(), line(), remove(), document.activeElement!.textContent]).toEqual([undefined, 'Nothing is saved for this connection.', null, 'Passwords'])
+  })
+
+  it('shows what is left after a failure', async () => {
+    has(kind('on'))
+    await render()
+    await click(remove()!)
+    expect(body()).toBe(`${OWN} ${THERE}`)
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('keychain')
+    has(kind('gone'))
+    await go()
+    expect([alert(), body(), line()]).toEqual([REFUSED, OWN, 'Saved on this Mac: password, for me@h.'])
+    vi.mocked(SavedSignIn).mockResolvedValue({ ...answer(), status: 'locked' }) // nobody knows what is left: the question stays as it is
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('icloud')
+    await go()
+    expect([alert(), body()]).toEqual([REFUSED, OWN])
+  })
+
+  it('asks again when something came into iCloud Keychain since it asked', async () => {
+    has(kind('off'))
+    await render()
+    await click(remove()!)
+    expect(body()).toBe(OWN)
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('changed')
+    has(kind('own'))
+    await go()
+    expect(vi.mocked(RemoveSavedSignIn).mock.calls).toEqual([['c1', []]])
+    expect([alert(), body()]).toEqual(['What is in iCloud Keychain has just changed, so nothing was done. Try again.', `${OWN} ${THERE}`])
+    await go()
+    expect(vi.mocked(RemoveSavedSignIn).mock.calls[1]).toEqual(['c1', ['password']])
   })
 })
 

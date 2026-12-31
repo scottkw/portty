@@ -5,7 +5,7 @@ import {
   ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, SyncSignIn, ValidateConnection,
   type Connection, type SavedSignInResult, type SignInState,
 } from '../wailsjs/go/main/App'
-import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncOffAsk, syncOffProblem, syncProblem } from '../lib/signInCopy'
+import { ICLOUD_CHANGED, removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncOffAsk, syncOffProblem, syncProblem } from '../lib/signInCopy'
 import { CHANGED, DELETED, noKeyFile, NOT_SYNCED, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { EditQuestionDialog } from './EditQuestionDialog'
@@ -111,8 +111,12 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   }, [removing])
 
   async function removeSaved() {
-    if (await RemoveSavedSignIn(initial.id)) {
-      throw new Error("Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again.")
+    const problem = await RemoveSavedSignIn(initial.id, syncedKinds)
+    if (problem) {
+      const left = await SavedSignIn(initial.id)
+      if (left.status === 'ok') setSignIn(left) // without an answer the question stays as it is
+      throw new Error(problem === 'changed' ? ICLOUD_CHANGED
+        : "Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again.")
     }
     removedRef.current = true
     await readSaved()
@@ -420,7 +424,7 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
           {savedText && (
             <div className="connection-sheet__field connection-sheet__saved">
               <p className="connection-sheet__caption connection-sheet__grow" id="connection-saved">{savedText}</p>
-              {kinds.length > 0 && (
+              {kinds.length + syncedKinds.length > 0 && (
                 <button type="button" className="button button--secondary" data-remove-saved="" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
                   Remove…
                 </button>
@@ -453,7 +457,7 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
       isOpen={removing && !gone}
       titleId="remove-saved-title"
       title={`Remove what's saved for “${name}”?`}
-      body={kinds.length ? removeBody(kinds) : ''}
+      body={removeBody(kinds, syncedKinds)}
       confirmLabel="Remove Saved Sign-In"
       actingLabel="Removing…"
       cancelLabel="Cancel"

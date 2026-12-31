@@ -364,7 +364,7 @@ describe('ConnectionSheet: what is saved', () => {
     expect(Array.from(confirm().querySelectorAll('button'), (b) => b.disabled)).toEqual([true, true])
     vi.mocked(SavedSignIn).mockResolvedValue(saved())
     await act(async () => done(''))
-    expect(vi.mocked(RemoveSavedSignIn).mock.calls).toEqual([['c1']])
+    expect(vi.mocked(RemoveSavedSignIn).mock.calls).toEqual([['c1', []]])
     expect(confirm()).toBeUndefined()
     expect(line()).toBe('Nothing is saved for this connection.')
     expect(document.activeElement?.textContent).toBe('Passwords and Key')
@@ -376,7 +376,7 @@ describe('ConnectionSheet: what is saved', () => {
 
   it('keeps the confirm and says why when it can’t remove', async () => {
     vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
-    vi.mocked(RemoveSavedSignIn).mockResolvedValue('locked')
+    vi.mocked(RemoveSavedSignIn).mockResolvedValue('keychain')
     await render({ initial: record })
     await click(remove())
     await click(inConfirm('Remove Saved Sign-In'))

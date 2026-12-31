@@ -73,7 +73,26 @@ describe('what is saved (UI-SPEC section 3)', () => {
   })
 })
 
-// 32-UI-SPEC section 5, the table at its beginning, without the lines about iCloud Keychain (32-08).
+// 32-UI-SPEC section 4, "Remove…", when something is in iCloud Keychain.
+describe('removeBody, with iCloud Keychain', () => {
+  const OWN = 'The saved password is removed from the Keychain on this Mac. Portty asks again at the next sign-in.'
+  const OWN_KEY = "The saved private key is removed from the Keychain on this Mac. Portty asks again at the next sign-in. Your key files aren't touched."
+  const THEN = ' for all your Macs. A Mac without its own copy asks at the next sign-in.'
+  const LAST = ' If a key file is gone, this may remove the last copy of the key.'
+  it.each([
+    [[P], [P], `${OWN} The password in iCloud Keychain is removed${THEN}`],
+    [[], [P], `The password in iCloud Keychain is removed${THEN}`],
+    [[], [P, F], `The password and key passphrase in iCloud Keychain are removed${THEN}`],
+    [[], [K], `The private key in iCloud Keychain is removed${THEN}${LAST}`],
+    [[], [F, K], `The key passphrase and private key in iCloud Keychain are removed${THEN}${LAST}`],
+    [[K], [K], `${OWN_KEY} The private key in iCloud Keychain is removed${THEN}${LAST}`],
+    [[K], [P], `${OWN_KEY} The password in iCloud Keychain is removed${THEN}${LAST}`],
+  ] as const)('%j here, %j there', (kinds, synced, body) => {
+    expect(removeBody([...kinds], [...synced])).toBe(body)
+  })
+})
+
+// 32-UI-SPEC section 5, the table at its beginning.
 describe('deleteBody', () => {
   const OFF = 'This removes the saved connection from Portty.'
   const FILES = ' Your ~/.ssh/config and known hosts stay as they are.'
@@ -85,23 +104,47 @@ describe('deleteBody', () => {
   const TWO = " The saved password and key passphrase in this Mac's Keychain are also removed."
   const ALL = " The saved password, key passphrase and private key in this Mac's Keychain are also removed."
   const UNKNOWN = " Anything saved for it in this Mac's Keychain is also removed."
+  const UNKNOWN_BOTH = " Anything saved for it in this Mac's Keychain and in iCloud Keychain is also removed."
+  const REST = ' Anything in iCloud Keychain stays for your other Macs'
   it.each([
     ['off', 'ok', [], OFF + FILES],
     ['off', 'ok', [P], OFF + FILES + PASSWORD],
     ['off', 'ok', [P, F], OFF + FILES + TWO],
     ['off', 'ok', [P, F, K], OFF + FILES + ALL + ONLY],
-    ['off', 'locked', [], OFF + FILES + UNKNOWN],
-    ['off', 'daemon_outdated', [], OFF + FILES + UNKNOWN],
+    ['off', 'locked', [], OFF + FILES + UNKNOWN + REST + '.'],
+    ['off', 'daemon_outdated', [], OFF + FILES + UNKNOWN + REST + '.'],
     ['ever', 'ok', [], OFF + EVER + FILES],
     ['ever', 'ok', [P], OFF + EVER + FILES + PASSWORD],
     ['ever', 'ok', [P, F, K], OFF + EVER + FILES + ALL + ONLY],
-    ['ever', 'locked', [], OFF + EVER + FILES + UNKNOWN],
+    ['ever', 'locked', [], OFF + EVER + FILES + UNKNOWN + REST + ' until then.' + LAST],
     ['on', 'ok', [], ON + FILES],
     ['on', 'ok', [P], ON + FILES + PASSWORD],
     ['on', 'ok', [P, F, K], ON + FILES + ALL + LAST],
-    ['on', 'locked', [], ON + FILES + UNKNOWN + LAST],
+    ['on', 'locked', [], ON + FILES + UNKNOWN_BOTH + LAST],
   ] as const)('sync %s, %s, %j', (sync, status, kinds, body) => {
-    expect(deleteBody({ sync, status, kinds: [...kinds] })).toBe(body)
+    expect(deleteBody({ sync, status, kinds: [...kinds], synced: [] })).toBe(body)
+  })
+
+  const THERE = (list: string, does: string) => ` The ${list} in iCloud Keychain ${does}.`
+  const [GOES, GO] = ['is removed for all your Macs', 'are removed for all your Macs']
+  const [STAYS, STAY] = ['stays for your other Macs', 'stay for your other Macs']
+  it.each([
+    ['on', [], [P], ON + FILES + THERE('password', GOES)],
+    ['on', [P], [P], ON + FILES + PASSWORD + THERE('password', GOES)],
+    ['on', [P, F], [P, F], ON + FILES + TWO + THERE('password and key passphrase', GO)],
+    ['on', [], [K], ON + FILES + THERE('private key', GOES) + LAST],
+    ['on', [P, F, K], [P, F, K], ON + FILES + ALL + THERE('password, key passphrase and private key', GO) + LAST],
+    ['on', [P, F, K], [P], ON + FILES + ALL + THERE('password', GOES) + LAST],
+    ['ever', [P], [P], OFF + EVER + FILES + PASSWORD + THERE('password', `${STAYS} until then`)],
+    ['ever', [], [P, F], OFF + EVER + FILES + THERE('password and key passphrase', `${STAY} until then`)],
+    ['ever', [P, F, K], [F, K], OFF + EVER + FILES + ALL + THERE('key passphrase and private key', `${STAY} until then`) + LAST],
+    ['ever', [P, F, K], [P], OFF + EVER + FILES + ALL + THERE('password', `${STAYS} until then`) + ONLY],
+    ['off', [P], [P], OFF + FILES + PASSWORD + THERE('password', STAYS)],
+    ['off', [], [P, K], OFF + FILES + THERE('password and private key', STAY)],
+    ['off', [P, F, K], [F, K], OFF + FILES + ALL + THERE('key passphrase and private key', STAY)],
+    ['off', [P, F, K], [P], OFF + FILES + ALL + THERE('password', STAYS) + ONLY],
+  ] as const)('in iCloud Keychain: sync %s, %j here, %j there', (sync, kinds, synced, body) => {
+    expect(deleteBody({ sync, status: 'ok', kinds: [...kinds], synced: [...synced] })).toBe(body)
   })
 })
 

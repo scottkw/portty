@@ -550,7 +550,7 @@ func TestLastFolders(t *testing.T) {
 		}
 	}
 	file := filepath.Join(configDir(), "sftp-folders.json")
-	if reason := app.DeleteConnection(id); reason != "" {
+	if reason := app.DeleteConnection(id, nil); reason != "" {
 		t.Fatal(reason)
 	}
 	b, err := os.ReadFile(file)
@@ -825,7 +825,7 @@ func TestSFTPSave(t *testing.T) {
 		tab := p.open(id)
 		p.list(tab)
 		q := p.question(tab)
-		if reason := p.app.DeleteConnection(id); reason != "" {
+		if reason := p.app.DeleteConnection(id, nil); reason != "" {
 			t.Fatal(reason)
 		}
 		answer(t, p, tab, q.ID, "never", "failed") // there is nowhere to write it

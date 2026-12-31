@@ -543,7 +543,7 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 	}
 	s.check("the save from SFTP")
 	s.app.CloseSFTPTab(tab)
-	if got := s.app.RemoveSavedSignIn(record.ID); got != "" {
+	if got := s.app.RemoveSavedSignIn(record.ID, nil); got != "" {
 		s.t.Fatal(got)
 	}
 
@@ -592,8 +592,8 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 	s.check("turning the switch on")
 	_, v = s.connect(record.ID)
 	v.expect(ready)
-	if got := s.app.RemoveSavedSignIn(record.ID); got != "" {
-		s.t.Fatal(got)
+	if err := sshconn.RemoveSaved(record.ID); err != nil {
+		s.t.Fatal(err)
 	}
 	_, v = s.connect(record.ID)
 	v.expect(ready)

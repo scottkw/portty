@@ -84,7 +84,7 @@ import { NewSessionModal } from './components/NewSessionModal'
 import { SharePopover } from './components/SharePopover'
 import { clean, menuShareError, menuStopError } from './lib/shareCopy'
 import { SaveSignInBanner } from './components/SaveSignInBanner'
-import { deleteBody } from './lib/signInCopy'
+import { deleteBody, deleteTold, ICLOUD_CHANGED } from './lib/signInCopy'
 import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
@@ -2648,6 +2648,7 @@ function App(): React.ReactElement {
         const saved = deleteSaved?.id === deleteTarget?.id ? deleteSaved?.saved : undefined
         const state = (connections?.saved.find((c) => c.id === deleteTarget?.id) ?? deleteTarget)?.state // it can change under the question
         const sync = state ? 'off' : iCloud?.on ? 'on' : iCloud?.ever ? 'ever' : 'off'
+        const signIns = { sync, status: saved?.status ?? 'reading', kinds: saved?.kinds ?? [], synced: saved?.syncedKinds ?? [] } as const
         return (
           <RegenerateKeyModal
             isOpen={!!deleteTarget}
@@ -2655,7 +2656,7 @@ function App(): React.ReactElement {
             title={`Delete “${deleteTarget?.displayName}”?`}
             body={
               <>
-                {deleteBody({ sync, status: saved?.status ?? 'reading', kinds: saved?.kinds ?? [] })}
+                {deleteBody(signIns)}
                 {running > 0 && (
                   <span className="end-session__note">
                     {running === 1
@@ -2679,9 +2680,11 @@ function App(): React.ReactElement {
             cancelLabel="Cancel"
             destructive
             onConfirm={async () => {
-              const reason = await DeleteConnection(deleteTarget!.id)
-              if (reason === 'keychain') {
-                throw new Error("Couldn't delete the connection: its saved sign-in couldn't be removed from the Keychain. Unlock the Keychain, then try again.")
+              const { id } = deleteTarget!
+              const reason = await DeleteConnection(id, deleteTold(signIns))
+              if (['changed', 'icloud', 'keychain'].includes(reason)) {
+                setDeleteSaved({ id, saved: await SavedSignIn(id) }) // the question names what is there now
+                throw new Error(reason === 'changed' ? ICLOUD_CHANGED : "Couldn't delete the connection: its saved sign-in couldn't be removed from the Keychain. Unlock the Keychain, then try again.")
               }
               if (reason) throw new Error(`Couldn't delete the connection: ${reason}. Fix that, then try again.`)
               await readConnections()

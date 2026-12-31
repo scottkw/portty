@@ -5,6 +5,7 @@ package cloudsync
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -72,6 +73,8 @@ type Engine struct {
 	// This Mac's own Keychain; a test with several Macs gives each its own.
 	ownKeys     func(ids []string) map[string]sshconn.OwnKey
 	removeSaved func(id string) error
+	// removeSynced removes them from iCloud Keychain. Only a deletion made on this Mac leads to it.
+	removeSynced func(id string) error
 
 	switched atomic.Bool // macOS said that the storage is another account's, and no pass has judged that yet
 	fresh    bool        // sync was just turned on: what macOS said until the first pass is about the start
@@ -85,7 +88,10 @@ type Engine struct {
 // New is the sync of catalog, with its state in dir. It touches nothing.
 func New(store Store, catalog *sshconn.Catalog, dir string) *Engine {
 	return &Engine{store: store, catalog: catalog, path: filepath.Join(dir, stateFile),
-		ownKeys: sshconn.OwnKeys, removeSaved: sshconn.RemoveSaved}
+		ownKeys: sshconn.OwnKeys, removeSaved: sshconn.RemoveSaved,
+		removeSynced: func(id string) error {
+			return sshconn.RemoveSynced(id, []string{sshconn.SecretPassword, sshconn.SecretPassphrase, sshconn.SecretKey})
+		}}
 }
 
 // On is the user's choice.
@@ -109,7 +115,7 @@ func (e *Engine) TurnOn() error {
 	if s.On {
 		return nil
 	}
-	on := state{On: true, Account: e.store.Account(), TurnOn: newID(), Forget: s.Forget}
+	on := state{On: true, Account: e.store.Account(), TurnOn: newID(), Forget: s.Forget, Later: s.Later}
 	if e.store.SameAccount(s.Account) {
 		on.Arrived = s.Arrived
 	}
@@ -136,6 +142,27 @@ func (e *Engine) TurnOff() error {
 		_ = e.store.Write(nil, []string{turnOnKey + id}) // sync is off all the same, and one ID too many does no harm
 	}
 	return nil
+}
+
+// DeletedHere notes that the user deletes a connection on this Mac, before it is done. While sync is off
+// the other Macs still have the connection, so its sign-ins stay in iCloud Keychain until a pass has sent
+// the deletion.
+func (e *Engine) DeletedHere(id string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	s := loadState(e.path)
+	if s.On || !s.Ever {
+		return nil
+	}
+	account := e.store.Account()
+	if account == nil {
+		account = s.Account
+	}
+	if s.Later == nil {
+		s.Later = map[string][]byte{}
+	}
+	s.Later[id] = account
+	return s.save(e.path)
 }
 
 // Active reports whether the storage is needed: sync is on, or own markers have to be looked at.
@@ -357,6 +384,25 @@ func (e *Engine) forget() error {
 	return errors.Join(err, s.save(e.path))
 }
 
+// removeLater removes the sign-ins of the connections in ids from iCloud Keychain, where iCloud has the
+// deletion and the Apple Account is the one of then, and each note once that is done.
+func (e *Engine) removeLater(s state, ids []string, has func(id string) bool) (err error) {
+	noted := len(s.Later)
+	for _, id := range ids {
+		if !has(id) || !e.store.SameAccount(s.Later[id]) {
+			continue
+		}
+		if err = e.removeSynced(id); err != nil {
+			break
+		}
+		delete(s.Later, id)
+	}
+	if len(s.Later) < noted {
+		err = errors.Join(err, s.save(e.path))
+	}
+	return err
+}
+
 func (e *Engine) pass() Outcome {
 	s := loadState(e.path)
 	if !s.On {
@@ -397,7 +443,14 @@ func (e *Engine) pass() Outcome {
 			s.Forget = append(s.Forget, id)
 		}
 	}
-	if len(s.Forget) > noted {
+	// What was noted and then not deleted is out of it now: a deletion that comes with this merge isn't this Mac's.
+	later, err := e.catalog.Deleted(slices.Collect(maps.Keys(s.Later)))
+	if err != nil {
+		return Outcome{Err: err}
+	}
+	stale := len(later) < len(s.Later)
+	maps.DeleteFunc(s.Later, func(id string, _ []byte) bool { return !slices.Contains(later, id) })
+	if len(s.Forget) > noted || stale {
 		if err := s.save(e.path); err != nil {
 			return Outcome{Err: err}
 		}
@@ -422,12 +475,22 @@ func (e *Engine) pass() Outcome {
 		s.Arrived = time.Now()
 		err = s.save(e.path)
 	}
-	if len(set)+len(remove) > 0 && e.store.SameAccount(s.Account) {
+	sent := len(set)+len(remove) == 0
+	if !sent && e.store.SameAccount(s.Account) {
 		full := e.full.Swap(false) // before it, since macOS may say so again
 		if werr := e.store.Write(set, remove); werr != nil {
 			err = errors.Join(err, werr)
 			e.full.CompareAndSwap(false, full)
+		} else {
+			sent = true
 		}
+	}
+	if sent {
+		err = errors.Join(err, e.removeLater(s, later, func(id string) bool {
+			_, there := m.Live[id] // a deletion too: iCloud has it, or it is in m.Send
+			key := connectionKey + id
+			return there && (want[key] == "" || set[key] != "")
+		}))
 	}
 	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Marked: m.Marked, Refused: m.Refused, Err: err}
 }

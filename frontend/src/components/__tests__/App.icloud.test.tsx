@@ -256,16 +256,22 @@ describe('App: deleting with sync, here and elsewhere', () => {
   async function mount(sync: Partial<ICloudState>, first: SavedConnection[], sessions: unknown[] = []) {
     let list = first
     const deleted: unknown[] = []
+    const told: unknown[] = []
+    let signIn = { status: 'ok', kinds: [] as string[], target: '', differs: false, states: [], syncedKinds: [] as string[] }
+    let reason = ''
     await mountApp({
       GetRelayPort: () => 4321,
       ListSessions: () => sessions,
       ListConnections: () => ({ hosts: [], configStatus: 'ok', saved: list, savedStatus: 'ok', savedPath: '' }),
       ICloudStatus: (): ICloudState => ({ on: false, ever: false, case: 'off', count: 0, date: '', copy: false, noAccount: false, banner: '', ...sync }),
-      SavedSignIn: () => ({ status: 'ok', kinds: [], target: '', differs: false, states: [], syncedKinds: [] }),
-      DeleteConnection: (id) => { deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
+      SavedSignIn: () => signIn,
+      DeleteConnection: (id, kinds) => { told.push(kinds); if (reason) return reason; deleted.push(id); list = list.filter((c) => c.id !== id); return '' },
     })
     return {
       deleted,
+      told,
+      has: (kinds: string[], syncedKinds: string[], status = 'ok') => { signIn = { ...signIn, status, kinds, syncedKinds } },
+      refuse: (why: string) => { reason = why },
       ask: async () => {
         await act(async () => { rows()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })) })
         await press(Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => i.textContent === 'Delete…'))
@@ -290,6 +296,39 @@ describe('App: deleting with sync, here and elsewhere', () => {
     await go.ask()
     if (typeof want === 'string') expect(body()).toBe(want)
     else expect(body()).toMatch(want)
+  })
+
+  const KEY_LAST = ' If a key file is gone, this may remove the last copy of the key.'
+  it.each([
+    ['on', { on: true, ever: true, case: 'on' }, {}, 'ok', 'The password in iCloud Keychain is removed for all your Macs.', ['password']],
+    ['on, a locked Keychain', { on: true, ever: true, case: 'on' }, {}, 'locked',
+      `Anything saved for it in this Mac's Keychain and in iCloud Keychain is also removed.${KEY_LAST}`, ['password', 'passphrase', 'key']],
+    ['off, on before', { ever: true }, {}, 'ok', 'The password in iCloud Keychain stays for your other Macs until then.', []],
+    ['never on', {}, {}, 'ok', 'The password in iCloud Keychain stays for your other Macs.', []],
+    ['on, marked', { on: true, ever: true, case: 'on' }, { state: 'marked', seen: true }, 'ok', 'The password in iCloud Keychain stays for your other Macs.', []],
+    ['off, on before, kept', { ever: true }, { state: 'kept' }, 'ok', 'The password in iCloud Keychain stays for your other Macs.', []],
+  ] as [string, Partial<ICloudState>, Partial<SavedConnection>, string, string, string[]][])('names what is in iCloud Keychain, and passes on what it named: sync %s', async (_name, sync, more, status, end, told) => {
+    const go = await mount(sync, [{ ...saved('a', 'Alpha'), ...more }])
+    go.has([], status === 'ok' ? ['password'] : [], status)
+    await go.ask()
+    expect(body()!.endsWith(` ${end}`)).toBe(true)
+    expect(go.told).toEqual([])
+    await press(inDialog('Delete Connection'))
+    expect([go.deleted, go.told]).toEqual([['a'], [told]])
+  })
+
+  it('asks again when something came into iCloud Keychain since it asked', async () => {
+    const go = await mount({ on: true, ever: true, case: 'on' }, [saved('a', 'Alpha')])
+    await go.ask()
+    expect(body()).not.toContain('in iCloud Keychain')
+    go.has([], ['key'])
+    go.refuse('changed')
+    await press(inDialog('Delete Connection'))
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe('What is in iCloud Keychain has just changed, so nothing was done. Try again.')
+    expect(body()!.endsWith(` The private key in iCloud Keychain is removed for all your Macs.${KEY_LAST}`)).toBe(true)
+    go.refuse('')
+    await press(inDialog('Delete Connection'))
+    expect([go.deleted, go.told]).toEqual([['a'], [[], ['key']]])
   })
 
   it('keeps an open question right when the other Mac deletes the connection first', async () => {
