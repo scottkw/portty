@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -189,6 +191,98 @@ func TestSetICloudSync(t *testing.T) {
 	readOnly(t)
 	if got := app.SetICloudSync(true); got != want || app.ICloudStatus().On {
 		t.Errorf("a folder that can't be written: %q, on %v; want %q and still off", got, app.ICloudStatus().On, want)
+	}
+}
+
+// idle waits until no pass is wanted and none runs, but for one that is just about to begin.
+func idle(t *testing.T, app *App) {
+	t.Helper()
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(app.cloud.asked) == 0 }, "a pass is still wanted")
+	app.syncPass() // it waits for one that runs
+}
+
+// has reports whether the list on disk has a connection to host. ListConnections would ask for a pass.
+func has(host string) bool {
+	entries, _ := catalog().List()
+	return slices.ContainsFunc(entries, func(e sshconn.Entry) bool { return e.Host == host })
+}
+
+// One of the two real Macs never got iCloud's notice (27-RESULTS.md).
+func TestSync_NoNotice(t *testing.T) {
+	cloud := testutil.NewCloud()
+	there, theirs := otherMac(t, cloud.Mac())
+	arrives := func(app *App, host string) {
+		t.Helper()
+		idle(t, app)
+		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}); err != nil {
+			t.Fatal(err)
+		}
+		pass(t, there)
+		cloud.Deliver()
+	}
+	mine := cloud.Mac()
+	mine.Quiet = true
+	app, _ := syncApp(t, mine)
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+
+	arrives(app, "focus.example")
+	app.ListConnections() // what the page does then
+	testutil.WaitFor(t, 5*time.Second, func() bool { return has("focus.example") }, "not after the focus")
+
+	wake := make(chan wakewatch.Reason)
+	app.wakeWatchFunc = func(context.Context) <-chan wakewatch.Reason { return wake }
+	app.startWakeWatcher(context.Background())
+	arrives(app, "wake.example")
+	wake <- wakewatch.Woke
+	close(wake)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return has("wake.example") }, "not after a wake")
+
+	arrives(app, "launch.example")
+	startSyncApp(t, mine)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return has("launch.example") }, "not after a launch")
+}
+
+func TestSync_OnePassAtATime(t *testing.T) {
+	var hold atomic.Bool
+	writing, release := make(chan struct{}, 9), make(chan struct{})
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	mac.OnWrite = func() {
+		if hold.Load() {
+			writing <- struct{}{}
+			<-release
+		}
+	}
+	app, _ := syncApp(t, mac)
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	hold.Store(true)
+	saveOK(t, app, sshconn.Connection{Host: "first.example", Auth: sshconn.AuthAuto})
+	<-writing // a pass has merged and is about to write
+	hold.Store(false)
+	_, before, _ := mac.Calls()
+	saveOK(t, app, sshconn.Connection{Host: "meanwhile.example", Auth: sshconn.AuthAuto})
+	var asked sync.WaitGroup
+	for range 19 {
+		asked.Go(app.askSync)
+	}
+	asked.Wait()
+	close(release)
+	inCloud := func() (n int) {
+		mac.Upload()
+		for _, value := range cloud.Server() {
+			if s, _ := value.(string); strings.Contains(s, "meanwhile.example") {
+				n++
+			}
+		}
+		return n
+	}
+	testutil.WaitFor(t, 5*time.Second, func() bool { return inCloud() == 1 }, "what was saved during the pass was missed")
+	if _, reads, _ := mac.Calls(); reads-before > 1 || len(app.cloud.asked) != 0 {
+		t.Errorf("%d more passes, and wanted again: %d; want one more at most", reads-before, len(app.cloud.asked))
 	}
 }
 

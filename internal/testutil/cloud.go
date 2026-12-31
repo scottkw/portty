@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"reflect"
+	"slices"
 	"sync"
 )
 
@@ -21,9 +22,12 @@ func NewCloud() *Cloud { return &Cloud{server: map[string]any{}} }
 
 // CloudMac is one Mac's copy. It has the methods of cloudsync.Store.
 type CloudMac struct {
-	Token  []byte // the Apple Account; nil is a Mac without an iCloud identity
-	OnRead func() // runs before each Read
+	Token   []byte // the Apple Account; nil is a Mac without an iCloud identity
+	OnRead  func() // runs before each Read
+	OnWrite func() // runs before each Write
+	Quiet   bool   // this Mac never gets a notice, as one of the two real ones
 
+	offline       bool
 	cloud         *Cloud
 	seen          map[string]any  // this Mac's copy
 	out           map[string]bool // own keys that aren't at the server yet
@@ -67,24 +71,48 @@ func (c *Cloud) Deliver() {
 	}
 }
 
-// Upload brings this Mac's writes to the server.
-func (m *CloudMac) Upload() {
+// Offline cuts this Mac off from the server, or connects it again. It goes on seeing its own writes.
+func (m *CloudMac) Offline(off bool) {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
+	m.offline = off
+}
+
+// Upload brings this Mac's writes to the server: those of the keys, or all without one.
+func (m *CloudMac) Upload(keys ...string) {
 	m.cloud.mu.Lock()
 	defer m.cloud.mu.Unlock()
 	for key := range m.out {
-		set(m.cloud.server, key, m.seen[key])
-		delete(m.out, key)
+		if !m.offline && among(key, keys) {
+			set(m.cloud.server, key, m.seen[key])
+			delete(m.out, key)
+		}
 	}
 }
 
-// Download brings the server's keys here and gives notice if one of them is different. A key this
-// Mac has written and not sent yet stays.
-func (m *CloudMac) Download() {
+// Drop loses this Mac's writes that aren't at the server yet, as macOS may do when the server had
+// something newer or before the first download: the server's values take their place.
+func (m *CloudMac) Drop(keys ...string) {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
+	for key := range m.out {
+		if among(key, keys) {
+			set(m.seen, key, m.cloud.server[key])
+			delete(m.out, key)
+		}
+	}
+}
+
+func among(key string, keys []string) bool { return len(keys) == 0 || slices.Contains(keys, key) }
+
+// Download brings the server's keys here, those named or all without one, and gives notice if one of
+// them is different. A key this Mac has written and not sent yet stays.
+func (m *CloudMac) Download(keys ...string) {
 	m.cloud.mu.Lock()
 	changed := false
 	for _, copied := range []map[string]any{m.cloud.server, maps.Clone(m.seen)} {
 		for key := range copied {
-			if value := m.cloud.server[key]; !m.out[key] && !reflect.DeepEqual(m.seen[key], value) {
+			if value := m.cloud.server[key]; !m.offline && among(key, keys) && !m.out[key] && !reflect.DeepEqual(m.seen[key], value) {
 				set(m.seen, key, value)
 				changed = true
 			}
@@ -92,7 +120,7 @@ func (m *CloudMac) Download() {
 	}
 	notice := m.notice
 	m.cloud.mu.Unlock()
-	if changed && notice != nil {
+	if changed && notice != nil && !m.Quiet {
 		notice()
 	}
 }
@@ -144,6 +172,9 @@ func (m *CloudMac) Read() (values map[string]string, odd []string) {
 }
 
 func (m *CloudMac) Write(values map[string]string, remove []string) error {
+	if m.OnWrite != nil {
+		m.OnWrite()
+	}
 	m.cloud.mu.Lock()
 	defer m.cloud.mu.Unlock()
 	m.writes++

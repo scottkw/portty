@@ -407,6 +407,10 @@ func raw(v any) json.RawMessage {
 	return b
 }
 
+// SyncFile brings a file's bytes to the disk itself. Only a test that writes thousands of files, and
+// loses nothing in a crash, sets another one.
+var SyncFile = (*os.File).Sync
+
 // ReplaceFile writes a 0600 temp file beside path, syncs it and renames it
 // over path, so a crash leaves the old file or the new, never half of one. first
 // runs before the rename; its error keeps the old file.
@@ -421,7 +425,7 @@ func ReplaceFile(path string, b []byte, first ...func() error) error {
 		_, err = tmp.Write(b)
 	}
 	if err == nil {
-		err = tmp.Sync()
+		err = SyncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
