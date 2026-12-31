@@ -36,6 +36,7 @@ import (
 	"github.com/coder/websocket"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/scottkw/portty/internal/cloudsync"
 	"github.com/scottkw/portty/internal/daemon"
 	"github.com/scottkw/portty/internal/relay"
 	"github.com/scottkw/portty/internal/sftptab"
@@ -180,6 +181,8 @@ type leakScene struct {
 	pages   []*sftpPage       // what the Mac app's own page was told
 	open    []string          // sessions still running
 	shares  map[string]string // session to its share link
+	cloud   *testutil.Cloud   // iCloud's own storage
+	sync    *cloudsync.Engine // what fills it; nil: sync is off
 }
 
 func newLeakScene(t *testing.T) *leakScene {
@@ -193,7 +196,8 @@ func newLeakScene(t *testing.T) *leakScene {
 	t.Cleanup(func() { os.RemoveAll(base) })
 	t.Setenv("TMPDIR", base)
 	dir := testutil.ScratchSSH(t, "")
-	home, logs, keys := t.TempDir(), t.TempDir(), t.TempDir()
+	home, logs, keys, synced := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", synced)
 	tmp := filepath.Join(base, "t")
 	if err := os.Mkdir(tmp, 0o700); err != nil {
 		t.Fatal(err)
@@ -206,7 +210,7 @@ func newLeakScene(t *testing.T) *leakScene {
 		t:       t,
 		ps:      processes{lines: map[string]bool{}},
 		needles: map[string][]byte{},
-		folders: map[string]string{"home folder": home, "ssh folder": dir, "temp folder": tmp, "log folder": logs, "key folder": keys},
+		folders: map[string]string{"home folder": home, "ssh folder": dir, "temp folder": tmp, "log folder": logs, "key folder": keys, "iCloud Keychain": synced},
 		shares:  map[string]string{},
 	}
 
@@ -444,6 +448,13 @@ func (s *leakScene) places() map[string][]byte {
 		p["share list"] = append(p["share list"], lists...)
 		p["share frames"] = append(p["share frames"], sent...)
 	}
+	if s.sync != nil {
+		pass(s.t, s.sync)
+	}
+	if s.cloud != nil {
+		s.cloud.Deliver()
+		p["iCloud's storage"] = fmt.Append(nil, s.cloud.Server())
+	}
 	p["socket"] = s.tap.record() // last: it has this check's own requests
 	for place := range s.folders {
 		p[place] = s.files(place)
@@ -569,6 +580,28 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 	}
 	s.check("signing in with what is saved")
 
+	// Then for all the user's Macs. Without the own copy this Mac is one of the others, for the rest of the run.
+	kind := x.kinds[len(x.kinds)-1] // a key takes its passphrase along
+	if got := s.app.SyncSignIn(record.ID, kind, sshconn.SyncOn, ""); got.Status != sshconn.SyncOK {
+		s.t.Fatalf("turning the switch on: %+v", got)
+	}
+	page.record(s.app.SavedSignIn(record.ID))
+	if items, _ := filepath.Glob(filepath.Join(s.folders["iCloud Keychain"], "keychain-item-*"+record.ID+"*"+kind)); len(items) != 1 {
+		s.t.Fatalf("items in iCloud Keychain: %v", items)
+	}
+	s.check("turning the switch on")
+	_, v = s.connect(record.ID)
+	v.expect(ready)
+	if got := s.app.RemoveSavedSignIn(record.ID); got != "" {
+		s.t.Fatal(got)
+	}
+	_, v = s.connect(record.ID)
+	v.expect(ready)
+	if strings.Contains(v.output(), x.prompt) {
+		s.t.Error("asked in the tab although it is in iCloud Keychain")
+	}
+	s.check("signing in with what is in iCloud Keychain")
+
 	v.typeKeys("drop\r")
 	v.expect("Press Return to reconnect")
 	s.check("a lost link")
@@ -610,6 +643,12 @@ func TestSecretsNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	s.cloud = testutil.NewCloud()
+	s.sync = cloudsync.New(s.cloud.Mac(), catalog(), configDir())
+	if err := s.sync.TurnOn(); err != nil {
+		t.Fatal(err)
+	}
+
 	serve := testutil.SFTPServer(t.TempDir())
 	s.run(leakSignIn{auth: sshconn.AuthPassword, prompt: "password:", typed: leakPassword, kinds: []string{"password"}},
 		testutil.SSHDOptions{Password: leakPassword, SFTP: serve})
@@ -625,6 +664,12 @@ func TestSecretsNowhere(t *testing.T) {
 	for _, want := range []string{"/usr/bin/ssh ", " -s -- 127.0.0.1 sftp", " ssh-run ", "PORTTY_SESSION_ID="} {
 		if !strings.Contains(seen, want) {
 			t.Errorf("no %q in the sampled processes", want)
+		}
+	}
+	places := s.places()
+	for place, want := range map[string]string{"iCloud's storage": "tester", "iCloud Keychain": "tester@127.0.0.1", "socket": "/ssh-signins"} {
+		if !bytes.Contains(places[place], []byte(want)) {
+			t.Errorf("no %q in %s", want, place)
 		}
 	}
 	for _, want := range []string{"SSH_ASKPASS=", "PORTTY_SESSION_ID="} {
@@ -672,8 +717,11 @@ func TestSecretsNowhere_SearchWorks(t *testing.T) {
 	s.app.emitEvent("sftp:state", sftptab.State{Notice: leakPassword})
 	page.got(leakPassword)
 
+	s.cloud = testutil.NewCloud()
+	s.cloud.Put("planted", leakPassword)
+
 	log.Print("planted " + base64.StdEncoding.EncodeToString(file))
-	for _, place := range []string{"home folder", "ssh folder", "temp folder", "key folder"} {
+	for _, place := range []string{"home folder", "ssh folder", "temp folder", "key folder", "iCloud Keychain"} {
 		lines := strings.Split(string(file), "\n")
 		if err := os.WriteFile(filepath.Join(s.folders[place], "keychain-note-planted"), []byte(lines[1]), 0o600); err != nil {
 			t.Fatal(err)
@@ -686,6 +734,7 @@ func TestSecretsNowhere_SearchWorks(t *testing.T) {
 		"events: password", "binding results: password",
 		"socket: password", "log folder: planted_key file in base64", "home folder: planted_key line 1",
 		"ssh folder: planted_key line 1", "temp folder: planted_key line 1", "key folder: planted_key line 1",
+		"iCloud Keychain: planted_key line 1", "iCloud's storage: password",
 	}
 	var got []string
 	testutil.WaitFor(t, 15*time.Second, func() bool {

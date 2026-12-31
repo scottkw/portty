@@ -532,3 +532,132 @@ func TestSyncKey_KeyFilePassphrase(t *testing.T) {
 		})
 	}
 }
+
+// The question about two different keys: each answer replaces a whole pair, or nothing.
+func TestSyncKey_Differs(t *testing.T) {
+	isolate(t)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	type pair struct {
+		phrase string
+		path   string
+		pub    ssh.PublicKey
+	}
+	var pairs [2][2]pair // this Mac's and iCloud's, each without and with a passphrase
+	var pubs []ssh.PublicKey
+	for side := range pairs {
+		for i, phrase := range []string{"", "phrase of " + strconv.Itoa(side)} {
+			path, pub := keyFile(t, phrase)
+			pairs[side][i] = pair{phrase, path, pub}
+			pubs = append(pubs, pub)
+		}
+	}
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, pubs)
+	const file = "~/.ssh/id"
+	put := func(home string, p pair) {
+		t.Helper()
+		path := filepath.Join(aMac(t, srv, home), ".ssh", "id")
+		own(t, srv, SecretKey, path, p.pub, readFile(t, p.path))
+		if p.phrase != "" {
+			own(t, srv, SecretPassphrase, path, nil, []byte(p.phrase))
+		}
+	}
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+	for _, mine := range pairs[0] {
+		for _, theirs := range pairs[1] {
+			for action, kept := range map[string]pair{SyncOnThisMac: mine, SyncOnICloud: theirs} {
+				t.Run(action+", "+mine.phrase+", "+theirs.phrase, func(t *testing.T) {
+					if err := keychain.DeleteSynced(account(connID, SecretKey)); err != nil {
+						t.Fatal(err)
+					}
+					put("other-", theirs)
+					turnOn(t, SecretKey, SyncOn, "", SyncOK)
+					put("mine-", mine)
+					tabs := keyRecord(t, OfferKey, file)
+					before := items(t)
+					seen := turnOn(t, SecretKey, SyncOn, "", SyncDiffers)
+					if seen == "" || seen != stateOf(t, SecretKey).Write || items(t) != before {
+						t.Fatal("the question changed something, or is about another write")
+					}
+					outcome, step := "", 0
+					for ; outcome != SyncOK && step < 6; step++ {
+						n := 0
+						keychain.OnTestChange = func(_ bool, _ string, data []byte) ([]byte, error) {
+							n++
+							if n == step+1 {
+								return nil, keychain.ErrLocked
+							}
+							return data, nil
+						}
+						outcome, _, _ = TurnSyncOn(connID, SecretKey, action, seen)
+						keychain.OnTestChange = nil
+						if outcome != SyncOK && items(t) != before {
+							t.Errorf("a failure in step %d: the Keychains aren't as before", step)
+						}
+					}
+					if want := map[bool]int{true: 2, false: 1}[action == SyncOnThisMac]; outcome != SyncOK || step <= want {
+						t.Fatalf("%s after %d tries", outcome, step)
+					}
+					there, original := syncedKey(t), string(readFile(t, kept.path))
+					if keySecret(t, SecretKey) != original || keySecret(t, SecretPassphrase) != kept.phrase ||
+						string(there.Secret) != original || string(there.Passphrase) != kept.phrase {
+						t.Error("both sides don't have the pair that was picked")
+					}
+					if k := stateOf(t, SecretKey); k.State != StateOn || k.Differs || k.Passphrase != (kept.phrase != "") {
+						t.Errorf("then: %+v", k)
+					}
+					s := tabs.open()
+					tabs.finish(s, nil, nil)
+					s.shows(wantUsingKey, 1)
+				})
+			}
+		}
+	}
+}
+
+// The passphrase of a key file follows as a password does: once it opened the key.
+func TestSyncKey_PassphraseFollows(t *testing.T) {
+	isolate(t)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	path, pub := keyFile(t, keyPassphrase)
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub})
+	aMac(t, srv, "p-")
+	tabs := keyRecord(t, "", path)
+	// put is what the other Mac had when it wrote secret, and this Mac's older copy.
+	put := func(older, secret string) {
+		t.Helper()
+		if err := keychain.DeleteSynced(account(connID, SecretPassphrase)); err != nil {
+			t.Fatal(err)
+		}
+		own(t, srv, SecretPassphrase, path, nil, []byte(older))
+		turnOn(t, SecretPassphrase, SyncOn, "", SyncOK)
+		data, err := json.Marshal(savedItem{Version: itemVersion, Write: "W2", Secret: []byte(secret),
+			Binding: binding{User: "tester", Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), KeyFile: keyName(path)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := keychain.WriteSynced(account(connID, SecretPassphrase), "box\n"+path+"\nW2", data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("an older one", keyPassphrase)
+	s := tabs.open()
+	tabs.finish(s, nil, nil)
+	s.shows(wantUsingPassphrase, 1)
+	if got := keySecret(t, SecretPassphrase); got != keyPassphrase {
+		t.Errorf("the own copy didn't follow: %q", got)
+	}
+	if k := stateOf(t, SecretPassphrase); k.State != StateOn || k.Differs {
+		t.Errorf("then: %+v", k)
+	}
+
+	put("an older one", "a wrong one")
+	s = tabs.open()
+	s.expect(passphrasePrompt)
+	s.send(keyPassphrase + "\r")
+	tabs.up(s)
+	s.send("exit 0\r")
+	s.exit()
+	if got := keySecret(t, SecretPassphrase); got != "an older one" {
+		t.Errorf("the own copy followed one that doesn't open the key: %q", got)
+	}
+}

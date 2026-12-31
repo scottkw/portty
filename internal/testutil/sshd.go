@@ -51,6 +51,7 @@ type SSHD struct {
 	frozen  atomic.Bool
 
 	mu     sync.Mutex
+	pass   string // the password it accepts now
 	conns  []net.Conn
 	closed int
 	shells []ssh.Channel
@@ -165,7 +166,7 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &SSHD{Port: l.Addr().(*net.TCPAddr).Port, HostKey: hostKey.PublicKey(), release: make(chan struct{})}
+	s := &SSHD{Port: l.Addr().(*net.TCPAddr).Port, HostKey: hostKey.PublicKey(), release: make(chan struct{}), pass: o.Password}
 
 	denied := errors.New("denied")
 	cfg := &ssh.ServerConfig{
@@ -194,7 +195,10 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 	var password func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error)
 	if o.Password != "" {
 		password = func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
-			if string(p) != o.Password {
+			s.mu.Lock()
+			now := s.pass
+			s.mu.Unlock()
+			if string(p) != now {
 				return nil, denied
 			}
 			if o.PasswordThenCode {
@@ -262,6 +266,13 @@ func StartSSHD(t testing.TB, o SSHDOptions) *SSHD {
 		wg.Wait()
 	})
 	return s
+}
+
+// SetPassword gives the account another password, as a user does on a real server.
+func (s *SSHD) SetPassword(p string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pass = p
 }
 
 // Release closes the connections a Silent server holds, and lets the goroutines

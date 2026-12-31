@@ -92,6 +92,16 @@ export function syncNote(s: SignInState): string {
   return ''
 }
 
+/** The question when this Mac and iCloud Keychain have different ones. The buttons' actions are SyncSignIn's. */
+export function syncAsk(kind: string, name: string): { title: string; body: string; buttons: { label: string; action: string }[] } {
+  return {
+    title: `iCloud Keychain has another ${KINDS[kind]} for “${name}”`,
+    body: "Use This Mac's replaces the one in iCloud Keychain, for the Macs that use it. Use iCloud's replaces this Mac's copy." +
+      (kind === 'key' ? ' A Mac with its own key keeps it. If a key file is gone, the one replaced may be the last copy.' : ''),
+    buttons: [{ label: 'Cancel', action: 'cancel' }, { label: "Use iCloud's", action: 'on-icloud' }, { label: "Use This Mac's", action: 'on-this-mac' }],
+  }
+}
+
 /** Why a switch couldn't be turned on, by SyncSignIn's status. */
 export function syncProblem(status: string): string {
   switch (status) {

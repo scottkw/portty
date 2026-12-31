@@ -222,3 +222,78 @@ describe('ConnectionSheet: a private key in iCloud Keychain', () => {
     expect(missing()).toBe(SHARED)
   })
 })
+
+describe('ConnectionSheet: iCloud Keychain has another one', () => {
+  const question = () => document.querySelectorAll<HTMLElement>('[role="dialog"]')[1]
+  const buttons = () => Array.from(question().querySelectorAll('button'))
+  const inQuestion = (text: string) => buttons().find((b) => b.textContent === text)!
+  const press = (k: string) => act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })) })
+  const BODY = "Use This Mac's replaces the one in iCloud Keychain, for the Macs that use it. Use iCloud's replaces this Mac's copy."
+
+  async function ask(state: SignInState) {
+    has(state)
+    await render({ initial: { ...record, name: 'Office' } })
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'differs', write: 'W2' })
+    await click(switches()[0]) // the focus stays elsewhere, as after a click in WebKit
+  }
+
+  it.each([
+    [kind('own'), 'iCloud Keychain has another password for “Office”', BODY],
+    [kind('own', { kind: 'passphrase' }), 'iCloud Keychain has another key passphrase for “Office”', BODY],
+    [kind('replaced', { kind: 'key', passphrase: true }), 'iCloud Keychain has another private key for “Office”',
+      `${BODY} A Mac with its own key keeps it. If a key file is gone, the one replaced may be the last copy.`],
+  ])('asks which one to keep: %#', async (state, title, body) => {
+    await ask(state)
+    expect([question().querySelector('h2')!.textContent, question().querySelector('p')!.textContent]).toEqual([title, body])
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', "Use iCloud's", "Use This Mac's"])
+    // Return is the button with the focus, and no other one looks like the default.
+    expect(document.activeElement).toBe(inQuestion('Cancel'))
+    expect(buttons().map((b) => b.className.includes('button--primary'))).toEqual([true, false, false])
+    expect([on(), alerts()]).toEqual([[false], []])
+  })
+
+  it.each(['Cancel', 'Escape'])('changes nothing with %s, and the focus goes back to the switch', async (how) => {
+    await ask(kind('own'))
+    if (how === 'Escape') await press(how)
+    else await click(inQuestion(how))
+    expect(question()).toBeUndefined()
+    expect(SyncSignIn).toHaveBeenCalledTimes(1)
+    expect(on()).toEqual([false])
+    expect(document.activeElement).toBe(switches()[0])
+  })
+
+  it.each([["Use iCloud's", 'on-icloud'], ["Use This Mac's", 'on-this-mac']])('%s names what the user was asked about', async (label, action) => {
+    await ask(kind('own'))
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'ok' })
+    has(kind('on'))
+    await click(inQuestion(label))
+    expect(vi.mocked(SyncSignIn).mock.calls[1]).toEqual(['c1', 'password', action, 'W2'])
+    expect([question(), on(), alerts()]).toEqual([undefined, [true], []])
+    expect(document.activeElement).toBe(switches()[0])
+  })
+
+  it('says under the switch why an answer did nothing', async () => {
+    for (const [status, text] of [['locked', LOCKED], ['changed', 'What is in iCloud Keychain has just changed, so nothing was done. Try again.']]) {
+      await ask(kind('own'))
+      vi.mocked(SavedSignIn).mockClear()
+      vi.mocked(SyncSignIn).mockResolvedValue({ status })
+      await click(inQuestion("Use This Mac's"))
+      expect([question(), on(), alerts()]).toEqual([undefined, [false], [text]])
+      expect(SavedSignIn).toHaveBeenCalledTimes(status === 'changed' ? 1 : 0) // it reads again what is there
+    }
+  })
+
+  it.each([[kind('off', { differs: true }), 'Remove…'], [null, 'Passwords']])('leaves the focus somewhere when the switch is gone: %#', async (left, label) => {
+    await ask(kind('own'))
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'changed' })
+    has(...(left ? [left] : []))
+    await click(inQuestion("Use iCloud's"))
+    expect([switches().length, document.activeElement!.textContent]).toEqual([0, label])
+  })
+
+  it('takes the question away with a deleted connection', async () => {
+    await ask(kind('own'))
+    await act(async () => root.render(<ConnectionSheet initial={record} shared deleted onSaved={vi.fn()} onClose={vi.fn()} />))
+    expect([question(), switches().length]).toEqual([undefined, 0])
+  })
+})

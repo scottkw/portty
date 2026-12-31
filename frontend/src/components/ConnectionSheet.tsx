@@ -5,9 +5,10 @@ import {
   ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, SyncSignIn, ValidateConnection,
   type Connection, type SavedSignInResult, type SignInState,
 } from '../wailsjs/go/main/App'
-import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncedLine, syncIsOn, syncLabel, syncNote, syncProblem } from '../lib/signInCopy'
+import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncProblem } from '../lib/signInCopy'
 import { CHANGED, DELETED, noKeyFile, NOT_SYNCED, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
+import { EditQuestionDialog } from './EditQuestionDialog'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 import { Switch } from './Switch'
 
@@ -58,6 +59,8 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   const [turning, setTurning] = useState<string | null>(null)
   const turningRef = useRef(false)
   const [syncError, setSyncError] = useState<{ kind: string; text: string } | null>(null)
+  // iCloud Keychain has another one, put there by write: the question which of the two to keep.
+  const [other, setOther] = useState<{ kind: string; write: string } | null>(null)
   // Another change meanwhile: the question whether to write over it, and what had the focus before.
   const [asking, setAsking] = useState(false)
   const askedFromRef = useRef<HTMLElement | null>(null)
@@ -122,8 +125,11 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
     setTurning(kind)
     setSyncError(null)
     let status = 'unreachable'
+    let there = ''
     try {
-      ({ status } = await SyncSignIn(initial.id, kind, action, write))
+      const r = await SyncSignIn(initial.id, kind, action, write)
+      status = r.status
+      there = r.write ?? ''
     } catch (err) {
       console.warn('[ConnectionSheet] SyncSignIn failed:', err)
     }
@@ -132,7 +138,26 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
     if (!['locked', 'no_access', 'unreachable'].includes(status)) await readSaved()
     turningRef.current = false
     setTurning(null)
+    if (status !== 'differs') return
+    document.getElementById(`connection-sync-${kind}`)?.focus() // a click alone doesn't focus it; the question gives the focus back
+    setOther({ kind, write: there })
   }
+
+  function answerOther(action: string) {
+    const asked = other!
+    setOther(null)
+    if (action !== 'cancel') void turnOn(asked.kind, action, asked.write)
+  }
+
+  // A switch can go while it works, as when its sign-in was removed elsewhere. The focus isn't lost with it.
+  const wasTurning = useRef(false)
+  useEffect(() => {
+    const over = wasTurning.current && turning === null
+    wasTurning.current = turning !== null
+    if (!over || document.activeElement !== document.body) return
+    const dialog = dialogRef.current
+    ;(dialog?.querySelector<HTMLElement>('[data-remove-saved]') ?? dialog?.querySelector<HTMLElement>('[data-offer][tabindex="0"]'))?.focus()
+  }, [turning])
 
   // Saving dims its button, which can lose it the focus before the question opens.
   useEffect(() => {
@@ -394,7 +419,7 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
             <div className="connection-sheet__field connection-sheet__saved">
               <p className="connection-sheet__caption connection-sheet__grow" id="connection-saved">{savedText}</p>
               {kinds.length > 0 && (
-                <button type="button" className="button button--secondary" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
+                <button type="button" className="button button--secondary" data-remove-saved="" aria-describedby="connection-saved" onClick={() => setRemoving(true)}>
                   Remove…
                 </button>
               )}
@@ -434,6 +459,10 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
       onConfirm={removeSaved}
       onCancel={() => setRemoving(false)}
     />
+    {other && !gone && (() => {
+      const ask = syncAsk(other.kind, name)
+      return <EditQuestionDialog ask={{ ...ask, body: <p>{ask.body}</p> }} problem="" busy={false} onAnswer={answerOther} />
+    })()}
     <RegenerateKeyModal
       isOpen={asking && !gone}
       titleId="connection-changed-title"

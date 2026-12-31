@@ -16,13 +16,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 )
-
-const usingKey = "Portty: signing in with the saved private key."
 
 // syncMac is one of the user's Macs.
 type syncMac struct {
@@ -97,10 +96,16 @@ func (m *syncMac) turn(kind, action, seen, want string) SyncSignInResponse {
 }
 
 // savePassword signs in with the typed password and saves it, as the user does.
-func (m *syncMac) savePassword() {
+func (m *syncMac) savePassword() { m.t.Helper(); m.saveNew(askSecret) }
+
+// saveNew gives the server that password, and types and saves it here.
+func (m *syncMac) saveNew(password string) {
 	m.t.Helper()
+	m.srv.SetPassword(password)
 	id := m.open()
-	m.signIn(id)
+	waitOutput(m.t, m.direct, id, "password:")
+	typeInto(m.t, m.api, id, password+"\r")
+	waitOutput(m.t, m.direct, id, "ready")
 	q := waitQuestion(m.t, m.client, id)
 	if got := answer(m.t, m.client, id, q.ID, sshconn.ActionSave); got != sshconn.OutcomeSaved {
 		m.t.Fatalf("saved: %s", got)
@@ -139,6 +144,17 @@ func (m *syncMac) asks() {
 		m.t.Errorf("%d sign-ins were tried", n-before)
 	}
 	m.close(id)
+}
+
+// inICloud is the password in iCloud Keychain.
+func (m *syncMac) inICloud() string {
+	m.t.Helper()
+	data, err := keychain.ReadSynced(m.conn + ":password")
+	var item struct{ Secret []byte }
+	if err != nil || json.Unmarshal(data, &item) != nil {
+		m.t.Fatalf("iCloud's item: %v", err)
+	}
+	return string(item.Secret)
 }
 
 // kept is every item of both Keychains, to see that nothing changed.
@@ -369,4 +385,189 @@ func TestSyncSignIn_ReadBack(t *testing.T) {
 	keychain.OnTestChange = nil
 	a.signsIn(usingLine)
 	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+}
+
+const (
+	secondSecret = "an0ther-W4k"
+	thirdSecret  = "th3-last-Z2m"
+)
+
+// Two different passwords never fight in silence: the user says which one stays.
+func TestSyncSignIn_Differs(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	b := a.otherMac()
+	b.savePassword()
+	a.use()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	write := a.state("password").Write
+
+	b.use()
+	if k := b.state("password"); k.State != sshconn.StateOwn {
+		t.Errorf("before: %+v", k)
+	}
+	b.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // the same password needs no question
+	if k := b.state("password"); k.State != sshconn.StateOn || k.Write != write {
+		t.Errorf("the same password: %+v, want on and iCloud's as it was", k)
+	}
+
+	differs := func() string {
+		t.Helper()
+		before := b.kept()
+		got := b.turn("password", sshconn.SyncOn, "", sshconn.SyncDiffers)
+		if k := b.state("password"); b.kept() != before || got.Write == "" || got.Write != k.Write || k.State != sshconn.StateOwn {
+			t.Errorf("the question changed something, or is about another write: %+v, %+v", got, k)
+		}
+		return got.Write
+	}
+	b.saveNew(secondSecret)
+	b.turn("password", sshconn.SyncOnICloud, differs(), sshconn.SyncOK)
+	if k := b.state("password"); storedSecret(t, b.conn) != askSecret || b.inICloud() != askSecret || k.State != sshconn.StateOn || k.Write != write {
+		t.Errorf("Use iCloud's: %+v", k)
+	}
+	b.saveNew(secondSecret)
+	b.turn("password", sshconn.SyncOnThisMac, differs(), sshconn.SyncOK)
+	if k := b.state("password"); storedSecret(t, b.conn) != secondSecret || b.inICloud() != secondSecret || k.State != sshconn.StateOn || k.Write == write {
+		t.Errorf("Use This Mac's: %+v", k)
+	}
+	a.use()
+	if storedSecret(t, a.conn) != askSecret {
+		t.Error("the other Mac's own copy changed")
+	}
+}
+
+// T-32-36: the answer is about the item that the question was about, or nothing happens.
+func TestSyncSignIn_ChangedMeanwhile(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b := a.otherMac()
+	b.saveNew(secondSecret)
+	asked := b.turn("password", sshconn.SyncOn, "", sshconn.SyncDiffers).Write
+
+	a.use()
+	a.saveNew(thirdSecret)
+	a.turn("password", sshconn.SyncOnThisMac, a.turn("password", sshconn.SyncOn, "", sshconn.SyncDiffers).Write, sshconn.SyncOK)
+	b.use()
+	before := b.kept()
+	refused := func(step, seen string) {
+		t.Helper()
+		for _, action := range []string{sshconn.SyncOnThisMac, sshconn.SyncOnICloud} {
+			b.turn("password", action, seen, sshconn.SyncChanged)
+			if b.kept() != before {
+				t.Errorf("%s, %s: it was written", step, action)
+			}
+		}
+	}
+	refused("replaced", asked)
+	refused("no question", "")
+
+	now := b.turn("password", sshconn.SyncOn, "", sshconn.SyncDiffers).Write
+	if err := keychain.DeleteSynced(b.conn + ":password"); err != nil {
+		t.Fatal(err)
+	}
+	before = b.kept()
+	refused("removed", now)
+}
+
+// A password saved after the server refused iCloud's is this Mac's own.
+func TestSyncSignIn_NewPassword(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	write := a.state("password").Write
+
+	a.srv.SetPassword(secondSecret)
+	id := a.open()
+	waitOutput(t, a.direct, id, "password:")
+	if text := sshHistory(t, a.direct, id); !strings.Contains(text, usingLine) {
+		t.Errorf("iCloud's wasn't tried: %q", text)
+	}
+	typeInto(t, a.api, id, secondSecret+"\r")
+	q := waitQuestion(t, a.client, id)
+	if !slices.Equal(q.Kinds, []string{"password"}) || !slices.Equal(q.Replace, []string{"password"}) {
+		t.Errorf("the question: %+v", q)
+	}
+	if got := answer(t, a.client, id, q.ID, sshconn.ActionSave); got != sshconn.OutcomeSaved {
+		t.Fatalf("saved: %s", got)
+	}
+	if k := a.state("password"); k.State != sshconn.StateOwn || k.Write != write || a.inICloud() != askSecret || storedSecret(t, a.conn) != secondSecret {
+		t.Errorf("then: %+v; want iCloud's as it was, and off here", k)
+	}
+	typeInto(t, a.api, id, "drop\r")
+	waitOutput(t, a.direct, id, "Press Return to reconnect")
+	typeInto(t, a.api, id, "\r")
+	waitCount(t, a.direct, id, "ready", 2)
+	if n := strings.Count(sshHistory(t, a.direct, id), "password:"); n != 1 {
+		t.Errorf("asked %d times for the password, want once", n)
+	}
+}
+
+// The own copy of a password follows the one that another Mac put there, once the server took it.
+func TestSyncSignIn_OwnFollows(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b := a.otherMac()
+	b.savePasswordBeside()
+	b.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+
+	replace := func(password string) {
+		t.Helper()
+		a.use()
+		a.saveNew(password)
+		a.turn("password", sshconn.SyncOnThisMac, a.turn("password", sshconn.SyncOn, "", sshconn.SyncDiffers).Write, sshconn.SyncOK)
+		b.use()
+	}
+	replace(secondSecret)
+	if k := b.state("password"); k.State != sshconn.StateOn || storedSecret(t, b.conn) != askSecret {
+		t.Errorf("before a sign-in: %+v", k)
+	}
+	b.signsIn(usingLine)
+	testutil.WaitFor(t, 15*time.Second, func() bool { return storedSecret(t, b.conn) == secondSecret }, "the own copy didn't follow")
+	if note, err := keychain.Note(b.conn + ":password"); err != nil || !strings.HasSuffix(note, "\n"+b.state("password").Write) {
+		t.Errorf("its note: %q, %v", note, err)
+	}
+
+	// iCloud's is refused: the own copy stays, whatever is typed then.
+	replace(thirdSecret)
+	b.srv.SetPassword(askSecret)
+	id := b.open()
+	waitOutput(t, b.direct, id, "password:")
+	typeInto(t, b.api, id, askSecret+"\r")
+	waitQuestion(t, b.client, id)
+	if storedSecret(t, b.conn) != secondSecret {
+		t.Error("the own copy followed a password that the server refused")
+	}
+	b.close(id)
+}
+
+// savePasswordBeside saves the password here before iCloud Keychain's reached this Mac.
+func (m *syncMac) savePasswordBeside() {
+	m.t.Helper()
+	shared := os.Getenv("PORTTY_TEST_SYNCED_DIR")
+	m.t.Setenv("PORTTY_TEST_SYNCED_DIR", m.t.TempDir())
+	m.savePassword()
+	m.t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+}
+
+// Removed from iCloud Keychain on another Mac: this Mac goes on with its own, and nothing comes back by itself.
+func TestSyncSignIn_Gone(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	if err := keychain.DeleteSynced(a.conn + ":password"); err != nil {
+		t.Fatal(err)
+	}
+	before := a.kept()
+	for range 2 {
+		if k := a.state("password"); k.State != sshconn.StateGone || !k.Own || k.Synced {
+			t.Errorf("%+v", k)
+		}
+		a.signsIn(usingLine)
+	}
+	if a.kept() != before {
+		t.Error("a sign-in changed a Keychain")
+	}
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // the user can turn it on again
 }
