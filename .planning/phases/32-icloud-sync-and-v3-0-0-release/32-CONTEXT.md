@@ -34,6 +34,7 @@ Not in this phase: syncing last folders (`sftp-folders.json`), known hosts, `~/.
 ### Release
 - Both Macs use the same Apple Account and allow iCloud (owner, 2026-12-28), so "blocked by management" needs a simulated check.
 - The owner checks of Phases 28 and 29 (iPhone, other Mac, sleep) run on the first official v3.0 test build, not on an earlier one (owner, 2026-12-29). Every step is practiced in the VM first.
+- The list in iCloud gets **no encryption of its own** ("Keep it simple", owner, 2026-12-31). It holds names, server addresses, user names, key file paths and sign-in choices, never a password or key; those go only through iCloud Keychain, which is end-to-end encrypted. Apple encrypts app data in transit and on its servers, but holds the keys by default, so it could read the list. The README says what is synced and that (32-11).
 - The final tag and publishing need the owner's yes; README and release notes are shown first.
 
 ### Claude's Discretion

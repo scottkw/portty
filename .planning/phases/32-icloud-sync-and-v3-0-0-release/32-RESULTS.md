@@ -39,3 +39,5 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 Updating from v2.1.0, as seen in the VM (docs/releases/v3.0.0.md, 32-11):
 
 > If Portty 2.1.0 says that it couldn't start the installer, the download is open in Finder: double-click it, double-click Portty in the window that opens, then choose **Open** and **Replace**; your sessions keep running. macOS may also say that "Portty.app" is damaged; nothing is, so choose **OK** and go on.
+
+What is in iCloud (README, 32-11; owner, 2026-12-31): names, server addresses, user names, key file paths and sign-in choices of the saved connections. Apple encrypts them in transit and on its servers, but by default holds the keys, so it could read them. Passwords and keys are never among them: they go only through iCloud Keychain, which is end-to-end encrypted, and only where the user turned that on.
