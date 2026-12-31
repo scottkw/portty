@@ -1,6 +1,6 @@
 # 31-09: where it stands, for the next executor
 
-All checks of the plan were made on 2026-12-30. Updated on 2026-12-31. The plan is NOT complete: look-light, look-dark and hostile-in-app must be PASS and are PARTIAL, all three because of the Downloads folder in the test VM. No SUMMARY yet, STATE.md and ROADMAP.md untouched. Newer than this file: 31-10-NOTES.md.
+**Finished on 2026-12-31: 31-09-SUMMARY.md.** These notes stay for whoever uses the VM again; newer: 31-10-NOTES.md.
 `plan_head_before` is 553c29f9 (also in `.git/gsd-plan-head-before-31-09`).
 
 | Part | State |
@@ -8,15 +8,13 @@ All checks of the plan were made on 2026-12-30. Updated on 2026-12-31. The plan 
 | Discard Edit keeps other files | done, 81b12238 |
 | Task 1: builds, servers, M-278, walls-in-build | done, a0d57ca9 |
 | Task 2, M-280 | undo-tabs, find, substitutions PASS; read-only and killed as specified (7716ce93); big-text PASS since 31-10 |
-| Task 2, M-285 | look-light, look-dark, voiceover PARTIAL (a6c3493f); voiceover may stay so |
-| Task 3, M-279 and 31-SECURITY-REVIEW.md | seven PASS, hostile-in-app PARTIAL; review written |
+| Task 2, M-285 | look-light, look-dark PASS since 31-10; voiceover PARTIAL (a6c3493f), as it may be |
+| Task 3, M-279 and 31-SECURITY-REVIEW.md | all PASS, hostile-in-app since 31-10; review written |
 | Defects fixed | a tab's state beside a long name (b17b8348, f3ba2cb2); the app chooser let nobody choose (f3ba2cb2) |
 
 ## Open
 
-- **The Downloads folder in the test VM.** The owner allowed the switch on 2026-12-31 ("Yes, turn them on"), but macOS wants the user's password for it, and no executor types one. The switch is off. What to do once it is on: 31-10-NOTES.md, steps 1 to 3.
 - **F-1** (WebKit's "open in Preview" leaves the PDF among the temporary files) and **F-3** (copies for Mac apps have no mark of a download): for the owner to accept, under "Accepted limits" of 31-RESULTS.md.
-- Then 31-09-SUMMARY.md, STATE.md and ROADMAP.md. Keep STATE.md's notes on the open owner checks.
 
 Settled since: **F-2** (a folder without end) is fixed (7f3d1130) and PASS on signed 2.9.25. **F-7** (VoiceOver and read-only) is fixed (53ff867e) and PASS on signed 2.9.25. The limit of 500,000 bytes stays, decided by the main session.
 

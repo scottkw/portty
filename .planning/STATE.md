@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 31-08-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-30T18:07:01.055Z"
-last_activity: 2026-12-30
-last_activity_desc: 31-08 done; the app for server files in Settings, old copies, notifications
-state_head: 1d7e83cf0a9f0f4fcc111899771af0bbef27500a
+stopped_at: "Completed 31-10-PLAN.md (still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-31T14:47:05.000Z"
+last_activity: 2026-12-31
+last_activity_desc: 31-09 and 31-10 done; phase 31 checked on signed builds in the VM, FILE-01 to FILE-07 closed
+state_head: 85768d947f8a8e5e5b98eca603346d377b5b6a9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 34
+  completed_plans: 36
   percent: 17
 ---
 
@@ -30,9 +30,9 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
-Plan: 9 of 10 next (31-09), 31-01 to 31-08 done (still open: 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
-Status: Phase 27 complete; 28, 29 and 30 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
-Last activity: 2026-12-30 — 31-08 done: the user chooses the app for server files in Settings, changed old copies are found and unchanged ones go on request, and a failed upload is a notification while Portty isn't in front; no real app, panel or notification was used yet: M-283 and M-284 wait for 31-10, as M-281 and M-282 (real servers, kill, installer, logout) do; open for the owner: M-277, VoiceOver's place in a list, text limit 500,000 bytes instead of 1 MB, no SVG preview
+Plan: 10 of 10 done, the phase isn't verified yet (still open: M-287, the owner's three checks of 31-10, and the accepted limits in 31-RESULTS.md; 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Status: Phase 27 complete; 28, 29, 30 and 31 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
+Last activity: 2026-12-31 — 31-09 and 31-10 done: previews, editor, hostile files, saving on real servers, Mac editors and every ending are PASS on signed builds in the VM (voiceover PARTIAL, as allowed), and the security review has no open high finding; open for the owner: M-287, M-277, the accepted limits of 31 (F-1 and F-3 among them), text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 
@@ -202,6 +202,8 @@ Progress: [██░░░░░░░░] 17%
 | Phase 31 P06 | 75min | 3 tasks | 46 files |
 | Phase 31 P07 | several sessions | 3 tasks | 32 files |
 | Phase 31 P08 | several sessions | 3 tasks | 39 files |
+| Phase 31 P09 | several sessions | 3 tasks | 26 files |
+| Phase 31 P10 | several sessions | 3 tasks | 22 files |
 
 ## Accumulated Context
 
@@ -520,6 +522,8 @@ Recent decisions affecting current work:
 - [Phase 31]: Portty's editor closes for the Mac app only without changes, and an edit never moves from one to the other; Portty never removes or writes to a copy that an app may have open (31-07)
 - [Phase 31]: The app for server files counts by the role Editor for plain text in its own Info.plist; a fixed list of terminals is refused all the same, since Warp claims that role; the same look comes before every file an app gets (31-08)
 - [Phase 31]: Remove Copies takes only unwatched copies that are as the server had them last, read once more right before, and none with another file beside it; an app can still have one open, which the question says (31-08)
+- [Phase 31]: TextEdit isn't offered .shtml, .xhtml and .webarchive files, which it rewrites or can't save (31-10)
+- [Phase 31]: Kept edits are in edits.noindex so that Spotlight doesn't read them; opening a running Portty again shows its window (31-10)
 
 ### Pending Todos
 
@@ -699,8 +703,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-30T18:07:00.033Z
-Stopped at: Completed 31-08-PLAN.md (still open: 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-31T14:47:05.000Z
+Stopped at: Completed 31-10-PLAN.md (still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps

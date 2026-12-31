@@ -1,17 +1,10 @@
 # 31-10: where it stands, for the next executor
 
-`plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). All checks have a result but the owner's three. Five that must be PASS are PARTIAL, all because of the Downloads folder in the test VM. So neither this plan nor 31-09 is complete, and neither has a summary: one would count the plan as done. FILE-01 to FILE-04 are closed.
+**Finished on 2026-12-31: 31-10-SUMMARY.md.** Open are only the owner's three checks (M-287) and his answer to the accepted limits in 31-RESULTS.md. These notes stay for whoever uses the VM again.
 
-The full run at the end (code as in 0fbf1e81): the Go race run without internal/desktop, all frontend tests (3926 passed (3926)), the frontend build and the three gates: green.
+## The two switches in the guest
 
-## Waiting for the owner
-
-The owner was asked: "May I turn on Downloads folder access and notifications for Portty in the test VM's System Settings?" and answered on 2026-12-31: "Yes, turn them on".
-
-- **Notifications: on.** No password was asked. notify is PASS.
-- **Downloads: off.** After the click and **Allow**, macOS asks: "Privacy & Security is trying to change Files & Folders settings. Enter the password for the user ... to continue with Privacy & Security." Nothing was typed; Cancel, and the switch is off again. No executor types a password there, uses another way in or resets the privacy database. Either the owner types it in the guest's window, or he says what happens instead.
-
-Until then save-changed, kept-actions, look-light, look-dark, hostile-in-app and M-283 step 6 stay open.
+The owner allowed both on 2026-12-31. Notifications went on without a password. For the Downloads folder macOS asked for the user's password, so the owner turned it on and typed it. Both are on. Desktop is off, Documents and Network Volumes are on, as before.
 
 ## The two findings are fixed
 
@@ -21,9 +14,9 @@ no-secret (a3b1b253, the folder is `edits.noindex`) and reopen-after-quit-gui (2
 
 - Off and the image detached, unless a check runs. Always without sound: `bash $S/p30/on.sh` refuses to start without `--no-audio`. (`$S` is the session's scratchpad.) Stop: `bash $S/p30/off.sh`, then `hdiutil detach /Volumes/PorttyVMs`.
 - 2.9.29 is installed (from 28862488), also on the image in `p31/2.9.29`; 2.9.27 and 2.9.28 there are from 0fbf1e81. Next free: 2.9.30.
-- `edits.noindex` is empty. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
+- `edits.noindex` has two unchanged copies, one of them renamed in TextEdit. The copies in Downloads are removed. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
 - For about 90 seconds after a restart Portty's page doesn't appear, in 2.9.28 too: wait before a check.
-- Portty's notifications are on since 2026-12-31. A notification stays about five seconds: click it at once (`nt3.py`), a later click meets what is behind it.
+- A notification stays about five seconds: click it at once (`nt3.py`), a later click meets what is behind it.
 - Never run `python3`, `git` or `strings` in the guest: macOS then offers to install the developer tools. It happened twice; nothing was installed.
 - Files on the server: `~/p31/s10` and `~/p31/s10/apps`, made by `set10.sh`. Port 2225 logs each request to `/var/tmp/p28/sftp2225.log`.
 
@@ -36,13 +29,11 @@ no-secret (a3b1b253, the folder is `edits.noindex`) and reopen-after-quit-gui (2
 - Close all tabs before a new check: with more than six the names can't be read.
 - After full screen macOS makes the window 1200 points wide: end Portty with `quitgui()` and start it again.
 
-## Steps left once Downloads is allowed
+## Things that cost time on 2026-12-31
 
-1. Change `~/p31/s10/changed.conf` in Portty and on the server, press ⌘S, choose **Get Server's Version**. The user's text is in Downloads as `changed (your version).conf`, 0600, marked as downloaded (`ls -l@`), without execute permission; the tab shows the server's text and the banner "Your version is in Downloads as ...". Do it once more: the name gets a number. Then save-changed is PASS. The same from **Edits Not on the Server** with **Upload**: an editor tab with the server's text opens. Then kept-actions is PASS.
-2. Look at that banner in light and dark, wide and in the smallest window: look-light and look-dark are PASS.
-3. The same with `~/p31/h-app/run-me.command`, then a double-click on the copy in Finder: macOS says "Not Opened", nothing runs. hostile-in-app is PASS.
-4. The same from a file that is open in TextEdit: a second window has the server's text, and a save in the older one doesn't reach the server (M-283 step 6).
-
-Then both summaries, STATE.md and ROADMAP.md.
+- `gv.py` has `gsv()` for **Get Server's Version**, `DL()` for the copies in Downloads and `theirs()`, which changes a file on the server and checks that it did: with `'...'` inside `srv10` a text that begins with # becomes a comment.
+- **Keep for Later** is offered only after a refused or cancelled upload.
+- A click on the title of TextEdit's front window renames the file. Click the window's edge.
+- After a restart of the guest the listener on 7799 is off: `(nohup ~/p31/tool listen >> /tmp/listener.log 2>&1 &)`.
 
 A new build: `cd $S/p31; B=../p31 bash ../p30/build9.sh 2.9.30`, then `bash deploy.sh /Volumes/PorttyVMs/p31/2.9.30 2.9.30`. The merged signing work of 32-02 is in HEAD, so a new build has the iCloud entitlements and the profile.
