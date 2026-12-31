@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 31-10-PLAN.md (still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
-last_updated: "2026-12-31T14:47:05.000Z"
+stopped_at: "Completed 32-03-PLAN.md (decision before 32-05: how a running Portty learns of a managed setting; still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+last_updated: "2026-12-31T17:57:04.000Z"
 last_activity: 2026-12-31
-last_activity_desc: 31-09 and 31-10 done; phase 31 checked on signed builds in the VM, FILE-01 to FILE-07 closed
+last_activity_desc: 32-03 done; v3.0.0-rc.1 starts on a strict Mac, and updates from v2.1.0 lose nothing
 state_head: 85768d947f8a8e5e5b98eca603346d377b5b6a9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 38
+  completed_plans: 39
   percent: 17
 ---
 
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 Phase: 31 (Remote File Preview and Editing) — EXECUTING
 Plan: 10 of 10 done, the phase isn't verified yet (still open: M-287, the owner's three checks of 31-10, and the accepted limits in 31-RESULTS.md; 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29, 30 and 31 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
-Last activity: 2026-12-31 — 31-09 and 31-10 done: previews, editor, hostile files, saving on real servers, Mac editors and every ending are PASS on signed builds in the VM (voiceover PARTIAL, as allowed), and the security review has no open high finding; open for the owner: M-287, M-277, the accepted limits of 31 (F-1 and F-3 among them), text limit 500,000 bytes instead of 1 MB, no SVG preview
+Last activity: 2026-12-31 — 32-03 done: v3.0.0-rc.1 passes the strict launch gate, and updates from v2.1.0 (in the app, over Finder, by DMG) keep sessions, permissions and saved sign-ins; v2.1.0 often stops at the download, which the release notes have to say. Before that: 31-09 and 31-10 done: previews, editor, hostile files, saving on real servers, Mac editors and every ending are PASS on signed builds in the VM (voiceover PARTIAL, as allowed), and the security review has no open high finding; open for the owner: M-287, M-277, the accepted limits of 31 (F-1 and F-3 among them), text limit 500,000 bytes instead of 1 MB, no SVG preview
 
 Progress: [██░░░░░░░░] 17%
 
@@ -204,6 +204,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase 31 P08 | several sessions | 3 tasks | 39 files |
 | Phase 31 P09 | several sessions | 3 tasks | 26 files |
 | Phase 31 P10 | several sessions | 3 tasks | 22 files |
+| Phase 32 P03 | about 3 h in VMs | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -453,6 +454,8 @@ Recent decisions affecting current work:
 - [Phase 23]: 23-16: R-21 covers R-08..R-11 (R-11 via Checker.Latest on the real releases/latest JSON, not TestReleaseJSON); V-01, V-02, M-93 step 3, M-172 step 4 and M-171 not run, human_needed; M-169 part 2 waits for the release after v2.0
 - [Phase 27]: The launch gate is one script in both workflows; build.yml signs the canary ad-hoc
 - [Phase 27]: release.yml does not pass PROFILE until Phase 32, and build/entitlements.plist is unchanged
+- [Phase 32]: 32-03: the launch gate keeps its 30 s; in the first minutes of a new guest macOS looks at a new copy for up to 35 s, so a "no answer" there is repeated, "killed" never
+- [Phase 32]: 32-03: managed-read is PARTIAL: a running program doesn't see a managed setting change, so 32-05 needs a decision before it builds "read at every pass"
 - [Phase 27]: Every restricted claim needs a Developer ID profile of the team that allows it, lasts a year and lists the signing certificate
 - [Phase 27]: Portty Probe writes to iCloud and the Keychain only when its signature carries the entitlement
 - [Phase 27]: A new value of the other Mac with an old echo is one-way, never a pass
@@ -703,8 +706,8 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 
 ## Session Continuity
 
-Last session: 2026-12-31T14:47:05.000Z
-Stopped at: Completed 31-10-PLAN.md (still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Last session: 2026-12-31T17:57:04.000Z
+Stopped at: Completed 32-03-PLAN.md (decision before 32-05: how a running Portty learns of a managed setting; still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps

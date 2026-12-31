@@ -290,7 +290,7 @@ Plans:
 
 - [x] 32-01-PLAN.md — Script for replacing the certificate secrets, its rehearsal in the VM, and owner visit 1 (wave 1, needs the external drive and the owner)
 - [x] 32-02-PLAN.md — One signed build with the iCloud entitlements through both launch gates, and releases that always wait as a draft (wave 2)
-- [ ] 32-03-PLAN.md — First release candidate in the VM: strict launch, update from v2.1.0 in the app and by DMG (wave 3, needs the external drive)
+- [x] 32-03-PLAN.md — First release candidate in the VM: strict launch, update from v2.1.0 in the app and by DMG (wave 3, needs the external drive)
 - [ ] 32-04-PLAN.md — Turn sync on, and a connection arrives on the other Mac; merge rules and refusals (wave 4)
 - [ ] 32-05-PLAN.md — Status for every case, limits, and Remove from iCloud (wave 5)
 - [ ] 32-06-PLAN.md — Changes and deletions that arrive while a connection is open or in use (wave 6)
@@ -321,4 +321,4 @@ Plans:
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 9/9 | In Progress | - |
 | 31. Remote File Preview and Editing | v3.0 | 10/10 | In Progress | - |
-| 32. iCloud Sync and v3.0.0 Release | v3.0 | 2/12 | Not started | - |
+| 32. iCloud Sync and v3.0.0 Release | v3.0 | 3/12 | In Progress | - |
