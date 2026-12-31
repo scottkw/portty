@@ -61,14 +61,14 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=save-gone item=M-281 result=PASS evidence=evidence/vm-saving.log note=deleted: Return is Cancel, then Create It Again with the mode it had; its folder deleted: Not uploaded, nothing is made
 - check=save-no-swap item=M-281 result=PASS evidence=evidence/vm-saving.log note=port 2225: the question with its reason, then the same inode
 - check=save-readonly item=M-281 result=PASS evidence=evidence/vm-saving.log note=the right taken away while the file is open: Not uploaded, nothing changed, Upload Again works once it is back; a read-only file takes no letters and leaves no edit
-- check=crash-typing item=M-282 result=PENDING evidence=- note=
-- check=crash-uploading item=M-282 result=PENDING evidence=- note=
-- check=quit item=M-282 result=PENDING evidence=- note=
-- check=update-ask item=M-282 result=PENDING evidence=- note=
-- check=move item=M-282 result=PENDING evidence=- note=
-- check=logout item=M-282 result=PENDING evidence=- note=
-- check=close-tab item=M-282 result=PENDING evidence=- note=
-- check=kept-actions item=M-282 result=PENDING evidence=- note=
+- check=crash-typing item=M-282 result=PASS evidence=evidence/vm-endings.log note=kill -9 two seconds after the last key: nothing is missing. In the middle of steady typing: the last 4.5 s are missing (60 of 203 characters), twice the same; the bound is 5 s
+- check=crash-uploading item=M-282 result=PASS evidence=evidence/vm-endings.log note=killed in a swap: the old file is whole, Upload without a question. Killed right after it: nothing is listed any more. Killed after 65,536 bytes of writing into the file: the text is kept whole, Write into asks again, the changed question doesn't. A part file of the first kill stays on the server
+- check=quit item=M-282 result=PASS evidence=evidence/vm-endings.log note=one question with a line for each kind, also "Portty is writing into"; Return is Keep Running; Quit GUI Only: TextEdit still uploads, a question sends one notification; Quit Everything ends in 2.5 s and the list says that the file may be cut short
+- check=update-ask item=M-282 result=PASS evidence=evidence/vm-endings.log note=from the banner and from the menu bar icon with the window hidden: both lines, Return is Not Now; after the install all edits are there by checksum, also text typed right before, and the shell runs on
+- check=move item=M-282 result=PASS evidence=evidence/vm-endings.log note=the newer disk image over the running older build, Replace: no word about edits, afterwards all are there by checksum
+- check=logout item=M-282 result=PASS evidence=evidence/vm-endings.log note=Portty asks nothing and ends within 3 s, with unsaved text and an upload on its way; after the next login all are listed
+- check=close-tab item=M-282 result=PASS evidence=evidence/vm-endings.log note=one and several files, one open in TextEdit; Return and Esc keep it open, Close Tab keeps the edits and the server's files as they were
+- check=kept-actions item=M-282 result=PARTIAL evidence=evidence/vm-endings.log note=seen: Upload with no tab open, a sign-in given up, the changed and the Write into question from the list, Save a Copy, Discard, an edit of the other editor with Show, the connection deleted. Not run: Get Server's Version, which needs the Downloads folder; steps in 31-10-NOTES.md
 - check=textedit-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=on the server 1.3 s after each save; of two saves right after each other the last text is there whole. .shtml, .xhtml and .webarchive were a finding, fixed in 0fbf1e81
 - check=textedit-autosave item=M-283 result=PASS evidence=evidence/vm-apps.log note=measured: TextEdit saves by itself 32.8 s after typing, and when its window closes
 - check=vscode-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=through a link, CRLF and 0640 stay; both saves arrive, also two within a second; 75 s of unsaved typing send nothing

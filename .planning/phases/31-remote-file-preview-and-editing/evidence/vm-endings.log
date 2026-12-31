@@ -1,0 +1,207 @@
+Phase 31, plan 10, M-282: edits outlive Portty. Signed 2.9.27 and 2.9.28 (both 0fbf1e81) in portty-test, macOS 27.3, 2026-12-30.
+Names and lines as in vm-saving.log. "kept": the text on this Mac, by bytes and the first 12 digits of its SHA-256. Each ending had unsaved text in Portty's editor and a file open in TextEdit.
+
+== crash-typing: PASS
+## M-282 crash-typing, 2.9.27 [20:28:52]
+   edits before: 17
+   quit1.conf with cmd+E: in front "TextEdit" after 2 s
+   kill -9 two seconds after the last key; Portty runs: False
+kill1.conf arrived with all its text ("# typed in the first editor") when it was saved after the next start.
+   kept of kill2.conf since the first kill: text 84 bytes c2e514c0b34e | ends with: ne two~# typed in the second one, two seconds before the end
+## crash-typing, in the middle of steady typing [20:31:28]
+   203 characters sent in 14.2 s (14 a second), kept 139: the last 4.5 s are missing | the same up to there: True
+   server unchanged: True
+   banner: 1 9 files have edits that aren't on the server.
+   opened again, state: server | Edited | Save / # kil12.conf / line one
+   save: Saved on the server at 2:32 AM | f9bc72da85f3 224 bytes -rw-r--r-- user:staff inode 700005 | kept was text 224 bytes f9bc72da85f3
+   now on the server, its end:  016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035
+The first run with steady typing gave the same: the text up to 035, 139 characters, was there. What is typed is kept within a second of the last key, and every 5 seconds while typing goes on (UI-SPEC, section 7).
+
+== crash-uploading: PASS
+## M-282 crash-uploading, 2.9.27: in the middle of a swap [20:32:47]
+   net: slow 22 1 since 02:33:16
+   state: ps/swapkill.conf on server | Uploading... | Save | parts: ~/p31/s10/apps/.swapkill.conf.14949d45fc1794e9.portty-part
+   net: rules removed 02:33:22
+   after kill -9: the old file unchanged: True | part left on the server: ~/p31/s10/apps/.swapkill.conf.14949d45fc1794e9.portty-part
+   banner: 1 9 files have edits that aren't on the server. | kept: text 387020 bytes c8c3219de62e
+   test edits removed:       18 | left: ac23d6 swapkill.conf |  | 387020 bytes | c8c3219de62e35e7
+   banner: 1 "swapkill.conf" has an edit that isn't on the server.
+   row: swapkill.conf | Edited 12/31/26, 2:33 AM, not uploaded | Upload | Details...
+   Upload, question: none
+   on the server after 0.2 s c8c3219de62e 387020 bytes -rw-r--r-- user:staff inode 700166 | kept: nothing | begins: # NEW swapkill.conf location /00001 { pr | parts: ~/p31/s10/apps/.swapkill.conf.14949d45fc1794e9.portty-part
+## right after a swap [20:34:32]
+   killed as soon as the server had it: e875aa820651 387021 bytes -rw-r--r-- user:staff inode 700178
+   kept: text 387021 bytes e875aa820651
+   banner: none | kept: nothing
+   row: no row: • k.xht | 12/31/26, 1:45 AM | 61 bytes / • k.xhtml | 12/31/26, 12:48 AM | 286 bytes / • k2.xht | 12/31/26, 2:08 AM | 286 bytes / • k2.xhtm | 12/31/26, 2
+## in the middle of writing into the file [20:35:05]
+   Write into "intokill.conf"?
+   question: Waiting for your answer / Write into "intokill.conf"? / The file belongs to another user or group, and a new file would belong | } / 1 / to you. / Portty can write into the existing file instead. If t
+   net: slow 22 1 since 02:35:20
+   net: rules removed 02:35:26
+   after kill -9 on the server: bbf46abf485f 387000 bytes -rw-rw-rw- other:staff inode 682517 | kept: text 387020 bytes f56c2dfd514e
+   banner: 1 "intokill.conf" has an edit that isn't on the server. | kept: text 387020 bytes f56c2dfd514e
+   row: intokill.conf | Edited 12/31/26, 2:35 AM, not uploaded | Upload | Details...
+   list: no banner
+   Upload, question: O.0.1 / Write into "intokill.conf"? / The file belongs to another user or group, and a new file would belong | check/p31/s10/apps / Na | to you. | Modified / Portty can write into the existing file instead. If the connection drops | 12/31/26, 2:01 AM / while it writes, the file on the server stays cut short until you save / agai
+   buttons: 12/31/26, 12:47 AM / J C4.IxT | 12/31/26, 2:03 AM / gui1.conf | 12/31/26, 12:47 AM / intokill.conf | 12/31/26, 12:47 AM / k.rtf | 12/31/26, 2:09 AM / k.shtml | 12/31/26, 1:45 AM / k.webarchive | 12/31
+   on the server: f56c2dfd514e 387020 bytes -rw-rw-rw- other:staff inode 682517 | kept: nothing | the same inode: True
+   row: no row: • k.xht | 12/31/26, 1:45 AM | 61 bytes / • k.xhtml | 12/31/26, 12:48 AM | 286 bytes / • k2.xht | 12/31/26, 2:08 AM | 286 bytes / • k2.xhtm | 12/31/26, 2
+In the last one the kill came before the first byte was written. Once more, killed after the first bytes were there:
+## in the middle of writing into the file, killed after the first bytes were there [20:36:13]
+   Write into "intokill.conf"?
+   question: Waiting for your answer / Write into "intokill.conf"? / The file belongs to another user or group, and a new file would belong | xy_pass http://app; } / 1 / to you. / Portty can write into the existin
+   net: slow 22 1 since 02:36:28
+   net: rules removed 02:36:37
+   the server has 65536 bytes, exactly the beginning of the kept text: True
+   after kill -9 on the server: b5fcf842b9a4 65536 bytes -rw-rw-rw- other:staff inode 682517 | kept: text 387040 bytes 6b041e7ede93
+   banner: 1 "intokill.conf" has an edit that isn't on the server. | kept: text 387040 bytes 6b041e7ede93
+   row: intokill.conf | Edited 12/31/26, 2:36 AM, not uploaded | Upload | Details...
+   list: no banner
+   Upload, question: O.0.1 / Write into "intokill.conf"? / The file belongs to another user or group, and a new file would belong | check/p31/s10/apps / Na | to you. | Modified / Portty can write into the existing file instead. If the connection drops | 12/31/26, 2:01 AM / while it writes, the file on the server stays cut short until you save / agai
+   buttons: 12/31/26, 12:47 AM / J C4.IxT | 12/31/26, 2:03 AM / gui1.conf | 12/31/26, 12:47 AM / intokill.conf | 12/31/26, 2:36 AM / k.rtf | 12/31/26, 2:09 AM / k.shtml | 12/31/26, 1:45 AM / k.webarchive | 12/31/
+   on the server: 6b041e7ede93 387040 bytes -rw-rw-rw- other:staff inode 682517 | kept: nothing | the same inode: True
+   row: no row: • k.xht | 12/31/26, 1:45 AM | 61 bytes / • k.xhtml | 12/31/26, 12:48 AM | 286 bytes / • k2.xht | 12/31/26, 2:08 AM | 286 bytes / • k2.xhtm | 12/31/26, 2
+The part file of the first kill (.swapkill.conf.….portty-part) stays on the server: Portty was gone and could not take it back, and it doesn't look for old ones later.
+
+== close-tab: PASS, quit: PASS
+## M-282 close-tab, 2.9.27 [20:37:44]
+   one file: O.0.1 / Close "main"? / 1 file has an edit that isn't on the server. It's kept on this Mac, and you | check/p31/s10/apps / Na | can upload it later. | Modified / Keep Open | Close Tab / large.bin | TZI3U/Zo, 5:33 AM | 1.0 GB | keep2.cont | 12/31/26, 12:47 AM
+   Return is Keep Open: tabs • main | × | @ quit2.conf • edited | +
+   quit1.conf with cmd+E: in front "TextEdit" after 2 s
+   two files and one in TextEdit: O.0.1 / Close "main"? / check/p31/s10/apps / 1 file is open in TextEdit. After closing, later saves there stay on this / Na | Mac. | Modified / 2 files have edits that aren't on the server. They're kept on this Mac, / Keep Open | Close Tab | 12/31/26, 12:47 AM
+   Esc: tabs • main | × | @ quit2.conf • edited | @ quit3.conf • edited | +
+   Close Tab: tabs + | kept: quit1.conf | TextEdit | 56 bytes | 070ae28b6b45ce6b ; quit3.conf |  | 36 bytes | c4cbb2b0c65cad4d ; quit2.conf |  | 36 bytes | b34a3e481c970a04
+   server unchanged: True True
+   the tab again: @ quit2.conf | Edited 12/31/26, 2:38 AM, not uploaded | Upload | Details... | quit3.conf | Edited 12/31/26, 2:38 AM, not uploaded | Upload | Details...
+## M-282 quit [20:38:54]
+   save2.txt with cmd+E: in front "TextEdit" after 2 s
+   an edit in the editor, one row, one file in TextEdit: Quit Portty? / 2 files have edits that aren't on the server. Quit Everything keeps them | check/p31/s10/apps / Na | on this Mac for later. | Modified / 1 file is open in another app. After Quit Everything, later saves there / stay on this Mac. |  /  / Keep Running | Quit GUI Only | Quit Everything /  / 1IVLVO.V0111 |  / other.bin |  | 21.0 MB | notify.conf |  / tiny.txt |  | 2 bytes | • nw1.conf |  / _ nw2.txt |  / quit1.conf |  / quit2.conf |  / quit3.conf |  / r1.html |  / r1.shtml |  / r1.webarchive |  / _ r1.xhtml |  / • save1.txt |  / 6 items | 1 of 55 selected / Editing 2 files / save2.txt | Open in TextEdi
+   Return is Keep Running: tabs • main | × | @ quit2.conf • edited | +
+   again: Quit Portty? / 2 files have edits that aren't on the server. Quit Everything keeps them | check/p31/s10/apps / Na | on this Mac for later. | Modified / 1 file is open in another app. After Quit Everything, later saves there / stay on this Mac. |  /  / Keep Running | Quit GUI Only | Quit Everything /  / 1IVLVO.V0111 |  / other.bin |  | 21.0 MB | notify.conf |  / tiny.txt |  | 2 bytes | • nw1.conf |  / _ nw2.txt |  / quit1.conf |  / quit2.conf |  / quit3.conf |  / r1.html |  / r1.shtml |  / r1.webarchive |  / _ r1.xhtml |  / • save1.txt |  / 6 items | 1 of 55 selected / Editing 2 files / save2.txt | Open in TextEdi
+   Quit GUI Only: window gone: True
+   TextEdit saves: on the server after 1.9 s d0266545b739 60 bytes -rw-r--r-- user:staff inode 700745
+   changed on the server, saved in TextEdit: sent 1 notification | server unchanged: True
+   the window again, its question: O.0.1 / "save2.txt" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. | check/p31/s10/apps / Na | On the server: 66 bytes, modified 12/31/26, 2:39 AM | Modified / Yours: 76 bytes, edited 12/31/26, 2:39 AM / Get Server's Version opens what is there now a
+   Write into "into2.conf"?
+   net: slow 22 1 since 02:40:24
+   while it writes into a file: Quit Portty? / 4 files have edits that aren't on the server. Quit Everything keeps them / on this Mac for later. / 1 file is open in another app. After Quit Everything, later saves there / stay on this Mac. / Portty is writing into "into2.conf" right now. Quit Everything leaves that / file cut short until you upload again. / Keep Running | Quit GUI Only | Quit Everything / Vocation /0001 | proxy_pass | nutp://app; / location /00012 { proxy_pass | http://app; / location /00013 { proxy_pass | http://app; / location | /00014 { proxy_pass | http://app; / location /00015 { proxy_pass | http://app; / location /00016 { 
+   Quit Everything: Portty ended after 2.5 s | background service: ended | server: 2214087e4d44 262144 bytes -rw-rw-rw- other:staff inode 700810
+   net: rules removed 02:40:38
+   kept: quit1.conf | TextEdit | 56 bytes | 070ae28b6b45ce6b ; quit3.conf |  | 36 bytes | c4cbb2b0c65cad4d ; quit2.conf |  | 41 bytes | 526997a02c8e68d5 ; save2.txt | TextEdit | 76 bytes | e8d8db511b43d841 ; into2.conf |  | 387006 bytes | 537082ad7b25bbff
+   banner: 1 4 files have edits that aren't on the server.
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / into2.conf / ~/p31/s10/apps/into2.conf on server, edited / 12/31/26, 2:40 AM / The file on the server may be cut short. / Upload | Save a Copy….. | Discard... / save2.txt / ~/p31/s10/apps/save2.txt on server, edited / 12/31/26, 2:39 AM / Upload | Save a Copy... | Discard... / quit2.conf / ~/p31/s10/apps/quit2.conf on server, edited / 12/31/26, 2:39 AM / Upload | Save a Copy... | Discard... / quit3.conf / ~/p31/s10/apps/quit3.conf on server, edited / 12/31/26, 2:38 AM / Close
+
+== update-ask: PASS, 2.9.27 to 2.9.28 from a feed in the guest
+## M-282 update-ask, 2.9.27 to 2.9.28 [20:42:25]
+   banner: F Portty 2.9.28 is available. | Update
+   c2.txt with cmd+E: in front "TextEdit" after 2 s
+   kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 54 bytes efc273d225fb ; quit2.conf |  | 41 bytes 526997a02c8e ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   from the banner: © Verifying Portty 2.9.28... / _ This Mac | server / P / ~/p30/G | ~/p31/s10/apps / Name ^ | Name ^ / Install Portty 2.9.28 now? / gap.bin | c1.txt / 4 files have edits that aren't on the / grow.bin | server. They're kept on this Mac, | c2.txt / large.bin | and you can upload them after the | c3.txt / restart. / mid.bin | c4.txt / 1 file is open in another app. After / other.bin | the restart, later saves there stay | gui1.conf / on this Mac. / tiny.txt | into2.conf / Not Now | intokill.conf / k.rtf / Install and Restart / k.shtml / k.webarchive / k.xht / k.xhtml / 6 items | 1 of 56 selected / Editing 4 files
+   Return is Not Now: question gone: True | still 2.9.27 | tabs shell 1 | • main | @ quit3.conf • edited | +
+   window hidden: True
+   menu: Open Portty / Share Desktop.…. / Update Available... / shell 1 / Quit Portty / yu vapiure | mene mmog
+   from the menu bar icon: shell 1 | • main | C quit3.conf • edited / © Portty 2.9.28 is available. / = This Mac | Upload | server / ~/p30/G | ~/p31/s10/apps / Name ^ | P | Name ^ / gap.bin | c1.txt / 
+   then: © Verifying Portty 2.9.28... / _ This Mac | server / P / ~/p30/G | ~/p31/s10/apps / Name ^ | Name ^ / Install Portty 2.9.28 now? / gap.bin | c1.txt / 4 files have edits that aren't on the / grow.bin | server. They're kept on this Mac, | c2.txt / large.bin | and you can upload them after the | c3.txt / restart. / mid.bin | c4.txt / 1 file is open in another app. After / other.bin | the restart, later saves there stay | gui1.conf / on this Mac. / tiny.txt | into2.conf / Not Now | intokill.conf / k.rtf / Install and Restart / k.shtml / k.webarchive / k.xht / k.xhtml / 6 items | 1 of 56 selected / Editing 4 files
+   Not Now: gone: True | still 2.9.27
+   update banner still there: True
+   again: © Verifying Portty 2.9.28... / ~/p31 / # quit3.conf / line one / line two | Install Portty 2.9.28 now? / # two before th | install / 4 files have edits that aren't on the / server. They're kept on this Mac, / and you can upload them after the / restart. / 1 file is open in another app. After / the restart, later sa
+   kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; quit2.conf |  | 41 bytes 526997a02c8e ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   2.9.28 is there after 4 s
+   after the restart: banner 1 4 files have edits that aren't on the server. | Show... X / guest ~ % echo pid $$ marker / pid 21674 marker | tabs shell 1 | × | + | ((•)) Share
+   kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; quit2.conf |  | 41 bytes 526997a02c8e ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   quit3.conf's text the same: True | ends: ne one~line two~# two before the update typed right before the install
+   on the server nothing changed: True
+   signature: ok
+CDHash=8d47ba46b6ef2497147ce18528f225e006aac04a
+   the terminal's shell runs: 21674 /bin/zsh
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / quit3.conf / PATH on server, edited / 12/31/26, 2:43 AM / Upload | Save a Copy... | Discard... / into2.conf / /users/user/p31/s10/apps/into2.conf on server, edited / 12/31/26, 2:40 AM / The file on the server may be cut short. / Upload | Save a Copy... | Discard... / save2.txt / PATH on server, edited / 12/31/26, 2:39 AM / Upload | Save a Copy... | Discard... / quit2.conf / /users/user/p31/s10/apps/quit2.conf on server, edited / 12/31/26, 2:39 AM / Close
+Not tried: an install that fails, and a save while it installs.
+
+== move: PASS
+## M-282 move: 2.9.28 from its disk image over the running 2.9.27 [20:43:58]
+   runs: 2.9.27 | tabs +
+   kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; quit2.conf |  | 63 bytes b17658e31310 ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   image: Macintosh HD | P30EXFAT | Portty | Portty.app
+   on the screen: © Portty 2.9.28 is available. / ~/p31/s10/apps/auit2.conf on server / # quit2.conf / line one / Portty ~ / Replace Portty 2.9.27 in / Applications? / This copy is version 2.9.28. / Cancel | Replace
+   Portty processes: 22114 /Applications/Portty.app/Contents/MacOS/Portty
+22124 /Applications/Portty.app/Contents/MacOS/Portty daemon
+22268 /Volumes/Portty/Portty.app/Contents/MacOS/Portty
+   4 s after Replace: 1 4 files have edits that aren't on the server. / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 96T
+   in Applications: 2.9.28 | processes: 22377 /Applications/Portty.app/Contents/MacOS/Portty | 22389 /Applications/Portty.app/Contents/MacOS/Portty daemon
+   banner: 1 4 files have edits that aren't on the server. | Show... X
+   kept, the same as before: True
+   quit2.conf's text the same: True | ends: uit2.conf~line one~line two~# one more typed before the move
+   on the server nothing changed: True
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / quit2.conf / ~/p31/s10/apps/quit2.conf on server, edited / 12/31/26, 2:44 AM / Upload | Save a Copy... | Discard... / quit3.conf / /users/user/p31/s10/apps/quit3.conf on server, edited / 12/31/26, 2:43 AM / Upload | Save a Copy... | Discard... / into2.conf / ~
+   signature: ok | Macintosh HD | P30EXFAT
+
+== kept-actions: PARTIAL (Get Server's Version not run: it needs the Downloads folder)
+## M-282 kept-actions, 2.9.28 [20:45:41]
+   kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; quit2.conf |  | 63 bytes b17658e31310 ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   tabs: +
+   Upload, no tab open: on the server after 0.7 s b17658e31310 63 bytes -rw-r--r-- user:staff inode 701777 | line one~line two~# one more typed before the move
+   tabs: • main | × | + | kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; save2.txt | TextEdit | 76 bytes e8d8db511b43 ; into2.conf |  | 387006 bytes 537082ad7b25
+   row: no row: Editing 3 files / quit3.conf | Edited 12/31/26, 2:43 AM, not uploaded | Upload | Details... 
+   back to the list by the banner: -
+   save2.txt changed there, Upload: tabs • main | + | + / "save2.txt" changed on the server / 96T / It was changed there after you opened it. Your edit is safe on this Mac. | 0.0.1 / On the server: 66 bytes, modified 12/31/26, 2:39 AM | check/p31/s10/apps / Yours: 76 bytes, edited 12/31/26, 2:39 AM / Na | Modified / Get Server's Version opens what is there now and puts yours in your / Downloads folder. | 12/31/26, 2:01 AM / Cancel | Get Server's Version | Overwrite | 12
+   Cancel: server unchanged True | row: save2.txt | Not uploaded: you chose Cancel | Upload Again | Details...
+   Overwrite: after 0.2 s e8d8db511b43 76 bytes -rw-r--r-- user:staff inode 701793 | no second question: True
+   into2.conf before: 2214087e4d44 262144 bytes -rw-rw-rw- other:staff inode 700810
+   into2.conf: + / Write into "into2.conf"? / 98T / The file belongs to another user or group, and a new file would belong | 0.0.1 / to you. / check/p31/s10/apps / Portty can write into the existing file instead. If the connection drop
+   on the server: 537082ad7b25 387006 bytes -rw-rw-rw- other:staff inode 700810 | kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; save2.txt | TextEdit | 76 bytes e8d8db511b43
+## the other editor's file [20:46:41]
+   quit3.conf has an edit of Portty's editor, cmd+E: in front "Portty" | ~/p31/s10/apps / "quit3.conf" has an edit from Portty's editor / Show X / that isn't uploaded. Upload or discard it first.
+     Show...: • main / Edits Not on the Server / They stay on this Mac until you upload or discard them. | 0.0.1 / quit3.conf / ~/p31/s10/apps/quit3.conf on server, edited / Na | 12/31/26, 2:43 AM / Upload | Save a Copy... | Discard... / Close / ot
+## Save a Copy, Discard [20:47:02]
+   folder:        0
+   saved: -rw-------@ 1 ~  staff  85 Dec 31 02:47 quit3.conf
+	com.apple.quarantine	21 
+77f72d06024c | kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; save2.txt | TextEdit | 76 bytes e8d8db511b43
+   dialog: Edits Not on the Server / They stay on this Mac until you upload or discard them. / quit3.conf / ~/p31/s10/apps/quit3.conf on server, edited / 12/31/26, 2:43 AM / Upload | Save a Copy... | Discard... / Saved as "quit3.conf". / Close / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 96T
+   Discard: Discard your edit of "quit3.conf"? / Your changes from 12/31/26, 2:43 AM are deleted from this Mac. The / file on the server stays as it is. This can't be undone. / Cancel | Discard Edit / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   Return is Cancel, kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; quit3.conf |  | 85 bytes 77f72d06024c ; save2.txt | TextEdit | 76 bytes e8d8db511b43
+   Discard Edit, kept: quit1.conf | TextEdit | 56 bytes 070ae28b6b45 ; c2.txt | TextEdit | 27 bytes c0d38783cd2d ; save2.txt | TextEdit | 76 bytes e8d8db511b43 | server unchanged: True | dialog closed: True
+## kept-actions: a sign-in given up, and a connection deleted with an edit left [20:48:33]
+   kept: text 46 bytes 07f838616eba
+   banner: © "keep1.conf" has an edit that isn't on the server.
+   Upload, it asks to sign in: + / Sign In to server / 96T / Password | 0.0.1 / T / Na / Cancel | Sign In / Desktop | 12/15/26, 4:53 PM / Documents | 12/30/26, 9:03 AM / Downloads
+   Esc: tab says: 1 "keep1.conf" has an edit that isn't on the server. | Show... X / This Mac | Upload | server / Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM / Desktop | 12/15/26, 4:53 PM / Documents | 12/30/26, 9:03 AM / Downloads | 12/28/26, 9:43 PM / Library | 12/31/26, 1:35 AM / Not connected. / Movies | 12/15/26, 4:57 PM /
+   server unchanged: True | kept: text 46 bytes 07f838616eba
+   tabs: • pw9 | ×
+   delete the connection: Delete "pw9"? / This removes the saved connection from Portty. Your ~/.ssh/config and | 0.0.1 / known hosts stay as they are. / An SFTP tab to this server is open. It stays open, but it can't reconnect. / Na | 1 edit for this server isn't uploaded. It stays on this Mac, but Portty can't / upload it any more. / Cancel | Delete Connection / Downloads | 12/28/26, 9:43 PM / Library | 12/31/26, 1:35 AM / Not connected. / 
+   banner: © "keep1.conf" has an edit that isn't on the server.
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / keep1.conf / ~/p31/s10/apps/keep1.conf on server, edited / 12/31/26, 2:49 AM / Its connection was deleted. / Save a Copy... | Discard... / Close / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 96T
+   kept: text 46 bytes 07f838616eba | server unchanged: True | Keychain has pw9: 0
+
+== logout: PASS
+The Apple menu, Log Out, confirmed in macOS's own question. Portty asks nothing. The first time the upload was done before the question was confirmed:
+## M-282 logout, 2.9.28 [20:49:52]
+   quit1.conf with cmd+E: in front "TextEdit" after 2 s
+   net: slow 22 1 since 02:50:40
+   uploading: server | Uploading... | Save | parts ~/p31/s10/apps/.swapkill2.conf.e99a61790fb4fd10.portty-part
+~/p31/s10/apps/.swapkill.conf.14949d45fc1794e9.portty-part
+   macOS asks: ~/p31/s10/apps/swapkill2.conf on server / # LOGOUT # NEW | /proxy_passhttp://app;} / location /0000 / location /0000 / location /0000 / location /0000 / location /0000 / location /0000 | Are you sure you want to quit all / location /0
+   Portty ended 0.2 s later
+   processes of Portty: 22389 /Applications/Portty.app/Contents/MacOS/Portty daemon | the user's Dock: gone
+   server: 334a1092c9c1 387030 bytes -rw-r--r-- user:staff inode 703452 | the old file: False | quit3.conf unchanged: True
+   net: rules removed 02:51:04
+   kept of quit3.conf: text 51 bytes acd41acad70b
+Once more, with the packets dropped so that the upload was still running:
+## M-282 logout, the upload held on its way, confirmed [20:57:19]
+   Portty ended 3.0 s after Log Out
+   the user's Dock: gone | Portty: none
+   server, the old file: True | save1.txt unchanged: True
+   net: rules removed 02:57:46
+   kept of save1.txt: text 97 bytes 5dfbd6ea06c6
+   kept of swapkill.conf: text 387029 bytes b135b8dee978
+   text ends: then the tab closed at once. # typed right before the logout | swapkill.conf begins: # LOGOUT # NEW swapkill.conf location /0
+The guest was restarted, which logs in by itself (a login by hand needs a password). One more try right after a start of the guest: Portty's window took more than two minutes to come. That is known since v2.1.0, see deferred-items.md of phase 32.
+## after the guest's own login, Portty started [21:01:28]
+   window after 41 s
+   banner: 1 4 files have edits that aren't on the server.
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / swapkill.conf / ~/p31/s10/apps/swapkill.conf on server, edited / 12/31/26, 2:56 AM / Upload | Save a Copy... | Discard.. / save1.txt / ~/p31/s10/apps/save1.txt on server, edited / 12/31/26, 2:56 AM / Upload | Save a Copy... | Discard... / quit3.conf | the / ~/p31/s10/apps/quit3.conf on server, edited / 12/31/26, 2:50 AM / Upload | Save a Copy... | Discard... / keep1.conf / ~/p31/s10/apps/keep1.conf on server, edited / 12/31/26, 2:49 AM / Its connection was deleted. / Close
+     scrolled: Edits Not on the Server / swapkill.conf / ~/p31/s10/apps/swapkill.conf on server, edited / 12/31/26, 2:56 AM / Upload | Save a Copy….. | Discard... / savel.txt / ~/p31/s10/apps/save1.txt on server, edited / 12/31/26, 2:56 AM / Upload | Save a Copy... | Discard... / quit3.conf / /users/user/p31/s10/apps/quit3.conf on server, edited / 12/31/26, 2:50 AM | the / Upload | Save a Copy... | Discard... / keep1.cont / ~/p31/s10/apps/keep1.conf on server, edited / 12/31/26, 2:49 AM / Its connection was deleted.
+   kept of save1.txt: text 97 bytes 5dfbd6ea06c6 | ends:  typed right before the logout
+   kept of swapkill.conf: text 387029 bytes b135b8dee978 | ends: 00 { proxy_pass http://app; }
+   kept of quit3.conf: text 51 bytes acd41acad70b | ends: ~line two~# typed, never saved
