@@ -89,7 +89,7 @@ func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) S
 	case errors.Is(err, sshconn.ErrDeleted):
 		return SaveConnectionResult{Status: SaveDeleted}
 	case err != nil:
-		return SaveConnectionResult{Error: err.Error()}
+		return SaveConnectionResult{Error: withoutPath(err).Error()}
 	}
 	a.askSync()
 	return SaveConnectionResult{ID: id, Status: SaveSaved}

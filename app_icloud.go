@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -148,10 +149,15 @@ func (a *App) syncPass() {
 	}
 }
 
+// withoutPath is err without the files' names: they have the user's folder in them.
 func withoutPath(err error) error {
 	var file *fs.PathError
-	if errors.As(err, &file) {
+	var rename *os.LinkError
+	switch {
+	case errors.As(err, &file):
 		return file.Err
+	case errors.As(err, &rename):
+		return rename.Err
 	}
 	return err
 }

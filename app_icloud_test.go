@@ -207,6 +207,18 @@ func TestSetICloudSync(t *testing.T) {
 	}
 }
 
+// Opening, and the rename at the end of a save: neither error may show the user's folder.
+func TestWithoutPath(t *testing.T) {
+	home := t.TempDir()
+	_, opening := os.Open(filepath.Join(home, "a"))
+	renaming := os.Rename(filepath.Join(home, "a"), filepath.Join(home, "b"))
+	for _, err := range []error{opening, renaming, fmt.Errorf("save: %w", renaming)} {
+		if got := withoutPath(err).Error(); got != "no such file or directory" {
+			t.Errorf("%T gives %q", err, got)
+		}
+	}
+}
+
 // idle waits until no pass is wanted and none runs, but for one that is just about to begin.
 func idle(t *testing.T, app *App) {
 	t.Helper()
