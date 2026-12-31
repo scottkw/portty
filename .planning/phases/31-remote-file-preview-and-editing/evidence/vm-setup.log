@@ -45,3 +45,9 @@ walls-in-build again: the policy alone and the whole <meta> tag are 1 time each 
 VS Code in the guest: 31-01 had written its settings before the first start, and its question about trust was switched off among them. That line was taken out on 2026-12-30, so it has its default again.
 The lying server on port 2226 was another program during M-279 (more lies); the one of phase 30 is back (same checksum as its source copy).
 A command of these checks called python3 in the guest, and macOS offered to install developer tools. Cancelled; nothing was installed.
+
+== builds of 31-10
+Made as before, both from 608c159c, signed, not notarized; verify-bundle.sh --signed: exit 0 for both. The policy is 1 time in each program file.
+  2.9.25 CDHash 6c2c79cf1708dfab014904a73c975c313c56277c   2.9.26 CDHash df37a4385c69e2fe39d692b5b8de6b425e6be11f
+2.9.25 is installed in the guest, signature ok; it writes "navigation: guard installed" at its start.
+The 11 edits left from 31-09 were discarded in Portty before anything was counted. New files on the server: ~/p31/s10. The server on port 2225 writes each request into a log now.

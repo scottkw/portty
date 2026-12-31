@@ -551,3 +551,89 @@ sum in the guest 538 ms, this Mac's load 7.1
    page process, KB: 314752
 sum in the guest 562 ms, this Mac's load 7.5
 Sizes and checksums are those of the copy on this Mac: after each undo and redo exactly as before. Over 1 MB typing takes about twice as long, and it is saved whole.
+
+== 31-10, 2026-12-30: the five checks of the code review and typing speed. Signed 2.9.25 from 608c159c, in portty-test.
+editor-clicks, find-esc, late-file, typing-find, voiceover-read-only: PASS
+## editor-clicks, 2.9.25 [18:52:29]
+   before: daaaa9423f56 70 bytes -rw-r--r-- user:staff inode 682773
+    • main | @ close1.conf | + / ~/p31/s10/close1.conf on server | Save / # close1.conf / server {
+   the path in the bar clicked: typed 'a', save: Saved on the server at 12:53 AM; server:   listen 80;~    server_name example.test;~}~a
+   the empty part of the bar clicked: typed 'b', save: Saved on the server at 12:53 AM; server:  listen 80;~    server_name example.test;~}~ab
+   the editor's own tab clicked: typed 'c', save: Saved on the server at 12:53 AM; server: listen 80;~    server_name example.test;~}~abc
+   a banner: the file is changed on the server, Cancel
+    "close1.conf" changed on the server
+    • main | / close1.co... • not uploaded x / ~/p31/s10/close1.conf on server | Not uploaded | Save / A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again
+   banner's text clicked, typed 'e', cmd+S: "close1.conf" changed on the server
+    Waiting for your answer / "close1.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 79 bytes, modified 12/31/26, 12:53 AM / Yours: 75 bytes, edited 12/31/26, 12:53 AM / Get Server's Version opens what is there now and puts you
+   Overwrite; server: sten 80;~    server_name example.test;~}~abcde 3679eb467056 75 bytes -rw-r--r-- user:staff inode 689859
+   from the find field
+      1of1 ^ v | Aa X
+      bar clicked, typed 's': the field has lisl | 1of1 ^ v | Aa X | bar: ~/p31/s10/close1.conf on server | Saved on the server at 12:53 AM | Save
+      Esc, typed 'X' over the marked word, cmd+S: Saved on the server at 12:53 AM | server: # close1.conf~server {~    Xten 80;~    server_name example.test;~}~abcde
+## find-esc, 2.9.25 [18:55:06]
+   window: full screen
+   full screen: full screen
+   Find: Saved on the server at 12:53 AM | Save / line | 0 of 0 | ^ | Aa X
+   Esc in the find field: window full screen | Find: Saved on the server at 12:53 AM | Save
+   Find open, click into the text, Esc: window full screen | Find: Saved on the server at 12:53 AM | Save
+   terminal's Find: findme | 1of2 ^ v | Aa * [ab] X
+   Esc in it: window full screen | Find: 
+   terminal: guest ~ % echo findme / findme / guest ~ % echo keyboard is back / keyboard is back / guest ~ % •
+   (ctrl+cmd+F from a terminal did not leave full screen; Esc in the SFTP list did)
+## late-file, 2.9.25 [18:59:09]
+   server: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 682295
+   net: slow 22 1 since 00:59:12
+   while it comes, Settings is open: General / 503 | (<-→)
+   tabs: • main | @ close1.conf | C swapbig.conf
+   Settings closed: • main | @ close1.conf | @ swapbig.conf | × | S / ~/p31/s10/swapbig.conf on server / Location /00001 { proxy_pass http://app; / location /00002 { proxy_pass http://app;
+   text on this Mac: 0164ef swapbig.conf |  | 387000 bytes | bbf46abf485f1779 | server: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 682295
+   typed K: Klocation /00001 { proxy_pass http://app; } / location /00002 { proxy_pass http://app; | big.conf on server
+## late-file: a second file asked for before the first one is there [18:59:30]
+   net: rules removed 00:59:30
+   edits kept before: 18
+   net: slow 22 0 150 since 00:59:32
+   close3.conf asked for 0.3 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | @ close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 0.7 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | C close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 1.0 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | C close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 1.3 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | C close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 1.6 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | C close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 1.9 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | @ close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 2.2 s after close2.conf: tabs • main | @ close1.conf x | @ swapbig.conf x | @ close2.conf x | @ close3.conf | in front: ~/p31/s10/close3.conf on server
+   close3.conf asked for 2.5 s after close2.conf: tabs • main | @ close1.conf | • swapbig.conf | @ close2.conf | in front: ~/p31/s10/close2.conf on server
+   net: rules removed 01:01:50
+   edits kept after: 18
+The window was 1200 points wide in late-file, 176 of them off the screen: macOS gave it that width when it left full screen.
+At 2.2 s the first file was complete when the second was asked for: it is a tab behind. At 2.5 s it was open already, so cmd+O reached no list. No edit is left without a tab.
+## typing-find and big-text's speed, 2.9.25 [19:03:41]
+    sum in the guest 293 ms, this Mac's load 3.9
+   server: (checksum on the server not read)
+   Portty, start, Find closed               60 keys: median 63, 95% 77, most 92 ms
+      page process 30 ms of CPU a key; before: sum in the guest 296 ms, this Mac's load 4.2; after: sum in the guest 294 ms, this Mac's load 4.2
+   Portty, start, Find closed, again        60 keys: median 62, 95% 70, most 74 ms
+      page process 29 ms of CPU a key; before: sum in the guest 295 ms, this Mac's load 4.2; after: sum in the guest 296 ms, this Mac's load 4.7
+   Find: config | 8 of 9464 ^ v | Aa X
+   start, Find open on 'config'             60 keys: median 58, 95% 72, most 97 ms
+      page process 32 ms of CPU a key; before: sum in the guest 296 ms, this Mac's load 4.6; after: sum in the guest 294 ms, this Mac's load 4.4
+   start, Find open, again                  60 keys: median 61, 95% 78, most 79 ms
+      page process 40 ms of CPU a key; before: sum in the guest 296 ms, this Mac's load 4.4; after: sum in the guest 294 ms, this Mac's load 4.0
+   Find: contig | 8 of 9464 ^ v | Aa X
+   save: Saved on the server at 1:04 AM | 5ca409 cfg500.txt |  | 500244 bytes | a3eae8ec5a66554b | (checksum on the server not read)
+    sum in the guest 292 ms, this Mac's load 3.9
+## what the screen connection adds, at this load: the same text in the facts app [19:13:56]
+    sum in the guest 299 ms, this Mac's load 3.7
+   facts app, start (8)                     60 keys: median 63, 95% 82, most 89 ms
+   facts app, start (9)                     60 keys: median 53, 95% 68, most 85 ms
+    sum in the guest 343 ms, this Mac's load 4.6
+Portty 58 to 63 ms, WebKit's plain text area with the same text 53 and 63 ms, both from outside. The screen connection was 37 to 47 ms of that in 31-09, so Portty takes about 20 ms a key at the start now (31-09: about 52), and half the CPU time (30 ms instead of 60). An estimate, at a load of about 4.
+## voiceover-read-only, 2.9.25 [19:11:51]
+    -r--r--r--  1 user  staff  66 Dec 31 00:47 ro.conf
+-rw-r--r--  1 user  staff  67 Dec 31 00:47 ro2.conf
+   VoiceOver runs: 3001
+   ro.conf opens, only to be read           ['ro.conf, ~/p31/s10/ro.conf on server, read-only, clickable, text entry area # ro.conf']
+    shell 1 | • main | @ ro2.conf | • ro.conf | x + / ~/p31/s10/ro.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only.
+   shift+Tab, away from the text            ['Dismiss, button', 'You are currently on a button, inside of web content. To click this button, press Control-Option-Space. To exit this web area, press Control-Option-Shift-Up Arrow.']
+   Tab, back to the text                    ['ro.conf, ~/p31/s10/ro.conf on server, read-only, clickable, text entry area # ro.conf']
+   ro2.conf opens, which may be changed     ['ro2.conf, ~/p31/s10/ro2.conf on server, text entry area # ro2.conf server {']
+    shell 1 | • main | @ ro2.conf | @ ro.conf | x + / ~/p31/s10/ro2.conf on server | Save / # r02.conf / server {
+   VoiceOver runs: no
+    +

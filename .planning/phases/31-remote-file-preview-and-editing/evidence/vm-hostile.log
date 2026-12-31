@@ -371,3 +371,23 @@ Then with VS Code's own default, which is what a user has: all three open in "Re
    chosen app now: {"path":"/Applications/Visual Studio Code.app","bundle":"com.microsoft.VSCode"}
 Not tried: vim's Mac app, which isn't in the guest. The app choice is back at the Mac's default.
 In the whole visit no script left its file behind, and Portty wrote no crash report.
+
+== 31-10, 2026-12-30: the folder without end again (F-2), signed 2.9.25
+## lying-server: the folder without end again, 2.9.25 [19:04:51]
+-rwxr-xr-x  1 admin  staff  2577266 Dec 30 22:27 ~/p31/liar2
+answers
+Connection to loopback port 2226 [tcp/di-drm] succeeded!
+   before: Portty [2101]: 64-bit Footprint: 54 MB (16384 bytes per page)  phys_footprint: 54 MB rss 160 MB
+   26 s: Portty [2101]: 64-bit Footprint: 320 MB (16384 bytes per page)  phys_footprint: 320 MB rss 406 MB; requests 17491; pane: Couldn't open "endless-readdir": the folder has too / many items. / Name ^ | Modified | Size / endless-readdir | 11/14/23, 10:13 PM / hang-readdir | 11/14/23, 10:13 PM / ok-opendir | 11/14/23, 10:13 P
+   53 s: Portty [2101]: 64-bit Footprint: 321 MB (16384 bytes per page)  phys_footprint: 321 MB rss 407 MB; requests 17491; pane: Couldn't open "endless-readdir": the folder has too / many items. / Name ^ | Modified | Size / endless-readdir | 11/14/23, 10:13 PM / hang-readdir | 11/14/23, 10:13 PM / ok-opendir | 11/14/23, 10:13 P
+   72 s: Portty [2101]: 64-bit Footprint: 321 MB (16384 bytes per page)  phys_footprint: 321 MB rss 407 MB; requests 17491; pane: Couldn't open "endless-readdir": the folder has too / many items. / Name ^ | Modified | Size / endless-readdir | 11/14/23, 10:13 PM / hang-readdir | 11/14/23, 10:13 PM / ok-opendir | 11/14/23, 10:13 P
+## lying-server: the folder without end again, the end, 2.9.25 [19:07:32]
+   terminal after the folder without end: answers; tabs shell 1 | main | • liar | x + | ((-)) Share
+   after it: Portty [2101]: 64-bit Footprint: 323 MB (16384 bytes per page)  phys_footprint: 323 MB rss 411 MB
+   after it: Portty [2101]: 64-bit Footprint: 323 MB (16384 bytes per page)  phys_footprint: 323 MB rss 411 MB
+   after it: Portty [2101]: 64-bit Footprint: 48 MB (16384 bytes per page)  phys_footprint: 48 MB rss 411 MB
+   after it: Portty [2101]: 64-bit Footprint: 49 MB (16384 bytes per page)  phys_footprint: 49 MB rss 411 MB
+   then /liar: T | /liar / Couldn't open "endless-readdir": the folder has too / many items. / Name ^ | Modified | Size / endless-readdir | 11/14/23, 10:13 PM / hang-readdir | 11/14/23, 10:13 PM / ok-opendir | 11/14
+   tabs: shell 1 | • main | + Portty [2101]: 64-bit Footprint: 49 MB (16384 bytes per page)  phys_footprint: 49 MB rss 411 MB
+the server of phase 30 is back
+It ends within 26 s (17,491 answers) with the message, and the list of before stays. Memory: 54 MB before, 320 MB at the end, 48 MB about three minutes later. In 31-09 it was 9.7 GB.
