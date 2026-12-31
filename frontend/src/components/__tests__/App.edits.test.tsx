@@ -388,6 +388,18 @@ describe('App: what ends while edits are not on their server', () => {
     expect([dialog(), tabs(), of(calls, 'CloseSFTPEdit', 'CloseSFTPTab')]).toEqual([null, [], [['CloseSFTPEdit', 'e1', true], ['CloseSFTPTab', 'sftp-1']]])
   })
 
+  it('no editor closes, and none asks, behind the question about its SFTP tab', async () => {
+    const calls = await typing({ counts: counts({ unsent: 1 }) })
+    await closeShop()
+    const asks = says()
+    calls.length = 0
+    await act(async () => { wailsEvents.get('menu:close-tab')!() })
+    await flush()
+    expect(says()).toEqual(asks)
+    await press('Keep Open')
+    expect([dialog(), tabs().length, calls]).toEqual([null, 2, []])
+  })
+
   it('leaves the edit to the other tab of its server, as a row', async () => {
     const calls = await typing({ counts: counts({ unsent: 1 }) })
     await click(tabs()[0])

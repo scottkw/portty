@@ -861,13 +861,13 @@ function App(): React.ReactElement {
   }
   // The user closes an editor by itself. With changes it asks, once its newest text is on this Mac, or can't be.
   const askToClose = async (tab: Tab) => {
-    if (editClosingRef.current || editClose) return
+    if (editClosingRef.current || editClose || sftpCloseRef.current) return // its SFTP tab's question is about it too
     editClosingRef.current = true
     try {
       const unsafe = await keepText(tab)
       const now = { ...editNow(tab), unsafe }
       if (!now.word && !unsafe) { await closeEditor(tab); return }
-      if (otherDialogRef.current) return
+      if (otherDialogRef.current || sftpCloseRef.current) return
       setCloseSaved(null)
       setEditClose({ tab: tab.id, ...now })
       setActiveId(tab.id)
