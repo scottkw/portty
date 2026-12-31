@@ -8,14 +8,14 @@
 
 - **31-09:** after ⌘T, or **Create Session**, the new terminal has no keyboard until it is clicked: what is typed goes nowhere. Seen in portty-test in 2.9.19, 2.9.18 and the released 2.1.0, with keys sent over the guest's screen connection. Not from this phase; whether a real keyboard shows it too is not known.
 
-- **31-09:** after **Quit GUI Only** Portty's window is hidden, and `open -a Portty` didn't bring it back in portty-test (waited two minutes, twice); after a SIGTERM and a new start it was there. Not checked in an older version, and not with a click in Finder or in the menu bar. **31-10:** the same with a double-click in Finder, 3 of 3; the menu bar icon works. Cause: no `applicationShouldHandleReopen` in Portty or Wails 2. A fix would add it to the app's delegate, as navigation_darwin.m adds its method, and show the window as `onTrayShow` does.
+- **31-09:** after **Quit GUI Only** Portty's window is hidden, and `open -a Portty` didn't bring it back in portty-test (waited two minutes, twice); after a SIGTERM and a new start it was there. Not checked in an older version, and not with a click in Finder or in the menu bar. **31-10:** the same with a double-click in Finder, 3 of 3; the menu bar icon works. Cause: no `applicationShouldHandleReopen` in Portty or Wails 2. A fix would add it to the app's delegate, as navigation_darwin.m adds its method, and show the window as `onTrayShow` does. **Fixed on 2026-12-30** (reopen_darwin.m).
 - **31-09:** between **Uploading…** and **Saved on the server at …** the bar can say **Edited** for a moment (once in five saves).
 
 - **31-09:** a server that sends a folder's names without end: `remote.list` (internal/sftptab) waits for pkg/sftp's `ReadDir`, which collects them all first. The limit `maxItems` counts only afterwards, and opening another folder doesn't stop it. A limit needs its own loop over the answers, or a context that ends with the folder. (F-2 of 31-SECURITY-REVIEW.md.) **Fixed on 2026-12-30 (7f3d1130):** the filter on the server's answers counts what one folder brings and ends it with an error over 512 MB.
 
 - **31-09:** the lying-server list says "This folder is empty." beside "Loading..." while a folder is being read.
 
-- **31-10:** Spotlight finds the text of kept edits (F-9 of 31-SECURITY-REVIEW.md; check no-secret). Fix: name the folder `edits.noindex` (`editsDir()` in the app; the text of UI-SPEC and the security review name it too). Before v3.0.0 nothing has to be moved; later it has. A file `.metadata_never_index` doesn't help on macOS 27.3.
+- **31-10:** Spotlight finds the text of kept edits (F-9 of 31-SECURITY-REVIEW.md; check no-secret). Fix: name the folder `edits.noindex` (`editsDir()` in the app; the text of UI-SPEC and the security review name it too). Before v3.0.0 nothing has to be moved; later it has. A file `.metadata_never_index` doesn't help on macOS 27.3. **Fixed on 2026-12-30.**
 
 - **31-10:** a kill of Portty in the middle of a save can leave `.name.….portty-part` beside the file on the server. Portty doesn't look for it at the next start.
 
