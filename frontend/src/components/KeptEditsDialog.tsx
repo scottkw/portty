@@ -13,7 +13,7 @@ const movedText = (moved: string[]) => (moved.length === 0 ? ''
   : `${moved.length.toLocaleString()} other items were beside your edit and are in Downloads now.`)
 
 interface KeptEditsDialogProps {
-  /** Those without an editor, and those that a Mac app has and whose upload failed. */
+  /** Those without an editor, and those that a Mac app has and whose upload failed; not one whose copy alone is missing. */
   edits: SFTPEdit[]
   onUpload: (edit: SFTPEdit) => void
   onClose: () => void

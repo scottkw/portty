@@ -1066,11 +1066,141 @@ func TestWatch_MissingInBetween(t *testing.T) {
 	w := watching(t, "one\n")
 	for _, text := range twoSaves {
 		must(t, os.Rename(w.copy, w.copy+"~"))
-		w.look(t, 30)
+		w.look(t, missingLooks) // far longer than any save takes
 		w.quiet(t, "while it is missing")
 		write(t, w.copy, text)
 		w.look(t, 1)
 		w.arrivesAt(t, 1, text)
+	}
+}
+
+const lostCopy = "its copy was renamed, moved or deleted, so later saves stay on this Mac"
+
+// missed lets the watcher look until the row says that the copy is missing, and not before.
+func (w *watched) missed(t *testing.T) {
+	t.Helper()
+	w.look(t, missingLooks)
+	w.quiet(t, "while it can still be a save")
+	w.look(t, 1)
+	if e := editOf(t, w.tabs, w.id); e.State != EditFailed || e.Reason != lostCopy || !e.Missing || e.Tab != w.ID {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// The user gives the copy another name in the app, or another place, and goes on there.
+func TestWatch_Renamed(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	var told atomic.Int32
+	w.tabs.Notice = func(Edit) { told.Add(1) }
+	in := filepath.Dir(w.copy)
+	other := filepath.Join(in, "b.conf")
+	for i, text := range twoSaves {
+		must(t, os.Rename(w.copy, other))
+		w.missed(t)
+		write(t, other, "not the copy any more\n") // nobody guesses that it is
+		w.look(t, 5)
+		if got, n := w.states(), told.Load(); !slices.Equal(got, []string{"failed"}) || w.writes.Load() != 0 || int(n) != i+1 {
+			t.Errorf("%q, %d uploads, %d notices", got, w.writes.Load(), n)
+		}
+		c := w.tabs.CountEdits(w.ID, "", nil)
+		if c.Unsent != 0 || c.InApps != 1 { // the server has all that Portty knows of
+			t.Errorf("%+v", c)
+		}
+		// Back under its name it is watched again: as it was there is nothing to upload, and a new text is.
+		must(t, os.Rename(other, w.copy))
+		must(t, os.WriteFile(w.copy, []byte(content(t, w.target)), 0o600))
+		w.look(t, 2)
+		if e := editOf(t, w.tabs, w.id); e.State != EditOpen || e.Reason != "" || e.Missing || w.writes.Load() != 0 {
+			t.Errorf("%+v, %d", e, w.writes.Load())
+		}
+		w.states()
+		write(t, w.copy, text)
+		w.look(t, 2)
+		w.arrived(t, text)
+	}
+
+	// The folder of the copy can go the same way, and the first text after it is back can be a new one.
+	must(t, os.Rename(in, in+"2"))
+	w.missed(t)
+	must(t, os.Rename(in+"2", in))
+	write(t, w.copy, "again\n")
+	w.states()
+	w.look(t, 2)
+	w.arrived(t, "again\n")
+}
+
+// What couldn't be uploaded is still to be uploaded, and the row says that first.
+func TestWatch_RenamedUnsent(t *testing.T) {
+	t.Parallel()
+	w := watching(t, "one\n")
+	must(t, os.Chmod(w.target, 0o400))
+	write(t, w.copy, "two\n")
+	w.look(t, 2)
+	w.failed(t, "you don't have permission")
+	must(t, os.Rename(w.copy, w.copy+".old"))
+	w.tabs.CountEdits(w.ID, "", nil) // looks before the watcher does
+	w.look(t, missingLooks+3)
+	if e := editOf(t, w.tabs, w.id); e.State != EditFailed || e.Reason != "you don't have permission" || e.Missing {
+		t.Errorf("%+v", e)
+	}
+	must(t, os.Chmod(w.target, 0o600))
+	w.states()
+	w.tabs.SaveEditAgain(w.id)
+	w.arrived(t, "two\n")
+	w.look(t, 1)
+	if e := editOf(t, w.tabs, w.id); e.Reason != lostCopy || !e.Missing || content(t, w.copy+".old") != "two\n" {
+		t.Errorf("%+v", e)
+	}
+}
+
+// The ways on from there: the file is opened again, in a new copy, or Stop Uploading. The other file stays.
+func TestWatch_RenamedThen(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"open", "open by a link", "stop", "editor", "comes back"} {
+		t.Run(how, func(t *testing.T) {
+			w := watching(t, "one\n")
+			must(t, os.Symlink("a.conf", filepath.Join(filepath.Dir(w.target), "link")))
+			w.folder = goServer(t, w.Tab, Where{Typed: filepath.Dir(w.target)})
+			other := filepath.Join(filepath.Dir(w.copy), "b.conf")
+			must(t, os.Rename(w.copy, other))
+			w.missed(t)
+			write(t, other, "newer\n")
+			switch how {
+			case "stop":
+				w.tabs.StopEdit(w.id)
+				if all := w.tabs.Edits(); len(all) != 0 {
+					t.Errorf("%+v", all)
+				}
+			case "editor": // the two would work on one file
+				o := w.Tab.Open(w.folder.ID, find(t, w.folder, "a.conf").ID, "open")
+				if o.Problem.Code != "open_there" || o.Other == nil || o.Other.ID != w.id || !listed(w.tabs, w.id) {
+					t.Errorf("%+v", o)
+				}
+			case "comes back":
+				write(t, w.copy, "one\n")
+				w.look(t, 2)
+				if e, copy := w.opened(t, "a.conf"); e.ID != w.id || copy != w.copy { // the same one again
+					t.Errorf("%+v", e)
+				}
+			default:
+				name := map[string]string{"open": "a.conf", "open by a link": "link"}[how]
+				e, copy := w.opened(t, name)
+				if e.ID == w.id || e.State != EditOpen || e.Missing || copy == w.copy || content(t, copy) != "one\n" || listed(w.tabs, w.id) || len(w.tabs.Edits()) != 1 {
+					t.Fatalf("%+v, %q", w.tabs.Edits(), copy)
+				}
+				w.states()
+				write(t, copy, "two\n")
+				w.look(t, 2)
+				w.saved(t, e.ID, 0)
+				if got := content(t, w.target); got != "two\n" {
+					t.Errorf("%q", got)
+				}
+			}
+			if err := w.tabs.RemoveCopies(); err != nil || content(t, other) != "newer\n" {
+				t.Errorf("%v, %q", err, content(t, other))
+			}
+		})
 	}
 }
 

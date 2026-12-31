@@ -12,7 +12,7 @@ provides:
   - "FILE-01 to FILE-07 closed"
   - "Opening a running Portty again shows its window after Quit GUI Only"
   - "Kept edits in edits.noindex, which Spotlight doesn't read"
-  - "Accepted limits, for the owner: the list he still has to answer"
+  - "Accepted limits: ten, accepted by the owner on 2026-12-31; three more were fixed instead"
 affects: [32]
 
 actuals:
@@ -84,9 +84,9 @@ The lines are in 31-RESULTS.md. Most checks ran on 2.9.25 to 2.9.28, the last on
 ## Still open, for the owner
 
 1. **owner-editor, owner-server, owner-iphone** (M-287): with the first official v3.0 test build, on his Macs. The steps worked word for word in the VM.
-2. **The limits below aren't accepted yet.**
+2. The limits below are answered: on 2026-12-31 the owner accepted ten and had three fixed. The three wait for a signed build (31-LIMITS-NOTES.md).
 
-## Accepted limits, for the owner (not accepted yet)
+## Accepted limits (accepted by the owner on 2026-12-31)
 
 The full text is in 31-RESULTS.md.
 
@@ -96,13 +96,12 @@ The full text is in 31-RESULTS.md.
 - **An editor that saves while you type** uploads unfinished text. TextEdit does so about half a minute after typing.
 - **What a PDF does in macOS's own viewer, and what your chosen app does with a file,** is theirs to decide.
 - **Another machine behind the same address:** Portty doesn't notice a changed jump host, or a name that leads elsewhere now. ssh's own check still applies.
-- **A crash can cost the last seconds of typing,** five at most. Edits are in Time Machine backups of this Mac.
-- **A crash in the middle of a save** can leave a small hidden file beside the file on the server.
-- **A copy that you rename or move in its app** is no longer watched: later saves stay on this Mac, and Portty's row doesn't say so.
 - **WebKit's button "open in Preview"** leaves the PDF among the temporary files (F-1).
 - **Copies for Mac apps have no mark of a download** (F-3). They can't be executed.
 - **Typing in a text of 500,000 bytes** is as slow as in WebKit's own text area.
 - **TextEdit leaves traces that are macOS's own:** versions, recent documents, now and then a learned word.
+
+Fixed instead, on 2026-12-31: a crash cost up to five seconds of steady typing (now about two), a crash in the middle of a save left a hidden file on the server for good, and the row of a copy that was renamed in its app didn't say that nothing is uploaded any more.
 
 ## Task Commits
 
@@ -148,7 +147,8 @@ The builds up to 2.9.29 were made before that merge. The first build with the iC
 
 - The edits folder and `editor-app.json` stay on their Mac and must not be synced.
 - The release notes and the README name the built-in editor's limits.
-- deferred-items.md has what is left: an empty window while the page loads, the leftover part file, and the row of a renamed copy.
+- deferred-items.md has what is left: an empty window while the page loads, and small things. The leftover part file and the row of a renamed copy are fixed since.
+- The accepted limits a user should know, and the advice that goes with them: 31-RESULTS.md, For later phases.
 
 ## Next
 

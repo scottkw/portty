@@ -434,6 +434,8 @@ export interface SFTPEdit {
   unreadable: string
   /** Its connection was deleted. */
   gone: boolean
+  /** failed: the copy for its app is no longer where it was, and the server has all that Portty knows of. */
+  missing: boolean
   readOnly: boolean
   /** The server's file may be cut short. */
   cut: boolean

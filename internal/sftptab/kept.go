@@ -214,12 +214,12 @@ func (t *Tabs) again(e *edit) *edit {
 	return nil
 }
 
-// alone reports whether the folder of the copy has nothing else in it. Save As offers that folder, so another file there
-// can be the user's own.
+// alone reports whether the folder of the copy has nothing else in it, and nothing lies beside that. Save As offers
+// that folder, so another file there can be the user's own.
 func (e *edit) alone() bool {
 	in, err := os.ReadDir(e.file(copyFolder))
 	in = slices.DeleteFunc(in, func(i os.DirEntry) bool { return i.Name() == ".DS_Store" }) // Finder's
-	return err == nil && len(in) == 1
+	return err == nil && len(in) == 1 && len(e.others(".")) == 0
 }
 
 // OldCopies counts the copies for Mac apps that nobody watches and that were as on their servers when they were read
@@ -359,15 +359,24 @@ type Discarded struct {
 	Problem Problem  `json:"problem"` // why the edit is still there
 }
 
-// others are the names beside the copy of e that can be the user's own. What begins with a dot or ends in "~" is an
-// editor's, and a link holds nothing. A folder that can't be read can't be emptied either.
-func (e *edit) others() (names []string) {
-	if in, err := os.Lstat(e.file(copyFolder)); err != nil || !in.IsDir() {
+// others are the names in the folder of the copy of e, or beside that (in "."), that can be the user's own. Next to the
+// copy, what begins with a dot or ends in "~" is an editor's; without it that can be the copy itself, under another
+// name. A link holds nothing. A folder that can't be read can't be emptied either.
+func (e *edit) others(in string) (names []string) {
+	if at, err := os.Lstat(e.file(in)); err != nil || !at.IsDir() {
 		return nil
 	}
-	all, _ := os.ReadDir(e.file(copyFolder))
+	all, _ := os.ReadDir(e.file(in))
+	is := func(name string) bool {
+		return slices.ContainsFunc(all, func(i os.DirEntry) bool { return i.Name() == name })
+	}
+	copied := in == copyFolder && is(e.copy)
 	for _, i := range all {
-		if n := i.Name(); n != e.copy && !strings.HasPrefix(n, ".") && !strings.HasSuffix(n, "~") && kind(i.Type()) != "link" {
+		n := i.Name()
+		switch own, _, _ := strings.Cut(n, ".tmp-"); { // of sshconn.ReplaceFile
+		case n == ".DS_Store", kind(i.Type()) == "link", copied && (n == e.copy || strings.HasPrefix(n, ".") || strings.HasSuffix(n, "~")):
+		case in == "." && (n == copyFolder || slices.Contains([]string{"edit.json", "text", "sent", "mine"}, own)):
+		default:
 			names = append(names, n)
 		}
 	}
@@ -382,12 +391,25 @@ func (t *Tabs) moveOthers(e *edit, moved *[]string) error {
 		return err
 	}
 	defer to.close()
-	in, err := openMacPlace(e.file(copyFolder))
+	for _, in := range []string{copyFolder, "."} {
+		if err := e.moveFrom(in, to, moved); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *edit) moveFrom(folder string, to *macPlace, moved *[]string) error {
+	names := e.others(folder)
+	if len(names) == 0 {
+		return nil
+	}
+	in, err := openMacPlace(e.file(folder))
 	if err != nil {
 		return err
 	}
 	defer in.close()
-	for _, item := range e.others() {
+	for _, item := range names {
 		name := item
 		for err = moveNew(in, item, to, name); errors.Is(err, errExists); {
 			if name, err = keepBoth(context.Background(), to, item); err == nil {
@@ -543,7 +565,7 @@ func (t *Tabs) countEdits(of *Tab, conn string, unkept map[string]string) EditCo
 		case lost, e.page.Unsafe != "":
 			c.Unsafe++
 			c.Reason = cmp.Or(c.Reason, e.page.Unsafe, why)
-		case e.page.State == EditOpen && !e.ahead, e.page.State == EditOpening:
+		case e.page.State == EditOpen && !e.ahead, e.page.State == EditOpening, e.page.Missing:
 			continue
 		default:
 			files[file] = true // one file can have several

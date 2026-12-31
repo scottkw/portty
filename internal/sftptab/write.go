@@ -46,6 +46,7 @@ var (
 	errOwner  = errors.New("the file belongs to another user or group, and a new file would belong to you")
 	errFolder = errors.New("you can't add files to its folder")
 	errBits   = errors.New("the server can't keep its special permissions")
+	errNoName = errors.New("no name is free for the copy")
 )
 
 // edited is what an edit asks of writeFile beyond a transfer: nothing of the file changes but its
@@ -54,6 +55,7 @@ type edited struct {
 	known string      // the hash of the content that may be replaced
 	into  bool        // the user agreed to write into the file itself, which a cut leaves short
 	mode  fs.FileMode // of a file that is gone and made again; one that is there keeps its own
+	part  string      // what its part file is called, and nothing else: that name is on this Mac's disk already
 }
 
 // still reports with errChanged that name in at, of this size, hasn't the known content any more.
@@ -163,7 +165,15 @@ func writeOne(ctx context.Context, src source, dst place, name string, was *seen
 		}
 	}
 
-	part, w, err := newPart(at, as, gap, mode.Perm(), exact)
+	var part string
+	var w partFile
+	if edit == nil {
+		part, w, err = newPart(at, as, gap, mode.Perm(), exact)
+	} else if w, err = at.create(edit.part, mode.Perm(), exact); errors.Is(err, errExists) {
+		return errNoName
+	} else {
+		part = edit.part
+	}
 	if w == nil {
 		if mayBe(err) {
 			return leftError{error: err, part: part}
@@ -290,7 +300,7 @@ func newPart(at place, name, first string, mode fs.FileMode, exact bool) (string
 		}
 		part = ""
 	}
-	return "", nil, errors.New("no name is free for the copy")
+	return "", nil, errNoName
 }
 
 // fill copies src into w and checks that src is still the file that it was before.

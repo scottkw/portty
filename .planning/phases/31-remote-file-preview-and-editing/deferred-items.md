@@ -21,8 +21,8 @@
 
 - **31-10:** a second start from the mounted disk image in the seconds between **Replace** and the end of the first copy asks its question again; it then answered neither the buttons nor SIGTERM, used 2.6 processors and had to be ended by force. Seen once, with `open` six times in a row on 2.9.29; probably because the image was ejected under it. Not from the two fixes: it is a new process.
 
-- **31-10:** a kill of Portty in the middle of a save can leave `.name.….portty-part` beside the file on the server. Portty doesn't look for it at the next start.
+- **31-10:** a kill of Portty in the middle of a save can leave `.name.….portty-part` beside the file on the server. Portty doesn't look for it at the next start. **Fixed on 2026-12-31 (bd8b13c4):** its path is in the edit's record, and the next upload or a discard with a connection removes it. Not yet seen on a signed build.
 
 - **31-10:** TextEdit hung once in its own save, after macOS had opened it again at a login (evidence/vm-no-way-in.log). Not seen again.
 
-- **31-10:** a working copy that is renamed in its app (a click on TextEdit's window title is enough) is missing for Portty, and its row goes on saying **Open in TextEdit** while saves reach nobody. Known since 31-07 (31-07-SUMMARY.md, "a copy that is moved or renamed"), seen on 2.9.29. A line in the row for a copy that stays missing would tell the user; the text would be new in UI-SPEC.
+- **31-10:** a working copy that is renamed in its app (a click on TextEdit's window title is enough) is missing for Portty, and its row goes on saying **Open in TextEdit** while saves reach nobody. Known since 31-07 (31-07-SUMMARY.md, "a copy that is moved or renamed"), seen on 2.9.29. A line in the row for a copy that stays missing would tell the user; the text would be new in UI-SPEC. **Fixed on 2026-12-31 (c80b3e99),** with that line. Not yet seen on a signed build.

@@ -19,6 +19,7 @@ What WebKit, Mac editors and a real sshd do, measured on 2026-12-30 with a throw
 - fact=app-saves result=PASS evidence=evidence/spike.log design=watch the path, not the file (31-07). TextEdit: a new file takes the old one's place, never missing; it saves by itself about a minute after typing; it follows a moved file. VS Code: writes into the file, which is empty for about 0.5 ms; no saving by itself. vim: the name is missing for 115 to 182 ms, then a new file; no saving by itself. After a move VS Code and vim make a new file at the old place with mode 0644 and without the mark. TextEdit rewrites a web page when it saves: textedit-html=rewrites
 - fact=quarantine-open result=FAIL evidence=evidence/spike.log design=no mark of a download on the working copy, the missing execute permission stays (UI-SPEC's fallback; 31-07, looked at again in 31-09). With the mark macOS refuses a `.command` in every app, TextEdit and VS Code too; `.txt`, `.conf`, `.sh` and `.html` open. Without the mark all open without a question, and Terminal doesn't run the `.command`, because it has no execute permission
 - fact=app-kinds result=PASS evidence=evidence/spike.log design=the role "Editor" for `public.plain-text` tells editors from the others here (31-08): TextEdit and VS Code have it; Script Editor, Safari and Notes don't, and Terminal claims no text at all. The fixed list of terminals stays, because an app decides for itself what it claims
+- fact=draft-cost result=PASS evidence=none design=a safety copy every 2 s while typing goes on, for every size (2026-12-31, RemoteEditor `STEADY`). Measured on this Mac beside other work (load 8 to 12), not in a window. 500,000 bytes, medians: the page makes the message in 1.9 ms (at most 5) and compares the text in 0.1 ms, in WebKit's JavaScript engine alone; Go reads the message in 6 ms and puts record and text on the disk, each with its sync, in 10 ms (at most 11), both beside the page. 50,000 bytes: 0.2, 0.6 and 9 ms. What WebKit takes to hand the message over isn't in it; typing beside it is M-282's
 - fact=write-check result=PASS evidence=evidence/spike.log design=ask by opening for writing without create and truncate (31-03). Writable, also through a link: opens. Read-only or another user's: permission denied. Missing or a broken link: no such file. A folder: "Failure". Size, times of change, mode and content stay the same, on both servers
 
 ## The finished phase (31-09 and 31-10)
@@ -39,7 +40,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=lying-server item=M-279 result=PASS evidence=evidence/vm-hostile.log note=each lie has its message, Esc ends what hangs, files stop at 20 MB, an ignored save says "Not uploaded". A folder without end (F-2) ends with "the folder has too many items" within 26 s on 2.9.25; memory 320 MB at most, 48 MB again three minutes later
 - check=hostile-in-app item=M-279 result=PASS evidence=evidence/vm-hostile.log note=TextEdit and VS Code: all open as text or are refused, nothing ran, copies -rw------- and alone. From the edits folder by double-click macOS doesn't ask; Terminal says that the file can't be executed. A .command that came to Downloads by Get Server's Version (2.9.29): 0600, marked, by double-click "Not Opened", nothing ran
 - check=hostile-in-vscode item=M-279 result=PASS evidence=evidence/vm-hostile.log note=with VS Code's default the workspace opens in Restricted Mode and its task doesn't run; with its question about trust switched off it asks before the task
-- check=big-text item=M-280 result=PASS evidence=evidence/vm-editor.log note=measured again on 2.9.25: 62 to 63 ms a key at the start of 500,000 bytes from outside, about 20 without the screen connection (an estimate; 31-09: about 52, bound 50), most 92; the same as WebKit's plain text area beside it. The limit of 500,000 bytes stays, decided by the main session in 31-10, not by the owner
+- check=big-text item=M-280 result=PASS evidence=evidence/vm-editor.log note=measured again on 2.9.25: 62 to 63 ms a key at the start of 500,000 bytes from outside, about 20 without the screen connection (an estimate; 31-09: about 52, bound 50), most 92; the same as WebKit's plain text area beside it. The limit of 500,000 bytes stays, decided by the main session in 31-10 and accepted by the owner on 2026-12-31
 - check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
 - check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
 - check=substitutions item=M-280 result=PASS evidence=evidence/vm-editor.log note=163 bytes typed, the same 163 on the server; TextEdit changed the same keys in seven ways. The guest's settings are back
@@ -114,9 +115,9 @@ no-secret and reopen-after-quit-gui failed in 2.9.27 and 2.9.28. Both were fixed
 - A start of Portty that was opened again eight times while it loaded had an empty window for about 8 s, once in 42 such starts; not understood. Not checked: opening it again with Start Minimized, in full screen or on another desktop.
 - An edit in a Mac app other than TextEdit: whether that app or macOS keeps versions of it.
 
-## Accepted limits, for the owner
+## Accepted limits
 
-Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folder without end) and F-7 (VoiceOver and read-only) stood here too; both are fixed and were seen on a signed build.
+Accepted by the owner on 2026-12-31 ("Fix three, accept ten"). More in 31-SECURITY-REVIEW.md. F-2 (a folder without end) and F-7 (VoiceOver and read-only) stood here too; both are fixed and were seen on a signed build.
 
 - **The last instant before a save.** Portty looks at the file on the server right before it replaces it. What another program writes there between that look and the replacement is lost with the old file.
 - **Extra access lists, attributes and hard links** of a file on the server don't survive a save, and Portty can't see that they were there.
@@ -124,13 +125,18 @@ Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folde
 - **An editor that saves while you type** uploads unfinished text. TextEdit saves by itself about half a minute after typing.
 - **What a PDF does inside macOS's own viewer, and what an app you chose does with a file, is theirs to decide.** TextEdit rewrites .rtf files in its own way when it saves.
 - **Another machine behind the same address.** Portty compares user, address and port, also behind an alias of your ssh config, and doesn't send a kept edit to another one (save-other-server; the alias in tests). It doesn't notice a changed jump host, or a name that leads to another machine now. ssh's own check of the host key still applies.
-- **A crash can cost the last seconds of typing:** at most five while you type without a pause, nothing after a pause of a second. Your edits are in Time Machine backups of this Mac.
-- **A crash in the middle of a save can leave a small hidden file** (`.name.….portty-part`) beside the file on the server. Portty doesn't remove it later.
-- **A copy that is renamed or moved in its app** is no longer watched: later saves there stay on this Mac, and the row doesn't say so (it goes on with "Open in {app}"). Seen in TextEdit on 2.9.29. The server's file stays as it is.
 - **WebKit's own button "open in Preview"** over a PDF preview leaves the server's PDF among this Mac's temporary files (F-1, medium).
 - **The copies for Mac apps have no mark of a download,** so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
-- **Typing in a text of 500,000 bytes** with very many short lines takes about as long as in WebKit's own text area, 20 to 52 ms a key in the VM, most 92 from outside (big-text). The limit stays: decided by the main session, not by the owner.
+- **Typing in a text of 500,000 bytes** with very many short lines takes about as long as in WebKit's own text area, 20 to 52 ms a key in the VM, most 92 from outside (big-text). The limit of 500,000 bytes instead of the agreed 1 MB is accepted with it.
 - **What you save in TextEdit leaves traces that are macOS's own:** versions of the document until the copy is gone, its name in the lists of recent documents, and now and then a typed word in macOS's list of learned words, which stays. Portty's own editor leaves none of these. Spotlight finds neither kind of edit any more (F-9, fixed).
+
+### Fixed on 2026-12-31, not yet seen on a signed build
+
+Three more stood here until the owner's answer. The VM steps are in 31-LIMITS-NOTES.md, and in M-282 and M-283.
+
+- **A copy that is renamed, moved or deleted in its app** (c80b3e99). After ten seconds the row says **Not uploaded: its copy was renamed, moved or deleted, so later saves stay on this Mac**, with **Stop Uploading**. Open the file again to go on, in a new copy. Still so: Portty doesn't guess which other file is the copy and doesn't upload it. Discard Edit puts such a file into Downloads, whatever its name.
+- **A crash while you type without a pause** (8c237f7e) costs about the last two seconds, before it was five, in texts of any size; nothing after a pause of a second. On a disk that takes longer than that for one copy it can be more. Your edits are in Time Machine backups of this Mac.
+- **The hidden file of a save that a crash cut short** (bd8b13c4; `.name.….portty-part`) is removed when the edit is next uploaded, or discarded while an SFTP tab is connected to its server. Still so: it stays when the edit is discarded without a connection, when the server doesn't let Portty remove it, and from builds up to 2.9.29.
 
 ## For later phases
 
@@ -138,3 +144,4 @@ Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folde
 - **32:** the edits folder and `editor-app.json` stay on their Mac and must not be synced.
 - **32:** the release notes and the README name the built-in editor's limits: UTF-8 text up to 500,000 bytes, find and undo, no colours, no replace.
 - **32:** the edits folder is `edits.noindex` since 2.9.29. Edits kept by a test build up to 2.9.28 stay in `edits`; those builds ran in the test VM.
+- **32, the README and the release notes:** the accepted limits a user should know, in a few lines. What another program writes to a file in the instant Portty saves it is lost. Access lists, extended attributes and hard links of a file on the server don't survive a save. A file that can only be written into (another user's, or in a folder you can't write to) is cut short if the connection drops meanwhile, until you save again. TextEdit saves by itself while you type, and keeps traces of a file on this Mac. **The advice:** avoid editing a file while someone else changes it, and use the built-in editor for files with passwords.

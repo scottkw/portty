@@ -284,7 +284,7 @@ Plans:
   4. On a release candidate, updating from v2.1.0 through the built-in updater keeps the Screen Recording and Accessibility permissions with no new prompt, and keeps live sessions. Proven in the VM first, then on a real Mac. (SIGN-03)
   5. The owner has read the README and `docs/releases/v3.0.0.md` against the shipped build and decided to publish. v3.0.0 then installs as a notarized DMG and through the built-in updater, and `TESTING.md` is up to date. (REL-03)
 
-**Plans:** 0/12 plans executed
+**Plans:** 3/12 plans executed
 
 Plans:
 

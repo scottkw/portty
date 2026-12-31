@@ -1707,7 +1707,7 @@ func TestWrite_Requests(t *testing.T) {
 // edit puts the file "file" on the server as an edit of name, whose content was known.
 func (w *way) edit(t *testing.T, name, known string, was *seen, into bool) error {
 	t.Helper()
-	return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), name, was, edited{known: hashOf([]byte(known)), into: into}, nil)
+	return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), name, was, edited{known: hashOf([]byte(known)), into: into, part: partName(name)}, nil)
 }
 
 // owned is a server with files of other users in one folder, all in memory. It does to modes what
@@ -1877,7 +1877,7 @@ func (o *owned) edit(t *testing.T, old ownedFile) (now ownedFile, err error) {
 	dst := serverPlace{remote: served(t, o), dir: "/"}
 	was, err := dst.lstat("name")
 	must(t, err)
-	err = writeEdit(t.Context(), src, dst, "name", &was, edited{known: hashOf([]byte("old"))}, nil)
+	err = writeEdit(t.Context(), src, dst, "name", &was, edited{known: hashOf([]byte("old")), part: partName("name")}, nil)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if len(o.files) != 1 {
@@ -1891,6 +1891,19 @@ func untouched(t *testing.T, now, old ownedFile) {
 	t.Helper()
 	if string(now.data) != "old" || now.mode != old.mode || now.uid != old.uid || now.gid != old.gid {
 		t.Errorf("the old file has %.20q, %o, %d:%d; before %o, %d:%d", now.data, now.mode, now.uid, now.gid, old.mode, old.uid, old.gid)
+	}
+}
+
+// The name is on this Mac's disk by then: with any other one a crash would leave a file that nobody knows.
+func TestWriteEdit_NameTaken(t *testing.T) {
+	t.Parallel()
+	w := crossing(t, true)
+	put(t, filepath.Join(w.from, "file"), "new", 0o644)
+	taken := partName("name")
+	put(t, filepath.Join(w.to, taken), "somebody's", 0o600)
+	err := writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), "name", nil, edited{part: taken, mode: 0o644}, nil)
+	if !errors.Is(err, errNoName) || content(t, filepath.Join(w.to, taken)) != "somebody's" || len(inside(t, w.to)) != 1 {
+		t.Errorf("%v, %q", err, inside(t, w.to))
 	}
 }
 
@@ -1944,7 +1957,7 @@ func TestWriteEdit_NewFile(t *testing.T) {
 	w := crossing(t, true, "-u", "077")
 	put(t, filepath.Join(w.from, "file"), long, 0o600)
 	again := func() error {
-		return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), "name", nil, edited{mode: 0o664 | fs.ModeSetuid}, nil)
+		return writeEdit(t.Context(), w.open(t, "file"), w.dst.(serverPlace), "name", nil, edited{part: partName("name"), mode: 0o664 | fs.ModeSetuid}, nil)
 	}
 	must(t, again())
 	w.has(t, "name", long, 0o664|fs.ModeSetuid)

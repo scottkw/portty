@@ -642,4 +642,6 @@ func TestEditNotice(t *testing.T) {
 	}
 	app.AnswerSFTPEdit(id, before[0].Question.ID, "cancel")
 	nothing("Cancel")
+	app.noticeEdit(sftptab.Edit{ID: id, Name: shownName, State: sftptab.EditFailed, Missing: true})
+	hears("a missing copy", "“"+shownName+"” isn't uploaded any more|Its copy was renamed, moved or deleted, so later saves stay on this Mac. Open the file in Portty again.")
 }

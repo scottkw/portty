@@ -48,7 +48,7 @@ function change(inputType: string, text: string) {
 }
 const editOf = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'k', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...e,
+  state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, missing: false, readOnly: false, cut: false, size: 0, got: 0, edited: 0, saved: 0, question: null, ...e,
 })
 
 async function mount(first: Partial<SFTPEdit> = {}, text = TEXT, copy?: string) {
@@ -517,11 +517,13 @@ describe('RemoteEditor: the safety copy', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('is made every five seconds while typing goes on', async () => {
+  it('is made every two seconds while typing goes on', async () => {
     const ed = await mount()
     let text = ''
     for (let i = 0; i < 80; i++) { text += 'x'; await ed.type(text); await wait(200) } // 16 s
-    expect(calls.map((c) => c[2].length)).toEqual([26, 51, 76].map((n) => expect.closeTo(n, -1)))
+    const had = calls.map((c) => c[2].length)
+    expect(had.length).toBeGreaterThanOrEqual(7)
+    expect(Math.max(...had.map((n, i) => n - (had[i - 1] ?? 0)))).toBeLessThanOrEqual(11) // what a crash can cost: 2.2 s
     await wait(1000)
     expect(calls.slice(-1)).toEqual([['draft', 'e1', text]])
   })
@@ -546,6 +548,24 @@ describe('RemoteEditor: the safety copy', () => {
     expect(calls).toHaveLength(3)
   })
 
+  it('does not pile up when a disk is slower than the clock: one waits, with the newest text', async () => {
+    const open: (() => void)[] = []
+    answer = () => new Promise((r) => { open.push(() => r(OK)) })
+    const ed = await mount()
+    let text = ''
+    const typing = async (ms: number) => { for (let i = 0; i < ms / 200; i++) { text += 'x'; await ed.type(text); await wait(200) } }
+    await typing(12_000)
+    expect(calls).toHaveLength(1)
+    await act(async () => { open.shift()!() })
+    expect(calls.slice(1)).toEqual([['draft', 'e1', text]])
+    await typing(400)
+    answer = () => OK
+    await act(async () => { open.shift()!() })
+    expect(calls).toHaveLength(2) // the clock has begun anew
+    await wait(20_000)
+    expect(calls.slice(2)).toEqual([['draft', 'e1', text]])
+  })
+
   it('is tried again when this Mac refused it, and says so until it worked', async () => {
     answer = () => ({ ...OK, code: 'failed', reason: 'the disk is full' })
     const ed = await mount()
@@ -554,10 +574,10 @@ describe('RemoteEditor: the safety copy', () => {
     await ed.tell({ unsafe: 'the disk is full' })
     expect(ed.banners()).toEqual(["Portty can't keep a safety copy on this Mac: the disk is full. Your newest text is only in this window, so copy it somewhere safe."])
     expect(ed.says()[0]).toBe('Edited')
-    await wait(5000)
+    await wait(2000)
     expect(calls).toHaveLength(2)
     answer = () => OK
-    await wait(5000)
+    await wait(2000)
     await ed.tell({ state: 'edited' })
     expect(ed.banners()).toEqual([])
     await wait(20_000)
@@ -588,10 +608,10 @@ describe('RemoteEditor: the safety copy', () => {
     await wait(1000)
     expect(ed.banners()).toEqual(said("it isn't there any more"))
     answer = () => Promise.reject(new Error('no'))
-    await wait(5000)
+    await wait(2000)
     expect(ed.banners()).toEqual(said('Portty made a mistake'))
     answer = () => OK
-    await wait(5000)
+    await wait(2000)
     expect(ed.banners()).toEqual([])
     vi.restoreAllMocks()
   })

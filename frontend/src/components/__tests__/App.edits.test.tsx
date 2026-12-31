@@ -23,7 +23,7 @@ const DATE = shownDate(AT / 1000)
 const OK = { code: '', reason: '', name: '' }
 const edit = (e: Partial<SFTPEdit> = {}): SFTPEdit => ({
   id: 'e1', key: 'k1', conn: 'id:c1', tab: '', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop.example', app: '',
-  state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
+  state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, missing: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
 })
 const connection = (id: string, name: string): SavedConnection =>
   ({ id, name, displayName: name, host: `${name}.example`, port: '', user: 'www', auth: 'auto', keyFile: '', offerToSave: '' })
@@ -679,6 +679,19 @@ describe('App: a file in a Mac app', () => {
     await click(named(panel(), 'Show'))
     expect([tabs().indexOf(front()), rows(), dialog()]).toEqual([0, ['nginx.confOpen in NovaStop Uploading'], null])
     expect(document.activeElement).toBe(panel().querySelector('.sftp-transfers [role="list"]'))
+  })
+
+  it('shows the row of one whose copy is missing: the server has what Portty knows of it', async () => {
+    const other = edit({ ...inApp, state: 'failed', missing: true, reason: 'its copy was moved' })
+    await start([], { OpenSFTPFile: () => opened({ other, app: '', problem: { ...nginx, code: 'open_there' } }) })
+    await openTab('sftp-1')
+    await edits(other, { ...inApp, id: 'e2', key: 'k2', name: 'b', state: 'failed', reason: 'x' })
+    await act(async () => { file().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
+    await flush()
+    await click(named(panel(), 'Show'))
+    expect([rows()[0], dialog()]).toEqual(['nginx.confNot uploaded: its copy was movedStop Uploading', null])
+    await click(named(panel(), 'Details b'))
+    expect(Array.from(dialog()!.querySelectorAll('h3'), (h) => h.textContent)).toEqual(['b'])
   })
 
   it('lists a failed one with those that nobody watches, and uploads it from there', async () => {
