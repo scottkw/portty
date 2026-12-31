@@ -229,6 +229,9 @@ func (a *App) AnswerSFTPSave(tab, id, action string) (outcome string) {
 		a.sftpAskMu.Unlock()
 		return sshconn.OutcomeFailed
 	}
+	if action == sshconn.ActionNever {
+		a.askSync()
+	}
 	became := make(chan string, 1)
 	ask.outcome = became
 	ask.action <- action

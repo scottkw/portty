@@ -87,6 +87,7 @@ type App struct {
 	editsKeptMu      sync.Mutex
 	editsKeptN       int           // the number of the last edits:keep
 	editsKept        chan struct{} // closed by the page's answer to it; nil when nobody waits
+	cloud            appSync       // the connections in iCloud (app_icloud.go), through iCloud()
 	// setClipboardFunc is the text clipboard seam; nil means runtime.ClipboardSetText.
 	setClipboardFunc func(ctx context.Context, text string) error
 	// updates is the update state machine (app_update.go); set in NewApp.
@@ -403,6 +404,9 @@ func (a *App) startup(ctx context.Context) {
 
 	// Tell guest views when this Mac wakes or changes networks.
 	a.startWakeWatcher(ctx)
+
+	// Compare the saved connections with iCloud now and whenever something may have changed.
+	a.startICloud(ctx)
 }
 
 // startDaemon brings the daemon up for startup and closes startupDone on every
@@ -1969,6 +1973,7 @@ func (a *App) startWakeWatcher(ctx context.Context) {
 	go func() {
 		for r := range events {
 			a.emitEvent("system:wake", string(r))
+			a.askSync()
 		}
 	}()
 }

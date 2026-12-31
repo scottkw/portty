@@ -102,12 +102,12 @@ type record = map[string]json.RawMessage
 // Catalog is connections.json in one folder. It keeps nothing in memory.
 type Catalog struct {
 	path string
-	now  func() time.Time
+	Now  func() time.Time // the clock; only a test sets another one
 }
 
 // OpenCatalog names the file in dir; it touches nothing.
 func OpenCatalog(dir string) *Catalog {
-	return &Catalog{path: filepath.Join(dir, catalogFile), now: time.Now}
+	return &Catalog{path: filepath.Join(dir, catalogFile), Now: time.Now}
 }
 
 // Path is the file's path.
@@ -206,9 +206,7 @@ func (c *Catalog) Delete(id string, first ...func() error) error {
 			return false
 		}
 		at := c.stamp(r)
-		for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile", "offerToSave"} {
-			delete(r, field)
-		}
+		dropDetails(r)
 		r["updatedAt"], r["deletedAt"] = at, at
 		return true
 	}, first...)
@@ -324,6 +322,13 @@ func repeatsName(b []byte) bool {
 	return value()
 }
 
+// dropDetails leaves of a deleted record what isn't about the server.
+func dropDetails(r record) {
+	for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile", "offerToSave"} {
+		delete(r, field)
+	}
+}
+
 func deleted(r record) bool {
 	v, ok := r["deletedAt"]
 	return ok && string(v) != "null"
@@ -383,7 +388,7 @@ func entry(id string, r record) Entry {
 // stamp is the time of this write: now, or just after the record's last one
 // when the clock has not moved past it.
 func (c *Catalog) stamp(r record) json.RawMessage {
-	at := c.now().UTC().Truncate(time.Millisecond)
+	at := c.Now().UTC().Truncate(time.Millisecond)
 	var s string
 	if json.Unmarshal(r["updatedAt"], &s) == nil {
 		if last, err := time.Parse(time.RFC3339Nano, s); err == nil && !at.After(last) {

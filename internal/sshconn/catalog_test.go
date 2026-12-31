@@ -199,7 +199,7 @@ func TestCatalog_UnknownFieldsAndTombstone(t *testing.T) {
 func TestCatalog_UpdatedAtOnlyMovesForward(t *testing.T) {
 	c, path := catalogIn(t, "")
 	now := time.Date(2026, 12, 28, 10, 0, 0, 123456789, time.FixedZone("x", 3600))
-	c.now = func() time.Time { return now }
+	c.Now = func() time.Time { return now }
 	id := save(t, c, Connection{Host: "box"})
 	var times []time.Time
 	note := func() {

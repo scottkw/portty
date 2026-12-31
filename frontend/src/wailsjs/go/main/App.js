@@ -69,6 +69,8 @@ export const ClearSFTPTransfers      = (tab) => Call('main.App.ClearSFTPTransfer
 export const UnfinishedSFTPTransfers = (tab) => Call('main.App.UnfinishedSFTPTransfers', [tab])
 export const SaveConnection          = (c)   => Call('main.App.SaveConnection', [c])
 export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection', [id])
+export const ICloudStatus            = ()    => Call('main.App.ICloudStatus', [])
+export const SetICloudSync           = (on)  => Call('main.App.SetICloudSync', [on])
 export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])
 export const RemoveSavedSignIn       = (id)  => Call('main.App.RemoveSavedSignIn', [id])
 export const ValidateConnection      = (c)   => Call('main.App.ValidateConnection', [c])

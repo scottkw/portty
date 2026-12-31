@@ -58,6 +58,14 @@ export interface SaveConnectionResult {
 }
 export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
 
+// Portty 32: sync with iCloud. SetICloudSync resolves to '' or the sentence to show; then it is as before.
+// The event connections:changed says that a sync has changed the list.
+export interface ICloudState {
+  on: boolean
+}
+export function ICloudStatus(): Promise<ICloudState>
+export function SetICloudSync(on: boolean): Promise<string>
+
 // Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
 // kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.
 export interface SavedSignInResult {

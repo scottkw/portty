@@ -19,6 +19,8 @@ import {
   ChooseSFTPEditorApp,
   ResetSFTPEditorApp,
   RemoveSFTPCopies,
+  ICloudStatus,
+  SetICloudSync,
   type DesktopStatusResult,
   type SFTPEditorAppInfo,
 } from '../wailsjs/go/main/App'
@@ -97,6 +99,10 @@ const DESKTOP_OFF_DESCRIPTION =
   "View and control this Mac's screen, and hear its sound, from your other devices any time, even when Portty is quit. Only devices signed in to your Tailscale account can open it."
 const DESKTOP_FOOTNOTE =
   'While it is plugged in, Portty keeps this Mac from sleeping on its own, though the display may still sleep. Closing the lid or choosing Sleep still puts it to sleep. On battery, including a low battery, it sleeps as usual. Nothing can wake it from here. macOS asks you to approve Screen Recording again about once a month, at the Mac. The first time Chrome opens the link, it may ask to find devices nearby. Choose Allow.'
+const ICLOUD_DESCRIPTION =
+  "Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them on in a connection's settings."
+const ICLOUD_FOOTNOTE =
+  "If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is lost. A deletion always wins, also when you turn sync on again later. Known hosts, ~/.ssh/config, key files and Portty's settings aren't synced."
 const COPY_FAILED = "Couldn't copy the link. Try again."
 
 // The Background service row's description by GetDaemonRepair kind (19-UI-SPEC Row 5).
@@ -519,6 +525,29 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
   }, [removingCopies])
   const copies = editorApp?.copies ?? 0
 
+  // Sync connections with iCloud (Phase 32). null until Go has answered.
+  const [iCloudOn, setICloudOn] = useState<boolean | null>(null)
+  const [iCloudSaving, setICloudSaving] = useState(false)
+  const [iCloudError, setICloudError] = useState('')
+  useEffect(() => {
+    ICloudStatus()
+      .then((s) => { if (s) setICloudOn(s.on) })
+      .catch((err) => console.error('[SettingsSheet] ICloudStatus:', err))
+  }, [])
+  async function toggleICloud(): Promise<void> {
+    setICloudSaving(true)
+    setICloudError('')
+    try {
+      const reason = await SetICloudSync(!iCloudOn)
+      if (reason) setICloudError(reason)
+      else setICloudOn(!iCloudOn)
+    } catch (err) {
+      setICloudError(`Couldn't change iCloud sync: ${err instanceof Error ? err.message : String(err)}.`)
+    } finally {
+      setICloudSaving(false)
+    }
+  }
+
   // Certificate Transparency acknowledgement (Security pane)
   const [ctDisclosed, setCTDisclosed] = useState(false)
   const [ctLoaded, setCTLoaded] = useState(false)
@@ -815,6 +844,30 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
               {fontError && <p className="settings-sheet__error" role="alert">{fontError}</p>}
               {editorApp?.error && <p className="settings-sheet__error" role="alert">{editorApp.error}</p>}
               {toggleError && <p className="settings-sheet__error" role="alert">{toggleError}</p>}
+
+              {iCloudOn !== null && (
+                <>
+                  <h3 className="settings-section">iCloud</h3>
+                  <div className="settings-group">
+                    <Row
+                      label="Sync connections with iCloud"
+                      htmlFor="icloud-sync"
+                      description={ICLOUD_DESCRIPTION}
+                      descriptionId="icloud-sync-description"
+                    >
+                      <Switch
+                        id="icloud-sync"
+                        checked={iCloudOn}
+                        saving={iCloudSaving}
+                        describedBy="icloud-sync-description"
+                        onChange={() => void toggleICloud()}
+                      />
+                    </Row>
+                  </div>
+                  <p className="settings-sheet__footnote">{ICLOUD_FOOTNOTE}</p>
+                  {iCloudError && <p className="settings-sheet__error" role="alert">{iCloudError}</p>}
+                </>
+              )}
 
               {/* Plugins (Phase 92 PUI-01, Phase 99 PUI-02) */}
               <PluginsSection onPluginToggleSideEffect={onPluginToggleSideEffect} />

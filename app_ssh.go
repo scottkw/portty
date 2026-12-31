@@ -41,8 +41,10 @@ func underHome(path, home string) string {
 	return path
 }
 
-// ListConnections reads both lists afresh. It only reads files.
+// ListConnections reads both lists afresh. It only reads files. The page asks at launch and when the
+// window gets the focus, so it is also the time to look into iCloud (app_icloud.go).
 func (a *App) ListConnections() ConnectionList {
+	defer a.askSync()
 	file := catalog()
 	entries, savedStatus := file.List()
 	list := ConnectionList{Hosts: []string{}, ConfigStatus: sshconn.ConfigUnreadable, Saved: []SavedConnection{}, SavedStatus: savedStatus, SavedPath: file.Path()}
@@ -75,6 +77,7 @@ func (a *App) SaveConnection(c sshconn.Connection) SaveConnectionResult {
 	if err != nil {
 		return SaveConnectionResult{Error: err.Error()}
 	}
+	a.askSync()
 	return SaveConnectionResult{ID: id}
 }
 
@@ -101,6 +104,7 @@ func (a *App) DeleteConnection(id string) string {
 	if err != nil {
 		return err.Error()
 	}
+	a.askSync()
 	a.sftpTabs().Forget("id:" + id)
 	return ""
 }

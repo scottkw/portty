@@ -1443,7 +1443,8 @@ function App(): React.ReactElement {
     const read = () => void readConnections()
     read()
     window.addEventListener('focus', read)
-    return () => window.removeEventListener('focus', read)
+    const off = EventsOn('connections:changed', read) // another Mac's change came through iCloud
+    return () => { window.removeEventListener('focus', read); off?.() }
   }, [mode, readConnections])
 
   const editConnection = useCallback((c: SavedConnection) => {
