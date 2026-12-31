@@ -265,8 +265,9 @@ func readEdit(dir string) *edit {
 		} else {
 			e.content, err = readRegular(dir, "text")
 		}
-		if e.hash = hashOf(e.content); errors.Is(err, fs.ErrNotExist) && e.rec.Edited == 0 {
-			e.hash, err = e.rec.Quiet, nil // the app ended while it was opened
+		// Without a copy the app ended while it was opened. But another file there can be the copy, under a new name.
+		if e.hash = hashOf(e.content); errors.Is(err, fs.ErrNotExist) && e.rec.Edited == 0 && len(e.others(copyFolder))+len(e.others(".")) == 0 {
+			e.hash, err = e.rec.Quiet, nil
 		}
 		return err
 	}()
