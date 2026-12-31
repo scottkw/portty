@@ -7,7 +7,7 @@ import { shownTime } from '../lib/fileList'
 import { FindBar } from './FindBar/FindBar'
 
 const PAUSE = 800 // ms after the last key; with the call itself that is within a second
-const STEADY = 5000 // ms while typing goes on, and after a copy that failed
+const STEADY = 2000 // ms while typing goes on, and after a copy that failed; one of 500,000 bytes takes the page about 2 ms (31-RESULTS.md)
 
 interface RemoteEditorProps {
   /** As Go told it last. */
@@ -113,10 +113,14 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   const soon = useRef(0)
   const steady = useRef(0)
   const stopClocks = () => { clearTimeout(soon.current); clearTimeout(steady.current); soon.current = steady.current = 0 }
-  const draft = async (): Promise<boolean> => {
+  const waits = useRef<Promise<boolean>>(null) // one at most, or they pile up when a disk is slower than STEADY
+  const draft = (): Promise<boolean> => {
     stopClocks()
-    for (let last; last !== line.current;) await (last = line.current)
-    return !area.current || area.current.value === given.current && !behind.current || give(DraftSFTPEdit)
+    return waits.current ??= (async () => {
+      for (let last; last !== line.current;) await (last = line.current)
+      waits.current = null // a later one has a later text
+      return !area.current || area.current.value === given.current && !behind.current || give(DraftSFTPEdit)
+    })()
   }
   const typed = (e: React.FormEvent) => {
     compare()

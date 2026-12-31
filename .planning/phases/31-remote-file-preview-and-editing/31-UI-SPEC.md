@@ -451,7 +451,7 @@ The edit is always on this Mac first. The server's file stays whole, except when
 - An edit belongs to the server it came from. If its connection leads to another one now, Portty neither reads nor writes there, also for kept edits and Mac app rows. **Save a Copy…** and **Discard…** in section 8 remain, and **Upload Again** works once the connection leads back.
 - No automatic retry for other failures.
 
-**Safety copy:** what is typed in the built-in editor is kept on this Mac within a second of the last key, and every 5 seconds while typing goes on. Before a tab closes, Portty quits or an update installs, it is written once more and Portty waits for the result. Nothing is shown for it.
+**Safety copy:** what is typed in the built-in editor is kept on this Mac within a second of the last key, and every 2 seconds while typing goes on (5 until 2026-12-31), in texts of any size. On a slow disk one copy waits for the one before it, never several. Before a tab closes, Portty quits or an update installs, it is written once more and Portty waits for the result. Nothing is shown for it.
 
 ---
 
