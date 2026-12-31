@@ -70,3 +70,26 @@ func TestGoListDeps_ReportsFailure(t *testing.T) {
 		t.Fatalf("goListDeps on a missing package returned no error (output %q)", out)
 	}
 }
+
+// T-32-41: what plays iCloud for two guests, and would put secrets into a folder, is in no release build.
+func TestNoFakeICloudInRelease(t *testing.T) {
+	const format = "{{range .GoFiles}}{{.}}\n{{end}}{{range .CgoFiles}}{{.}}\n{{end}}"
+	for pkg, files := range map[string][2]string{
+		".":                   {"icloud_vmpreview.go", "icloud_darwin.go"},
+		"./internal/keychain": {"synced_vmpreview.go", "synced_darwin.go"},
+	} {
+		for tags, fake := range map[string]bool{"": false, "wailsassets": false, "wailsassets vmpreview": true} {
+			// Without -deps: it is the package itself that has the file.
+			out, err := exec.Command("go", "list", "-tags", tags, "-f", format, pkg).Output()
+			if err != nil {
+				t.Fatalf("%s, tags %q: %v", pkg, tags, err)
+			}
+			if got := strings.Contains(string(out), files[0]+"\n"); got != fake {
+				t.Errorf("%s, tags %q: has %s: %v, want %v", pkg, tags, files[0], got, fake)
+			}
+			if !fake && !strings.Contains(string(out), files[1]+"\n") {
+				t.Errorf("%s, tags %q: lacks %s (the check would be vacuous)", pkg, tags, files[1])
+			}
+		}
+	}
+}

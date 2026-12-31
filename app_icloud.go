@@ -31,6 +31,9 @@ type appStore interface {
 	Start(notice func(reason int))
 }
 
+// macStore is this Mac's iCloud; icloud_vmpreview.go puts another in its place.
+var macStore appStore = iCloudStore{}
+
 // appSync is the app's side of the sync, through iCloud().
 type appSync struct {
 	once      sync.Once
@@ -48,7 +51,7 @@ func (a *App) iCloud() *appSync {
 	s := &a.cloud
 	s.once.Do(func() {
 		if s.store == nil {
-			s.store = iCloudStore{}
+			s.store = macStore
 		}
 		if s.firstWait == 0 {
 			s.firstWait = firstNotice
