@@ -4,7 +4,7 @@ Scope: what phase 31 (FILE-01 to FILE-07) changes at the security boundary of th
 
 Names of servers, users and folders are left out. "The guest" is the test VM.
 
-**Verdict:** no open finding with a high severity. Nine findings, five of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; both seen on signed builds in 31-10), F-9 after 31-10 (seen on signed 2.9.29). Open: F-1 and F-3. Saving to real servers, crashes and what other devices can reach were checked in 31-10 (M-281 to M-284, M-286; `evidence/vm-saving.log`, `vm-apps.log`, `vm-endings.log`, `vm-no-way-in.log`).
+**Verdict:** no open finding with a high severity. Nine findings, five of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; both seen on signed builds in 31-10), F-9 after 31-10 (seen on signed 2.9.29). F-1 and F-3 stay as they are: accepted by the owner, 2026-12-31. Saving to real servers, crashes and what other devices can reach were checked in 31-10 (M-281 to M-284, M-286; `evidence/vm-saving.log`, `vm-apps.log`, `vm-endings.log`, `vm-no-way-in.log`).
 
 ## What is new
 
@@ -95,6 +95,8 @@ The content decides what a file is, not its name: HTML named `.pdf` or `.png` op
 
 - **The edits folder** in Portty's support folder: 0700, its files 0600. It holds the text of a server's file for as long as an edit isn't uploaded, and copies for Mac apps until they are removed. That can be a configuration with passwords. It is not encrypted by Portty. **Time Machine copies it**, as it does the user's other files.
 - **Downloads:** the user's version after "Get Server's Version", and other files that he saved beside a copy, when he discards an edit (81b12238). Those other files are **moved as they are, without a mark of a download**: they were made on this Mac by the user's app, not by the server. A file there is never replaced; the new one gets another name.
+- **What deletes on a server** (2026-12-31, bd8b13c4): beside what the user deletes himself, only Portty's own unfinished copies. For an edit their full paths are in its record on this Mac before they are made. The next upload of the edit, or its discard with a connection, removes exactly those, on the server the record names and on no other. A path that doesn't end in a name like `.….portty-part` is never removed, whatever the record says; nothing is searched for. `TestEdits_PartAfterCrash`.
+- **A copy under another name** (2026-12-31, c80b3e99): when the copy is missing, Discard moves everything else in the edit's folder to Downloads, hidden files too. `TestDiscard_KeepsRenamedCopy`.
 - **What deletes:** Discard, Don't Save, and Remove Copies. Remove Copies compares each copy right before; a changed or watched one stays. Removal works by handles, so a link in the folder can't lead it elsewhere.
 - **WebKit's own button over a PDF** makes one more copy; see F-1.
 
@@ -108,7 +110,7 @@ The content decides what a file is, not its name: HTML named `.pdf` or `.png` op
 ## Findings
 
 **F-1. WebKit's "open in Preview" button leaves the server's PDF on this Mac.**
-severity: medium status: open, for the owner (accepted limits)
+severity: medium status: accepted by the owner, 2026-12-31
 When the pointer is over a PDF preview, WebKit shows its own buttons. One of them opens the PDF in Preview. For that, WebKit writes it to the Mac's folder for temporary files (folder 0700, file 0400, no mark of a download), and it stays there after Preview and Portty's tab are closed. It needs a click of the user. Preview itself asked before it opened a link of that PDF. But it contradicts the design's sentence that a preview never lies on this Mac's disk; `TestOpen_NothingOnTheMac` covers Portty's own part only. The same button has been there for PDFs of this Mac's own sessions since phase 11.
 
 **F-2. A folder that never ends fills the memory.**
@@ -117,7 +119,7 @@ A lying server that sent names of a folder without end was read without a limit,
 Now the filter on the server's answers (`internal/sftptab/answers.go`) adds up what one reading of a folder brings, with 256 bytes for each name beside its text. Over 512 MB the reading ends with the error "the folder has too many items", never with a short list, and the connection goes on. `TestRemote_EndlessFolder`. **What it can't do:** the sum is for one folder. A tree of ever new folders, each below the limit, isn't bounded by it. A server that sends answers without a name is stopped only after about two million of them; they take time and no memory.
 
 **F-3. Copies for Mac apps have no mark of a download.**
-severity: medium status: accepted in 31-01, for the owner
+severity: medium status: accepted by the owner, 2026-12-31 (in 31-01 by the main session)
 As described above. A double-click on a `.command` there ran nothing, but because of a permission and not because macOS asked.
 
 **F-4. The app chooser in Settings let nobody choose an app.**
