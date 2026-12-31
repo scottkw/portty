@@ -284,17 +284,17 @@ Plans:
   4. On a release candidate, updating from v2.1.0 through the built-in updater keeps the Screen Recording and Accessibility permissions with no new prompt, and keeps live sessions. Proven in the VM first, then on a real Mac. (SIGN-03)
   5. The owner has read the README and `docs/releases/v3.0.0.md` against the shipped build and decided to publish. v3.0.0 then installs as a notarized DMG and through the built-in updater, and `TESTING.md` is up to date. (REL-03)
 
-**Plans:** 3/12 plans executed
+**Plans:** 7/12 plans executed
 
 Plans:
 
 - [x] 32-01-PLAN.md — Script for replacing the certificate secrets, its rehearsal in the VM, and owner visit 1 (wave 1, needs the external drive and the owner)
 - [x] 32-02-PLAN.md — One signed build with the iCloud entitlements through both launch gates, and releases that always wait as a draft (wave 2)
 - [x] 32-03-PLAN.md — First release candidate in the VM: strict launch, update from v2.1.0 in the app and by DMG (wave 3, needs the external drive)
-- [ ] 32-04-PLAN.md — Turn sync on, and a connection arrives on the other Mac; merge rules and refusals (wave 4)
-- [ ] 32-05-PLAN.md — Status for every case, limits, and Remove from iCloud (wave 5)
-- [ ] 32-06-PLAN.md — Changes and deletions that arrive while a connection is open or in use (wave 6)
-- [ ] 32-07-PLAN.md — Chosen sign-ins through iCloud Keychain, read by the background service (wave 7)
+- [x] 32-04-PLAN.md — Turn sync on, and a connection arrives on the other Mac; merge rules and refusals (wave 4)
+- [x] 32-05-PLAN.md — Status for every case, limits, and Remove from iCloud (wave 5)
+- [x] 32-06-PLAN.md — Changes and deletions that arrive while a connection is open or in use (wave 6)
+- [x] 32-07-PLAN.md — Chosen sign-ins through iCloud Keychain, read by the background service (wave 7)
 - [ ] 32-08-PLAN.md — Warnings before a sign-in is taken from the other Macs, and licence notices (wave 8)
 - [ ] 32-09-PLAN.md — Finished sync in the VM: no iCloud, two Macs, the look, no way in, security review (wave 9, needs the external drive)
 - [ ] 32-10-PLAN.md — New candidate in the VM, rehearsed owner steps, and owner visit 2 on both Macs with one night (wave 10, needs the external drive and the owner)
@@ -321,4 +321,4 @@ Plans:
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 9/9 | In Progress | - |
 | 31. Remote File Preview and Editing | v3.0 | 10/10 | In Progress | - |
-| 32. iCloud Sync and v3.0.0 Release | v3.0 | 3/12 | In Progress | - |
+| 32. iCloud Sync and v3.0.0 Release | v3.0 | 7/12 | In Progress | - |

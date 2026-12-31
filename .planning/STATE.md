@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 32-03-PLAN.md (decision before 32-05: how a running Portty learns of a managed setting; still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+stopped_at: "Completed 32-07-PLAN.md (32-04 to 32-07 are done and merged; still open: the VM check of the three fixed limits of 31, 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
 last_updated: "2026-12-31T17:57:04.000Z"
 last_activity: 2026-12-31
-last_activity_desc: 32-03 done; v3.0.0-rc.1 starts on a strict Mac, and updates from v2.1.0 lose nothing
+last_activity_desc: 32-04 to 32-07 done; the list and chosen sign-ins sync in tests with a stand-in for iCloud
 state_head: 85768d947f8a8e5e5b98eca603346d377b5b6a9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 39
+  completed_plans: 43
   percent: 17
 ---
 
@@ -455,7 +455,9 @@ Recent decisions affecting current work:
 - [Phase 27]: The launch gate is one script in both workflows; build.yml signs the canary ad-hoc
 - [Phase 27]: release.yml does not pass PROFILE until Phase 32, and build/entitlements.plist is unchanged
 - [Phase 32]: 32-03: the launch gate keeps its 30 s; in the first minutes of a new guest macOS looks at a new copy for up to 35 s, so a "no answer" there is repeated, "killed" never
-- [Phase 32]: 32-03: managed-read is PARTIAL: a running program doesn't see a managed setting change, so 32-05 needs a decision before it builds "read at every pass"
+- [Phase 32]: 32-03: managed-read is PARTIAL: a running program doesn't see a managed setting change, so 32-05 reads none and its text names an organization that may block iCloud (UI-SPEC's "If it fails")
+- [Phase 32]: the list in iCloud gets no encryption of its own (owner, 2026-12-31); the README says what is synced and that Apple could read it
+- [Phase 31]: of 13 limits the owner had three fixed and accepted ten (2026-12-31), 500,000 bytes instead of 1 MB among them
 - [Phase 27]: Every restricted claim needs a Developer ID profile of the team that allows it, lasts a year and lists the signing certificate
 - [Phase 27]: Portty Probe writes to iCloud and the Keychain only when its signature carries the entitlement
 - [Phase 27]: A new value of the other Mac with an old echo is one-way, never a pass
@@ -707,7 +709,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-31T17:57:04.000Z
-Stopped at: Completed 32-03-PLAN.md (decision before 32-05: how a running Portty learns of a managed setting; still open: 31-10 owner checks (M-287: own editor, own server, iPhone) and the accepted limits of 31; 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Stopped at: Completed 32-07-PLAN.md (32-04 to 32-07 are done and merged; still open: the VM check of the three fixed limits of 31, 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
