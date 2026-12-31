@@ -1,0 +1,488 @@
+Phase 32, plan 03, task 3. 2026-12-31. A release's DMG over v2.1.0, both ways, in clones of portty-v210 (macOS 27.3, both permissions given
+by the owner, Gatekeeper and System Integrity Protection on). Two sessions write "shell process, number, time" once a second. "gaps" counts
+missing numbers; "longest_step" is the longest pause between two. Times in brackets are seconds since the driver began. No sound, no password,
+no permission changed.
+
+== update-dmg: the published v2.1.0 runs, the candidate v3.0.0-rc.1 comes from its DMG in Downloads
+[  232 s] the service answers about permissions: after 2 s
+[  232 s] permissions: {"sr":true,"ax":true}
+[  241 s] two sessions count
+[  261 s] 20 numbers in both: after 20 s
+0083;6b367b88;Safari;ID
+8411ca57ba30b5ff2753d7bc09cb773d8f458e9d0b3115cc42e90ed180e0ed8c  portty-v3.0.0-rc.1-darwin-universal.dmg
+== state before
+guest_utc=2026-12-31T15:58:01Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=964 
+daemon_pids=887 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":887}
+launchd_job=pid=887 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=008b070f2d2e80fca5f159cbddb0b6a4 shell_pid=1111 first_tick=1 last_tick=29 lines=29 gaps=0 other_pids=0 longest_step=2s
+alive=008b070f2d2e80fca5f159cbddb0b6a4 shell_alive=yes listed=1
+session=6c84b5775702fe76645ec67dcbab07e8 shell_pid=1129 first_tick=1 last_tick=25 lines=25 gaps=0 other_pids=0 longest_step=2s
+alive=6c84b5775702fe76645ec67dcbab07e8 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 29373
+[  273 s] Finder shows the DMG: after 2 s
+[  275 s] volume: after 1 s
+[  278 s] Portty in the volume's window: after 3 s
+[  281 s] ON THE SCREEN (install): conne | Fa | Portty | from the Internet. Are you sure
+[  283 s]    pressed ^Open$
+[  288 s]    pressed ^Replace$
+[  310 s] install: after 31 s
+[  314 s] Downloads question or DMG gone: after 3 s
+[  314 s] DMG in Downloads: 0 | asked about Downloads: False
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 154 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T16:00:41Z
+installed_version=3.0.0
+app_version=v3.0.0-rc.1
+cli_version=v3.0.0-rc.1 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=2104 
+daemon_pids=2208 
+health={"status":"ok","version":"v3.0.0-rc.1","api":7,"handoff":1,"launchd":true,"pid":2208}
+launchd_job=pid=2208 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=008b070f2d2e80fca5f159cbddb0b6a4 shell_pid=1111 first_tick=1 last_tick=169 lines=169 gaps=0 other_pids=0 longest_step=3s
+alive=008b070f2d2e80fca5f159cbddb0b6a4 shell_alive=yes listed=1
+session=6c84b5775702fe76645ec67dcbab07e8 shell_pid=1129 first_tick=1 last_tick=166 lines=166 gaps=0 other_pids=0 longest_step=3s
+alive=6c84b5775702fe76645ec67dcbab07e8 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 34364
+== one line a second, around the switch
+15:58:35Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=56,52,
+15:58:36Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=57,53,
+15:58:37Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=58,54,
+15:58:38Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=59,55,
+15:58:39Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=60,56,
+15:58:41Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=61,57,
+15:58:42Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=62,58,
+15:58:43Z installed=2.1.0 gui=964, daemon=887, dv=v2.1.0 ticks=63,59,
+15:58:45Z installed=3.0.0 gui=2104, daemon=887, dv=v2.1.0 ticks=65,61,
+15:58:46Z installed=3.0.0 gui=2104, daemon=887,2133, dv=v2.1.0 ticks=66,62,
+15:58:47Z installed=3.0.0 gui=2104, daemon=887,2133, dv=v2.1.0 ticks=67,63,
+15:58:48Z installed=3.0.0 gui=2104, daemon=2133, dv=v3.0.0-rc.1 ticks=68,64,
+15:58:50Z installed=3.0.0 gui=2104, daemon=2133,2208, dv=v3.0.0-rc.1 ticks=69,65,
+15:58:51Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=70,66,
+15:58:52Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=71,67,
+15:58:53Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=72,68,
+15:58:54Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=73,69,
+15:58:55Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=74,70,
+15:58:57Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=75,71,
+15:58:58Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=76,72,
+15:58:59Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=77,73,
+15:59:00Z installed=3.0.0 gui=2104, daemon=2208, dv=v3.0.0-rc.1 ticks=78,74,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer started (copy 1178ms, start 434ms)
+2026/12/31 15:58:52 installer: updated 
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=169 lines=169 gaps=0 other_pids=0 longest_step=3s; first_tick=1 last_tick=166 lines=166 gaps=0 other_pids=0 longest_step=3s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-dmg | questions, in order: ['conne | Fa | Portty | from the Internet. Are you sure']
+
+What was on the screen, in order: the DMG's window with Portty in it; after the double-click macOS's question "“Portty” is an app downloaded from
+the Internet. Are you sure you want to open it?" with "Safari downloaded this disk image today at 3:58 PM. Apple checked it for malicious software
+and none was detected.", Open; then Portty's own question with Replace. The window came back with both sessions and their text. macOS didn't ask
+about the Downloads folder in this guest, and the DMG was gone from Downloads within 4 s.
+
+== update-finder: Update in the banner of v2.1.0, and its installer isn't up within 3 s
+try  v2.1.0 (rebuilt)  how long macOS looked at a copy just before        installer's start        what happened
+1    not notarized     not measured                                      not within 3 s           Finder
+2    notarized         not measured                                      not within 3 s           Finder, and "Portty.app is damaged"
+3    notarized         published 4.0 4.0 1.9 s, rebuilt 2.0 1.8 3.5 s    not within 3 s           Finder, and "Portty.app is damaged"
+4    notarized         published 8.4 6.9 6.9 s                           2963 ms                  updated in the app
+5    notarized         rebuilt 1.7 to 3.5 s, once 20.7 s                 1694 ms                  updated in the app
+Every try is a fresh clone of portty-v210 with 4 virtual processors. The published v2.1.0 is as slow as the rebuilt one, so a real v2.1.0 meets the
+same limit on a Mac that is this slow. How often that is on a real Mac isn't known.
+No load was put on the disk; it came by itself. The words "installer not started: no-marker" in update.log are v2.1.0's three seconds.
+
+What was on the screen, in order: the banner "Portty 2.9.32 is available." with Update; about 25 s later a yellow banner "Portty couldn't start the
+installer. The download is shown in Finder.", and in front of it a Finder window "updates" with the DMG selected. In tries 2 and 3 also a message of
+macOS: "“Portty.app” is damaged and can’t be opened. This file was downloaded on an unknown date.", with OK and Show in Finder. In try 2 it came with
+the Finder window, in try 3 half a minute later, right after the double-click on the new Portty. v2.1.0 went on running and both sessions counted.
+Then what a user does: OK, double-click on the DMG, double-click on Portty in its window, macOS's question with Open, Portty's Replace. 23 to 55 s later
+2.9.32 ran. The DMG stays in Portty's own folder for updates ("dmg kept: not a Portty download").
+
+Nothing is damaged. macOS's log of try 2: at 16:58:24.5 it starts to look at the installer, a copy of v2.1.0 in Portty's support folder; at 16:58:27.6
+v2.1.0 has given up, ends it and deletes the copy; at 16:58:29.3 macOS looks for that same copy: "No such file or directory". The DMG and the new
+Portty were accepted as notarized at the same time. For try 3 the log wasn't read.
+
+-- try 1
+[  202 s] the service answers about permissions: after 0 s
+[  202 s] permissions: {"sr":true,"ax":true}
+[  214 s] two sessions count
+[  234 s] 20 numbers in both: after 21 s
+[  237 s] the banner offers 2.9.32: after 2 s
+== state before
+guest_utc=2026-12-31T16:12:27Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=1018 
+daemon_pids=1242 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":1242}
+launchd_job=pid=1242 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=rejected source=Unnotarized Developer ID valid gatekeeper=assessments enabled
+session=e90eeb0eae94601141fae375b05be1b4 shell_pid=1319 first_tick=1 last_tick=28 lines=28 gaps=0 other_pids=0 longest_step=2s
+alive=e90eeb0eae94601141fae375b05be1b4 shell_alive=yes listed=1
+session=1c21a731cccb13905daafd34a7881d5b shell_pid=1341 first_tick=1 last_tick=24 lines=24 gaps=0 other_pids=0 longest_step=2s
+alive=1c21a731cccb13905daafd34a7881d5b shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 28343
+[  242 s] the Update button: after 1 s
+[  243 s] Update pressed
+[  265 s] update: after 23 s
+[  268 s] UPDATE STOPPED AT THE DOWNLOAD. In front: Finder
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+quarantine marks: 0
+[  270 s] service meanwhile: v2.1.0 | now what a user does: the DMG that Finder shows, by double-click
+[  272 s] Finder shows the DMG: after 2 s
+[  274 s] volume: after 1 s
+[  277 s] Portty in the volume's window: after 3 s
+[  281 s] ON THE SCREEN (install): Portty | from the Internet. Are you sure
+[  284 s]    pressed ^Open$
+[  289 s]    pressed ^Replace$
+[  302 s] install: after 24 s
+[  319 s] one window program and one service: after 17 s
+[  324 s] installer finished: after 5 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 129 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T16:15:39Z
+installed_version=2.9.32
+app_version=v2.9.32
+cli_version=v2.9.32 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=2801 
+daemon_pids=2949 
+health={"status":"ok","version":"v2.9.32","api":7,"handoff":1,"launchd":true,"pid":2949}
+launchd_job=pid=2949 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=e90eeb0eae94601141fae375b05be1b4 shell_pid=1319 first_tick=1 last_tick=181 lines=181 gaps=0 other_pids=0 longest_step=9s
+alive=e90eeb0eae94601141fae375b05be1b4 shell_alive=yes listed=1
+session=1c21a731cccb13905daafd34a7881d5b shell_pid=1341 first_tick=1 last_tick=177 lines=177 gaps=0 other_pids=0 longest_step=9s
+alive=1c21a731cccb13905daafd34a7881d5b shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 31562
+== one line a second, around the switch
+16:13:17Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=69,73,
+16:13:18Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=70,74,
+16:13:19Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=71,75,
+16:13:21Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=72,76,
+16:13:23Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=73,77,
+16:13:24Z installed=2.1.0 gui=1018,2446, daemon=1242, dv=v2.1.0 ticks=75,79,
+16:13:25Z installed=2.1.0 gui=1018, daemon=1242, dv=v2.1.0 ticks=76,80,
+16:13:26Z installed=2.1.0 gui= daemon=1242, dv=v2.1.0 ticks=77,81,
+16:13:28Z installed=2.9.32 gui=2801, daemon=1242, dv=v2.1.0 ticks=78,82,
+16:13:29Z installed=2.9.32 gui=2801, daemon=1242, dv=v2.1.0 ticks=79,83,
+16:13:32Z installed=2.9.32 gui=2801, daemon=1242,2860, dv=v2.9.32 ticks=82,86,
+16:13:37Z installed=2.9.32 gui=2801, daemon=1242,2860, dv=v2.9.32 ticks=84,88,
+16:13:48Z installed=2.9.32 gui=2801, daemon=2860,2949, dv=v2.9.32 ticks=85,89,
+16:13:54Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=86,90,
+16:13:56Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=87,91,
+16:13:57Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=88,92,
+16:13:58Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=89,93,
+16:13:59Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=90,94,
+16:14:01Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=92,96,
+16:14:03Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=93,97,
+16:14:04Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=94,98,
+16:14:05Z installed=2.9.32 gui=2801, daemon=2949, dv=v2.9.32 ticks=95,99,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+update: installer started (copy 1077ms, start 759ms)
+2026/12/31 16:13:55 installer: updated 
+2026/12/31 16:13:55 installer: dmg kept: not a Portty download
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=181 lines=181 gaps=0 other_pids=0 longest_step=9s; first_tick=1 last_tick=177 lines=177 gaps=0 other_pids=0 longest_step=9s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-finder
+
+-- try 2
+[  341 s] permissions: {"sr":true,"ax":true}
+[  350 s] two sessions count
+[  369 s] 20 numbers in both: after 19 s
+[  371 s] the banner offers 2.9.32: after 1 s
+== state before
+guest_utc=2026-12-31T16:57:58Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=1462 
+daemon_pids=1510 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":1510}
+launchd_job=pid=1510 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=2f87c820b6a57a55a48bfeec7cf442f2 shell_pid=1559 first_tick=1 last_tick=27 lines=27 gaps=0 other_pids=0 longest_step=2s
+alive=2f87c820b6a57a55a48bfeec7cf442f2 shell_alive=yes listed=1
+session=be7a4794b5a7377743a7524193942bf9 shell_pid=1588 first_tick=1 last_tick=23 lines=23 gaps=0 other_pids=0 longest_step=2s
+alive=be7a4794b5a7377743a7524193942bf9 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 28346
+[  377 s] the Update button: after 1 s
+[  378 s] Update pressed
+[  402 s] update: after 24 s
+[  405 s] UPDATE STOPPED AT THE DOWNLOAD. In front: Finder
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+quarantine marks: 0
+[  407 s] service meanwhile: v2.1.0 | now what a user does: the DMG that Finder shows, by double-click
+[  408 s] Finder shows the DMG: after 1 s
+[  411 s] ON THE SCREEN (volume): Applications | darwin-...rsal.dmg | can't be opened.
+[  413 s] volume: after 3 s
+[  443 s] Portty in the volume's window: after 29 s
+[  445 s] ON THE SCREEN (install): can't be opened.
+[  483 s] ON THE SCREEN (install): Fa | Portty | from the Internet. Are you sure
+[  484 s]    pressed ^Open$
+[  487 s]    pressed ^Replace$
+[  499 s] install: after 55 s
+[  500 s] one window program and one service: after 2 s
+[  501 s] installer finished: after 0 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 151 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T17:01:51Z
+installed_version=2.9.32
+app_version=v2.9.32
+cli_version=v2.9.32 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=3846 
+daemon_pids=3883 
+health={"status":"ok","version":"v2.9.32","api":7,"handoff":1,"launchd":true,"pid":3883}
+launchd_job=pid=3883 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=2f87c820b6a57a55a48bfeec7cf442f2 shell_pid=1559 first_tick=1 last_tick=228 lines=228 gaps=0 other_pids=0 longest_step=7s
+alive=2f87c820b6a57a55a48bfeec7cf442f2 shell_alive=yes listed=1
+session=be7a4794b5a7377743a7524193942bf9 shell_pid=1588 first_tick=1 last_tick=224 lines=224 gaps=0 other_pids=0 longest_step=7s
+alive=be7a4794b5a7377743a7524193942bf9 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 31334
+== one line a second, around the switch
+16:59:55Z installed=2.1.0 gui=1462,2804, daemon=1510, dv=v2.1.0 ticks=119,115,
+16:59:56Z installed=2.1.0 gui=1462,2804, daemon=1510, dv=v2.1.0 ticks=120,116,
+16:59:57Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=121,117,
+16:59:59Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=122,118,
+17:00:00Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=123,119,
+17:00:01Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=124,120,
+17:00:02Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=125,121,
+17:00:03Z installed=2.1.0 gui=1462, daemon=1510, dv=v2.1.0 ticks=126,122,
+17:00:04Z installed=2.9.32 gui=3846, daemon=1510, dv=v2.1.0 ticks=127,123,
+17:00:05Z installed=2.9.32 gui=3846, daemon=3878,3883, dv=v2.9.32 ticks=128,124,
+17:00:06Z installed=2.9.32 gui=3846, daemon=3878,3883, dv=v2.9.32 ticks=129,125,
+17:00:07Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=130,126,
+17:00:08Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=131,127,
+17:00:10Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=132,128,
+17:00:11Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=134,130,
+17:00:12Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=135,131,
+17:00:13Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=136,132,
+17:00:16Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=137,133,
+17:00:17Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=139,135,
+17:00:18Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=140,136,
+17:00:19Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=141,137,
+17:00:21Z installed=2.9.32 gui=3846, daemon=3883, dv=v2.9.32 ticks=142,138,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+update: installer started (copy 353ms, start 388ms)
+2026/12/31 17:00:09 installer: updated 
+2026/12/31 17:00:09 installer: dmg kept: not a Portty download
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=228 lines=228 gaps=0 other_pids=0 longest_step=7s; first_tick=1 last_tick=224 lines=224 gaps=0 other_pids=0 longest_step=7s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-finder
+
+-- try 3
+== copies of the published v2.1.0, which was opened from Finder
+Thu Dec 31 17:09:07 2026 v2.1.0, copy 1: first start 4.0 s, second 0.0 s
+Thu Dec 31 17:09:11 2026 v2.1.0, copy 2: first start 4.0 s, second 0.0 s
+Thu Dec 31 17:09:13 2026 v2.1.0, copy 3: first start 1.9 s, second 0.0 s
+swapped, 2.1.0
+       0
+[  326 s] Finder shows Applications: after 3 s
+[  328 s] Portty's icon: after 1 s
+[  339 s] service v2.1.0: after 10 s
+[  342 s] Portty's page: after 3 s
+[  344 s] the service answers about permissions: after 0 s
+[  344 s] permissions: {"sr":true,"ax":true}
+[  353 s] two sessions count
+[  373 s] 20 numbers in both: after 20 s
+== copies of the rebuilt v2.1.0, just put in place and opened
+Thu Dec 31 17:10:13 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s
+Thu Dec 31 17:10:15 2026 v2.1.0, copy 2: first start 1.8 s, second 0.0 s
+Thu Dec 31 17:10:18 2026 v2.1.0, copy 3: first start 3.5 s, second 0.0 s
+[  382 s] the banner offers 2.9.32: after 0 s
+== state before
+guest_utc=2026-12-31T17:10:19Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=1505 
+daemon_pids=1561 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":1561}
+launchd_job=pid=1561 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=af7cb7b3b3636a7baa8a127b710bd0d3 shell_pid=1607 first_tick=1 last_tick=32 lines=32 gaps=0 other_pids=0 longest_step=2s
+alive=af7cb7b3b3636a7baa8a127b710bd0d3 shell_alive=yes listed=1
+session=cfb07f667ffb08cbb3460425461ad6a3 shell_pid=1628 first_tick=1 last_tick=29 lines=29 gaps=0 other_pids=0 longest_step=2s
+alive=cfb07f667ffb08cbb3460425461ad6a3 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 28342
+[  389 s] the Update button: after 1 s
+[  390 s] Update pressed
+[  416 s] update: after 26 s
+[  424 s] ON THE SCREEN (watch): This Mac | A Portty couldn't start the installer. The download is shown in Finder.
+[  435 s] UPDATE STOPPED AT THE DOWNLOAD. In front: Finder
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+quarantine marks: 0
+[  436 s] service meanwhile: v2.1.0 | now what a user does: the DMG that Finder shows, by double-click
+[  438 s] Finder shows the DMG: after 1 s
+[  440 s] volume: after 1 s
+[  448 s] Portty in the volume's window: after 8 s
+[  450 s] ON THE SCREEN (install): can't be opened.
+[  454 s]    pressed ^OK$
+[  457 s] ON THE SCREEN (install): Fa | Portty | from the Internet. Are you sure
+[  460 s]    pressed ^Open$
+[  464 s]    pressed ^Replace$
+[  472 s] install: after 23 s
+[  474 s] one window program and one service: after 1 s
+[  474 s] installer finished: after 0 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 159 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T17:13:34Z
+installed_version=2.9.32
+app_version=v2.9.32
+cli_version=v2.9.32 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=3338 
+daemon_pids=3353 
+health={"status":"ok","version":"v2.9.32","api":7,"handoff":1,"launchd":true,"pid":3353}
+launchd_job=pid=3353 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=af7cb7b3b3636a7baa8a127b710bd0d3 shell_pid=1607 first_tick=1 last_tick=198 lines=198 gaps=0 other_pids=0 longest_step=7s
+alive=af7cb7b3b3636a7baa8a127b710bd0d3 shell_alive=yes listed=1
+session=cfb07f667ffb08cbb3460425461ad6a3 shell_pid=1628 first_tick=1 last_tick=196 lines=196 gaps=0 other_pids=0 longest_step=7s
+alive=cfb07f667ffb08cbb3460425461ad6a3 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 31272
+== one line a second, around the switch
+17:11:38Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=89,87,
+17:11:39Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=90,88,
+17:11:40Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=91,89,
+17:11:42Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=92,90,
+17:11:43Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=93,91,
+17:11:44Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=94,92,
+17:11:45Z installed=2.1.0 gui=1505,2922, daemon=1561, dv=v2.1.0 ticks=96,93,
+17:11:46Z installed=2.1.0 gui=1505, daemon=1561, dv=v2.1.0 ticks=97,94,
+17:11:47Z installed=2.9.32 gui= daemon=1561, dv=v2.1.0 ticks=98,96,
+17:11:49Z installed=2.9.32 gui=3338, daemon=3347,3353, dv=v2.9.32 ticks=99,97,
+17:11:50Z installed=2.9.32 gui=3338, daemon=3347,3353, dv=v2.9.32 ticks=100,98,
+17:11:51Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=101,99,
+17:11:52Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=102,100,
+17:11:53Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=103,101,
+17:11:54Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=104,102,
+17:11:55Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=105,103,
+17:11:56Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=106,104,
+17:11:58Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=107,105,
+17:11:59Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=108,106,
+17:12:00Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=109,107,
+17:12:01Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=110,108,
+17:12:03Z installed=2.9.32 gui=3338, daemon=3353, dv=v2.9.32 ticks=111,109,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer not started: no-marker
+update: installer started (copy 939ms, start 271ms)
+2026/12/31 17:11:52 installer: updated 
+2026/12/31 17:11:52 installer: dmg kept: not a Portty download
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=198 lines=198 gaps=0 other_pids=0 longest_step=7s; first_tick=1 last_tick=196 lines=196 gaps=0 other_pids=0 longest_step=7s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-finder

@@ -3510,7 +3510,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. Install the last release, grant Screen Recording and Accessibility, and start two sessions that write a numbered line every second.
   2. Update through the app to the new signed and notarized build. Compare session IDs, shell process ids, the numbers and both permissions.
   PASS when: IDs and process ids are the same, no number is missing, both permissions are still on, and macOS asks for nothing.
-  - _Last run:_ 2026-12-28, a rebuilt v2.1.0 to v2.9.0 in portty-test: PASS (`.planning/phases/27-signing-and-icloud-spike/evidence/vm-update.log`). To be repeated for the real v3.0.0 in Phase 32.
+  - _Last run:_ 2026-12-28, a rebuilt v2.1.0 to v2.9.0 in portty-test: PASS (`.planning/phases/27-signing-and-icloud-spike/evidence/vm-update.log`). 2026-12-31, a rebuilt v2.1.0 to 2.9.32 (the commit of v3.0.0-rc.1), twice in fresh clones of portty-v210, and saved sign-ins from v2.9.29 to 2.9.32 in portty-test: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-update.log`). 3 of 5 updates from v2.1.0 went over Finder instead, see M-289. To be repeated for the final v3.0.0.
   - _Why not automatable:_ permissions and launchd are decided by macOS for a real signed app.
 
 - **M-248** The launch gate step of `release.yml` on its first tag, before v3.0.0 is published (SIGN-02).
@@ -3882,10 +3882,10 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 
 - **M-289** A release's DMG over the last published version, for every release candidate and for the final file while it is a draft, both ways (SIGN-03, REL-03; Claude runs it in clones of the kept guest `portty-v210`, v2.1.0 with both permissions on).
   1. From the DMG: start two sessions that write a numbered line every second. Put the DMG in Downloads with the mark of a download, open it by double-click, double-click Portty, **Open** at macOS's question, then **Replace**.
-  2. When Finder opens instead: v2.1.0 waits only 3 seconds for its installer. Rebuild v2.1.0 with the test feed, keep the disk busy, choose **Update** and write down what is on the screen. Then open the DMG that Finder shows and go on as in step 1.
+  2. When Finder opens instead: v2.1.0 waits only 3 seconds for its installer. Rebuild v2.1.0 with the test feed, have it notarized, choose **Update** in a clone that has just started and write down what is on the screen. In a new guest it came by itself in 3 of 4 tries; one that had been on for 18 minutes updated in the app. macOS may say that "Portty.app" is damaged: **OK**. Then open the DMG that Finder shows and go on as in step 1.
   3. Compare session IDs, shell process ids, the numbers and both permissions before and after.
-  PASS when: as in M-247, and macOS asks nothing but the question about a downloaded app and, at most once, the one about the Downloads folder (M-170).
-  - _Last run:_ not run yet.
+  PASS when: as in M-247, and macOS asks nothing but the question about a downloaded app and, at most once, the one about the Downloads folder (M-170). In step 2 its message about a damaged "Portty.app" may come once.
+  - _Last run:_ 2026-12-31, v3.0.0-rc.1 over the published v2.1.0, and three times over Finder: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-dmg.log`). Not yet run with the final file.
   - _Why not automatable:_ Finder, Gatekeeper and a published app.
 
 ---

@@ -1,0 +1,322 @@
+Phase 32, plan 03, task 2. 2026-12-31. Update inside the app from v2.1.0, and from the last test build, to 2.9.32.
+2.9.32 is the commit of v3.0.0-rc.1 (d8dd0415) with another number and the test feed; signed, notarized and stapled, offered as a stapled DMG.
+v2.1.0 is its tag with the test feed, signed with the old certificate, two entitlements, no profile; notarized from try 2 on.
+Guests: macOS 27.3, Gatekeeper and System Integrity Protection on. Times in brackets are seconds since the driver began. No sound, no password
+typed into a window of macOS, no permission changed.
+
+== all five tries of the update inside v2.1.0
+try  v2.1.0 (rebuilt)  how long macOS looked at a copy just before        installer's start        what happened
+1    not notarized     not measured                                      not within 3 s           Finder
+2    notarized         not measured                                      not within 3 s           Finder, and "Portty.app is damaged"
+3    notarized         published 4.0 4.0 1.9 s, rebuilt 2.0 1.8 3.5 s    not within 3 s           Finder, and "Portty.app is damaged"
+4    notarized         published 8.4 6.9 6.9 s                           2963 ms                  updated in the app
+5    notarized         rebuilt 1.7 to 3.5 s, once 20.7 s                 1694 ms                  updated in the app
+Every try is a fresh clone of portty-v210 with 4 virtual processors. The published v2.1.0 is as slow as the rebuilt one, so a real v2.1.0 meets the
+same limit on a Mac that is this slow. How often that is on a real Mac isn't known.
+Tries 1 to 3 went the way over Finder and are in vm-rc1-dmg.log. Tries 4 and 5 are update-app, below: each ends with nothing asked by macOS.
+
+== update-app, first run (try 4)
+== copies of the published v2.1.0, which was opened from Finder
+Thu Dec 31 17:18:07 2026 v2.1.0, copy 1: first start 8.4 s, second 0.0 s
+Thu Dec 31 17:18:14 2026 v2.1.0, copy 2: first start 6.9 s, second 0.0 s
+Thu Dec 31 17:18:21 2026 v2.1.0, copy 3: first start 6.9 s, second 0.0 s
+swapped, 2.1.0
+       0
+[  214 s] Finder shows Applications: after 3 s
+[  216 s] Portty's icon: after 1 s
+[  234 s] service v2.1.0: after 17 s
+[  240 s] Portty's page: after 7 s
+[  243 s] the service answers about permissions: after 0 s
+[  243 s] permissions: {"sr":true,"ax":true}
+[  253 s] two sessions count
+[  273 s] 20 numbers in both: after 20 s
+== copies of the rebuilt v2.1.0, just put in place and opened
+Thu Dec 31 17:19:33 2026 v2.1.0, copy 1: first start 2.1 s, second 0.0 s
+Thu Dec 31 17:19:37 2026 v2.1.0, copy 2: first start 4.3 s, second 0.0 s
+Thu Dec 31 17:19:41 2026 v2.1.0, copy 3: first start 3.1 s, second 0.0 s
+[  284 s] the banner offers 2.9.32: after 1 s
+== state before
+guest_utc=2026-12-31T17:19:41Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=1201 
+daemon_pids=1282 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":1282}
+launchd_job=pid=1282 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=960e14d0bffdec3fecef65dd3811b250 shell_pid=1325 first_tick=1 last_tick=35 lines=35 gaps=0 other_pids=0 longest_step=2s
+alive=960e14d0bffdec3fecef65dd3811b250 shell_alive=yes listed=1
+session=1ab91202614c818bc2db9a0bf5e4a507 shell_pid=1343 first_tick=1 last_tick=31 lines=31 gaps=0 other_pids=0 longest_step=2s
+alive=1ab91202614c818bc2db9a0bf5e4a507 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 28346
+[  288 s] the Update button: after 2 s
+[  289 s] Update pressed
+[  345 s] update: after 56 s
+[  347 s] one window program and one service: after 2 s
+[  347 s] installer finished: after 0 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 49 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T17:22:31Z
+installed_version=2.9.32
+app_version=v2.9.32
+cli_version=v2.9.32 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=2508 
+daemon_pids=2596 
+health={"status":"ok","version":"v2.9.32","api":7,"handoff":1,"launchd":true,"pid":2596}
+launchd_job=pid=2596 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=960e14d0bffdec3fecef65dd3811b250 shell_pid=1325 first_tick=1 last_tick=171 lines=171 gaps=0 other_pids=0 longest_step=14s
+alive=960e14d0bffdec3fecef65dd3811b250 shell_alive=yes listed=1
+session=1ab91202614c818bc2db9a0bf5e4a507 shell_pid=1343 first_tick=1 last_tick=166 lines=166 gaps=0 other_pids=0 longest_step=14s
+alive=1ab91202614c818bc2db9a0bf5e4a507 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 31543
+== one line a second, around the switch
+17:20:29Z installed=2.1.0 gui=1201, daemon=1282, dv=v2.1.0 ticks=56,60,
+17:20:32Z installed=2.1.0 gui=1201, daemon=1282, dv=v2.1.0 ticks=57,61,
+17:20:33Z installed=2.1.0 gui=1201, daemon=1282, dv=v2.1.0 ticks=58,62,
+17:20:34Z installed=2.1.0 gui=1201, daemon=1282, dv=v2.1.0 ticks=59,63,
+17:20:35Z installed=2.1.0 gui=1201, daemon=1282, dv=v2.1.0 ticks=60,64,
+17:20:36Z installed=2.1.0 gui= daemon=1282, dv=v2.1.0 ticks=61,65,
+17:20:37Z installed=2.1.0 gui= daemon=1282, dv=v2.1.0 ticks=62,66,
+17:20:38Z installed=2.1.0 gui= daemon=1282, dv=v2.1.0 ticks=63,67,
+17:20:39Z installed=2.9.32 gui=2508, daemon=1282, dv=v2.1.0 ticks=64,68,
+17:20:40Z installed=2.9.32 gui=2508, daemon=1282, dv=v2.1.0 ticks=65,69,
+17:20:41Z installed=2.9.32 gui=2508, daemon=1282, dv=v2.1.0 ticks=66,70,
+17:20:43Z installed=2.9.32 gui=2508, daemon=2580,2596, dv=v2.9.32 ticks=67,71,
+17:20:44Z installed=2.9.32 gui=2508, daemon=2580,2596, dv=v2.9.32 ticks=68,72,
+17:20:45Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=69,73,
+17:20:47Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=71,75,
+17:20:48Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=72,76,
+17:20:49Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=73,77,
+17:20:50Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=74,78,
+17:20:51Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=75,79,
+17:20:52Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=76,80,
+17:20:54Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=77,81,
+17:20:55Z installed=2.9.32 gui=2508, daemon=2596, dv=v2.9.32 ticks=78,82,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer started (copy 29681ms, start 2963ms)
+2026/12/31 17:20:46 installer: updated 
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=171 lines=171 gaps=0 other_pids=0 longest_step=14s; first_tick=1 last_tick=166 lines=166 gaps=0 other_pids=0 longest_step=14s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-app | questions: none
+
+== update-app, second run (try 5), another fresh clone, 18 minutes after its start
+== copies of the rebuilt v2.1.0 until the guest has settled
+Thu Dec 31 17:28:13 2026 v2.1.0, copy 1: first start 2.6 s, second 0.0 s | uptime 5 mins, load 2.28 2.14 1.03
+Thu Dec 31 17:28:35 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 5 mins, load 2.18 2.13 1.05
+Thu Dec 31 17:28:58 2026 v2.1.0, copy 1: first start 1.8 s, second 0.0 s | uptime 6 mins, load 1.86 2.05 1.05
+Thu Dec 31 17:29:20 2026 v2.1.0, copy 1: first start 2.2 s, second 0.0 s | uptime 6 mins, load 1.70 2.00 1.06
+Thu Dec 31 17:29:44 2026 v2.1.0, copy 1: first start 3.5 s, second 0.0 s | uptime 6 mins, load 1.74 1.98 1.08
+Thu Dec 31 17:30:07 2026 v2.1.0, copy 1: first start 1.8 s, second 0.0 s | uptime 7 mins, load 1.59 1.93 1.08
+Thu Dec 31 17:30:29 2026 v2.1.0, copy 1: first start 2.1 s, second 0.0 s | uptime 7 mins, load 1.90 2.00 1.13
+Thu Dec 31 17:30:52 2026 v2.1.0, copy 1: first start 1.7 s, second 0.0 s | uptime 8 mins, load 1.68 1.95 1.13
+Thu Dec 31 17:31:14 2026 v2.1.0, copy 1: first start 1.7 s, second 0.0 s | uptime 8 mins, load 1.94 1.98 1.17
+Thu Dec 31 17:31:36 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 8 mins, load 1.47 1.87 1.15
+Thu Dec 31 17:31:58 2026 v2.1.0, copy 1: first start 1.8 s, second 0.0 s | uptime 9 mins, load 1.46 1.84 1.15
+Thu Dec 31 17:32:20 2026 v2.1.0, copy 1: first start 1.7 s, second 0.0 s | uptime 9 mins, load 1.17 1.74 1.14
+Thu Dec 31 17:32:43 2026 v2.1.0, copy 1: first start 2.2 s, second 0.0 s | uptime 9 mins, load 0.97 1.66 1.12
+Thu Dec 31 17:33:06 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 10 mins, load 1.10 1.64 1.13
+Thu Dec 31 17:33:50 2026 v2.1.0, copy 1: first start 20.7 s, second 0.0 s | uptime 11 mins, load 1.55 1.69 1.17
+Thu Dec 31 17:34:12 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 11 mins, load 1.62 1.70 1.19
+Thu Dec 31 17:34:34 2026 v2.1.0, copy 1: first start 1.8 s, second 0.0 s | uptime 11 mins, load 1.57 1.69 1.19
+Thu Dec 31 17:35:04 2026 v2.1.0, copy 1: first start 9.1 s, second 0.0 s | uptime 12 mins, load 1.60 1.68 1.21
+Thu Dec 31 17:35:27 2026 v2.1.0, copy 1: first start 2.4 s, second 0.0 s | uptime 12 mins, load 1.26 1.60 1.19
+Thu Dec 31 17:35:49 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 13 mins, load 1.39 1.60 1.20
+Thu Dec 31 17:36:12 2026 v2.1.0, copy 1: first start 2.3 s, second 0.0 s | uptime 13 mins, load 1.35 1.58 1.20
+Thu Dec 31 17:36:34 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 13 mins, load 1.16 1.52 1.19
+Thu Dec 31 17:36:57 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 14 mins, load 1.62 1.59 1.22
+Thu Dec 31 17:37:20 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 14 mins, load 1.81 1.64 1.25
+Thu Dec 31 17:37:42 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 14 mins, load 1.71 1.63 1.25
+Thu Dec 31 17:38:04 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 15 mins, load 1.25 1.53 1.23
+Thu Dec 31 17:38:26 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 15 mins, load 1.25 1.51 1.23
+Thu Dec 31 17:38:49 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 16 mins, load 1.19 1.48 1.22
+Thu Dec 31 17:39:11 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 16 mins, load 1.34 1.49 1.23
+Thu Dec 31 17:39:33 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 16 mins, load 1.40 1.49 1.24
+Thu Dec 31 17:39:55 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 17 mins, load 1.37 1.48 1.24
+Thu Dec 31 17:40:18 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 17 mins, load 1.18 1.43 1.23
+Thu Dec 31 17:40:40 2026 v2.1.0, copy 1: first start 1.9 s, second 0.0 s | uptime 17 mins, load 1.20 1.42 1.23
+Thu Dec 31 17:41:02 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 18 mins, load 1.27 1.41 1.24
+Thu Dec 31 17:41:24 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 18 mins, load 1.35 1.42 1.24
+Thu Dec 31 17:41:46 2026 v2.1.0, copy 1: first start 1.7 s, second 0.0 s | uptime 18 mins, load 1.50 1.45 1.26
+Thu Dec 31 17:42:09 2026 v2.1.0, copy 1: first start 1.7 s, second 0.0 s | uptime 19 mins, load 1.29 1.40 1.24
+Thu Dec 31 17:42:31 2026 v2.1.0, copy 1: first start 2.1 s, second 0.0 s | uptime 19 mins, load 1.21 1.38 1.24
+Thu Dec 31 17:42:54 2026 v2.1.0, copy 1: first start 2.0 s, second 0.0 s | uptime 20 mins, load 0.93 1.30 1.21
+[ 1156 s] the banner offers 2.9.32: after 1 s
+== state before
+guest_utc=2026-12-31T17:43:15Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=1222 
+daemon_pids=1295 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":1295}
+launchd_job=pid=1295 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=9be8887792ea9ff9396a64af714a6036 shell_pid=1347 first_tick=1 last_tick=850 lines=850 gaps=0 other_pids=0 longest_step=3s
+alive=9be8887792ea9ff9396a64af714a6036 shell_alive=yes listed=1
+session=8a33253d54a8b8971e62b90ecdf96cd9 shell_pid=1367 first_tick=1 last_tick=848 lines=848 gaps=0 other_pids=0 longest_step=3s
+alive=8a33253d54a8b8971e62b90ecdf96cd9 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 28339
+[ 1160 s] the Update button: after 1 s
+[ 1161 s] Update pressed
+[ 1178 s] update: after 18 s
+[ 1181 s] one window program and one service: after 2 s
+[ 1181 s] installer finished: after 0 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 24 lines, about a window: 0
+== state after
+guest_utc=2026-12-31T17:45:23Z
+installed_version=2.9.32
+app_version=v2.9.32
+cli_version=v2.9.32 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=5139 
+daemon_pids=5183 
+health={"status":"ok","version":"v2.9.32","api":7,"handoff":1,"launchd":true,"pid":5183}
+launchd_job=pid=5183 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=9be8887792ea9ff9396a64af714a6036 shell_pid=1347 first_tick=1 last_tick=971 lines=971 gaps=0 other_pids=0 longest_step=3s
+alive=9be8887792ea9ff9396a64af714a6036 shell_alive=yes listed=1
+session=8a33253d54a8b8971e62b90ecdf96cd9 shell_pid=1367 first_tick=1 last_tick=969 lines=969 gaps=0 other_pids=0 longest_step=3s
+alive=8a33253d54a8b8971e62b90ecdf96cd9 shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 31566
+== one line a second, around the switch
+17:43:28Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=859,861,
+17:43:29Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=860,862,
+17:43:30Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=861,863,
+17:43:31Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=862,864,
+17:43:32Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=863,865,
+17:43:33Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=864,866,
+17:43:34Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=865,867,
+17:43:35Z installed=2.1.0 gui=1222, daemon=1295, dv=v2.1.0 ticks=866,868,
+17:43:36Z installed=2.9.32 gui=5139, daemon=1295, dv=v2.1.0 ticks=867,869,
+17:43:37Z installed=2.9.32 gui=5139, daemon=5177,5183, dv=v2.9.32 ticks=868,870,
+17:43:38Z installed=2.9.32 gui=5139, daemon=5177,5183, dv=v2.9.32 ticks=869,871,
+17:43:40Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=870,872,
+17:43:41Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=871,873,
+17:43:42Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=872,874,
+17:43:43Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=873,875,
+17:43:44Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=874,876,
+17:43:45Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=875,877,
+17:43:46Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=876,878,
+17:43:47Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=877,879,
+17:43:48Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=878,880,
+17:43:49Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=879,881,
+17:43:50Z installed=2.9.32 gui=5139, daemon=5183, dv=v2.9.32 ticks=880,882,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer started (copy 1480ms, start 1694ms)
+2026/12/31 17:43:40 installer: updated 
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=971 lines=971 gaps=0 other_pids=0 longest_step=3s; first_tick=1 last_tick=969 lines=969 gaps=0 other_pids=0 longest_step=3s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-app | questions: none
+
+== update-own-sign-ins, in portty-test: v2.9.29 (two entitlements, no profile) saves, 2.9.32 (six entitlements, profile) uses
+A password, a key passphrase and a private key (with its passphrase) for the test server in the guest. "questions" are windows of macOS.
+[    9 s] installed: v2.9.29 | entitlements: 2 | service: v2.9.29 | (…):password (…):passphrase (…):key (…):passphrase (…):password jump:password pw:password key:passphrase keyk:key pw2:password
+[   12 s] window program ended: after 2 s
+left: 0 items, 0 keys at the server
+server takes 2 of 2 keys
+[   18 s] Portty's page: after 3 s
+[   23 s] c3-pw: ssh asks: after 1 s
+[   26 s] c3-pw: signed in: after 0 s
+[   28 s] c3-pw: saved
+[   33 s] c3-pp: ssh asks: after 1 s
+[   35 s] c3-pp: signed in: after 0 s
+[   37 s] c3-pp: saved
+[   42 s] c3-key: ssh asks: after 1 s
+[   46 s] c3-key: signed in: after 1 s
+[   48 s] c3-key: saved
+[   48 s] items before: c3-key:key c3-key:passphrase c3-pp:passphrase c3-pw:password
+[   54 s] sign-in c3-pw: after 2 s
+[   55 s] c3-pw: signed in, nothing typed | signing in with the saved password | questions: none
+[   59 s] sign-in c3-pp: after 0 s
+[   59 s] c3-pp: signed in, nothing typed | signing in with the saved key passphrase | questions: none
+[   65 s] sign-in c3-key: after 0 s
+[   65 s] c3-key: signed in, nothing typed | signing in with the saved private key | questions: none
+"tag_name":"v2.9.32"
+[   71 s] the banner offers 2.9.32: after 0 s
+[   76 s] the Update button: after 5 s
+[  101 s] update: after 24 s
+[  102 s] Portty's page: after 0 s
+[  102 s] items after: c3-key:key c3-key:passphrase c3-pp:passphrase c3-pw:password
+[  108 s] sign-in c3-pw: after 2 s
+[  108 s] c3-pw: signed in, nothing typed | signing in with the saved password | questions: none
+[  117 s] sign-in c3-pp: after 5 s
+[  118 s] c3-pp: signed in, nothing typed | signing in with the saved key passphrase | questions: none
+[  129 s] sign-in c3-key: after 6 s
+[  130 s] c3-key: signed in, nothing typed | signing in with the saved private key | questions: none
+[  137 s] c3-new: ssh asks: after 1 s
+[  141 s] c3-new: signed in: after 1 s
+[  143 s] c3-new: saved
+[  149 s] sign-in c3-new: after 1 s
+[  149 s] c3-new: signed in, nothing typed | signing in with the saved password | questions: none
+(The driver then clicked Edit in the menu bar instead of in the row's menu and stopped; the remaining steps ran right after it in the same guest.)
+[    4 s] before: v2.9.32 c3-key:key c3-key:passphrase c3-new:password c3-pp:passphrase c3-pw:password
+[   11 s] item gone: after 0 s
+[   15 s] window program ended: after 2 s
+[   15 s] only the service: Portty.app/Contents/MacOS/Portty daemon;Portty.app/Contents/MacOS/Portty ssh-run --user sshcheck --password-only --connection 77b4b5797b6eae8310e0917f71acb24e -- 127.0.0.1;
+[   16 s] alone-c3-pw: after 0 s
+[   17 s] alone-c3-pp: after 0 s
+[   17 s] alone-c3-key: after 0 s
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 0 lines, about a window: 0
+left: 0 items, 0 keys at the server
+PASS removed
+PASS used by the service alone
+PASS macOS asked nothing
+PASS update-own-sign-ins
+
+== the service alone once more, with sign-ins that were saved in this guest before this plan; no window program runs, guest time 17:54:23
+pw:    signing in with the saved password.        Last login: Dec 31 17:53:46   signed in after 1 s
+key:   signing in with the saved key passphrase.  Last login: Dec 31 17:54:25   signed in after 1 s
+keyk:  signing in with the saved private key.     Last login: Dec 31 17:54:28   signed in after 0 s
+"Last login" is the time of the sign-in before, so each was a new one.

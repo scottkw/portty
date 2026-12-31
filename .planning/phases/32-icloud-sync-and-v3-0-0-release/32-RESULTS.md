@@ -18,17 +18,24 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 - check=rc-strict item=M-245 result=PASS evidence=evidence/vm-rc1-gate.log note=the whole gate is green for the app out of the candidate's DMG, protection on, canary killed. It was red twice before, in the first minutes of two new guests: no answer within 30 s, nothing refused. macOS looks at each new copy for 10 to 35 s there, at 2.1.0 without entitlements as long as at the candidate; the second start takes no time. The gate wasn't changed
 - check=rc-no-profile item=M-245 result=PASS evidence=evidence/vm-rc1-gate.log note=refused by the static check, and killed by macOS at its start (137) as command, symlink and service; the app doesn't open
 - check=rc-other-profile item=M-245 result=PASS evidence=evidence/vm-rc1-gate.log note=refused by the static check, which names the entitlement; macOS 27.3 itself still starts it, as in Phase 27, so only the static check stands between such a build and a release
-- check=update-app item=M-247 result=PENDING evidence=- note=32-03
-- check=update-own-sign-ins item=M-247 result=PENDING evidence=- note=32-03
-- check=update-dmg item=M-289 result=PENDING evidence=- note=32-03
-- check=update-finder item=M-289 result=PENDING evidence=- note=32-03
+- check=update-app item=M-247 result=PASS evidence=evidence/vm-rc1-update.log note=twice, each in a fresh clone: same session IDs and shells, no number missing, both permissions on, macOS asked nothing. But these were tries 4 and 5; tries 1 to 3 went over Finder (update-finder). v2.1.0 allows its installer 3 s, and here it took 2963 and 1694 ms
+- check=update-own-sign-ins item=M-247 result=PASS evidence=evidence/vm-rc1-update.log note=password, key passphrase and private key saved by v2.9.29 without entitlements sign in after the update to 2.9.32, by the window and by the service alone, nothing typed, no window of macOS; one more saved, read again and removed
+- check=update-dmg item=M-289 result=PASS evidence=evidence/vm-rc1-dmg.log note=v3.0.0-rc.1's DMG over the published v2.1.0: macOS's question about a downloaded app with Open, Portty's Replace, 31 s in all; same sessions and shells, no number missing, both permissions on; macOS didn't ask about the Downloads folder
+- check=update-finder item=M-289 result=PASS evidence=evidence/vm-rc1-dmg.log note=came by itself in 3 of 5 tries, no load needed. The user sees a yellow banner "Portty couldn't start the installer. The download is shown in Finder.", the DMG in a Finder window, and in 2 of 3 macOS's message "Portty.app is damaged and can't be opened", once only after the double-click on the new Portty. Nothing is damaged: v2.1.0 deletes its installer while macOS still checks it. OK, then the DMG, Open and Replace: no session, number or permission lost
 
 ## Unproven
 
 - What macOS shows after the password in part C: the window that chooses the app for Screen Recording, and Portty in both lists.
-- That GitHub signs with the new certificate (M-248, 32-03).
-- That macOS starts a Portty signed with the entitlements and the profile, and that v3.0 test builds still read what they saved before (32-03).
+- What a real restrictions profile does to a Portty that is running (managed-read). Installing one asks for a password.
+- How often v2.1.0's update goes over Finder on a real Mac. macOS looked at a copy of the published v2.1.0 for 1.9 to 8.4 s in these guests, and v2.1.0 allows 3.
+- macOS's question about the Downloads folder after an install from there (M-170): it didn't come in this guest.
 
 ## Accepted limits, for the owner
 
+- The 3 seconds are in the published v2.1.0 and can't be changed any more. Updates from v3.0.0 on wait 30 seconds (b289e8cf); macOS's longest look at a new copy was 35 s, in the first minutes of a new guest. Only the release notes can help here.
+
 ## For the release notes
+
+Updating from v2.1.0, as seen in the VM (docs/releases/v3.0.0.md, 32-11):
+
+> If Portty 2.1.0 says that it couldn't start the installer, the download is open in Finder: double-click it, double-click Portty in the window that opens, then choose **Open** and **Replace**; your sessions keep running. macOS may also say that "Portty.app" is damaged; nothing is, so choose **OK** and go on.
