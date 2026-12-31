@@ -48,11 +48,11 @@ Lines: `crash-part-upload`, `crash-part-discard`, `crash-part-into`, item=M-282.
 
 Part files that builds up to 2.9.29 left (`.swapkill.conf.….portty-part` in `~/p31/s10/apps`) aren't in any record. Portty leaves them there, and that is right.
 
-## Tests: what ran, and what is missing
+## Tests
 
-On 2026-12-31 the machine wasn't free for a full run within half an hour. **Missing:** all of Go with `-race -short` (without internal/desktop), and all of vitest. Run both before this branch is merged.
+The main session ran the full ones on ffa34783 on 2026-12-31, all passed: Go with `-race -short`, 18 packages (internal/relay and internal/daemon each by itself; without internal/desktop, which nothing here touches), and all of vitest, 189 files with 3931 tests.
 
-Ran and passed: all of internal/sftptab without the race detector, and its new tests with it; `TestEditNotice` of the app; the page's tests of the editor, the editor tabs, the kept edits, the bottom list and opening; `go vet`, tsc, the page's build, the three gates.
+Before that, also passed: all of internal/sftptab without the race detector, and its new tests with it; `TestEditNotice` of the app; the page's tests of the editor, the editor tabs, the kept edits, the bottom list and opening; `go vet`, tsc, the page's build, the three gates.
 
 ## Afterwards
 
