@@ -37,14 +37,14 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=hostile-text item=M-279 result=PASS evidence=evidence/vm-hostile.log note=SVG and HTML, whatever they are named, open as text; an SVG named .md as Markdown without its picture
 - check=image-bomb item=M-279 result=PASS evidence=evidence/vm-hostile.log note=up to 100 million pixels shown, 200 and more refused, four JPEGs with two sizes refused; page process at most 773 MB and always the same one
 - check=lying-server item=M-279 result=PASS evidence=evidence/vm-hostile.log note=each lie has its message, Esc ends what hangs, files stop at 20 MB, an ignored save says "Not uploaded". A folder without end (F-2) ends with "the folder has too many items" within 26 s on 2.9.25; memory 320 MB at most, 48 MB again three minutes later
-- check=hostile-in-app item=M-279 result=PARTIAL evidence=evidence/vm-hostile.log note=TextEdit and VS Code: all open as text or are refused, nothing ran, copies -rw------- and alone. From the edits folder by double-click macOS doesn't ask; Terminal says that the file can't be executed. Not checked: the same from Downloads, which macOS refuses Portty in the guest; a marked copy elsewhere is "Not Opened"
+- check=hostile-in-app item=M-279 result=PASS evidence=evidence/vm-hostile.log note=TextEdit and VS Code: all open as text or are refused, nothing ran, copies -rw------- and alone. From the edits folder by double-click macOS doesn't ask; Terminal says that the file can't be executed. A .command that came to Downloads by Get Server's Version (2.9.29): 0600, marked, by double-click "Not Opened", nothing ran
 - check=hostile-in-vscode item=M-279 result=PASS evidence=evidence/vm-hostile.log note=with VS Code's default the workspace opens in Restricted Mode and its task doesn't run; with its question about trust switched off it asks before the task
 - check=big-text item=M-280 result=PASS evidence=evidence/vm-editor.log note=measured again on 2.9.25: 62 to 63 ms a key at the start of 500,000 bytes from outside, about 20 without the screen connection (an estimate; 31-09: about 52, bound 50), most 92; the same as WebKit's plain text area beside it. The limit of 500,000 bytes stays, decided by the main session in 31-10, not by the owner
 - check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
 - check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
 - check=substitutions item=M-280 result=PASS evidence=evidence/vm-editor.log note=163 bytes typed, the same 163 on the server; TextEdit changed the same keys in seven ways. The guest's settings are back
-- check=look-light item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=every state, banner, question, row and dialog but one is as in UI-SPEC, wide and in the smallest window. Not seen: the banner "Your version is in Downloads as ...", because macOS refuses Portty that folder in the guest. The tab's state was cut away by a long name: fixed (f3ba2cb2), seen again on 2.9.23
-- check=look-dark item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=the same
+- check=look-light item=M-285 result=PASS evidence=evidence/vm-editor.log note=every state, banner, question, row and dialog is as in UI-SPEC, wide and in the smallest window; the last banner, "Your version is in Downloads as ...", on 2.9.29, also with a name of 200 characters and for a file in TextEdit. The tab's state was cut away by a long name: fixed (f3ba2cb2), seen again on 2.9.23
+- check=look-dark item=M-285 result=PASS evidence=evidence/vm-editor.log note=the same
 - check=voiceover item=M-285 result=PARTIAL evidence=evidence/vm-editor.log note=names, states, questions with their first button, Find, rows and list are read. That a file is read-only isn't, only the banner says it; Edited and Uploading aren't read either
 - check=editor-clicks item=M-280 result=PASS evidence=evidence/vm-editor.log note=after a click on the path, the empty bar, the tab, a banner and from the find field the next letter is in the text or the field, and cmd S saves it
 - check=find-esc item=M-280 result=PASS evidence=evidence/vm-editor.log note=in full screen Esc closes Find in the editor (field and text) and in a terminal, and the window stays
@@ -57,7 +57,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=save-into item=M-281 result=PASS evidence=evidence/vm-saving.log note=another user's file and a folder without write permission: the reason, Return is Cancel, then Write into File with the same inode; the next save doesn't ask, after closing and opening it does; a setuid file of another user is refused without a question
 - check=save-into-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=32,768 of 387,022 bytes were there, the exact beginning; the banner says so; Reconnect repairs it without a question
 - check=save-swap-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=the old file is whole after the cut; two files saved while the link was down arrive by themselves after Reconnect; no part file is left
-- check=save-changed item=M-281 result=PARTIAL evidence=evidence/vm-saving.log note=seen: other content of the same size within the same second, Cancel, Overwrite, a second change while the question is open, a link turned to another file. Not run: Get Server's Version, because macOS refuses Portty the Downloads folder in the guest; the owner allowed the switch, and macOS asks for a password there; steps in 31-10-NOTES.md
+- check=save-changed item=M-281 result=PASS evidence=evidence/vm-saving.log note=other content of the same size within the same second, Cancel, Overwrite, a second change while the question is open, a link turned to another file. Get Server's Version (2.9.29), twice: the user's text is in Downloads byte for byte, 0600, marked, the second one with a number; the tab has the server's text
 - check=save-gone item=M-281 result=PASS evidence=evidence/vm-saving.log note=deleted: Return is Cancel, then Create It Again with the mode it had; its folder deleted: Not uploaded, nothing is made
 - check=save-no-swap item=M-281 result=PASS evidence=evidence/vm-saving.log note=port 2225: the question with its reason, then the same inode
 - check=save-readonly item=M-281 result=PASS evidence=evidence/vm-saving.log note=the right taken away while the file is open: Not uploaded, nothing changed, Upload Again works once it is back; a read-only file takes no letters and leaves no edit
@@ -68,7 +68,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=move item=M-282 result=PASS evidence=evidence/vm-endings.log note=the newer disk image over the running older build, Replace: no word about edits, afterwards all are there by checksum
 - check=logout item=M-282 result=PASS evidence=evidence/vm-endings.log note=Portty asks nothing and ends within 3 s, with unsaved text and an upload on its way; after the next login all are listed
 - check=close-tab item=M-282 result=PASS evidence=evidence/vm-endings.log note=one and several files, one open in TextEdit; Return and Esc keep it open, Close Tab keeps the edits and the server's files as they were
-- check=kept-actions item=M-282 result=PARTIAL evidence=evidence/vm-endings.log note=seen: Upload with no tab open, a sign-in given up, the changed and the Write into question from the list, Save a Copy, Discard, an edit of the other editor with Show, the connection deleted. Not run: Get Server's Version, which needs the Downloads folder; steps in 31-10-NOTES.md
+- check=kept-actions item=M-282 result=PASS evidence=evidence/vm-endings.log note=Upload with no tab open, a sign-in given up, the changed and the Write into question from the list, Save a Copy, Discard, an edit of the other editor with Show, the connection deleted. Get Server's Version from the list (2.9.29): an editor tab with the server's text, the user's in Downloads, nothing is listed after the next save
 - check=textedit-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=on the server 1.3 s after each save; of two saves right after each other the last text is there whole. .shtml, .xhtml and .webarchive were a finding, fixed in 0fbf1e81
 - check=textedit-autosave item=M-283 result=PASS evidence=evidence/vm-apps.log note=measured: TextEdit saves by itself 32.8 s after typing, and when its window closes
 - check=vscode-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=through a link, CRLF and 0640 stay; both saves arrive, also two within a second; 75 s of unsaved typing send nothing
@@ -90,18 +90,18 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 ## Resume
 
-31-10 has a result for each of its lines but the owner's three. Not PASS, and what each waits for:
+All checks of 31-09 and 31-10 that must be PASS are PASS since 2026-12-31, and FILE-01 to FILE-07 are closed. Not PASS:
 
-- look-light, look-dark, hostile-in-app, save-changed, kept-actions: macOS refuses Portty the Downloads folder in the guest. The owner allowed the switch on 2026-12-31 ("Yes, turn them on"), but macOS wants the user's password for it. Nothing was typed, the switch is off (evidence/vm-apps.log, at "Downloads"). Somebody has to type it, or the owner decides otherwise.
-- owner-editor, owner-server, owner-iphone: the owner, on his Macs, with the release candidate of phase 32. The steps worked word for word in the guest.
-- voiceover: may stay PARTIAL.
+- owner-editor, owner-server, owner-iphone: the owner, on his Macs, with the first official v3.0 test build. The steps worked word for word in the guest.
+- voiceover: PARTIAL, as it may be.
 
-The exact steps are in 31-10-NOTES.md. FILE-01 to FILE-04 are closed; FILE-05 waits for save-changed and kept-actions, FILE-06 for kept-actions, FILE-07 for hostile-in-app. Versions up to 2.9.29 are used up.
+The Downloads folder: macOS asked for the user's password for that switch in the guest. The owner turned it on and typed it on 2026-12-31. Versions up to 2.9.29 are used up.
 
 no-secret and reopen-after-quit-gui failed in 2.9.27 and 2.9.28. Both were fixed on 2026-12-30 (a3b1b253, 28862488) and PASS on signed 2.9.29.
 
 ## Unproven
 
+- macOS's own question about the Downloads folder: the owner allowed it in System Settings, so it didn't come (31-10). With the folder refused, Portty said so and changed nothing.
 - Macs older than macOS 27.3, and typing speed on a real Mac: the limit for text was measured in the VM, which draws more slowly than a Mac. A Mac may hold more.
 - WebP pictures: only one of 5 by 3 pixels was tried (31-09). The pixel limit is taken over from the other kinds.
 - SVGs that multiply by other means than `use`.
@@ -126,6 +126,7 @@ Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folde
 - **Another machine behind the same address.** Portty compares user, address and port, also behind an alias of your ssh config, and doesn't send a kept edit to another one (save-other-server; the alias in tests). It doesn't notice a changed jump host, or a name that leads to another machine now. ssh's own check of the host key still applies.
 - **A crash can cost the last seconds of typing:** at most five while you type without a pause, nothing after a pause of a second. Your edits are in Time Machine backups of this Mac.
 - **A crash in the middle of a save can leave a small hidden file** (`.name.….portty-part`) beside the file on the server. Portty doesn't remove it later.
+- **A copy that is renamed or moved in its app** is no longer watched: later saves there stay on this Mac, and the row doesn't say so (it goes on with "Open in {app}"). Seen in TextEdit on 2.9.29. The server's file stays as it is.
 - **WebKit's own button "open in Preview"** over a PDF preview leaves the server's PDF among this Mac's temporary files (F-1, medium).
 - **The copies for Mac apps have no mark of a download,** so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
 - **Typing in a text of 500,000 bytes** with very many short lines takes about as long as in WebKit's own text area, 20 to 52 ms a key in the VM, most 92 from outside (big-text). The limit stays: decided by the main session, not by the owner.

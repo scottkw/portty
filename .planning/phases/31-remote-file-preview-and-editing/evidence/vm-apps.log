@@ -308,7 +308,7 @@ This click came too late: a notification stays about five seconds, and it met th
 In the pictures each notification has its two or three lines and Portty's icon, no path, server or reason. The three edits were discarded afterwards.
 
 == Downloads: macOS asks for a password, 2026-12-31
-System Settings, Privacy & Security, Files & Folders, Portty: Desktop off, Documents on, Downloads off, Network Volumes on. Downloads clicked. macOS: "Allow "Portty" to bypass system protections for this folder?", "This app will be able to read, change, delete, and export everything in this protected folder.", Don't Allow | Allow. Allow clicked. Then: "Privacy & Security is trying to change Files & Folders settings. Enter the password for the user ... to continue with Privacy & Security.", Password, OK | Cancel. Nothing typed, Cancel. Looked at again: Downloads is off.
+System Settings, Privacy & Security, Files & Folders, Portty: Desktop off, Documents on, Downloads off, Network Volumes on. Downloads clicked. macOS: "Allow "Portty" to bypass system protections for this folder?", "This app will be able to read, change, delete, and export everything in this protected folder.", Don't Allow | Allow. Allow clicked. Then: "Privacy & Security is trying to change Files & Folders settings. Enter the password for the user ... to continue with Privacy & Security.", Password, OK | Cancel. Nothing typed, Cancel. Looked at again: Downloads is off. Later that day the owner turned it on and typed the password. Looked at after a restart of the guest: Desktop off, Documents on, Downloads on, Network Volumes on.
 
 == after-close: PASS
 ## M-284 after-close, 2.9.25 [20:00:06]
@@ -398,3 +398,15 @@ System Settings, Privacy & Security, Files & Folders, Portty: Desktop off, Docum
    sites.conf listed as an edit: This Mac | Upload | • | server | Download
    the list after a new start: Edits Not on the Server / They stay on this Mac until you upload or discard them. / sites.conf / ~/p31/look/sites.conf on server, edited / 12/31/26, 2:03 AM / Upload | Save a Copy... | Discard... / app.conf / ~/p31/look/app.conf on server, edited 12/31/26, / 2:02 AM / Upload | Save a Copy….. | Discard... / ask.conf / ~/p31/s10/apps/ask.conf on server, edited / 12/31/26, 1:54 AM / Upload | Save a Copy... | Discard... / notify.cont / /users/user/p31/s10/apps/notify.conf on server, edited / 12/31/26, 1:54 AM / Upload | Save a Copy... | Discard... / Close
 Of the 36 copies counted 34 are gone. sites.conf stayed because it changed while the question was open, Info.plist because of the new file beside it. k.xhtml, with an unfinished file of TextEdit beside it, was not counted and stayed too.
+
+== M-283 step 6, Get Server's Version for a file in TextEdit: PASS, signed 2.9.29, 2026-12-31. Portty may use the Downloads folder in the guest since then: the owner turned the switch on and typed the password
+## M-283 step 6 once more, whole, 2.9.29 [08:32:41]
+   te3.txt, whose newer copy my click renamed in TextEdit:  • te3.txt | Edited 12/31/26, 2:27 PM, not uploaded | Upload | Details...
+   te2.txt with cmd+E: in front "TextEdit" after 3 s
+   my text copy/te2.txt 99 bytes d0abbb63c816 | Downloads: ['-rw------- 99 bytes d0abbb63c816 te2 (your version).txt [com.apple.macl com.apple.quarantine ] 0081;6b3667dc;Portty;']
+   windows: [['0', '30', '1022', '710']]
+   the older window saves: server NOT CHANGED | 067450 te2.txt | TextEdit | 113 bytes | eac06c8653376c62 ; 29ee9f te3.txt | TextEdit | 84 bytes | f185ec710b3c69a3 ; 2d9580 te3.txt | TextEdit |  bytes |  ; fbbbac te2.txt | TextEdit | 88 bytes | 04d9c75fd71469cc ; shasum: 2d95803197e76c7e7d36a77dd097d6c3/copy/te3.txt: No such file or directory
+   the newer window saves: on the server after 1.1 s 896d2039f758 102 bytes -rw-r--r-- user:staff inode 819773 | e, then the window is closed. theirs~Newer window.
+   @ te2.txt | Saved on the server at 2:34 PM | Stop Uploading
+   after a new start: 1 2 files have edits that aren't on the server. | Edits Not on the Server / They stay on this Mac until you upload or discard them. / te2.txt / ~/p31/s10/apps/te2.txt on server, edited / 12/31/26, 2:34 PM / Upload | Save a Copy... | Discard... / te3.txt / ~/p31/s10/apps/te3.txt on server, edited / 12/31/26, 2:27 PM / Upload | Save a Copy... | Discard... / Close / now ccooron
+Two windows: the newer one has the server's text. The older window's save stays on this Mac and is listed as an edit, the newer one's arrives. The start of the log: in a try before, my click on the newer window's title opened TextEdit's rename field, so the typed words became the copy's name. Portty watches one name: the row went on saying "Open in TextEdit" (known since 31-07).

@@ -637,3 +637,58 @@ Portty 58 to 63 ms, WebKit's plain text area with the same text 53 and 63 ms, bo
     shell 1 | • main | @ ro2.conf | @ ro.conf | x + / ~/p31/s10/ro2.conf on server | Save / # r02.conf / server {
    VoiceOver runs: no
     +
+
+== look-light, look-dark, what was missing: "Your version is in Downloads as ...": PASS, signed 2.9.29, 2026-12-31. Portty may use the Downloads folder in the guest since then: the owner turned the switch on and typed the password
+## M-285, the banner, 2.9.29 [08:29:49]
+== gv-short 
+   | ~/p31/s10/changed.conf on server | Save
+   | 1 Your version is in Downloads as "changed (your version) 3.conf".
+   | # changed.conf
+   | server {
+   | listen 80;
+   | server_name example.test;
+   | # mine# theirs 1
+   | # after 1# theirs 2
+   | # after 2# theirs look
+   small: ~/p31/s10/changed.conf on server | Save / 1 Your version is in Downloads as "changed (your version) 3.conf". / # changed.conf / server { / listen 80; / server_name example.test; / # mine# theirs 1 / # after 1# theirs 2 / # | after 2# theirs look
+   SHOT L-gv-short 55 s, 14:31:28
+## M-285, the banner with a name of 200 characters, 2.9.29 [08:35:44]
+   the name has 200 characters
+   bytes on the server: 22 -> 36
+== gv-long 
+   | ~/p31/look/a rather long folder name/another long folder name/and one more level with a long na…. | Save
+   | Your version is in Downloads as ia-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-
+   | i long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-
+   | name-a-long-name-123 (your version).conf".
+   | Long name
+   | onetwo# look# theirs look
+   small: ~/p31/look/a rather long folder name/another long folder ... | Save / Your version is in Downloads as 'a-long-name-a-long-name-a-long-name-a- / long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name- / a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long- / name-a-long-name-123 (your version).conf". / long name / onetwo# look# theirs look
+   SHOT L-gv-long 55 s, 14:37:04
+   Downloads: 215 characters, ends name-123 (your version).conf, -rw------- 28
+## M-285, the message for a file in TextEdit [08:28:52]
+== gv-app 
+   | This Mac | Upload | • | server | Download
+   | ~/p30/G | £ | ~/p31/s10/apps
+   | Name ^ | Modified | Size | Your version is in Downloads as "te3 (your
+   | gap.bin | 21.0 MB | version).txt". The server's version is now open in
+   | 12/30/26, 3:07 AM | TextEdit. Close the older window: saves there no
+   | grow.bin | 12/30/26, 3:19 AM | 21.0 MB | longer reach the server.
+   | large.bin | 12/30/26, 5:33 AM | 1.0 GB | Name ^ | Modified | Size
+   | mid.bin | 12/30/26, 3:17 AM | 21.0 MB | quit3.conf | 12/31/26, 12:47 AM | 31 bytes
+   | other.bin | 12/30/26, 3:11 AM | 21.0 MB | qzappfile.txt | 12/31/26, 4:34 AM | 39 bytes
+   | tiny.txt | 12/30/26, 3:43 AM | 2 bytes | • qzeditfile.conf | 12/31/26, 3:07 AM | 20 bytes
+   | • r1.html | 12/31/26, 2:11 AM | 12 bytes
+   | • r1.shtml | 12/31/26, 2:11 AM | 12 bytes
+   | • r1.webarchive | 12/31/26, 2:11 AM | 12 bytes
+   | r1.xhtml | 12/31/26, 2:11 AM | 12 bytes
+   | • save1.txt | 12/31/26, 1:44 AM | 66 bytes
+   | save2.txt | 12/31/26, 2:46 AM | 76 bytes
+   | sec1.conf | 12/31/26, 12:47 AM | 30 bytes
+   | • site.conf | 12/31/26, 3:48 AM | 33 bytes
+   | • slow.conf | 12/31/26, 1:43 AM | 387 KB
+   | • slow2.conf | 12/31/26, 12:47 AM | 387 KB
+   | 6 items | 1 of 63 selected
+   | Editing 1 file
+   small: This Mac | Upload | • | server | Download / ~/p30/G | ~/p31/s1( / Name ^ | Size | Your version is in Downloads as / 21.0 MB | "te3 (your version).txt". The / gap.bin / server's version is now open in / grow.bin | 21.0 MB | TextEdit. Close the older window: / saves there no longer reach the / large.bin | 1.0 GB | server. / mid.bin | 21.0 MB | Name ^ | Size / • c2.txt | 27 bytes / other.bin | 21.0 MB / c3.txt | 27 bytes / tiny.txt | 2 bytes / c4.txt | 42 bytes / guil.conf | 64 bytes / into2.conf | 387 KB / intokill.conf | 387 KB
+   SHOT L-gv-app 56 s, 14:29:48
+Each in light and dark, wide and in the smallest window. Everything is readable and nothing is cut off: a name of 200 characters wraps to three lines, four in the small window. The X stays where it is.

@@ -66,9 +66,9 @@
 - [x] **FILE-02**: User can open a remote file in the Mac's default text editor, or in one other app chosen in Settings
 - [x] **FILE-03**: User's changes upload each time they save in that editor, with a visible uploading, saved or failed state
 - [x] **FILE-04**: User can edit UTF-8 text files in a built-in editor with save, find, an unsaved-changes warning, and line endings kept
-- [ ] **FILE-05**: User is asked what to do when the file changed on the server since it was opened
-- [ ] **FILE-06**: Saving a remote file keeps its permissions and symlink, and a failed upload never loses the user's edits
-- [ ] **FILE-07**: A remote file can never run on the Mac by being opened, previewed or edited in Portty
+- [x] **FILE-05**: User is asked what to do when the file changed on the server since it was opened
+- [x] **FILE-06**: Saving a remote file keeps its permissions and symlink, and a failed upload never loses the user's edits
+- [x] **FILE-07**: A remote file can never run on the Mac by being opened, previewed or edited in Portty
 
 ### iCloud Sync
 
@@ -154,9 +154,9 @@ Each requirement maps to the phase that can verify all of it.
 | FILE-02 | Phase 31 | Complete |
 | FILE-03 | Phase 31 | Complete |
 | FILE-04 | Phase 31 | Complete |
-| FILE-05 | Phase 31 | Pending |
-| FILE-06 | Phase 31 | Pending |
-| FILE-07 | Phase 31 | Pending |
+| FILE-05 | Phase 31 | Complete |
+| FILE-06 | Phase 31 | Complete |
+| FILE-07 | Phase 31 | Complete |
 | SYNC-01 | Phase 32 | Pending |
 | SYNC-02 | Phase 32 | Pending |
 | SYNC-03 | Phase 32 | Pending |

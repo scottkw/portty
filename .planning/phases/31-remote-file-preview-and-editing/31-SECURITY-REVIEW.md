@@ -89,7 +89,7 @@ The content decides what a file is, not its name: HTML named `.pdf` or `.png` op
 - **The copy has no mark of a download.** That was measured in 31-01: with the mark, macOS refuses a server's `.command` in every app, so it couldn't be edited at all. So macOS doesn't warn about these copies.
 - What happens when the user himself double-clicks such a `.command` in Finder, in Portty's edits folder (checked in the guest): **macOS does not ask.** Terminal starts and says "The file … could not be executed because you do not have appropriate access privileges." Nothing ran. The only thing that stops it is the missing execute permission. If the user sets that permission, it runs without a question.
 - A file named `.app`: Finder says that it isn't supported on this Mac. Nothing ran.
-- A copy that Portty saved with "Save a Copy…" has the mark. A double-click on such a `.command`: "Not Opened. Apple could not verify …". Nothing ran. Copies in Downloads are made by the same function; the folder itself couldn't be used in the guest (see "Not checked").
+- A copy that Portty saved with "Save a Copy…" has the mark. A double-click on such a `.command`: "Not Opened. Apple could not verify …". Nothing ran. Copies in Downloads are made by the same function: a `.command` that came there by **Get Server's Version** is `-rw-------` with the mark, and a double-click says the same (signed 2.9.29, 31-10).
 
 ## What lies on this Mac
 
@@ -176,10 +176,10 @@ Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; 
 | T-31-23 | The copy behind the text runs its content | RemoteEditor.find with markup | holds |
 | T-31-24 | A file without write permission is replaced | `TestEdits_ReadOnly`, `TestEdits_RightTakenAway`; VM read-only (M-280) | holds |
 | T-31-25 | A key press or an old answer overwrites the server's file | `TestEditChanged_Overwrite`, EditQuestionDialog; VM look (Cancel has the focus) | holds |
-| T-31-26 | The user's version is lost while the server's is fetched | `TestEditChanged_Server`, `_ServerFails`; VM: Downloads refused, nothing changed | holds |
+| T-31-26 | The user's version is lost while the server's is fetched | `TestEditChanged_Server`, `_ServerFails`; VM: Downloads refused, nothing changed; allowed, the copy has every byte (save-changed) | holds |
 | T-31-27 | A cut write leaves a short file nobody knows of | `TestEditInto_Cut`, App.editor; VM lying-server: "The file on the server is cut short until you upload again" | holds |
 | T-31-28 | An in-place write empties a file that changed meanwhile | `TestEditInto_ChangedMeanwhile` | holds |
-| T-31-29 | The copy in Downloads is a program | `TestEditChanged_Server`; VM: the same marked copy by "Save a Copy…" | holds; Downloads itself not checked in the VM |
+| T-31-29 | The copy in Downloads is a program | `TestEditChanged_Server`; VM: the same marked copy by "Save a Copy…" and in Downloads (hostile-in-app) | holds |
 | T-31-30 | An upload after Reconnect surprises the user | `TestEdits_AfterReconnect` | holds |
 | T-31-31 | An edit is lost at quit, update, logout or crash | `TestEnds_KeepEdits`, `TestKept_List`, `TestUpdate_KeepsTextFirst`; VM quit, update-ask, move, logout (M-282) | holds |
 | T-31-32 | An old edit is uploaded over newer work | `TestKept_Answers`, `_OpenMyEdit`, `_NoConnection` | holds |
@@ -207,7 +207,6 @@ Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; 
 
 ## Not checked
 
-- **The Downloads folder in the guest.** macOS refuses Portty this folder there since an earlier check, and the guest's privacy settings are not to be changed. So the copy in Downloads, and a double-click on it, were seen only as "Save a Copy…" to another folder.
 - A real server on the network, a Mac of the owner, macOS before 27.3.
 - PDFs that attack WebKit itself. None was tried.
 - A folder of a lying server that never answers: only in tests (`TestTab_FrozenServer`, `TestRemote_SlowServer`).

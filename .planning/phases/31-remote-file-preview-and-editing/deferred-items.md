@@ -24,3 +24,5 @@
 - **31-10:** a kill of Portty in the middle of a save can leave `.name.….portty-part` beside the file on the server. Portty doesn't look for it at the next start.
 
 - **31-10:** TextEdit hung once in its own save, after macOS had opened it again at a login (evidence/vm-no-way-in.log). Not seen again.
+
+- **31-10:** a working copy that is renamed in its app (a click on TextEdit's window title is enough) is missing for Portty, and its row goes on saying **Open in TextEdit** while saves reach nobody. Known since 31-07 (31-07-SUMMARY.md, "a copy that is moved or renamed"), seen on 2.9.29. A line in the row for a copy that stays missing would tell the user; the text would be new in UI-SPEC.

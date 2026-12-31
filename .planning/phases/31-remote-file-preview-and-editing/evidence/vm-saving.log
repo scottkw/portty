@@ -257,3 +257,33 @@ The saved copy "other2.conf" was deleted afterwards.
       Not uploaded / Save your changes to "close3.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / #
       Don't Save: ['fb3437 close2.conf |  | 74 bytes | b382b140c8ad0224']
       server unchanged: True
+
+== save-changed, Get Server's Version: PASS, signed 2.9.29, 2026-12-31. Portty may use the Downloads folder in the guest since then: the owner turned the switch on and typed the password
+## M-281 save-changed, Get Server's Version, 2.9.29 [08:19:40]
+   start banner: none | edits: 0
+   Downloads before: zsh:1: no matches found: *your version*
+ round 1: on the server before 5f653e99a726 77 bytes -rw-r--r-- user:staff inode 691414
+   changed on the server: bbc99c3173c7 88 bytes -rw-r--r-- user:staff inode 691414 | listen 80;~    server_name example.test;~}~# mine# theirs 1~
+   question: Waiting for your answer / "changed.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 88 bytes, modified 12/31/26, 2:21 PM / Yours: 85 bytes, edited 12/31/26, 2:21 PM / Get Server's Version opens what is there now and puts yours in your / # | Downloads folder. / Cancel | Get Server's Version | Overwrite
+   kept on this Mac: text 85 bytes 75db741b7aa5 | ends: example.test;~}~# mine# mine 1
+   Get Server's Version: ~/p31/s10/changed.conf on server | Save / 1 Your version is in Downloads as "changed (your version).conf". / # changed.conf / server {
+   tab: • main | @ changed.conf | + | text: 1 Your version is in Downloads as "changed (your version).conf". / # changed.conf / server { / listen 80; / server_name example.test; / } / # mine# theirs 1
+   Downloads:
+      -rw------- 85 bytes 75db741b7aa5 changed (your version).conf [com.apple.macl com.apple.quarantine ] 0081;6b3664d4;Portty;
+   server unchanged: True | still kept: text 88 bytes bbc99c3173c7
+   cmd Z in the new text: ~/p31/s10/changed.conf on server | Save
+   typed on and saved: Saved on the server at 2:21 PM | server 60e98eb7b83c 97 bytes -rw-r--r-- user:staff inode 818328 | ample.test;~}~# mine# theirs 1~# after 1
+ round 2: on the server before 60e98eb7b83c 97 bytes -rw-r--r-- user:staff inode 818328
+   changed on the server: 4ba14750a2a1 108 bytes -rw-r--r-- user:staff inode 818328 | r_name example.test;~}~# mine# theirs 1~# after 1# theirs 2~
+   question: Waiting for your answer / "changed.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 108 bytes, modified 12/31/26, 2:21 PM / Yours: 105 bytes, edited 12/31/26, 2:21 PM / Get Server's Version opens what is there now and puts yours in your / Downloads folder. / Cancel | Get Server's Version | Overwrite
+   kept on this Mac: text 105 bytes d29890c40c7f | ends: ne# theirs 1~# after 1# mine 2
+   Get Server's Version: ~/p31/s10/changed.conf on server | Save / Your version is in Downloads as "changed (your version) 2.conf". / # changed.conf / server {
+   tab: • main | @ changed.conf | + | text: Your version is in Downloads as "changed (your version) 2.conf". / # changed.conf / server { / listen 80; / server_name example.test; / # mine# theirs 1 / # after 1# theirs 2
+   Downloads:
+      -rw------- 105 bytes d29890c40c7f changed (your version) 2.conf [com.apple.macl com.apple.quarantine ] 0081;6b3664fb;Portty;
+      -rw------- 85 bytes 75db741b7aa5 changed (your version).conf [com.apple.macl com.apple.quarantine ] 0081;6b3664d4;Portty;
+   server unchanged: True | still kept: text 108 bytes 4ba14750a2a1
+   cmd Z in the new text: ~/p31/s10/changed.conf on server | Save
+   typed on and saved: Saved on the server at 2:21 PM | server 1f4a9948722f 117 bytes -rw-r--r-- user:staff inode 818439 | # theirs 1~# after 1# theirs 2~# after 2
+   my text in the copies: changed (your version) 2.conf: r 1# mine 2 | changed (your version).conf: ine# mine 1
+Each copy has the bytes of my text, by checksum, a number when the name is taken, -rw------- and the mark of a download. The tab has the server's text and no undo into the old one; the server's file changes only with the next save.

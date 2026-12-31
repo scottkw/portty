@@ -205,3 +205,19 @@ The guest was restarted, which logs in by itself (a login by hand needs a passwo
    kept of save1.txt: text 97 bytes 5dfbd6ea06c6 | ends:  typed right before the logout
    kept of swapkill.conf: text 387029 bytes b135b8dee978 | ends: 00 { proxy_pass http://app; }
    kept of quit3.conf: text 51 bytes acd41acad70b | ends: ~line two~# typed, never saved
+
+== kept-actions, Get Server's Version from the list: PASS, signed 2.9.29, 2026-12-31. Portty may use the Downloads folder in the guest since then: the owner turned the switch on and typed the password
+## M-282 kept-actions, Get Server's Version from the list, 2.9.29 [08:25:25]
+   changed on the server: 0ba1caa0b7d8 56 bytes -rw-r--r-- user:staff inode 818787 | saved, Cancel: ~/p31/s10/apps/keep3.conf on server | Not uploaded | Save
+      closing: Not uploaded / Save your changes to "keep3.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later
+   Keep for Later, kept: text 63 bytes 1f4494e2b2af | server unchanged: True
+   start banner: 1 "keep3.conf" has an edit that isn't on the server. | tabs: +
+   Upload: tabs • main | + | question: + / "keep3.conf" changed on the server / 98T / It was changed there after you opened it. Your edit is safe on this Mac. / On the server: 56 bytes, modified 12/31/26, 2:25 PM | ~/p31/s10/apps / Yours: 63 bytes, edited 12/31/26, 2:25 PM / Na | Modified / Get Server's Version opens what is there now and puts yours in your / Downloads folder. | 12/31/26, 2:01 AM / 12/31/26, 2:01 AM / Cancel | Get Server's Version | Ove
+   Get Server's Version: tabs • main | @ keep3.conf | + | ~/p31/s10/apps/keep3.conf on server | Save / 1 Your version is in Downloads as "keep3 (your version).conf". / # keep3.conf / line one / line two / # kept for later# theirs
+   Downloads:
+      -rw------- 105 bytes d29890c40c7f changed (your version) 2.conf [com.apple.macl com.apple.quarantine ] 0081;6b3664fb;Portty;
+      -rw------- 85 bytes 75db741b7aa5 changed (your version).conf [com.apple.macl com.apple.quarantine ] 0081;6b3664d4;Portty;
+      -rw------- 63 bytes 1f4494e2b2af keep3 (your version).conf [com.apple.macl com.apple.quarantine ] 0081;6b366611;Portty;
+   my text was text 63 bytes 1f4494e2b2af | server unchanged: True | edits now: keep3.conf |  | 56 bytes 0ba1caa0b7d8
+   typed on and saved: Saved on the server at 2:26 PM | server 8eed48c47f9c 66 bytes -rw-r--r-- user:staff inode 818976 |  two~# kept for later# theirs~# typed on
+   after a new start, banner: none
