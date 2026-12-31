@@ -84,6 +84,9 @@ bundled() { # NAME PATTERN
 }
 bundled "sixel (in @xterm/addon-image)" 'Copyright \(c\) [0-9]+ Joerg Breitbart'
 bundled "Visual Studio Code (parts of it in @xterm/xterm and its add-ons)" 'Copyright \(c\) Microsoft Corporation'
+# inwasm has no copyright line there; this one is from the LICENSE in github.com/jerch/inwasm (MIT, read 2026-12-31).
+printf '%s\n\n%s\n' 'Copyright (c) 2022, 2026 Joerg Breitbart' "$MIT" >"$WORK/bundled"
+entry "inwasm (in @xterm/addon-image)" "$WORK/bundled"
 
 {
   echo 'Portty is under the MIT licence (see LICENSE in its source).'

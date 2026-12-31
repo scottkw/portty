@@ -68,7 +68,7 @@ completed: 2026-12-31
 
 - **No licence found asks for more than its text.** Kinds: MIT, BSD 2-clause, BSD 3-clause, ISC, Zlib, Apache-2.0. No GPL, LGPL or other licence that asks for source code.
 - **dompurify** can be used under MPL-2.0 or Apache-2.0. Portty takes Apache-2.0, which asks for its text only.
-- **One gap: inwasm.** `@xterm/addon-image` contains a small helper of this package without a copyright line or licence. Its text isn't on this Mac, so it isn't in the notices, and its licence is unverified. Someone has to look it up before the release and add it to `scripts/notices.sh`.
+- **inwasm, closed afterwards:** `@xterm/addon-image` contains a small helper of this package without a copyright line or licence. Its repository's LICENSE is MIT (`Copyright (c) 2022, 2026 Joerg Breitbart`, read 2026-12-31), and `scripts/notices.sh` adds it.
 - **sixel** and the parts of Visual Studio Code in the xterm packages also come without a licence file. Their source files say MIT and name the copyright holder; the notices have those lines with the MIT text.
 
 ## What was done
