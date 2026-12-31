@@ -1,0 +1,259 @@
+Phase 31, plan 10, M-281: saving on real servers with the built-in editor. Signed 2.9.25 (608c159c) in portty-test, macOS 27.3, 2026-12-30.
+Names: ~ is a home folder in the guest, "server" the guest's own sshd on port 22, "other" a second user, p31grp a group both are in. Times in [] are this Mac's clock; the guest's is six hours ahead.
+A line with a checksum: the first 12 digits of the server's file's SHA-256, bytes, mode, owner:group, inode. A new inode is a swap, the same one is writing into the file.
+
+== save-keeps, save-group, save-readonly: PASS
+## M-281 save-keeps and save-group, 2.9.25 [19:14:38]
+ - crlf.conf
+      before  e1d21fd14d0b 20 bytes -rw-r--r-- user:staff inode 682330
+      first   db61e14ade72 27 bytes -rw-r--r-- user:staff inode 691051 | Saved on the server at 1:14 AM
+      second  19db323f46e9 35 bytes -rw-r--r-- user:staff inode 691060 | Saved on the server at 1:15 AM
+      end of the file: ﻿one^M~two^M~three^M~# first# second
+ - m640.conf
+      before  e45f8f454b53 68 bytes -rw-r----- user:staff inode 682283
+      first   6106c838e265 75 bytes -rw-r----- user:staff inode 691072 | Saved on the server at 1:15 AM
+      second  1591daa16e07 83 bytes -rw-r----- user:staff inode 691079 | Saved on the server at 1:15 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+ - link.conf
+      before  link 682383 -> target.conf | ff2c98d5b8bc 70 bytes -rw-r----- user:staff inode 682114
+      first   link 682383 -> target.conf | 94d40619344e 77 bytes -rw-r----- user:staff inode 691089 | Saved on the server at 1:15 AM
+      second  link 682383 -> target.conf | 0f3b23600f09 85 bytes -rw-r----- user:staff inode 691097 | Saved on the server at 1:15 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+ - sgid.conf
+      before  02652a73286e 68 bytes -rwxr-sr-x user:staff inode 682104
+      first   cf9f6f1139a1 75 bytes -rwxr-sr-x user:staff inode 691107 | Saved on the server at 1:15 AM
+      second  8e9b33f13042 83 bytes -rwxr-sr-x user:staff inode 691114 | Saved on the server at 1:15 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+ - sticky.conf
+      before  786e6a4124a5 70 bytes -rw-r--r-T user:staff inode 682079
+      first   4501a32ff17a 77 bytes -rw-r--r-T user:staff inode 691136 | Saved on the server at 1:16 AM
+      second  798be992aa4f 85 bytes -rw-r--r-T user:staff inode 691149 | Saved on the server at 1:16 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+ - group.conf
+      before  3ef9f94366f5 69 bytes -rw-rw-r-- user:p31grp inode 682393
+      first   000fbad35713 76 bytes -rw-rw-r-- user:p31grp inode 691184 | Saved on the server at 1:16 AM
+      second  bd31691eefa5 84 bytes -rw-rw-r-- user:p31grp inode 691191 | Saved on the server at 1:16 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+ - suid.conf
+      before  c2fdd6347213 68 bytes -rwsr-xr-x user:staff inode 682055
+      first   0f63b991efbb 75 bytes -rwsr-xr-x user:staff inode 691203 | Saved on the server at 1:16 AM
+      second  800dd2bf7932 83 bytes -rwsr-xr-x user:staff inode 691210 | Saved on the server at 1:16 AM
+      end of the file:   listen 80;~    server_name example.test;~}~# first# second
+   parts left: (asked wrongly; asked again below)
+## M-281 save-readonly [19:17:05]
+   before d108df39d4a3 67 bytes -rw-r--r-- user:staff inode 682376
+   Not uploaded
+   E main | • crlf.conf | • ro2.conf • not uploaded | + / ~/p31/s10/ro2.conf on server | Not uploaded | Save / A Not uploaded: you don't have permission. Your edit is kept on this Mac. | Upload Again
+   after  d108df39d4a3 67 bytes -r--r--r-- user:staff inode 682376
+   allowed again, Upload Again: 6deb2b3643c3 73 bytes -rw-r--r-- user:staff inode 691221
+   before 6afe470ecf29 66 bytes -r--r--r-- user:staff inode 682417
+   ro.conf: • main | • crlf.conf | • ro.conf / ~/p31/s10/ro.conf on server | Read-only / F The server doesn't let you change this file, so it's open for reading only.
+   after  6afe470ecf29 66 bytes -r--r--r-- user:staff inode 682417 | kept on this Mac: (no copy)
+ro.conf: typing and cmd+S did nothing; no edit of it is kept.
+
+== save-into, save-no-swap: PASS
+## M-281 save-into, 2.9.25 [19:17:42]
+ - main: other.conf
+      before  a2410f1eeb50 69 bytes -rw-rw-rw- other:staff inode 682068
+      Write into "other.conf"?
+      Waiting for your answer / Write into "other.conf"? / # | The file belongs to another user or group, and a new file would belong / S | to you. / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save / # | again. Your edit stays on this Mac. / Portty asks this once, until you close the file. / Cancel | Write into File
+      Return is Cancel: A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # other.conf / server {
+      now     a2410f1eeb50 69 bytes -rw-rw-rw- other:staff inode 682068
+      Write into "other.conf"?
+      first   fb475f4ffacb 76 bytes -rw-rw-rw- other:staff inode 682068
+      second, no question: Saved on the server at 1:18 AM
+      second  35f674822d42 84 bytes -rw-rw-rw- other:staff inode 682068
+      closed and opened again: Write into "other.conf"?
+      closing: Not uploaded / Save your changes to "other.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / # | ILISLH SECUIIUH
+      after Don't Save: 35f674822d42 84 bytes -rw-rw-rw- other:staff inode 682068 | ver_name example.test;~}~# first# second
+ - main: nowrite/inside.conf
+      before  55e4a5268f53 78 bytes -rw-r--r-- user:staff inode 682062
+      Write into "inside.conf"?
+      Waiting for your answer / Write into "inside.conf"? / # | You can't add files to "nowrite", so Portty can't put a new file in place. / S / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save / again. Your edit stays on this Mac. / # / Portty asks this once, until you close the file. / Cancel | Write into File
+      Return is Cancel: A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # nowrite/inside.conf / server {
+      now     55e4a5268f53 78 bytes -rw-r--r-- user:staff inode 682062
+      Write into "inside.conf"?
+      first   26554881818b 85 bytes -rw-r--r-- user:staff inode 682062
+      second, no question: Saved on the server at 1:18 AM
+      second  c05b1724d8da 93 bytes -rw-r--r-- user:staff inode 682062
+      closed and opened again: Write into "inside.conf"?
+      closing: Not uploaded / Save your changes to "inside.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / # | ILISLH SECUIIUH
+      after Don't Save: c05b1724d8da 93 bytes -rw-r--r-- user:staff inode 682062 | ver_name example.test;~}~# first# second
+## a file with setuid that can only be written into [19:19:19]
+   before bbed0a28e632 69 bytes -rwsrwxrwx other:staff inode 682140
+   Not uploaded
+   ~/p31/s10/osuid.conf on server | Not uploaded / • Not uploaded: the server can't keep its special permissions. Your edit is kept on this Mac. / # osuid.conf / server { / listen 80; / server_name example.test; / } / # ×
+   after  bbed0a28e632 69 bytes -rwsrwxrwx other:staff inode 682140
+      closing: Not uploaded / Save your changes to "osuid.conf"? / is Mac. / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / #
+## M-281 save-no-swap, port 2225 [19:19:43]
+ - noswap: swapless.conf
+      before  2e9bb626cab0 72 bytes -rw-r--r-- user:staff inode 682385
+      Write into "swapless.conf"?
+      Waiting for your answer / Write into "swapless.conf"? / This server can't swap a file in one step. / S / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save / again. Your edit stays on this Mac. / # / Portty asks this once, until you close the file. / Cancel | Write into File
+      Return is Cancel: A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # swapless.conf / server {
+      now     2e9bb626cab0 72 bytes -rw-r--r-- user:staff inode 682385
+      Write into "swapless.conf"?
+      first   fd5006d42510 79 bytes -rw-r--r-- user:staff inode 682385
+      second, no question: Saved on the server at 1:20 AM
+      second  4d5798c45c8f 87 bytes -rw-r--r-- user:staff inode 682385
+      closed and opened again: Write into "swapless.conf"?
+      after Don't Save: 4d5798c45c8f 87 bytes -rw-r--r-- user:staff inode 682385 | ver_name example.test;~}~# first# second
+swapless.conf, third text: the question was closed with Esc, and later the whole tab; the edit was kept on this Mac, the server's file stayed as after the second save.
+
+== save-changed: PARTIAL (Get Server's Version not run, see below); save-gone: PASS
+## M-281 save-changed, 2.9.25 [19:20:39]
+   before  e3abc5b9126d 71 bytes -rw-r--r-- user:staff inode 682267
+179867805971
+17986780590
+   other content, the same size and second: 00a2a6ee0c8f 71 bytes -rw-r--r-- user:staff inode 691407
+   "changed.conf" changed on the server
+   Waiting for your answer / "changed.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 71 bytes, modified 12/31/26, 12:47 AM / Yours: 77 bytes, edited 12/31/26, 1:20 AM / Get Server's Version opens what is there now and puts yours in your / # | Downloads folder. / Cancel | Get Server's Version | Overwrite
+   Return is Cancel: A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # changed.conf / server { | unchanged: True
+   saved again: "changed.conf" changed on the server
+   changed while the question is open: d357b3c80fa5 77 bytes -rw-r--r-- user:staff inode 691407
+   Overwrite: Waiting for your answer / "changed.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 77 bytes, modified 12/31/26, 1:20 AM / Yours: 77 bytes, edited 12/31/26, 1:20 AM / Get Server's Versi
+   not written over: True
+   Overwrite again: 5f653e99a726 77 bytes -rw-r--r-- user:staff inode 691414 | 88fa38 changed.conf |  | 77 bytes | 5f653e99a72666ac
+## the link leads to another file by then [19:21:08]
+    link 682409 -> linka.conf | 6482ba36c5bb 69 bytes -rw-r--r-- user:staff inode 682098
+   turned: link 691423 -> linkb.conf | 9f6917b9ae6b 69 bytes -rw-r--r-- user:staff inode 682384
+   "turn.conf" changed on the server
+   Waiting for your answer / "turn.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. / S / On the server: 69 bytes, modified 12/31/26, 12:47 AM / Yours: 75 bytes, edited 12/31/26, 1:21 AM / Get Server's Version opens what is there now and puts yours 
+   linka, linkb as before: True True
+   A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # linka.conf / server {
+   linka, linkb as before: True True
+## M-281 save-gone [19:21:24]
+   before  e50176c0535e 68 bytes -rw-r--r-- user:staff inode 682144
+   "gone.conf" is no longer on the server
+   Waiting for your answer / "gone.conf" is no longer on the server / # | It was deleted, renamed or moved after you opened it. Your edit is safe / on this Mac. / # | Cancel | Create It Again
+   Return is Cancel: A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / # gone.conf / server { | not there
+   "gone.conf" is no longer on the server
+   Create It Again: 88bdbebf62fe 74 bytes -rw-r----- user:staff inode 691434 | b0a3e7 gone.conf |  | 74 bytes | 88bdbebf62fe75a0
+   its folder deleted: Not uploaded
+   A Not uploaded: the folder "sub" is no longer there. Your edit is kept on this Mac. | Upload Again / # sub/deep.conf / server {
+   on the server: ls: sub: No such file or directory
+   parts left: (asked wrongly; asked again below)
+Not run: Get Server's Version. It puts the user's text into Downloads, and macOS refuses Portty that folder in this guest. Not worked around.
+
+== save-into-cut, save-swap-cut: PASS
+## M-281 save-into-cut, 2.9.25 [19:22:12]
+   net: rules removed 01:22:12
+   before bbf46abf485f 387000 bytes -rw-rw-rw- other:staff inode 682410
+   Write into "intobig.conf"?
+   net: slow 22 1 since 01:22:32
+   drop 22 since 01:22:40
+   the banner after 20 s: Not uploaded: the connection was lost. The file on the server is cut short until you upload again. Your edit is kept on this Mac. / SSH connection lost. You can go on editing. Saves are uploaded after you reconnect. | Reconnect
+   on the server: cda3230d215b 32768 bytes -rw-rw-rw- other:staff inode 682410 | 32768 of 387022 bytes there, the beginning of the new text: yes
+   net: rules removed 01:23:02
+   Reconnect: Saved on the server at 1:23 AM | 233dfe6830b8 387022 bytes -rw-rw-rw- other:staff inode 682410 | 435c9b intobig.conf |  | 387022 bytes | 233dfe6830b88080
+    • main × | e crl... x | • tu.... x | 2 go... x | • d... . x | C int... | • no... x | (s > + / ~/p31/s10/intobig.conf on server | Saved on the server at 1:23 AM | Save / # TOP of the new text Hocation /00001 { proxy_pass http://app; } 
+## M-281 save-swap-cut [19:23:07]
+   before bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 682295
+   net: slow 22 1 since 01:23:28
+   drop 22 since 01:23:33
+.swapbig.conf.6a36463dce74b499.portty-part 131072
+   the banner after 62 s: Not uploaded: the connection was lost. Your edit is kept on this Mac. / SSH connection lost. You can go on editing. Saves are uploaded after you reconnect. | Reconnect
+   the old file still: bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 682295
+   Reconnect, cutlink.conf: 74420f57bf2b 71 bytes -rw-r--r-- user:staff inode 682354 af0b03 cutlink.conf |  | 78 bytes | 89c21bdc342cd895
+   swapbig.conf: b3a914935645 387013 bytes -rw-r--r-- user:staff inode 691503 | f8fb15 swapbig.conf |  | 387013 bytes | b3a914935645603f
+   beginning: # MORE # TOP location /00001 { proxy_pas
+   parts left: none
+cutlink.conf had a change that nobody saved: it stayed Edited and wasn't uploaded. So once more with two saved ones:
+## two files saved while the link is down [19:25:57]
+   before 74420f57bf2b 71 bytes -rw-r--r-- user:staff inode 682354 | 845eaca86170 70 bytes -rw-r--r-- user:staff inode 682167
+   net: rst 22 since 01:26:27
+   link ended
+   B saved: ed x | + / ~/p31/s10/close4.conf on server | Not uploaded | Save / Not uploaded: the connection was lost. Your edit is kept on this Mac. / SSH connection lost. You can go on editing. Saves are uploaded after you reconnect. | Reconnect
+   A saved: d × | + / ~/p31/s10/cutlink.conf on server | Not uploaded | Save / Not uploaded: the connection was lost. Your edit is kept on this Mac. / SSH connection lost. You can go on editing. Saves are uploaded after you reconnect. | Reconnect
+   nothing arrived: True True
+   net: rules removed 01:26:35
+   Reconnect: A 6d116b79087b 74 bytes -rw-r--r-- user:staff inode 691592 | b222f0 cutlink.conf |  | 74 bytes | 6d116b79087ba716
+              B d7759e69519b 73 bytes -rw-r--r-- user:staff inode 691596 | a3c2b9 close4.conf |  | 73 bytes | d7759e69519b6ede
+   parts left: none
+   tabs: +
+
+== save-other-server: PASS
+## M-281 save-other-server, 2.9.25 [19:26:56]
+   net: rules removed 01:26:56
+   2225 logs requests, seen with noswap: 90
+   before
+      616df54dc6fb 70 bytes -rw-r--r-- user:staff inode 682364 Dec 31 00:47:43 2026
+      bc89568b8d24 70 bytes -rw-r--r-- user:staff inode 682212 Dec 31 00:47:39 2026
+      8acb35986107 70 bytes -rw-r--r-- user:staff inode 682218 Dec 31 00:47:39 2026
+   other3: Not uploaded
+   other2 in "TextEdit" A
+   on this Mac: db5b17 other1.conf |  | 81 bytes | e9abef6db831b34e 14d06c other3.conf |  | 86 bytes | 1f349a601e9278b2
+   the connection leads to port 2225 now:       "port": 2225,
+      "port": 0,
+   tabs: • main | • other1.conf • edited | +
+   net: rst 22 since 01:28:17
+   net: rules removed 01:28:18
+   Portty's editor: • main | • other1.conf • edited | + / ~/p31/s10/other1.conf on server | Edited | Save / # other1.conf / server {
+   saved: ~/p31/s10/other1.conf on server | Not uploaded | Save / 1 Not uploaded: this connection leads to another server now. Your edit is kept on this Mac. | Upload Again / # other1.conf / server {
+   the SFTP tab's rows: Editing 2 files / • other2.conf | Not uploaded: this connection leads to another server now | Upload Again | Details... / other3.conf | Edited 12/31/26, 1:27 AM, not uploaded | Upload | Details...
+   Upload of the kept one: Editing 2 files / • other2.conf | Not uploaded: this connection leads to another server now | Upload Again | Details... / other3.conf | Not uploaded: this connection leads to another server now | Upload Again | Details...
+   the log of 2225 since then:       22 | 2 | other1: 0 | other2: 0 | other3: 0 | open \": 0
+   1 session opened for local user user from [loopback]
+   1 sent status Success
+   1 sent status End of file
+   1 received client version 3
+   1 readlink "~/p31/s10/turn.conf"
+   1 readlink "~/p31/s10/link.conf"
+   1 opendir "~/p31/s10"
+   1 debug3: request 6: readlink
+   1 debug3: request 5: readlink
+   1 debug3: request 4: sent status 0
+   1 debug3: request 4: close handle 0
+   1 debug3: request 3: sent status 1
+   unchanged on the server: True
+   on this Mac: db5b17 other1.conf |  | 81 bytes | e9abef6db831b34e 29cf1b other2.conf | TextEdit | 83 bytes | 05fe6f94ecb0312f 14d06c other3.conf |  | 86 bytes | 1f349a601e9278b2
+   the list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / other2.conf / ~/p31/s10/other2.conf on server, edited / 12/31/26, 1:28 AM / Upload | Save a Copy... | Discard... / other3.conf / ~/p31/s10/other3.conf on server, edited / 12/31/26, 1:27 AM / Upload | Save a Copy... | Discard... / swapless.conf / ~/p31/s10/swapless.conf on server, edited / 12/31/26, 1:20 AM / Upload | Save a Copy... | Discard... / Close
+   Save a Copy: ['Saved as "other2.conf".']
+   
+   the connection leads to port 22 now:       "port": 22,
+      "port": 0,
+   reconnected to port 22: Editing 2 files / • other2.conf | Not uploaded: this connection leads to another server now | Upload Again | Details... / other3.conf | Not uploaded: this connection leads to another server now | Upload Again | Details...
+   by itself: ['616df54dc6fb', 'bc89568b8d24', '8acb35986107']
+   rows, after Upload: Editing 1 file / other2.conf | Saved on the server at 1:29 AM | Stop Uploading
+   Portty's editor: ~/p31/s10/other1.conf on server | Not uploaded | Save / 1 Not uploaded: this connection leads to another server now. Your edit is kept on this Mac. | Upload Again
+   Upload Again: ~/p31/s10/other1.conf on server | Saved on the server at 1:29 AM | Save
+   on the server:
+      e9abef6db831 81 bytes -rw-r--r-- user:staff inode 691907 | db5b17 other1.conf |  | 81 bytes | e9abef6db831b34e | name example.test;~}~# in Portty
+      05fe6f94ecb0 83 bytes -rw-r--r-- user:staff inode 691896 | 29cf1b other2.conf | TextEdit | 83 bytes | 05fe6f94ecb0312f | me example.test;~}~# in TextEdit
+      1f349a601e92 86 bytes -rw-r--r-- user:staff inode 691901 | (no copy) | example.test;~}~# kept for later
+The 22 lines in the log of port 2225 are the list of the folder: opendir, names, the folder's links. None of the three files, no open. The counter-check: 90 lines there name swapless.conf, which was saved over that port.
+The saved copy "other2.conf" was deleted afterwards.
+
+== step 6, closing an editor in each state: as in UI-SPEC section 6
+## M-281 step 6: closing in each state, each button once, 2.9.25 [19:30:15]
+   net: rules removed 01:30:15
+   edited:
+      Edited / Save your changes to "close1.conf"? / # | Save uploads them to server. If you don't save, they are / deleted. / a | Cancel | Don't Save | Save
+      Return: tab still there: True | server unchanged: True
+      Edited / Save your changes to "close1.conf"? / # | Save uploads them to server. If you don't save, they are / deleted. / a | Cancel | Don't Save | Save
+      Save: tab gone: True | 6a6c7b4542e2 77 bytes -rw-r--r-- user:staff inode 691926 | nothing kept
+      Edited / Save your changes to "close1.conf"? / # | Save uploads them to server. If you don't save, they are / deleted. / a | Cancel | Don't Save | Save
+      Don't Save: tab gone: True | server unchanged: True | nothing kept
+   net: slow 22 1 since 01:31:11
+   uploading:
+      Uploading... / Save your changes to "swapbig.conf"? / The upload isn't finished. It goes on if you close the tab, and Portty / keeps your changes on this Mac until it's done. / Cancel | Keep for Later / location /00008 1 | proxy_pass | http://app; / location /00009 1 proxy_pass | http://app; / location /00010 { proxy_pass | http://app; | } / location /00011 { | proxy_pass | htt
+      Esc: tab still there: True
+   net: rules removed 01:31:17
+   net: slow 22 1 since 01:31:23
+      Uploading... / Save your changes to "swapbig.conf"? / The upload isn't finished. It goes on if you close the tab, and Portty | 'P: } / keeps your changes on this Mac until it's done. / Cancel | Keep for Later / location /00008 1 | proxy_pass | http://app; / location /00009 1 proxy_pass | http://app; / location /00010 { proxy_pass | http://app; | } / location /00011 { | proxy_pa
+      Keep for Later: tab gone: True
+      rows: • other3.conf | 12/31/26, 1:29 AM | 86 bytes / ro.conf | 12/31/26, 12:47 AM | 66 bytes / ro2.conf | 12/31/26, 1:17 AM | 73 bytes / • sgid.conf | 12/31/26, 1:15 AM | 83 bytes / • sticky.conf | 12/31/26, 1:16 AM | 85 bytes / 6 items | 1 of 30 selected / Editing 1 file / swapbig.conf | Uploading...
+   net: rules removed 01:31:32
+      then e82b1a6492d8 387023 bytes -rw-r--r-- user:staff inode 691997 | nothing kept | starts with # c3 # c2 # MORE # TOP locatio
+   waiting: "close2.conf" changed on the server
+      tabs: • main | • close2.conf • waiting | +
+      its question: True
+   not uploaded:
+      Not uploaded / Save your changes to "close2.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / # | C4
+      Not uploaded / Save your changes to "close2.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / # | C4
+      Keep for Later: ['fb3437 close2.conf |  | 74 bytes | b382b140c8ad0224']
+      rows: kb.conf | 12/31/26, 12:47 AM | 69 bytes / _ m640.conf | 12/31/26, 1:15 AM | 83 bytes / • osuid.conf | 12/31/26, 12:47 AM | 69 bytes / • other.conf | 12/31/26, 1:18 AM | 84 bytes / 6 items | 1 of 30 selected / Editing 1 file / close2.conf | Edited 12/31/26, 1:31 AM, not uploaded | Upload | Details...
+   Not uploaded
+      Not uploaded / Save your changes to "close3.conf"? / They aren't uploaded yet. Portty can keep them on this Mac so you can / upload them later. If you don't save, they are deleted. / Cancel | Don't Save | Keep for Later / #
+      Don't Save: ['fb3437 close2.conf |  | 74 bytes | b382b140c8ad0224']
+      server unchanged: True

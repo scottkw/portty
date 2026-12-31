@@ -51,16 +51,16 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=late-file item=M-280 result=PASS evidence=evidence/vm-editor.log note=letters typed in Settings aren't in the file; a file that was complete when another was asked for is a tab behind it
 - check=typing-find item=M-280 result=PASS evidence=evidence/vm-editor.log note=58 and 61 ms a key with 9,464 matches marked, 62 and 63 without Find, all from outside with the 37 to 47 ms of the screen connection
 - check=voiceover-read-only item=M-285 result=PASS evidence=evidence/vm-editor.log note=it says "ro.conf, ... read-only, text entry area"; a file that may be changed is read without it
-- check=save-other-server item=M-281 result=PENDING evidence=- note=
-- check=save-keeps item=M-281 result=PENDING evidence=- note=
-- check=save-group item=M-281 result=PENDING evidence=- note=
-- check=save-into item=M-281 result=PENDING evidence=- note=
-- check=save-into-cut item=M-281 result=PENDING evidence=- note=
-- check=save-swap-cut item=M-281 result=PENDING evidence=- note=
-- check=save-changed item=M-281 result=PENDING evidence=- note=
-- check=save-gone item=M-281 result=PENDING evidence=- note=
-- check=save-no-swap item=M-281 result=PENDING evidence=- note=
-- check=save-readonly item=M-281 result=PENDING evidence=- note=
+- check=save-other-server item=M-281 result=PASS evidence=evidence/vm-saving.log note=an edit in Portty, one in TextEdit and one kept for later: each says that the connection leads to another server now; that server's log has only the list of the folder; Save a Copy works; with the connection turned back all three upload
+- check=save-keeps item=M-281 result=PASS evidence=evidence/vm-saving.log note=CRLF with a mark, 0640, a link, 02755, 01644, also 04755 of the user's own file: twice in a row, mode, owner, group and link stay
+- check=save-group item=M-281 result=PASS evidence=evidence/vm-saving.log note=a file of a shared group keeps it, without a question
+- check=save-into item=M-281 result=PASS evidence=evidence/vm-saving.log note=another user's file and a folder without write permission: the reason, Return is Cancel, then Write into File with the same inode; the next save doesn't ask, after closing and opening it does; a setuid file of another user is refused without a question
+- check=save-into-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=32,768 of 387,022 bytes were there, the exact beginning; the banner says so; Reconnect repairs it without a question
+- check=save-swap-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=the old file is whole after the cut; two files saved while the link was down arrive by themselves after Reconnect; no part file is left
+- check=save-changed item=M-281 result=PARTIAL evidence=evidence/vm-saving.log note=seen: other content of the same size within the same second, Cancel, Overwrite, a second change while the question is open, a link turned to another file. Not run: Get Server's Version, because macOS refuses Portty the Downloads folder in the guest and the owner hasn't answered; steps in 31-10-NOTES.md
+- check=save-gone item=M-281 result=PASS evidence=evidence/vm-saving.log note=deleted: Return is Cancel, then Create It Again with the mode it had; its folder deleted: Not uploaded, nothing is made
+- check=save-no-swap item=M-281 result=PASS evidence=evidence/vm-saving.log note=port 2225: the question with its reason, then the same inode
+- check=save-readonly item=M-281 result=PASS evidence=evidence/vm-saving.log note=the right taken away while the file is open: Not uploaded, nothing changed, Upload Again works once it is back; a read-only file takes no letters and leaves no edit
 - check=crash-typing item=M-282 result=PENDING evidence=- note=
 - check=crash-uploading item=M-282 result=PENDING evidence=- note=
 - check=quit item=M-282 result=PENDING evidence=- note=

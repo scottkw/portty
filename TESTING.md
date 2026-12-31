@@ -3796,7 +3796,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   5. **save-other-server:** save while the link is down, edit the connection to lead to the other sshd, reconnect: the edit says that the connection leads to another server now, that sshd's log has no request about it, its file is as before. Edit the connection back, **Upload Again**: it arrives.
   6. Close an editor in each state (edited, uploading, waiting, not uploaded) with ⌘W and answer each button once.
   PASS when: every file has all of its text and what it had besides, or the text the banner says; nothing is written without the answer it needs; no edit is gone that wasn't refused with **Don't Save**.
-  - _Last run:_ not run yet (31-10).
+  - _Last run:_ 2026-12-30 (31-10), signed 2.9.25 in portty-test: steps 1, 2, 4, 5 and 6 PASS, and step 3 but for **Get Server's Version**, which waits for the owner: macOS refuses Portty the Downloads folder in that guest.
   - _Why not automatable:_ needs a real second user and group, two real servers and a link that dies on the way; the tests run the same code against macOS's sftp-server over a pipe, and invented owners.
 
 - **M-282** Edits outlive Portty (FILE-04, FILE-05, FILE-06; Claude runs it in the portty-test VM on two signed builds, against the guest's sshd). After each step note what is on the server, by checksum, and what the banner and **Edits Not on the Server** list at the next start.
