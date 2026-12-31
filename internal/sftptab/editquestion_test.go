@@ -481,6 +481,23 @@ func TestEditChanged_ServerFails(t *testing.T) {
 	}
 }
 
+// "Don't Save" at the end of Get Server's Version: the user's text is on its way into Downloads, and no lock is held.
+func TestEditChanged_ClosedAtTheEnd(t *testing.T) { // it sets beforeCommit
+	a := newAsker(t, "a.txt", "one\n")
+	write(t, a.file, "theirs\n")
+	q := a.asked(t, "mine\n")
+	before(t, func() { a.tabs.CloseEdit(a.id, false) })
+	if got := a.tabs.AnswerEdit(a.id, q.ID, "server"); got != (EditAnswer{}) {
+		t.Errorf("%+v", got)
+	}
+	if left := inside(t, a.tabs.EditsDir); len(left) != 0 || len(a.tabs.Edits()) != 0 {
+		t.Errorf("%q, %+v", left, a.tabs.Edits())
+	}
+	if got := content(t, filepath.Join(a.down, "a (your version).txt")); got != "mine\n" || content(t, a.file) != "theirs\n" {
+		t.Errorf("%q in Downloads, %q on the server", got, content(t, a.file))
+	}
+}
+
 func TestEditChanged_CantOpenHere(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct{ text, why string }{

@@ -1098,7 +1098,7 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 			return slices.DeleteFunc(all, func(other *edit) bool { return other == e })
 		}
 		t.edits.all, t.edits.old = without(t.edits.all), without(t.edits.old)
-		e.over = true
+		e.over, e.tab, e.page.Tab = true, nil, "" // without a tab takeServers finds that nobody waits any more
 	}
 	if listed {
 		t.tell()
