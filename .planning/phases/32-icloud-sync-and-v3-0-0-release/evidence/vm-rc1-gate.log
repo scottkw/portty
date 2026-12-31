@@ -1,0 +1,192 @@
+Phase 32, plan 03, task 1. 2026-12-31. The candidate v3.0.0-rc.1 as GitHub built it, on this Mac (static checks only, never started)
+and in a fresh clone of portty-base (macOS 27.3, System Integrity Protection on, Gatekeeper off in the base image, no Portty before).
+The app that is started comes out of the candidate's DMG. No certificate, serial or profile content is in this log.
+
+== the release run of v3.0.0-rc.1 (d8dd0415), second attempt, every job green
+signing step: OK: static checks passed
+launch gate, between notarization and the DMG: macOS 26.7.3, System Integrity Protection status: disabled
+  canary: exit=137
+  OK: app, daemon, command and symlink launch; the canary was killed
+release: draft yes, pre-release yes, published no; two DMGs and checksums.txt
+== the candidate's DMG on this Mac
+portty-v3.0.0-rc.1-darwin-arm64.dmg: OK
+portty-v3.0.0-rc.1-darwin-universal.dmg: OK
+855c1143d0c7db2a8ac5198ad323e038981f46a9f737713c0167042c580e40c9  portty-v3.0.0-rc.1-darwin-arm64.dmg
+8411ca57ba30b5ff2753d7bc09cb773d8f458e9d0b3115cc42e90ed180e0ed8c  portty-v3.0.0-rc.1-darwin-universal.dmg
+== two wrong bundles from the same commit, static check on this Mac
+noprofile: FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.application-identifier com.apple.developer.team-identifier com.apple.developer.ubiquity-kvstore-identifier keychain-access-groups; macOS may refuse to launch Portty.app, its background service and the portty command
+exit=1
+otherprofile: FAIL: entitlement com.apple.application-identifier = S2K7P43927.app.portty.Portty is not allowed by the profile; macOS may refuse to launch Portty.app, its background service and the portty command
+exit=1
+
+== the gate in the guest, four runs, nothing changed between them but the time since the guest was made
+-- run 1, first clone, about 4 minutes after its first start, this Mac under load (28 to 32), managed-read beside it
+== rc-strict: the whole gate, CANARY_SURVIVOR not set
+macOS 27.3
+System Integrity Protection status: enabled.
+(Killed: 9)
+canary: exit=137
+FAIL: launch command: portty --version: no answer within 30 s; macOS may refuse to launch Portty.app, its background service and the portty command
+gate=rc-strict exit=1
+-- run 2, second clone, first Portty ever started there, about 3 minutes after its first start, this Mac quiet
+== rc-strict: the whole gate, CANARY_SURVIVOR not set
+macOS 27.3
+System Integrity Protection status: enabled.
+(Killed: 9)
+canary: exit=137
+FAIL: launch command: portty --version: no answer within 30 s; macOS may refuse to launch Portty.app, its background service and the portty command
+gate=rc-strict exit=1
+-- how long the first start of a copy takes in that guest ("--version" of a copy macOS hasn't seen, and again)
+15:12:36 2.1.0, new copy: v2.1.0 25.8 s (exit 0)  load 2.78
+15:13:03 2.1.0, again: v2.1.0 0.0 s (exit 0)  load 2.78
+15:13:03 rc1, new copy: v3.0.0-rc.1 22.4 s (exit 0)  load 2.35
+15:13:25 rc1, again: v3.0.0-rc.1 0.0 s (exit 0)  load 2.35
+15:13:26 2.9.32, new copy: v2.9.32 34.7 s (exit 0)  load 2.69
+15:14:01 2.9.32, again: v2.9.32 0.0 s (exit 0)  load 2.69
+15:14:01 otherprofile, new copy: v2.9.32 21.9 s (exit 0)  load 2.28
+15:14:23 otherprofile, again: v2.9.32 0.0 s (exit 0)  load 2.28
+15:14:23 rc1, new copy: v3.0.0-rc.1 11.4 s (exit 0)  load 2.00
+15:14:35 rc1, again: v3.0.0-rc.1 0.0 s (exit 0)  load 2.00
+15:14:35 2.1.0, new copy: v2.1.0 25.8 s (exit 0)  load 2.14
+15:15:01 2.1.0, again: v2.1.0 0.0 s (exit 0)  load 2.14
+-- run 3, the same guest, about 12 minutes after its first start: the whole gate, then the two wrong bundles
+ProductName:		macOS
+ProductVersion:		27.3
+BuildVersion:		26C62
+System Integrity Protection status: enabled.
+Gatekeeper: assessments disabled
+Portty before: app 0, processes 0, jobs 0
+sha256 8411ca57ba30b5ff2753d7bc09cb773d8f458e9d0b3115cc42e90ed180e0ed8c, as in checksums.txt: yes
+== rc-strict: the whole gate, CANARY_SURVIVOR not set
+macOS 27.3
+System Integrity Protection status: enabled.
+(Killed: 9)
+canary: exit=137
+OK: app, daemon, command and symlink launch; the canary was killed
+gate=rc-strict exit=0
+== noprofile: started alone (Portty --version)
+alone=noprofile exit=137
+== noprofile: the whole gate, CANARY_SURVIVOR not set
+FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.application-identifier com.apple.developer.team-identifier com.apple.developer.ubiquity-kvstore-identifier keychain-access-groups; macOS may refuse to launch Portty.app, its background service and the portty command
+macOS 27.3
+System Integrity Protection status: enabled.
+(Killed: 9)
+canary: exit=137
+(Killed: 9)
+FAIL: launch command: portty --version: killed by macOS at launch (exit 137); macOS may refuse to launch Portty.app, its background service and the portty command
+(Killed: 9)
+FAIL: launch symlink: portty --version through a symlink: killed by macOS at launch (exit 137); macOS may refuse to launch Portty.app, its background service and the portty command
+(Killed: 9)
+FAIL: launch daemon: portty daemon ended before /health answered: killed by macOS at launch (exit 137); macOS may refuse to launch Portty.app, its background service and the portty command
+FAIL: launch app: open of Portty.app: no process within 30 s; macOS may refuse to launch Portty.app, its background service and the portty command
+gate=noprofile exit=1
+== otherprofile: started alone (Portty --version)
+v2.9.32
+alone=otherprofile exit=0
+== otherprofile: the whole gate, CANARY_SURVIVOR not set
+FAIL: entitlement com.apple.application-identifier = S2K7P43927.app.portty.Portty is not allowed by the profile; macOS may refuse to launch Portty.app, its background service and the portty command
+macOS 27.3
+System Integrity Protection status: enabled.
+(Killed: 9)
+canary: exit=137
+gate=otherprofile exit=1
+left: processes 0, jobs 0, folders 0
+-- the same guest after a restart
+15:26:53 2.1.0, new copy: v2.1.0 18.3 s (exit 0)  load 2.27
+15:27:11 2.1.0, again: v2.1.0 0.0 s (exit 0)  load 2.27
+15:27:11 rc1, new copy: v3.0.0-rc.1 10.4 s (exit 0)  load 2.14
+15:27:21 rc1, again: v3.0.0-rc.1 0.0 s (exit 0)  load 2.14
+15:27:21 2.1.0, new copy: v2.1.0 22.7 s (exit 0)  load 1.77
+15:27:44 2.1.0, again: v2.1.0 0.0 s (exit 0)  load 1.77
+15:27:44 rc1, new copy: v3.0.0-rc.1 10.1 s (exit 0)  load 1.72
+15:27:54 rc1, again: v3.0.0-rc.1 0.0 s (exit 0)  load 1.72
+
+What the times say: macOS looks at every new copy once before it lets it run, 10 to 35 s in these guests, and at 2.1.0, which has no
+entitlement and no profile, as long as at the candidate. The second start takes no time. macOS's own log shows the profile accepted
+within 0.1 s, and the result of its malware scan at the end of the wait. Runs 1 and 2 ended because that look took longer than the 30 s the gate
+waits. Nothing was refused in them, and the canary died in every run. The gate wasn't changed.
+
+== managed-read (both settings of com.apple.applicationaccess; times in seconds since 1970)
+control, an ordinary setting of this user (must be there, true, not forced):
+1798730338.1 kept allowCloudDocumentSync: there=yes forced=no/no says=true allowCloudKeychainSync: there=no forced=no/no says=-
+1798730338.1 new  allowCloudDocumentSync: there=yes forced=no/no says=true allowCloudKeychainSync: there=no forced=no/no says=-
+before: admin 
+no file | 1798730339.6 new  allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+both false | new program: after 0.0 s
+both false | running program, kept object: NOT SEEN in 30 s
+both false | running program, new object: NOT SEEN in 30 s
+both false | 1798730374.1 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+both true | new program: NOT SEEN in 30 s
+both true | running program, kept object: NOT SEEN in 30 s
+both true | running program, new object: NOT SEEN in 30 s
+both true | 1798730411.5 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+both true: not seen by itself, so cfprefsd is ended once (a real profile tells it)
+both true, nudged | new program: after 0.1 s
+both true, nudged | running program, kept object: NOT SEEN in 30 s
+both true, nudged | running program, new object: NOT SEEN in 30 s
+both true, nudged | 1798730445.6 new  allowCloudDocumentSync: there=yes forced=yes/yes says=true allowCloudKeychainSync: there=yes forced=yes/yes says=true
+gone again | new program: NOT SEEN in 30 s
+gone again | running program, kept object: NOT SEEN in 30 s
+gone again | running program, new object: NOT SEEN in 30 s
+gone again | 1798730490.0 new  allowCloudDocumentSync: there=yes forced=yes/yes says=true allowCloudKeychainSync: there=yes forced=yes/yes says=true
+gone again: not seen by itself, so cfprefsd is ended once (a real profile tells it)
+gone again, nudged | new program: after 0.0 s
+gone again, nudged | running program, kept object: NOT SEEN in 30 s
+gone again, nudged | running program, new object: NOT SEEN in 30 s
+gone again, nudged | 1798730526.5 new  allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+the running program saw:
+1798730338.6 kept allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+1798730338.6 new  allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+
+-- the same with two more ways to read: after CFPreferencesAppSynchronize, and the file itself
+1798730722.1 == no file
+1798730727.1 == false
+1798730748.9 a new program, plain:
+    1798730748.9 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730748.9 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730748.9 file allowCloudDocumentSync: false allowCloudKeychainSync: false
+1798730749.2 a new program that synchronizes:
+    1798730749.3 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730749.3 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730749.3 file allowCloudDocumentSync: false allowCloudKeychainSync: false
+1798730752.1 == true
+1798730774.6 a new program, plain:
+    1798730774.6 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730774.6 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730774.6 file allowCloudDocumentSync: true allowCloudKeychainSync: true
+1798730774.6 a new program that synchronizes:
+    1798730774.7 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730774.7 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730774.7 file allowCloudDocumentSync: true allowCloudKeychainSync: true
+1798730775.0 == gone
+1798730797.4 a new program, plain:
+    1798730797.5 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730797.5 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730797.5 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+1798730797.5 a new program that synchronizes:
+    1798730797.5 kept allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730797.5 new  allowCloudDocumentSync: there=yes forced=yes/yes says=false allowCloudKeychainSync: there=yes forced=yes/yes says=false
+    1798730797.5 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+total 0
+drwxr-xr-x  4 root  wheel  128 Dec 31 15:24 admin
+-- running, plain
+1798730720.8 kept allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+1798730720.8 new  allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+1798730720.8 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+1798730727.0 file allowCloudDocumentSync: false allowCloudKeychainSync: false
+1798730752.1 file allowCloudDocumentSync: true allowCloudKeychainSync: true
+1798730775.0 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+-- running, synchronizes
+1798730720.8 kept allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+1798730720.8 new  allowCloudDocumentSync: there=no forced=no/no says=- allowCloudKeychainSync: there=no forced=no/no says=-
+1798730720.8 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+1798730727.0 file allowCloudDocumentSync: false allowCloudKeychainSync: false
+1798730752.0 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+1798730752.1 file allowCloudDocumentSync: true allowCloudKeychainSync: true
+1798730775.0 file allowCloudDocumentSync: - allowCloudKeychainSync: -
+
+What it says: a managed setting is told apart from an ordinary one (forced yes or no), and an absent one from both. A program started
+after the file appeared reads it at once. A program that is already running never saw it come, change or go within 20 to 30 s, neither
+with a new object nor after synchronizing nor after cfprefsd was started again. After the first reading, a change of the bare file is
+seen by new programs only once cfprefsd has started again. The file itself shows each change at once.
+What a real profile does (it tells cfprefsd) isn't proven: installing one asks for a password.

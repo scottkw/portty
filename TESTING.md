@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files â
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 32 (iCloud sync and the v3.0.0 release), plan 32-03 (the first candidate, v3.0.0-rc.1, in VMs): no test file added, renamed or removed, so no count changes. New manual check: M-289. Last runs: M-245, M-247, M-248, M-289.
+
 > Note: Portty Phase 31 (remote file preview and editing), the two fixes after plan 31-10 (the window comes back when Portty is opened again; Spotlight skips kept edits): Go **334** (adds 1), vitest **189**, Playwright **10**, build-script **4**, total **537** (recounted from `git ls-files`, leaving out spike/ and .claire/). New Go: reopen_darwin_test.go.
 
 > Note: Portty Phase 31 (remote file preview and editing), plan 31-10 (signed builds in the VM, second half; TextEdit isn't offered .shtml, .xhtml and .webarchive): no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536**. Edited in place: internal/sftptab/appcopy_test.go.
@@ -3493,7 +3495,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. Run `scripts/verify-launch.sh` on the signed app without `CANARY_SURVIVOR`, with `VERIFY_LAUNCH_OK=1`, `EXPECTED_VERSION` and `SIGN_IDENTITY=-`.
   3. When the profile or the entitlements changed, run it also on a build signed with another App ID's profile and on one with no profile.
   PASS when: the good build prints `canary: exit=137` and starts as app, daemon, command and symlink; the wrong-profile build is refused by the static checks with exit 1; the build with no profile is killed by macOS (exit 137). A wrong App ID's profile alone does not make macOS kill a build, so the static checks are what stops it.
-  - _Last run:_ 2026-12-28, v2.9.0 test builds in portty-test, macOS 27.3: PASS (`.planning/phases/27-signing-and-icloud-spike/evidence/vm-launch-gate.log`). Not yet run on a release candidate.
+  - _Last run:_ 2026-12-28, v2.9.0 test builds in portty-test, macOS 27.3: PASS (`.planning/phases/27-signing-and-icloud-spike/evidence/vm-launch-gate.log`). 2026-12-31, the app out of v3.0.0-rc.1's DMG in a new clone of portty-base, macOS 27.3: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-gate.log`); a build without a profile was killed at its start, one with another profile was refused by the static check only. In the first minutes of a new guest the gate can end with "no answer within 30 s": macOS looks at each new copy for 10 to 35 s there. Then start any copy once and run the gate again; "killed" is never that.
   - _Why not automatable:_ GitHub's Macs run with SIP off, so the canary survives there; only a Mac that enforces entitlements can show the refusal.
 
 - **M-246** iCloud key-value and synced Keychain items between two real Macs (SIGN-01; Claude on one Mac, the owner on the other).
@@ -3514,7 +3516,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 - **M-248** The launch gate step of `release.yml` on its first tag, before v3.0.0 is published (SIGN-02).
   1. Push the first v3.0.0 release candidate tag and open its Release run.
   PASS when: the signing step ends with `OK: static checks passed`, the launch gate step is green, it ran between notarization and the DMG, and its canary line says killed, or that it survived with the note that only the static checks guard the build (the owner's recorded exception).
-  - _Last run:_ not run yet; waits for the first candidate (`v3.0.0-rc.1`, plan 32-03).
+  - _Last run:_ 2026-12-31, v3.0.0-rc.1: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-gate.log`).
   - _Why not automatable:_ the step only runs on a tag, with the real signing secrets.
 
 ### Category BR â€” SSH Terminal from Saved Connections (Phase 28)
@@ -3877,6 +3879,14 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: both dates are today's, and the next release build is signed with the certificate the profile names.
   - _Last run:_ not run yet.
   - _Why not automatable:_ macOS asks for passwords in its own windows, and only the owner has the certificate; the script's checks run in `tests/replace-signing-secrets.test.sh` with throwaway ones.
+
+- **M-289** A release's DMG over the last published version, for every release candidate and for the final file while it is a draft, both ways (SIGN-03, REL-03; Claude runs it in clones of the kept guest `portty-v210`, v2.1.0 with both permissions on).
+  1. From the DMG: start two sessions that write a numbered line every second. Put the DMG in Downloads with the mark of a download, open it by double-click, double-click Portty, **Open** at macOS's question, then **Replace**.
+  2. When Finder opens instead: v2.1.0 waits only 3 seconds for its installer. Rebuild v2.1.0 with the test feed, keep the disk busy, choose **Update** and write down what is on the screen. Then open the DMG that Finder shows and go on as in step 1.
+  3. Compare session IDs, shell process ids, the numbers and both permissions before and after.
+  PASS when: as in M-247, and macOS asks nothing but the question about a downloaded app and, at most once, the one about the Downloads folder (M-170).
+  - _Last run:_ not run yet.
+  - _Why not automatable:_ Finder, Gatekeeper and a published app.
 
 ---
 
