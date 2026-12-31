@@ -65,16 +65,20 @@ export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
 // itself off, until DismissICloudNotice, or ''.
 export interface ICloudState {
   on: boolean
-  case: 'list' | 'account' | 'off' | 'noAccount' | 'noRoom' | 'refused' | 'on' | 'arrived'
+  case: 'list' | 'account' | 'removed' | 'off' | 'noAccount' | 'noRoom' | 'refused' | 'on' | 'arrived'
   count: number
   date: string
   copy: boolean
   noAccount: boolean
-  banner: '' | 'account'
+  banner: '' | 'account' | 'removed'
 }
 export function ICloudStatus(): Promise<ICloudState>
 export function SetICloudSync(on: boolean): Promise<string>
 export function DismissICloudNotice(): Promise<void>
+// The connections in iCloud that this Mac doesn't have, for the question before a removal; -1 when iCloud
+// can't be asked. RemoveICloudCopy resolves to '' or why it couldn't be removed; then nothing was changed.
+export function ICloudOnlyCount(): Promise<number>
+export function RemoveICloudCopy(): Promise<string>
 
 // Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
 // kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.

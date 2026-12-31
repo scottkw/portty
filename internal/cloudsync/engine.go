@@ -74,6 +74,7 @@ type Engine struct {
 	away     bool        // the account was gone or is new: macOS's next word of a switch is about its return
 	refused  int         // of the last pass
 	left     int         // connections that the last pass had no room for
+	restored bool        // the own markers were looked at in this launch
 	full     atomic.Bool // macOS said that there is no room, and nothing was written since
 }
 
@@ -103,7 +104,7 @@ func (e *Engine) TurnOn() error {
 	if s.On {
 		return nil
 	}
-	on := state{On: true, Account: e.store.Account()}
+	on := state{On: true, Account: e.store.Account(), TurnOn: newID()}
 	if e.store.SameAccount(s.Account) {
 		on.Arrived = s.Arrived
 	}
@@ -121,8 +122,21 @@ func (e *Engine) TurnOff() error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := loadState(e.path)
-	s.On = false
-	return s.save(e.path)
+	id := s.TurnOn
+	s.On, s.TurnOn = false, ""
+	if err := s.save(e.path); err != nil {
+		return err
+	}
+	if id != "" && e.store.SameAccount(s.Account) {
+		_ = e.store.Write(nil, []string{turnOnKey + id}) // sync is off all the same, and one ID too many does no harm
+	}
+	return nil
+}
+
+// Active reports whether the storage is needed: sync is on, or own markers have to be looked at.
+func (e *Engine) Active() bool {
+	s := loadState(e.path)
+	return s.On || len(s.Markers) > 0
 }
 
 // DismissNotice stores that the user has seen why sync turned itself off.
@@ -162,6 +176,7 @@ type Case string
 const (
 	CaseList      Case = "list"      // the list can't be used
 	CaseAccount   Case = "account"   // off: another Apple Account
+	CaseRemoved   Case = "removed"   // off: the removal of the copy was asked for, At
 	CaseOff       Case = "off"       // off
 	CaseNoAccount Case = "noAccount" // on, without an iCloud identity
 	CaseNoRoom    Case = "noRoom"    // on, Count connections have no room in iCloud; 0 when only macOS says so
@@ -178,7 +193,7 @@ type Status struct {
 	At        time.Time
 	Copy      bool   // a copy is in iCloud, and it is known whose
 	NoAccount bool   // on, and no account has been seen since
-	Banner    string // why it turned itself off, OffAccount, until the user has seen it
+	Banner    string // why it turned itself off, OffAccount or OffRemoved, until the user has seen it
 }
 
 func (e *Engine) Status() Status {
@@ -200,6 +215,8 @@ func (e *Engine) Status() Status {
 		st.Case = CaseList
 	case !s.On && s.Off == OffAccount:
 		st.Case = CaseAccount
+	case !s.On && s.Off == OffRemoved && !st.Copy:
+		st.Case, st.At = CaseRemoved, s.OffAt
 	case !s.On:
 		st.Case = CaseOff
 	case e.store.Account() == nil:
@@ -222,6 +239,38 @@ type Outcome struct {
 	Deleted []string // IDs of those that are gone here
 	Refused int      // records in iCloud that this Portty can't use
 	Err     error
+}
+
+// porttys are Portty's keys in iCloud with their values; "" stands for one that is no text.
+func porttys(values map[string]string, odd []string) map[string]string {
+	have := map[string]string{}
+	for key, value := range values {
+		if KnownKey(key) {
+			have[key] = value
+		}
+	}
+	for _, key := range odd {
+		if KnownKey(key) {
+			have[key] = ""
+		}
+	}
+	return have
+}
+
+// records are the connections in iCloud, by ID.
+func records(values map[string]string, odd []string) map[string][]byte {
+	cloud := map[string][]byte{}
+	for key, value := range values {
+		if id, ok := strings.CutPrefix(key, connectionKey); ok {
+			cloud[id] = []byte(value)
+		}
+	}
+	for _, key := range odd {
+		if id, ok := strings.CutPrefix(key, connectionKey); ok {
+			cloud[id] = nil // no JSON, so it is refused and counted like one
+		}
+	}
+	return cloud
 }
 
 // whose is what a look at the account says.
@@ -256,18 +305,21 @@ func (e *Engine) look(s state) whose {
 
 // turnOffBy turns the sync off by itself, for the reason. Nothing is merged or written after it.
 func (e *Engine) turnOffBy(s state, reason string) Outcome {
-	s.On, s.Off, s.Banner = false, reason, true
+	s.On, s.Off, s.Banner, s.TurnOn = false, reason, true, ""
 	return Outcome{Err: s.save(e.path)}
 }
 
-// Pass reads iCloud, merges it with the list and writes what iCloud lacks. It does nothing while
-// sync is off, without an iCloud identity, or before FirstAccount took one. With another account than the one that sync is for, it
-// turns sync off.
+// Pass reads iCloud, merges it with the list and writes what iCloud lacks. It does nothing without an
+// iCloud identity or before FirstAccount took one, and with sync off it only looks after own markers.
+// It turns sync off with another account than the one that sync is for, and when the copy was removed.
 func (e *Engine) Pass() Outcome {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := loadState(e.path)
-	if !s.On || len(s.Account) == 0 {
+	if !s.On {
+		return e.restore(s)
+	}
+	if len(s.Account) == 0 {
 		return Outcome{}
 	}
 	var values map[string]string
@@ -288,33 +340,19 @@ func (e *Engine) Pass() Outcome {
 		return o
 	}
 	e.fresh = false
-	cloud := map[string][]byte{}
-	for key, value := range values {
-		if id, ok := strings.CutPrefix(key, connectionKey); ok {
-			cloud[id] = []byte(value)
-		}
-	}
-	for _, key := range odd {
-		if id, ok := strings.CutPrefix(key, connectionKey); ok {
-			cloud[id] = nil // no JSON, so it is refused and counted like one
-		}
+	have, cloud := porttys(values, odd), records(values, odd)
+	named := markers(have)
+	if _, mine := named[s.TurnOn]; mine {
+		return e.leave(s, named, have, cloud)
 	}
 	m, err := e.catalog.Merge(cloud)
 	if err != nil {
 		return Outcome{Err: err}
 	}
-	have := map[string]string{} // Portty's keys
-	for key, value := range values {
-		if KnownKey(key) {
-			have[key] = value
-		}
-	}
-	for _, key := range odd {
-		if KnownKey(key) {
-			have[key] = "" // its size isn't known
-		}
-	}
 	want, live := map[string]string{}, map[string]bool{}
+	if own := turnOnKey + s.TurnOn; have[own] == "" {
+		want[own] = "1"
+	}
 	for id, record := range m.Send {
 		want[connectionKey+id] = string(record)
 	}

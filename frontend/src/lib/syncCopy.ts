@@ -13,8 +13,27 @@ export const syncFailed = (reason: string): string => `Couldn't change iCloud sy
 /** The banner after sync turned itself off, by the reason. */
 export const SYNC_BANNER = {
   '': '',
+  removed: 'iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections.',
   account: 'iCloud sync is off: this Mac now uses another Apple Account. This Mac kept its connections.',
 }
+
+export const COPY_LABEL = 'Copy in iCloud'
+export const COPY_DESCRIPTION = 'Each Mac keeps its own list.'
+export const COPY_REMOVE = 'Remove from iCloud…'
+
+/** The question before the copy is removed. */
+export const REMOVE_COPY = {
+  title: 'Remove your connections from iCloud?',
+  body: "This turns sync off on this Mac now, and on each other Mac when it next hears from iCloud. Each Mac keeps the connections it has, but changes that haven't reached your other Macs yet won't get there. A Mac that has just turned sync on may stay on and put its list back. Sign-ins in iCloud Keychain aren't removed.",
+  note: 'A note without names or addresses stays in iCloud, so a Mac that was offline turns sync off too.',
+  confirm: 'Remove from iCloud',
+  acting: 'Removing…',
+}
+export const NO_ICLOUD = "iCloud isn't available right now"
+export const removeCopyFailed = (reason: string): string => `Couldn't remove the copy: ${reason}. Nothing was changed.`
+export const onlyInICloud = (n: number): string => n === 1
+  ? "1 connection in iCloud isn't on this Mac. It's lost unless another Mac has it."
+  : `${n.toLocaleString()} connections in iCloud aren't on this Mac. They're lost unless another Mac has them.`
 
 /** A date from Go in the Mac's form. */
 const shown = (date: string): string => new Date(date).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
@@ -33,6 +52,8 @@ export function syncStatus(s: ICloudState): SyncStatus {
       return { word: 'Paused', dot: 'warn', text: "This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar." }
     case 'account':
       return { word: 'Off', dot: null, text: "This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's connections in that account's iCloud." }
+    case 'removed':
+      return { word: 'Off', dot: null, text: `Removal of the copy in iCloud was asked for on ${shown(s.date)}. This Mac kept its connections.` }
     case 'off':
       return { word: 'Off', dot: null, text: s.copy ? "The copy in iCloud isn't removed." : 'No copy seen in iCloud.' }
     case 'noAccount':

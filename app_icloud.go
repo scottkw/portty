@@ -88,7 +88,7 @@ func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 	a.askSync()
 	go func() {
 		defer close(done)
-		if s.engine.On() {
+		if s.engine.Active() {
 			s.start()
 		}
 		for {
@@ -185,6 +185,27 @@ func (a *App) SetICloudSync(on bool) string {
 	if on {
 		s.start()
 		a.askSync()
+	}
+	a.emitEvent("icloud:changed", nil)
+	return ""
+}
+
+// ICloudOnlyCount is for the question before a removal: the connections in iCloud that this Mac doesn't
+// have, or -1 when iCloud can't be asked.
+func (a *App) ICloudOnlyCount() int {
+	n, err := a.iCloud().engine.OnlyInICloud()
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// RemoveICloudCopy takes the connections out of iCloud and turns sync off, here and then on the other
+// Macs. It returns "", or why it couldn't: then nothing was changed.
+func (a *App) RemoveICloudCopy() string {
+	if err := a.iCloud().engine.RemoveCopy(); err != nil {
+		log.Printf("icloud sync: removing the copy: %v", withoutPath(err))
+		return withoutPath(err).Error()
 	}
 	a.emitEvent("icloud:changed", nil)
 	return ""

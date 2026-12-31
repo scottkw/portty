@@ -6,10 +6,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
-const api = vi.hoisted(() => ({ set: vi.fn() }))
+const api = vi.hoisted(() => ({ set: vi.fn(), only: vi.fn(), remove: vi.fn() }))
 vi.mock('../../wailsjs/go/main/App', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>()
-  return { ...Object.fromEntries(Object.keys(mod).map((k) => [k, vi.fn().mockResolvedValue(undefined)])), SetICloudSync: api.set }
+  return { ...Object.fromEntries(Object.keys(mod).map((k) => [k, vi.fn().mockResolvedValue(undefined)])), SetICloudSync: api.set, ICloudOnlyCount: api.only, RemoveICloudCopy: api.remove }
 })
 // Wails-generated daemon.* constructors fail under jsdom.
 vi.mock('../../wailsjs/go/models', () => {
@@ -132,5 +132,86 @@ describe('SettingsSheet: iCloud', () => {
     ;(document.querySelector('[data-dialog-primary]') as HTMLElement).focus()
     await show({ copy: true }, true) // a new answer doesn't take the focus again
     expect(document.activeElement!.textContent).toBe('Done')
+  })
+
+  describe('Remove from iCloud', () => {
+    const button = () => Array.from(general().querySelectorAll('button')).find((b) => b.textContent === 'Remove from iCloud…')
+    const dialog = () => box.querySelector('[aria-labelledby="remove-icloud-copy-title"]')
+    const notes = () => Array.from(dialog()!.querySelectorAll('.end-session__note'), (n) => n.textContent)
+    const inDialog = (name: string) => Array.from(dialog()!.querySelectorAll('button')).find((b) => b.textContent === name)!
+    const click = (b: HTMLElement) => act(async () => { b.focus(); b.click() })
+    const NOTE = 'A note without names or addresses stays in iCloud, so a Mac that was offline turns sync off too.'
+
+    it('has its row only while a copy is seen, with sync on and off', async () => {
+      for (const on of [true, false]) {
+        await show({ on, case: on ? 'on' : 'off', copy: false })
+        expect(button()).toBeUndefined()
+        await show({ on, case: on ? 'on' : 'off', copy: true })
+        const row = button()!.closest('.settings-row')!
+        expect(row.querySelector('.settings-row__label')!.textContent).toBe('Copy in iCloud')
+        expect(box.querySelector(`#${button()!.getAttribute('aria-describedby')}`)!.textContent).toBe('Each Mac keeps its own list.')
+      }
+    })
+
+    it('asks, says what only iCloud has, and Cancel changes nothing', async () => {
+      await show({ copy: true })
+      let answer: (n: number) => void
+      api.only.mockReturnValueOnce(new Promise<number>((r) => { answer = r }))
+      await click(button()!)
+      expect(dialog()!.querySelector('.dialog__title')!.textContent).toBe('Remove your connections from iCloud?')
+      expect(dialog()!.querySelector('.dialog__body')!.textContent).toMatch(/^This turns sync off on this Mac now, .* aren't removed\.A note/)
+      expect(notes()).toEqual([NOTE])
+      expect(document.activeElement!.textContent).toBe('Cancel')
+      expect(inDialog('Remove from iCloud').disabled).toBe(true) // it isn't known yet what would be lost
+      await act(async () => { answer(3) })
+      expect(notes()).toEqual(["3 connections in iCloud aren't on this Mac. They're lost unless another Mac has them.", NOTE])
+      expect(inDialog('Remove from iCloud').disabled).toBe(false)
+      expect(inDialog('Remove from iCloud').className).toContain('button--destructive')
+      await click(inDialog('Cancel'))
+      expect([dialog(), document.activeElement]).toEqual([null, button()])
+
+      api.only.mockResolvedValueOnce(1)
+      await click(button()!)
+      expect(notes()[0]).toBe("1 connection in iCloud isn't on this Mac. It's lost unless another Mac has it.")
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      expect(dialog()).toBeNull()
+      api.only.mockResolvedValueOnce(0)
+      await click(button()!)
+      expect(notes()).toEqual([NOTE])
+      expect(api.remove).not.toHaveBeenCalled()
+    })
+
+    it('removes it, and the focus goes to the switch', async () => {
+      await show({ on: true, case: 'arrived', date: '2026-12-31T09:04:00Z', copy: true })
+      api.only.mockResolvedValue(0)
+      await click(button()!)
+      let done: () => void
+      api.remove.mockReturnValueOnce(new Promise<string>((r) => { done = () => { now = state({ case: 'removed', date: '2026-12-31T09:05:00Z' }); r('') } }))
+      await click(inDialog('Remove from iCloud'))
+      expect(inDialog('Removing…').disabled).toBe(true)
+      await act(async () => { done() })
+      expect([dialog(), button(), toggle().getAttribute('aria-checked')]).toEqual([null, undefined, 'false'])
+      expect(described()[2]).toMatch(/^Removal of the copy in iCloud was asked for on /)
+      expect(document.activeElement).toBe(toggle())
+    })
+
+    it("says in the dialog why it couldn't", async () => {
+      await show({ copy: true })
+      api.only.mockResolvedValueOnce(0)
+      api.remove.mockResolvedValue("iCloud isn't available right now")
+      await click(button()!)
+      await click(inDialog('Remove from iCloud'))
+      const failure = "Couldn't remove the copy: iCloud isn't available right now. Nothing was changed."
+      expect(dialog()!.querySelector('.dialog__error[role="alert"]')!.textContent).toBe(failure)
+      await click(inDialog('Cancel'))
+      expect(document.activeElement).toBe(button())
+
+      // iCloud can't even be asked what it has.
+      api.only.mockResolvedValueOnce(-1)
+      await click(button()!)
+      expect(dialog()!.querySelector('.dialog__error[role="alert"]')!.textContent).toBe(failure)
+      expect(inDialog('Remove from iCloud').disabled).toBe(true)
+      expect(api.remove).toHaveBeenCalledTimes(1)
+    })
   })
 })

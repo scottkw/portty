@@ -148,6 +148,16 @@ func TestRoom_Limits(t *testing.T) {
 	})
 }
 
+// Something huge that isn't Portty's doesn't push the connections out.
+func TestRoom_Foreign(t *testing.T) {
+	known := fill(connectionKey, 0, 10)
+	have := after(known, map[string]string{key(markerKey, 1): strings.Repeat("x", 2*maxTotal)}, nil)
+	more := fill(connectionKey, 100, 1)
+	if set, remove, left := room(have, more, livesOf(known, more)); len(set) != 1 || len(remove) != 0 || left != 0 {
+		t.Errorf("%d sent, %d taken out, %d without room", len(set), len(remove), left)
+	}
+}
+
 func TestRoom_Order(t *testing.T) {
 	marker, turnOn := key(markerKey, 9), key(turnOnKey, 9)
 	known := fill(connectionKey, 100, maxKeys-3)
@@ -265,7 +275,8 @@ func TestRoom_Tombstones(t *testing.T) {
 	if n := len(hosts(t, w.lists[0])); n != 200 {
 		t.Errorf("the list has %d", n)
 	}
-	if n := len(hosts(t, w.lists[1])); n != connections {
+	// It took one more before its own turn-on ID needed the room.
+	if n := len(hosts(t, w.lists[1])); n < connections || n > connections+1 {
 		t.Errorf("the other Mac has %d, want %d", n, connections)
 	}
 }

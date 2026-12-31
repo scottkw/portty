@@ -20,6 +20,8 @@ import {
   ResetSFTPEditorApp,
   RemoveSFTPCopies,
   SetICloudSync,
+  ICloudOnlyCount,
+  RemoveICloudCopy,
   type DesktopStatusResult,
   type ICloudState,
   type SFTPEditorAppInfo,
@@ -41,7 +43,10 @@ import {
   sharedWithPeople,
 } from '../lib/shareDesktopCopy'
 import { formatSize } from '../lib/formatSize'
-import { SYNC_DESCRIPTION, SYNC_FOOTNOTE, SYNC_LABEL, syncFailed, syncStatus } from '../lib/syncCopy'
+import {
+  COPY_DESCRIPTION, COPY_LABEL, COPY_REMOVE, NO_ICLOUD, REMOVE_COPY, SYNC_DESCRIPTION, SYNC_FOOTNOTE, SYNC_LABEL,
+  onlyInICloud, removeCopyFailed, syncFailed, syncStatus,
+} from '../lib/syncCopy'
 import { TAILSCALE_OFF_REASON, USERSPACE_SENTENCE, type TailscaleHealth } from '../lib/tailscale'
 import { shortHost } from '../lib/sidebarPeers'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -538,6 +543,27 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
   // VoiceOver hears another case, not another date.
   const syncSaid = useRef({ case: '', text: '' })
   if (iCloud && sync && syncSaid.current.case !== iCloud.case) syncSaid.current = { case: iCloud.case, text: `${sync.word}. ${sync.text}` }
+  // Remove from iCloud: how many connections only iCloud has. undefined: not asked; null: Go hasn't answered
+  // yet; -1: it can't say, and then nothing can be removed.
+  const [onlyThere, setOnlyThere] = useState<number | null | undefined>(undefined)
+  const copyRemovedRef = useRef(false)
+  useEffect(() => {
+    if (onlyThere !== undefined || !copyRemovedRef.current) return
+    copyRemovedRef.current = false
+    focusSwitch() // the button of the question is gone
+  }, [onlyThere])
+  async function askRemoveCopy(): Promise<void> {
+    setOnlyThere(null)
+    const n = await ICloudOnlyCount().catch(() => -1)
+    setOnlyThere((open) => (open === null ? n : open))
+  }
+  async function removeCopy(): Promise<void> {
+    const reason = await RemoveICloudCopy()
+    if (reason) throw new Error(removeCopyFailed(reason))
+    await readICloud?.()
+    copyRemovedRef.current = true
+    setOnlyThere(undefined)
+  }
   async function toggleICloud(): Promise<void> {
     setICloudSaving(true)
     setICloudError('')
@@ -873,6 +899,11 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
                         <span className="ts-status__text" id="icloud-status">{sync.word}</span>
                       </span>
                     </Row>
+                    {iCloud.copy && (
+                      <Row label={COPY_LABEL} description={COPY_DESCRIPTION} descriptionId="icloud-copy-description">
+                        <button type="button" className="button button--secondary" aria-describedby="icloud-copy-description" onClick={() => void askRemoveCopy()}>{COPY_REMOVE}</button>
+                      </Row>
+                    )}
                   </div>
                   <p className="visually-hidden" aria-live="polite">{syncSaid.current.text}</p>
                   <p className="settings-sheet__footnote">{SYNC_FOOTNOTE}</p>
@@ -956,6 +987,26 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
         onConfirm={handleRegenerateSigningKey}
         onCancel={() => setShowRegenModal(false)}
         destructive
+      />
+      <RegenerateKeyModal
+        isOpen={onlyThere !== undefined}
+        titleId="remove-icloud-copy-title"
+        title={REMOVE_COPY.title}
+        body={
+          <>
+            {REMOVE_COPY.body}
+            {!!onlyThere && onlyThere > 0 && <span className="end-session__note">{onlyInICloud(onlyThere)}</span>}
+            <span className="end-session__note">{REMOVE_COPY.note}</span>
+            {!!onlyThere && onlyThere < 0 && <span className="dialog__error" role="alert">{removeCopyFailed(NO_ICLOUD)}</span>}
+          </>
+        }
+        confirmLabel={REMOVE_COPY.confirm}
+        actingLabel={REMOVE_COPY.acting}
+        cancelLabel="Cancel"
+        confirmDisabled={onlyThere == null || onlyThere < 0}
+        destructive
+        onConfirm={removeCopy}
+        onCancel={() => setOnlyThere(undefined)}
       />
       <RegenerateKeyModal
         isOpen={removingCopies}

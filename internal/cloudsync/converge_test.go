@@ -176,10 +176,28 @@ func randomRun(t *testing.T, seed uint64) string {
 			newest[id] = at
 		}
 	}
-	some := func() (keys []string) { // of all keys, each with a chance of a half
+	some := func(mac int) (keys []string) { // of all keys, each with a chance of a half
 		for _, id := range ids {
 			if rng.IntN(2) == 0 {
 				keys = append(keys, connectionKey+id)
+			}
+		}
+		for _, kind := range []string{turnOnKey, markerKey} { // these are random, so all of a kind or none
+			if rng.IntN(2) == 0 {
+				continue
+			}
+			known, _ := w.macs[mac].Read()
+			for _, all := range []map[string]string{texts(w.cloud.Server()), known} {
+				for key := range all {
+					if strings.HasPrefix(key, kind) {
+						keys = append(keys, key)
+					}
+				}
+			}
+			for key := range w.macs[mac].Unsent() {
+				if strings.HasPrefix(key, kind) {
+					keys = append(keys, key)
+				}
 			}
 		}
 		return append(keys, "none") // so that no key at all isn't taken for all
@@ -196,7 +214,7 @@ func randomRun(t *testing.T, seed uint64) string {
 				live = append(live, id)
 			}
 		}
-		act := rng.IntN(12)
+		act := rng.IntN(14)
 		if len(live) == 0 && act < 6 {
 			act = 0
 		}
@@ -236,15 +254,15 @@ func randomRun(t *testing.T, seed uint64) string {
 			w.clocks[mac] = time.Duration(rng.IntN(7)-3) * []time.Duration{time.Millisecond, 24 * time.Hour}[rng.IntN(2)]
 			note("%d has a clock %v off", mac, w.clocks[mac])
 		case 8:
-			keys := some()
+			keys := some(mac)
 			note("%d sends some keys", mac)
 			m.Upload(keys...)
 		case 9:
-			keys := some()
+			keys := some(mac)
 			note("%d gets some keys", mac)
 			m.Download(keys...)
 		case 10:
-			keys := some()
+			keys := some(mac)
 			note("%d loses some writes", mac)
 			m.Drop(keys...)
 		case 11:
@@ -255,6 +273,12 @@ func randomRun(t *testing.T, seed uint64) string {
 				note("%d turns sync on", mac)
 				w.must(engine.TurnOn())
 			}
+		case 12:
+			note("%d removes the copy", mac)
+			w.must(engine.RemoveCopy())
+		case 13:
+			note("%d starts Portty again", mac)
+			w.restart(mac)
 		}
 		if rng.IntN(2) == 0 {
 			note("%d does a pass", mac)
@@ -264,8 +288,18 @@ func randomRun(t *testing.T, seed uint64) string {
 
 	for i := range w.macs {
 		w.macs[i].Offline(false)
+	}
+	w.settle() // whoever is named in a marker turns off now
+	for i := range w.macs {
 		w.must(w.engines[i].TurnOn())
 	}
+	defer func() {
+		for i, e := range w.engines {
+			if s := e.Status(); !s.On || s.Banner != "" {
+				t.Errorf("a marker of before turned Mac %d off: %+v", i, s)
+			}
+		}
+	}()
 	if rounds := w.settle(); rounds > 3 {
 		t.Errorf("somebody wrote in %d rounds, want at most 3", rounds)
 	}

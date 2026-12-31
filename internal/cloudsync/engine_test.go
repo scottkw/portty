@@ -91,8 +91,8 @@ func TestSync_KeysAndOddValues(t *testing.T) {
 			t.Errorf("%.40s was changed to %v", key, server[key])
 		}
 	}
-	if len(server) != len(others)+2 {
-		t.Errorf("%d keys in iCloud, want %d", len(server), len(others)+2)
+	if len(server) != len(others)+3 { // the turn-on ID too
+		t.Errorf("%d keys in iCloud, want %d", len(server), len(others)+3)
 	}
 	if _, reads, writes := mac.Calls(); reads != 1 || writes != 1 {
 		t.Errorf("%d reads and %d writes, want one each", reads, writes)
@@ -151,6 +151,14 @@ func TestStatus_Rows(t *testing.T) {
 		}
 	}
 	pass := func(m mac) { m.cloud.Deliver(); m.engine.Pass() }
+	remove := func(m mac) {
+		if err := m.engine.RemoveCopy(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	named := func(m mac) { // another Mac removed the copy
+		m.cloud.Put("rm."+id, `{"date":"2026-05-01T12:00:00Z","ids":["`+loadState(m.engine.path).TurnOn+`"]}`)
+	}
 	tooLong := func(m mac) {
 		b := `{"schemaVersion":1,"connections":{"` + strings.Repeat("e", 32) + `":{"host":"h.example","x":"` + strings.Repeat("x", 5000) + `"}}}`
 		if err := os.WriteFile(m.list.Path(), []byte(b), 0o600); err != nil {
@@ -174,6 +182,11 @@ func TestStatus_Rows(t *testing.T) {
 		"1 before everything":       {[]func(mac){on, arrive, refused, pass, unusable, account("")}, Status{On: true, Case: CaseList}},
 		"3 another account":         {[]func(mac){on, account("two"), pass}, Status{Case: CaseAccount, Banner: OffAccount}},
 		"3 with its copy":           {[]func(mac){on, account("two"), arrive, pass}, Status{Case: CaseAccount, Banner: OffAccount}},
+		"4 removed here":            {[]func(mac){on, arrive, pass, remove}, Status{Case: CaseRemoved}},
+		"4 removed there":           {[]func(mac){on, pass, named, pass}, Status{Case: CaseRemoved, Banner: OffRemoved}},
+		"4 ends with a new copy":    {[]func(mac){on, pass, named, pass, arrive, pass}, Status{Case: CaseOff, Copy: true, Banner: OffRemoved}},
+		"4 not while it is on":      {[]func(mac){on, pass, remove, on, pass}, Status{On: true, Case: CaseOn}},
+		"3 before 4":                {[]func(mac){on, pass, named, account("two"), pass}, Status{Case: CaseAccount, Banner: OffAccount}},
 		"5 off":                     {nil, Status{Case: CaseOff}},
 		"5 off, a copy":             {[]func(mac){arrive, pass}, Status{Case: CaseOff, Copy: true}},
 		"5 turned off":              {[]func(mac){on, arrive, pass, off}, Status{Case: CaseOff, Copy: true}},
@@ -203,7 +216,7 @@ func TestStatus_Rows(t *testing.T) {
 				step(m)
 			}
 			got := m.engine.Status()
-			if dated := !got.At.IsZero(); dated != (got.Case == CaseArrived) {
+			if dated := !got.At.IsZero(); dated != (got.Case == CaseArrived || got.Case == CaseRemoved) {
 				t.Errorf("the date is %v", got.At)
 			}
 			got.At = time.Time{}

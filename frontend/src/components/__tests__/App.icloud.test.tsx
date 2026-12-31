@@ -93,6 +93,11 @@ describe('App: sync that turned itself off', () => {
     expect([banner(), go.dismissed(), document.querySelector('.dialog--settings')]).toEqual([undefined, 1, null])
   })
 
+  it("says that another Mac removed the copy, also once there is a new one", async () => {
+    await mount(off({ case: 'off', copy: true, banner: 'removed' }))
+    expect(banner()!.querySelector('.banner__message')!.textContent).toBe('iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections.')
+  })
+
   it('leads to the switch in Settings', async () => {
     const go = await mount(off({ case: 'account', banner: 'account' })) // from before this start
     await act(async () => { button('Settings…').click() })

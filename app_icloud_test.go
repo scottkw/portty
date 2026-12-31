@@ -395,3 +395,62 @@ func TestICloudStatus_Date(t *testing.T) {
 		t.Errorf("it arrived at %v, %v", at, err)
 	}
 }
+
+// Remove from iCloud through the bindings: what the question says, what is left, the other Mac, and
+// the marker after a restart.
+func TestRemove_Bindings(t *testing.T) {
+	cloud := testutil.NewCloud()
+	there, theirs := otherMac(t, cloud.Mac())
+	for _, host := range []string{"one.example", "two.example"} {
+		if _, err := theirs.Save(sshconn.Connection{Host: host, Auth: sshconn.AuthAuto}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass(t, there)
+	cloud.Deliver()
+	mac := cloud.Mac()
+	mac.Download()
+	app, told := syncApp(t, mac)
+	saveOK(t, app, sshconn.Connection{Host: "mine.example", Auth: sshconn.AuthAuto})
+	idle(t, app)
+
+	if n := app.ICloudOnlyCount(); n != 2 {
+		t.Errorf("the question says %d, want 2", n)
+	}
+	mac.SignIn(nil)
+	const want = "iCloud isn't available right now" // NO_ICLOUD in syncCopy.ts
+	if n, got := app.ICloudOnlyCount(), app.RemoveICloudCopy(); n != -1 || got != want {
+		t.Errorf("without an identity: %d, %q; want -1 and %q", n, got, want)
+	}
+	mac.SignIn([]byte("account"))
+	if got := app.RemoveICloudCopy(); got != "" {
+		t.Fatal(got)
+	}
+	if s := app.ICloudStatus(); s.On || s.Case != "removed" || s.Date == "" || s.Banner != "" || s.Copy {
+		t.Errorf("the status is %+v", s)
+	}
+	if n := len(app.ListConnections().Saved); n != 1 || told.Load() != 0 {
+		t.Errorf("the list has %d connections, and the page was told %d times", n, told.Load())
+	}
+	idle(t, app)
+
+	// The marker never got to the server. A new start brings it there.
+	mac.Drop()
+	starts, _, _ := mac.Calls()
+	again, _ := startSyncApp(t, mac)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return len(mac.Unsent()) == 1 }, "the marker wasn't written again")
+	if n, _, _ := mac.Calls(); n != starts+1 {
+		t.Errorf("the storage was started %d times more, want once", n-starts)
+	}
+	cloud.Deliver()
+	pass(t, there)
+	if s := there.Status(); s.On || s.Banner != cloudsync.OffRemoved {
+		t.Errorf("the other Mac: %+v", s)
+	}
+	if entries, _ := theirs.List(); len(entries) != 2 {
+		t.Errorf("the other Mac has %d connections", len(entries))
+	}
+	if again.ICloudStatus().On {
+		t.Error("sync is on again")
+	}
+}

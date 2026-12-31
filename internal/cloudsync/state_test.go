@@ -23,6 +23,7 @@ func TestSync_StateFile(t *testing.T) {
 		"wrong type":    `{"schemaVersion":1,"on":"true"}`,
 		"no version":    `{"on":true}`,
 		"newer":         `{"schemaVersion":2,"on":true,"account":"YWNjb3VudA=="}`,
+		"no turn-on ID": `{"schemaVersion":1,"on":true,"turnOn":"x"}`,
 		"half a number": `{"schemaVersion":1.5,"on":true}`,
 	} {
 		t.Run(name, func(t *testing.T) {

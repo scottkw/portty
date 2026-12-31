@@ -105,6 +105,23 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 	return m, nil
 }
 
+// Held compares by ID alone what iCloud holds with the list, and changes nothing. here are the IDs of
+// those the list has, deleted ones too; only counts the others, but for deletions.
+func (c *Catalog) Held(cloud map[string][]byte) (here []string, only int) {
+	_, records, _ := c.read() // of a list that can't be used, nothing is here
+	for id, b := range cloud {
+		if !ValidID(id) {
+			continue
+		}
+		if records[id] != nil {
+			here = append(here, id)
+		} else if theirs, _ := fromCloud(b); !theirs.ok || !theirs.dead {
+			only++
+		}
+	}
+	return here, only
+}
+
 // send notes v for iCloud, unless the other Macs would refuse it.
 func (m *Merged) send(id string, v version) bool {
 	if !v.ok || !ValidID(id) {

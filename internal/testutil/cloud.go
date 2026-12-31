@@ -91,6 +91,13 @@ func (m *CloudMac) Upload(keys ...string) {
 	}
 }
 
+// Unsent are the keys this Mac has written that aren't at the server yet.
+func (m *CloudMac) Unsent() map[string]bool {
+	m.cloud.mu.Lock()
+	defer m.cloud.mu.Unlock()
+	return maps.Clone(m.out)
+}
+
 // Drop loses this Mac's writes that aren't at the server yet, as macOS may do when the server had
 // something newer or before the first download: the server's values take their place.
 func (m *CloudMac) Drop(keys ...string) {

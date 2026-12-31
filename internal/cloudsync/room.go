@@ -35,6 +35,9 @@ func room(have, want map[string]string, live map[string]bool) (set map[string]st
 			ask = append(ask, key)
 			continue
 		}
+		if len(value) > maxMarker {
+			continue // no Portty writes such a one, and it mustn't push the others out
+		}
 		keys++
 		total += len(key) + len(value)
 	}

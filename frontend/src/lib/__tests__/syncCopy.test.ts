@@ -1,7 +1,7 @@
 // Portty 32 (SYNC-05): the words of 32-UI-SPEC section 2, letter for letter.
 
 import { describe, it, expect } from 'vitest'
-import { SYNC_BANNER, syncFailed, syncStatus } from '../syncCopy'
+import { COPY_DESCRIPTION, COPY_LABEL, COPY_REMOVE, NO_ICLOUD, REMOVE_COPY, SYNC_BANNER, onlyInICloud, removeCopyFailed, syncFailed, syncStatus } from '../syncCopy'
 import * as copy from '../syncCopy'
 import raw from '../syncCopy.ts?raw'
 import type { ICloudState } from '../../wailsjs/go/main/App'
@@ -29,16 +29,32 @@ describe('syncCopy', () => {
     expect(syncStatus(state(s))).toEqual({ word, dot, text })
   })
 
-  it('row 10, with the date in the form of the Mac', () => {
+  it('rows 4 and 10, with the date in the form of the Mac', () => {
     const date = '2026-12-31T09:04:00-06:00'
-    const { word, dot, text } = syncStatus(state({ case: 'arrived', date }))
-    expect([word, dot]).toEqual(['On', 'on'])
     const inMacsForm = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(date))
-    expect(text).toBe(`The last change from another Mac arrived on ${inMacsForm}.`)
+    expect(syncStatus(state({ case: 'removed', on: false, date }))).toEqual(
+      { word: 'Off', dot: null, text: `Removal of the copy in iCloud was asked for on ${inMacsForm}. This Mac kept its connections.` })
+    expect(syncStatus(state({ case: 'arrived', date }))).toEqual(
+      { word: 'On', dot: 'on', text: `The last change from another Mac arrived on ${inMacsForm}.` })
+  })
+
+  it('asks before the copy is removed (section 3)', () => {
+    expect([COPY_LABEL, COPY_DESCRIPTION, COPY_REMOVE]).toEqual(['Copy in iCloud', 'Each Mac keeps its own list.', 'Remove from iCloud…'])
+    expect(REMOVE_COPY).toEqual({
+      title: 'Remove your connections from iCloud?',
+      body: "This turns sync off on this Mac now, and on each other Mac when it next hears from iCloud. Each Mac keeps the connections it has, but changes that haven't reached your other Macs yet won't get there. A Mac that has just turned sync on may stay on and put its list back. Sign-ins in iCloud Keychain aren't removed.",
+      note: 'A note without names or addresses stays in iCloud, so a Mac that was offline turns sync off too.',
+      confirm: 'Remove from iCloud',
+      acting: 'Removing…',
+    })
+    expect(onlyInICloud(3)).toBe("3 connections in iCloud aren't on this Mac. They're lost unless another Mac has them.")
+    expect(onlyInICloud(1)).toBe("1 connection in iCloud isn't on this Mac. It's lost unless another Mac has it.")
+    expect(removeCopyFailed(NO_ICLOUD)).toBe("Couldn't remove the copy: iCloud isn't available right now. Nothing was changed.")
   })
 
   it('says why sync turned itself off', () => {
     expect(SYNC_BANNER.account).toBe('iCloud sync is off: this Mac now uses another Apple Account. This Mac kept its connections.')
+    expect(SYNC_BANNER.removed).toBe('iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections.')
     expect(SYNC_BANNER['']).toBe('')
     expect(syncFailed('permission denied')).toBe("Couldn't change iCloud sync: permission denied.")
   })
