@@ -297,3 +297,74 @@ describe('ConnectionSheet: iCloud Keychain has another one', () => {
     expect([question(), switches().length]).toEqual([undefined, 0])
   })
 })
+
+describe('ConnectionSheet: turning a switch off', () => {
+  const question = () => document.querySelectorAll<HTMLElement>('[role="dialog"]')[1]
+  const buttons = () => Array.from(question().querySelectorAll('button'))
+  const inQuestion = (text: string) => buttons().find((b) => b.textContent === text)!
+  const BODY = 'This Mac keeps its own copy. Your other Macs can go on using the one in iCloud Keychain. If you remove it there, Macs without their own copy ask at the next sign-in.'
+  const UNCHANGED = "Couldn't turn this off: the Keychain on this Mac is locked or didn't answer. Nothing was changed."
+
+  async function ask(state: SignInState) {
+    has(state)
+    await render({ initial: { ...record, name: 'Office' } })
+    await click(switches()[0])
+  }
+
+  it.each([
+    [kind('on'), 'password', ''],
+    [kind('received'), 'password', ''],
+    [kind('on', { kind: 'passphrase' }), 'key passphrase', ''],
+    [kind('received', { kind: 'key', passphrase: true }), 'private key', " A Mac without the key file then can't use this key."],
+  ])('asks before it does anything: %#', async (state, word, more) => {
+    await ask(state)
+    expect([question().querySelector('h2')!.textContent, question().querySelector('p')!.textContent])
+      .toEqual([`Stop syncing the ${word} for “Office” on this Mac?`, BODY + more])
+    expect(buttons().map((b) => [b.textContent, b.className])).toEqual([
+      ['Cancel', 'button button--secondary'], ['Remove for All Macs', 'button button--destructive'], ['Turn Off Here', 'button button--primary'],
+    ])
+    expect(document.activeElement).toBe(inQuestion('Cancel'))
+    expect(SyncSignIn).not.toHaveBeenCalled()
+    expect(on()).toEqual([true])
+  })
+
+  it.each(['Cancel', 'Escape'])('changes nothing with %s, and the focus goes back to the switch', async (how) => {
+    await ask(kind('on'))
+    if (how === 'Escape') await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: how, bubbles: true })) })
+    else await click(inQuestion(how))
+    expect([question(), on(), document.activeElement]).toEqual([undefined, [true], switches()[0]])
+    expect(SyncSignIn).not.toHaveBeenCalled()
+  })
+
+  it.each([['Turn Off Here', 'off-here', kind('own')], ['Remove for All Macs', 'off-for-all', kind('off')]])('%s', async (label, action, then) => {
+    await ask(kind('on'))
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'ok' })
+    has(then)
+    await click(inQuestion(label))
+    expect(vi.mocked(SyncSignIn).mock.calls).toEqual([['c1', 'password', action, 'W1']])
+    expect([question(), on(), alerts(), document.activeElement]).toEqual([undefined, [false], [], switches()[0]])
+  })
+
+  it.each([
+    ['locked', UNCHANGED, true],
+    ['failed', UNCHANGED, true],
+    ['unreachable', "Couldn't turn this off: Portty's background service on this Mac didn't answer. Try again.", true],
+    ['changed', 'What is in iCloud Keychain has just changed, so nothing was done. Try again.', true],
+    ['still_synced', 'Turned off on this Mac, but the password is still in iCloud Keychain. Your other Macs can use it.', false],
+  ])('says under the switch what became of it: %s', async (status, text, stays) => {
+    await ask(kind('on'))
+    vi.mocked(SyncSignIn).mockResolvedValue({ status })
+    if (!stays) has(kind('own'))
+    await click(inQuestion('Remove for All Macs'))
+    expect([question(), on(), alerts()]).toEqual([undefined, [stays], [text]])
+    expect(container.querySelector('.connection-sheet__sync .dialog__error')!.textContent).toBe(text)
+  })
+
+  it('names a private key that is still there', async () => {
+    await ask(kind('on', { kind: 'key', passphrase: true }))
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'still_synced' })
+    has(kind('own', { kind: 'key', passphrase: true }))
+    await click(inQuestion('Remove for All Macs'))
+    expect(alerts()).toEqual(['Turned off on this Mac, but the private key is still in iCloud Keychain. Your other Macs can use it.'])
+  })
+})

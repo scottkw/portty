@@ -10,8 +10,8 @@ import { useDialogFocus } from '../lib/useDialogFocus'
 export interface EditAsk {
   title: string
   body: React.ReactNode
-  /** Cancel, with the action cancel, comes first. */
-  buttons: { label: string; action: string }[]
+  /** Cancel, with the action cancel, comes first. look: another one than its action would give it. */
+  buttons: { label: string; action: string; look?: 'primary' | 'secondary' | 'destructive' }[]
   /** The action of the primary button when it isn't Cancel: one that changes nothing. */
   primary?: string
 }
@@ -140,11 +140,11 @@ export function EditQuestionDialog({ ask, problem, busy, onAnswer }: EditQuestio
           {problem && <p className="dialog__error" role="alert">{problem}</p>}
         </div>
         <div className="dialog__buttons">
-          {ask.buttons.map(({ label, action }) => {
+          {ask.buttons.map(({ label, action, look }) => {
             const off = busy && action !== 'cancel'
             const primary = action === (ask.primary ?? 'cancel')
             return (
-              <button key={action} type="button" className={primary ? 'button button--primary' : 'button button--secondary'}
+              <button key={action} type="button" className={`button button--${look ?? (primary ? 'primary' : 'secondary')}`}
                 data-dialog-primary={primary ? '' : undefined} aria-disabled={off || undefined}
                 // The second click of a double-click was meant for what was there before.
                 onClick={(e) => { if (e.detail < 2 && !off) onAnswer(action) }}>

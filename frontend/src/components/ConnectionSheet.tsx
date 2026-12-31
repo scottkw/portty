@@ -5,7 +5,7 @@ import {
   ChooseKeyFile, RemoveSavedSignIn, SaveConnection, SavedSignIn, SyncSignIn, ValidateConnection,
   type Connection, type SavedSignInResult, type SignInState,
 } from '../wailsjs/go/main/App'
-import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncProblem } from '../lib/signInCopy'
+import { removeBody, savedLine, SYNC_SIGN_IN_CAPTION, syncAsk, syncedLine, syncIsOn, syncLabel, syncNote, syncOffAsk, syncOffProblem, syncProblem } from '../lib/signInCopy'
 import { CHANGED, DELETED, noKeyFile, NOT_SYNCED, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { EditQuestionDialog } from './EditQuestionDialog'
@@ -55,12 +55,13 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
   // What is saved in the Keychain for this connection; null while it is read.
   const [signIn, setSignIn] = useState<SavedSignInResult | null>(null)
   const [removing, setRemoving] = useState(false)
-  // The switch at work, by its kind, and why the last one couldn't be turned on.
+  // The switch at work, by its kind, and what went wrong with the last one.
   const [turning, setTurning] = useState<string | null>(null)
   const turningRef = useRef(false)
   const [syncError, setSyncError] = useState<{ kind: string; text: string } | null>(null)
-  // iCloud Keychain has another one, put there by write: the question which of the two to keep.
-  const [other, setOther] = useState<{ kind: string; write: string } | null>(null)
+  // The question about a switch: before it goes off, or which one to keep when iCloud Keychain has another one. write
+  // put the one there that it is about.
+  const [question, setQuestion] = useState<{ off: boolean; kind: string; write: string } | null>(null)
   // Another change meanwhile: the question whether to write over it, and what had the focus before.
   const [asking, setAsking] = useState(false)
   const askedFromRef = useRef<HTMLElement | null>(null)
@@ -118,8 +119,8 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
     setRemoving(false)
   }
 
-  /** Turns a sign-in's switch on. The background service moves the secret; here is only what became of it. */
-  async function turnOn(kind: string, action: string, write: string) {
+  /** Turns a sign-in's switch. The background service moves the secret; here is only what became of it. */
+  async function turn(kind: string, action: string, write: string) {
     if (turningRef.current) return
     turningRef.current = true
     setTurning(kind)
@@ -133,20 +134,23 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
     } catch (err) {
       console.warn('[ConnectionSheet] SyncSignIn failed:', err)
     }
-    if (status !== 'ok' && status !== 'differs') setSyncError({ kind, text: syncProblem(status) })
+    if (status !== 'ok' && status !== 'differs') setSyncError({ kind, text: action.startsWith('off') ? syncOffProblem(status, kind) : syncProblem(status) })
     // After these nothing has changed, and a Keychain that doesn't answer has no new state to show.
     if (!['locked', 'no_access', 'unreachable'].includes(status)) await readSaved()
     turningRef.current = false
     setTurning(null)
-    if (status !== 'differs') return
-    document.getElementById(`connection-sync-${kind}`)?.focus() // a click alone doesn't focus it; the question gives the focus back
-    setOther({ kind, write: there })
+    if (status === 'differs') ask(false, kind, there)
   }
 
-  function answerOther(action: string) {
-    const asked = other!
-    setOther(null)
-    if (action !== 'cancel') void turnOn(asked.kind, action, asked.write)
+  function ask(off: boolean, kind: string, write: string) {
+    document.getElementById(`connection-sync-${kind}`)?.focus() // a click alone doesn't focus it; the question gives the focus back
+    setQuestion({ off, kind, write })
+  }
+
+  function answer(action: string) {
+    const asked = question!
+    setQuestion(null)
+    if (action !== 'cancel') void turn(asked.kind, action, asked.write)
   }
 
   // A switch can go while it works, as when its sign-in was removed elsewhere. The focus isn't lost with it.
@@ -272,10 +276,8 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
             id={id}
             checked={syncIsOn(s)}
             saving={turning !== null}
-            // A switch that is on can't be turned off yet (32-08).
-            blocked={syncIsOn(s)}
             describedBy={[note && `${id}-note`, 'connection-sync-caption'].filter(Boolean).join(' ')}
-            onChange={() => void turnOn(s.kind, 'on', s.write)}
+            onChange={() => { if (syncIsOn(s)) ask(true, s.kind, s.write); else void turn(s.kind, 'on', s.write) }}
           />
         </div>
         {note && <p className="connection-sheet__caption" id={`${id}-note`}>{note}</p>}
@@ -459,9 +461,9 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, apart
       onConfirm={removeSaved}
       onCancel={() => setRemoving(false)}
     />
-    {other && !gone && (() => {
-      const ask = syncAsk(other.kind, name)
-      return <EditQuestionDialog ask={{ ...ask, body: <p>{ask.body}</p> }} problem="" busy={false} onAnswer={answerOther} />
+    {question && !gone && (() => {
+      const words = (question.off ? syncOffAsk : syncAsk)(question.kind, name)
+      return <EditQuestionDialog ask={{ ...words, body: <p>{words.body}</p> }} problem="" busy={false} onAnswer={answer} />
     })()}
     <RegenerateKeyModal
       isOpen={asking && !gone}

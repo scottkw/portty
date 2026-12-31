@@ -18,11 +18,17 @@ func (a *API) handleSyncSignIn(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSSHQuestion)).Decode(&req); err != nil ||
 		!sshconn.ValidID(req.ConnectionID) ||
 		!slices.Contains([]string{sshconn.SecretPassword, sshconn.SecretPassphrase, sshconn.SecretKey}, req.Kind) ||
-		!slices.Contains([]string{sshconn.SyncOn, sshconn.SyncOnThisMac, sshconn.SyncOnICloud}, req.Action) {
+		!slices.Contains([]string{sshconn.SyncOn, sshconn.SyncOnThisMac, sshconn.SyncOnICloud, sshconn.SyncOffHere, sshconn.SyncOffForAll}, req.Action) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	outcome, write, err := sshconn.TurnSyncOn(req.ConnectionID, req.Kind, req.Action, req.Write)
+	var outcome, write string
+	var err error
+	if req.Action == sshconn.SyncOffHere || req.Action == sshconn.SyncOffForAll {
+		outcome, err = sshconn.TurnSyncOff(req.ConnectionID, req.Kind, req.Action, req.Write)
+	} else {
+		outcome, write, err = sshconn.TurnSyncOn(req.ConnectionID, req.Kind, req.Action, req.Write)
+	}
 	// err has macOS's status number, and no name.
 	log.Printf("ssh-signins: %s %s: %s, %v", req.Kind, req.Action, outcome, err)
 	writeJSON(w, http.StatusOK, SyncSignInResponse{Status: outcome, Write: write})

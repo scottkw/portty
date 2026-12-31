@@ -121,9 +121,9 @@ export interface SignInState {
   write: string
 }
 /**
- * Turns the switch of one kind. action is on, on-this-mac or on-icloud; write names the item in iCloud Keychain that
- * the user was asked about. status is ok, differs (then with the write that is there), changed, locked, no_access,
- * failed or unreachable.
+ * Turns the switch of one kind. action is on, on-this-mac, on-icloud, off-here or off-for-all; write names the item in
+ * iCloud Keychain that the user was asked about. status is ok, differs (then with the write that is there), changed,
+ * locked, no_access, failed, still_synced (off here, but not removed from iCloud Keychain) or unreachable.
  */
 export function SyncSignIn(connectionID: string, kind: string, action: string, write: string): Promise<{ status: string; write?: string }>
 export function SavedSignIn(connectionID: string): Promise<SavedSignInResult>

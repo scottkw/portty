@@ -1,6 +1,7 @@
 // Phase 29 (CRED-02, CRED-03): every word of the question to save (UI-SPEC
 // section 2). The words come from the kinds and codes alone, so text from
 // another Mac is never shown.
+import type { EditAsk } from '../components/EditQuestionDialog'
 import type { SignInState } from '../wailsjs/go/main/App'
 
 /** session is the tab's name; mac the Mac running the tab, null when it is this one. */
@@ -92,8 +93,11 @@ export function syncNote(s: SignInState): string {
   return ''
 }
 
-/** The question when this Mac and iCloud Keychain have different ones. The buttons' actions are SyncSignIn's. */
-export function syncAsk(kind: string, name: string): { title: string; body: string; buttons: { label: string; action: string }[] } {
+/** A question about a switch. The buttons' actions are SyncSignIn's. */
+type SyncQuestion = { title: string; body: string; buttons: EditAsk['buttons'] }
+
+/** The question when this Mac and iCloud Keychain have different ones. */
+export function syncAsk(kind: string, name: string): SyncQuestion {
   return {
     title: `iCloud Keychain has another ${KINDS[kind]} for “${name}”`,
     body: "Use This Mac's replaces the one in iCloud Keychain, for the Macs that use it. Use iCloud's replaces this Mac's copy." +
@@ -110,6 +114,30 @@ export function syncProblem(status: string): string {
     case 'unreachable': return "Couldn't turn this on: Portty's background service on this Mac didn't answer. Try again."
   }
   return "Couldn't turn this on: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again."
+}
+
+/** The question before a switch is turned off. */
+export function syncOffAsk(kind: string, name: string): SyncQuestion {
+  return {
+    title: `Stop syncing the ${KINDS[kind]} for “${name}” on this Mac?`,
+    body: 'This Mac keeps its own copy. Your other Macs can go on using the one in iCloud Keychain. If you remove it there, Macs without their own copy ask at the next sign-in.' +
+      (kind === 'key' ? " A Mac without the key file then can't use this key." : ''),
+    buttons: [
+      { label: 'Cancel', action: 'cancel', look: 'secondary' },
+      { label: 'Remove for All Macs', action: 'off-for-all', look: 'destructive' },
+      { label: 'Turn Off Here', action: 'off-here', look: 'primary' },
+    ],
+  }
+}
+
+/** What went wrong when a switch was turned off. */
+export function syncOffProblem(status: string, kind: string): string {
+  switch (status) {
+    case 'still_synced': return `Turned off on this Mac, but the ${KINDS[kind]} is still in iCloud Keychain. Your other Macs can use it.`
+    case 'changed': return syncProblem(status)
+    case 'unreachable': return "Couldn't turn this off: Portty's background service on this Mac didn't answer. Try again."
+  }
+  return "Couldn't turn this off: the Keychain on this Mac is locked or didn't answer. Nothing was changed."
 }
 
 export function removeBody(kinds: string[]): string {

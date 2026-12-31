@@ -778,6 +778,9 @@ func (s *signIn) follow(kind string, accepted savedItem) {
 		return
 	}
 	n := parseNote(note)
+	if n.write == "" { // the switch was turned off since
+		return
+	}
 	n.target, n.write = s.note, accepted.Write
 	if kind == SecretPassphrase {
 		n.keyFile = accepted.Binding.KeyFile

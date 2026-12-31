@@ -120,7 +120,7 @@ const SignInAPI = 8
 type SyncSignInRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Kind         string `json:"kind"`   // sshconn.Secret*
-	Action       string `json:"action"` // sshconn.SyncOn, SyncOnThisMac, SyncOnICloud
+	Action       string `json:"action"` // sshconn.SyncOn* or SyncOff*
 	Write        string `json:"write"`  // of the item in iCloud Keychain that the user was asked about
 }
 

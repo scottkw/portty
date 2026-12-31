@@ -571,3 +571,203 @@ func TestSyncSignIn_Gone(t *testing.T) {
 	}
 	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // the user can turn it on again
 }
+
+// onChange lets see and answer each write and removal in either Keychain, until the test ends or it is nil.
+func onChange(t *testing.T, f func(synced bool, data []byte) ([]byte, error)) {
+	t.Helper()
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+	keychain.OnTestChange = nil
+	if f != nil {
+		keychain.OnTestChange = func(synced bool, _ string, data []byte) ([]byte, error) { return f(synced, data) }
+	}
+}
+
+// putInICloud replaces iCloud's password, as another Mac's switch does.
+func (m *syncMac) putInICloud(password, write string) {
+	m.t.Helper()
+	account := m.conn + ":password"
+	data, err := keychain.ReadSynced(account)
+	var item map[string]any
+	if err != nil || json.Unmarshal(data, &item) != nil {
+		m.t.Fatalf("iCloud's item: %v", err)
+	}
+	item["secret"], item["write"] = []byte(password), write
+	if data, err = json.Marshal(item); err != nil {
+		m.t.Fatal(err)
+	}
+	note := "tester@127.0.0.1:" + strconv.Itoa(m.srv.Port) + "\n\n" + write
+	if err := keychain.WriteSynced(account, note, data); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// Off here is off here: this Mac has its own copy and uses it, and iCloud's stays as it is.
+func TestSyncOff_Here(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b := a.otherMac() // has none of its own
+	for _, m := range []*syncMac{a, b} {
+		m.use()
+		before, was := m.kept(), m.state("password")
+		for want, refusal := range map[string]error{sshconn.SyncLocked: keychain.ErrLocked, sshconn.SyncFailed: nil} { // nil: it is lost
+			onChange(t, func(synced bool, _ []byte) ([]byte, error) {
+				if synced {
+					t.Error("it changes iCloud Keychain")
+				}
+				return nil, refusal
+			})
+			m.turn("password", sshconn.SyncOffHere, was.Write, want)
+			if m.kept() != before || m.state("password") != was {
+				t.Errorf("%s: it isn't as before: %+v", want, m.state("password"))
+			}
+		}
+		onChange(t, nil)
+
+		m.turn("password", sshconn.SyncOffHere, was.Write, sshconn.SyncOK)
+		if k := m.state("password"); k.State != sshconn.StateOwn || k.Write != was.Write {
+			t.Errorf("then: %+v", k)
+		}
+		if storedSecret(t, m.conn) != askSecret || m.inICloud() != askSecret {
+			t.Error("a copy is missing")
+		}
+		m.putInICloud("not the password", "W2")
+		m.signsIn(usingLine) // so it was the own one
+		m.putInICloud(askSecret, was.Write)
+		m.turn("password", sshconn.SyncOffHere, was.Write, sshconn.SyncChanged) // it is off
+	}
+	b.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // and it can be turned on again
+}
+
+// Remove for All Macs: this Mac's own copy is safe before iCloud's goes, and the others notice.
+func TestSyncOff_ForAll(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b, c := a.otherMac(), a.otherMac()
+	c.signsIn(usingLine)
+	for _, m := range []*syncMac{b, a} {
+		m.use()
+		before, was := m.kept(), m.state("password")
+		onChange(t, func(synced bool, _ []byte) ([]byte, error) {
+			if synced {
+				t.Error("it touches iCloud Keychain although the own copy isn't safe")
+			}
+			return nil, keychain.ErrLocked
+		})
+		m.turn("password", sshconn.SyncOffForAll, was.Write, sshconn.SyncLocked)
+		if m.kept() != before {
+			t.Error("a refusal changed something")
+		}
+		removed := false
+		onChange(t, func(synced bool, data []byte) ([]byte, error) {
+			if synced && data == nil {
+				removed = true
+				if k := m.state("password"); storedSecret(t, m.conn) != askSecret || k.State != sshconn.StateOwn {
+					t.Errorf("iCloud's goes while the own copy isn't safe: %+v", k)
+				}
+			}
+			return data, nil
+		})
+		m.turn("password", sshconn.SyncOffForAll, was.Write, sshconn.SyncOK)
+		onChange(t, nil)
+		if _, err := keychain.NoteSynced(m.conn + ":password"); !removed || !errors.Is(err, keychain.ErrNotFound) {
+			t.Errorf("iCloud's: %v", err)
+		}
+		if k := m.state("password"); k.State != sshconn.StateOff {
+			t.Errorf("here: %+v", k)
+		}
+		m.signsIn(usingLine)
+		c.use()
+		c.asks()
+		if m == b {
+			a.use()
+			if k := a.state("password"); k.State != sshconn.StateGone {
+				t.Errorf("on the other Mac with an own copy: %+v", k)
+			}
+			a.signsIn(usingLine)
+			a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK) // for its own turn
+		}
+	}
+}
+
+// T-32-39: iCloud's can't be removed, or isn't the one any more that the user saw. It is off here all the same.
+func TestSyncOff_StillSynced(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b := a.otherMac()
+	write := b.state("password").Write
+	still := func(m *syncMac, in string) {
+		t.Helper()
+		onChange(t, nil)
+		if k := m.state("password"); k.State != sshconn.StateOwn || storedSecret(t, m.conn) != askSecret || m.inICloud() != in {
+			t.Errorf("%+v", k)
+		}
+		m.signsIn(usingLine)
+	}
+	for _, m := range []*syncMac{a, b} {
+		m.use()
+		onChange(t, func(synced bool, data []byte) ([]byte, error) {
+			if synced {
+				return nil, keychain.ErrLocked
+			}
+			return data, nil
+		})
+		m.turn("password", sshconn.SyncOffForAll, write, sshconn.SyncStill)
+		still(m, askSecret)
+	}
+
+	// Another Mac's write, or its removal, comes after the own copy was made.
+	between := func(change func()) {
+		b.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+		done := false
+		onChange(t, func(_ bool, data []byte) ([]byte, error) {
+			if !done {
+				done = true
+				change()
+			}
+			return data, nil
+		})
+	}
+	between(func() { b.putInICloud(secondSecret, "W2") })
+	b.turn("password", sshconn.SyncOffForAll, write, sshconn.SyncStill)
+	still(b, secondSecret)
+	b.putInICloud(askSecret, write)
+	between(func() {
+		if err := keychain.DeleteSynced(b.conn + ":password"); err != nil {
+			t.Error(err)
+		}
+	})
+	b.turn("password", sshconn.SyncOffForAll, write, sshconn.SyncOK)
+}
+
+// The question was about another item than the one that is there now.
+func TestSyncOff_ChangedMeanwhile(t *testing.T) {
+	a := firstMac(t, testutil.SSHDOptions{})
+	a.savePassword()
+	a.turn("password", sshconn.SyncOn, "", sshconn.SyncOK)
+	b := a.otherMac()
+	asked := b.state("password").Write
+	a.putInICloud(secondSecret, "W2")
+	refused := func(step string) {
+		t.Helper()
+		for _, m := range []*syncMac{a, b} {
+			m.use()
+			before := m.kept()
+			for _, action := range []string{sshconn.SyncOffHere, sshconn.SyncOffForAll} {
+				for _, seen := range []string{asked, ""} {
+					m.turn("password", action, seen, sshconn.SyncChanged)
+				}
+				if m.kept() != before {
+					t.Errorf("%s, %s: it changed something", step, action)
+				}
+			}
+		}
+	}
+	refused("replaced")
+	if err := keychain.DeleteSynced(a.conn + ":password"); err != nil {
+		t.Fatal(err)
+	}
+	refused("removed")
+}

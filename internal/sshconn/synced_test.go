@@ -661,3 +661,128 @@ func TestSyncKey_PassphraseFollows(t *testing.T) {
 		t.Errorf("the own copy followed one that doesn't open the key: %q", got)
 	}
 }
+
+// Off takes a key and its passphrase together, on the Mac that has its own and on one that only received them.
+// Every step fails once, and then the Keychain stops answering for good from there.
+func TestSyncOff_Key(t *testing.T) {
+	isolate(t)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	path, pub := keyFile(t, keyPassphrase)
+	original := string(readFile(t, path))
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub})
+	aMac(t, srv, "k-")
+	tabs := keyRecord(t, OfferKey, path)
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+	for _, mine := range []bool{true, false} {
+		for _, action := range []string{SyncOffHere, SyncOffForAll} {
+			t.Run(action+", own "+strconv.FormatBool(mine), func(t *testing.T) {
+				reset := func() (before, write string) {
+					t.Helper()
+					if err := keychain.DeleteSynced(account(connID, SecretKey)); err != nil {
+						t.Fatal(err)
+					}
+					own(t, srv, SecretKey, path, pub, []byte(original))
+					own(t, srv, SecretPassphrase, path, nil, []byte(keyPassphrase))
+					turnOn(t, SecretKey, SyncOn, "", SyncOK)
+					if !mine {
+						if err := RemoveSaved(connID); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return items(t), stateOf(t, SecretKey).Write
+				}
+				steps := map[string]int{SyncOffHere: 2, SyncOffForAll: 3}[action] // the own two, then iCloud's
+				for step := range steps {
+					for name, fail := range map[string]func(n int, data []byte) ([]byte, error){
+						"fails once": func(n int, data []byte) ([]byte, error) {
+							if n == step {
+								return nil, keychain.ErrLocked
+							}
+							return data, nil
+						},
+						"stops for good": func(n int, data []byte) ([]byte, error) {
+							if n >= step {
+								return nil, keychain.ErrLocked
+							}
+							return data, nil
+						},
+					} {
+						before, write := reset()
+						n := 0
+						keychain.OnTestChange = func(_ bool, _ string, data []byte) ([]byte, error) {
+							n++
+							return fail(n-1, data)
+						}
+						outcome, _ := TurnSyncOff(connID, SecretKey, action, write)
+						keychain.OnTestChange = nil
+						want := SyncLocked
+						if step == 2 {
+							want = SyncStill
+						}
+						if outcome != want || n <= step {
+							t.Errorf("step %d %s: %s after %d changes, want %s", step, name, outcome, n, want)
+						}
+						there := syncedKey(t)
+						if string(there.Secret) != original || string(there.Passphrase) != keyPassphrase {
+							t.Errorf("step %d %s: iCloud's isn't whole", step, name)
+						}
+						key, phrase := keySecret(t, SecretKey), keySecret(t, SecretPassphrase)
+						switch {
+						case step < 2 && name == "fails once":
+							if items(t) != before {
+								t.Errorf("step %d %s: the Keychains aren't as before", step, name)
+							}
+						case mine || step == 2:
+							if key != original || phrase != keyPassphrase {
+								t.Errorf("step %d %s: the own pair isn't whole", step, name)
+							}
+						case key != "": // a passphrase alone does no harm: iCloud's key is still the one that counts
+							t.Errorf("step %d %s: a key without its passphrase", step, name)
+						}
+					}
+				}
+
+				_, write := reset()
+				if outcome, err := TurnSyncOff(connID, SecretKey, action, write); outcome != SyncOK {
+					t.Fatalf("%s, %v", outcome, err)
+				}
+				want := map[string]string{SyncOffHere: StateOwn, SyncOffForAll: StateOff}[action]
+				if k := stateOf(t, SecretKey); k.State != want || !k.Passphrase {
+					t.Errorf("then: %+v, want %s", k, want)
+				}
+				if (syncedKey(t).Secret == nil) != (action == SyncOffForAll) {
+					t.Error("iCloud's side is the wrong one")
+				}
+				if keySecret(t, SecretKey) != original || keySecret(t, SecretPassphrase) != keyPassphrase {
+					t.Error("the own pair isn't whole")
+				}
+				s := tabs.open()
+				tabs.finish(s, nil, nil)
+				s.shows(wantUsingKey, 1)
+				s.shows(passphrasePrompt, 0)
+			})
+		}
+	}
+}
+
+// A sign-in that began with iCloud's password and got in after the switch was turned off: this Mac's own one stays.
+func TestSyncOff_DuringSignIn(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	mine, theirs := savedItem{Version: itemVersion, Secret: []byte("mine")}, savedItem{Version: itemVersion, Secret: []byte("theirs"), Write: "W2"}
+	data, err := json.Marshal(mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range []string{"", "W1"} { // off, and still on
+		if err := keychain.Write(account(connID, SecretPassword), itemNote{target: "box", write: write}.String(), data); err != nil {
+			t.Fatal(err)
+		}
+		before := items(t)
+		s := &signIn{id: connID, note: "box", saved: map[string]*savedRead{SecretPassword: {own: mine, item: theirs}}}
+		s.follow(SecretPassword, theirs)
+		if on := write != ""; (items(t) != before) != on {
+			t.Errorf("turned on %v: the own copy followed: %v", on, !on)
+		}
+	}
+}

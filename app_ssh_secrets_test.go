@@ -625,6 +625,15 @@ func (s *leakScene) run(x leakSignIn, o testutil.SSHDOptions) {
 	}
 	s.app.CloseSFTPTab(tab)
 
+	// Off again: the background service makes this Mac's own copy from iCloud's.
+	states := s.app.SavedSignIn(record.ID).States
+	i := slices.IndexFunc(states, func(k sshconn.KindState) bool { return k.Kind == kind })
+	if got := s.app.SyncSignIn(record.ID, kind, sshconn.SyncOffHere, states[i].Write); got.Status != sshconn.SyncOK {
+		s.t.Fatalf("turning the switch off: %+v", got)
+	}
+	page.record(s.app.SavedSignIn(record.ID))
+	s.check("turning the switch off")
+
 	record.Port = strconv.Itoa(other.Port)
 	saveOK(s.t, s.app, record)
 	_, v = s.connect(record.ID)
