@@ -141,9 +141,9 @@ severity: low status: accepted
 The user has to choose it himself, and the copy isn't executable.
 
 **F-9. Spotlight finds the text of kept edits.**
-severity: low status: open, for a decision
+severity: low status: fixed after 31-10, not yet seen on a signed build
 A search on this Mac finds the words of an edit that isn't uploaded yet, of Portty's own editor and of copies for Mac apps: Spotlight reads the edits folder as any other. Only the user himself finds them, and they were gone from the search seconds after **Discard Edit**. But a server's configuration can hold passwords, and M-286 asks that the text is nowhere else. macOS also keeps versions of a file that TextEdit saves, readable for the system only, and drops them with the copy; that is TextEdit's doing.
-Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; a folder whose name ends in `.noindex` stays out. So the fix is one name, `edits.noindex` in place of `edits`. It wasn't made in 31-10, because it moves the folder in which edits outlive Portty. No released version has that folder yet.
+Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; a folder whose name ends in `.noindex` stays out. So the fix is one name, `edits.noindex` in place of `edits`. Made on 2026-12-30, before any released version has that folder. Edits kept by a test build up to 2.9.28 stay in `edits` and aren't listed any more. TextEdit's versions remain.
 
 ## Each threat
 

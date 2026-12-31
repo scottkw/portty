@@ -26,7 +26,7 @@ var editsDir = func() string {
 	if _, err := os.UserConfigDir(); err != nil { // configDir would be a temporary folder
 		return ""
 	}
-	return filepath.Join(configDir(), "edits")
+	return filepath.Join(configDir(), "edits.noindex") // Spotlight skips a folder named so (31-SECURITY-REVIEW.md, F-9)
 }
 
 // downloadsDir is where Get Server's Version puts the user's own. A test sets its own: none may write
