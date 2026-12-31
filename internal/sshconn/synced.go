@@ -596,7 +596,10 @@ func (p place) store(note string, data []byte) error {
 //
 // shortcut: a Keychain that stops answering in between can't be put back either. No private key is lost
 // by that: this Mac's own one is written over only by the one of iCloud Keychain, which stays there.
-type rewrite struct{ done []replaced }
+type rewrite struct {
+	done  []replaced
+	noted string // the note each item must have before; "" asks for none
+}
 
 // replaced is what was in a place, nil data for nothing, and the note that was put there.
 type replaced struct {
@@ -622,6 +625,10 @@ func (r *rewrite) put(p place, before []byte, note string, data []byte) error {
 			clear(old)
 			return err
 		}
+	}
+	if r.noted != "" && oldNote != r.noted {
+		clear(old)
+		return errMeanwhile
 	}
 	r.done = append(r.done, replaced{p, oldNote, note, old, data == nil})
 	if err := p.store(note, data); err != nil {

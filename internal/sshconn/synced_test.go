@@ -786,3 +786,25 @@ func TestSyncOff_DuringSignIn(t *testing.T) {
 		}
 	}
 }
+
+// The switch is turned off in the background service right before the sign-in's process writes: only the note of
+// the own item is another one then, and it must not be written over.
+func TestSyncOff_BeforeTheWrite(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	own := place{false, account(connID, SecretPassword)}
+	on, off := itemNote{target: "box", write: "W1"}.String(), itemNote{target: "box"}.String()
+	put := func() error { // what follow writes, once it has seen the switch on
+		r := &rewrite{noted: on}
+		defer r.undo()
+		return r.put(own, []byte("mine"), itemNote{target: "box", write: "W2"}.String(), []byte("theirs"))
+	}
+	for note, want := range map[string]error{on: nil, off: errMeanwhile} {
+		if err := keychain.Write(own.account, note, []byte("mine")); err != nil {
+			t.Fatal(err)
+		}
+		before := items(t)
+		if err := put(); !errors.Is(err, want) || items(t) != before { // undo takes a write back
+			t.Errorf("noted %q: %v, want %v; the item is as before: %v", note, err, want, items(t) == before)
+		}
+	}
+}
