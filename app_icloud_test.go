@@ -345,6 +345,58 @@ func TestAccount_FirstWaits(t *testing.T) {
 	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "on" }, "the status never changed")
 }
 
+// Another account while Portty runs, and the user turns sync on for it: nothing is read before the storage has
+// said something since, because it may still hold the records of the account before.
+func TestAccount_AnotherWaits(t *testing.T) {
+	mac := testutil.NewCloud().Mac()
+	var mayRead atomic.Bool
+	mac.OnRead = func() {
+		if !mayRead.Load() {
+			t.Error("it read before the storage said anything")
+		}
+	}
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	app.cloud.firstWait = time.Hour
+	runSync(t, app, mac)
+	waits := func() {
+		t.Helper()
+		testutil.WaitFor(t, 5*time.Second, func() bool { return !app.cloud.first.Load() }, "no pass was asked for")
+		_, before, _ := mac.Calls()
+		mayRead.Store(true)
+		mac.Notify(cloudsync.NoticeAccount)
+		testutil.WaitFor(t, 5*time.Second, func() bool { _, now, _ := mac.Calls(); return now > before }, "it never read")
+		mac.Notify(0) // one more, which nobody waits for
+		testutil.WaitFor(t, 5*time.Second, func() bool { return len(app.cloud.asked)+len(app.cloud.noticed) == 0 }, "nobody took the notice")
+	}
+	turnOn := func() {
+		t.Helper()
+		mayRead.Store(false)
+		if got := app.SetICloudSync(true); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turnOff := func() {
+		t.Helper()
+		if got := app.SetICloudSync(false); got != "" {
+			t.Fatal(got)
+		}
+	}
+	turnOn()
+	waits()
+
+	mac.SignIn([]byte("two"), cloudsync.NoticeIdentity)
+	testutil.WaitFor(t, 5*time.Second, func() bool { return app.ICloudStatus().Case == "account" }, "sync never went off")
+	turnOn()
+	waits()
+	for range 20 { // a pass that is just about to run hasn't waited, so it mustn't
+		turnOff()
+		app.askSync()
+		turnOn()
+		waits()
+	}
+}
+
 // Another account while Portty runs: off, the page is told, and the banner stays until it is seen.
 func TestAccount_ChangedTellsThePage(t *testing.T) {
 	mac := testutil.NewCloud().Mac()

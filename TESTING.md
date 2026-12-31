@@ -1344,7 +1344,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SYNC-05 | internal/cloudsync/account_test.go | Go | Portty 32-05: `TestAccount_NoIdentity`, `_FirstAfterTurnOn`, `_Changed` (before, during and by the notice alone: nothing is merged or written), `_ChangedCantStore`, `_SameAgain`, `TestCopySeen`; what macOS really answers is M-290 |
 | SYNC-05 | internal/cloudsync/room_test.go | Go | Portty 32-05: `TestRoom_Limits`, `_Order`, `_TwoMacs`, `_Tombstones`, `_Foreign`, `_QuotaNotice` |
 | SYNC-05 | internal/sshconn/merge_test.go | Go | Portty 32-05: `TestMerge_TooLong` (a deletion always goes) |
-| SYNC-05 | app_icloud_test.go | Go | Portty 32-05: `TestAccount_FirstWaits`, `TestAccount_ChangedTellsThePage`, `TestICloudStatus_Date`, `TestRemove_Bindings` |
+| SYNC-05 | app_icloud_test.go | Go | Portty 32-05: `TestAccount_FirstWaits`, `TestAccount_AnotherWaits` (after each turn-on nothing is read before the storage said something), `TestAccount_ChangedTellsThePage`, `TestICloudStatus_Date`, `TestRemove_Bindings` |
 | SYNC-05 | frontend/src/lib/__tests__/syncCopy.test.ts | vitest | Portty 32-05: every state, banner and question letter for letter; no text claims that something was synced |
 | SYNC-05 | frontend/src/components/__tests__/SettingsSheet.icloud.test.tsx | vitest | Portty 32-05: word, dot and explanation, what VoiceOver is told, the row and the question of the copy, the focus |
 | SYNC-05 | frontend/src/components/__tests__/App.icloud.test.tsx | vitest | Portty 32-05: the banner after sync turned itself off, and its way to the switch |

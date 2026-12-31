@@ -36,9 +36,10 @@ type appSync struct {
 	store     appStore      // nil means this Mac's iCloud; tests set another
 	firstWait time.Duration // 0 means firstNotice
 	asked     chan struct{} // a pass is wanted
-	noticed   chan struct{} // iCloud gave notice
+	noticed   chan struct{} // iCloud gave notice since the last pass
 	started   atomic.Bool
-	first     atomic.Bool // the next pass waits for the first notice
+	first     atomic.Bool // the next pass waits for the storage's first notice after the turn-on
+	turning   sync.Mutex  // held while sync is turned on, and by a pass from its last look at first
 }
 
 func (a *App) iCloud() *appSync {
@@ -82,6 +83,9 @@ func signal1(c chan struct{}) {
 func (a *App) askSync() { signal1(a.iCloud().asked) }
 
 // startICloud does the passes until ctx ends, the first one now. The channel closes at the end.
+//
+// After each turn-on a pass waits for the storage, because it may still hold the records of the Apple Account
+// before. Only a notice since the last pass counts: an earlier one was about that other account.
 func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 	s := a.iCloud()
 	done := make(chan struct{})
@@ -108,8 +112,17 @@ func (a *App) startICloud(ctx context.Context) <-chan struct{} {
 				case <-s.noticed:
 				case <-time.After(s.firstWait):
 				}
+			} else {
+				select {
+				case <-s.noticed:
+				default:
+				}
 			}
-			a.syncPass()
+			s.turning.Lock()
+			if !s.first.Load() { // else it was turned on meanwhile, and the pass asked for then waits
+				a.syncPass()
+			}
+			s.turning.Unlock()
 		}
 	}()
 	return done
@@ -176,14 +189,17 @@ func (a *App) DismissICloudNotice() {
 // SetICloudSync turns the sync on or off; "" or the sentence to show, and then it is as before.
 func (a *App) SetICloudSync(on bool) string {
 	s := a.iCloud()
-	turn := s.engine.TurnOff
+	var err error
 	if on {
-		turn = s.engine.TurnOn
-		if !s.started.Load() {
-			s.first.Store(true) // before anything can ask for a pass
+		s.turning.Lock()
+		if err = s.engine.TurnOn(); err == nil {
+			s.first.Store(true)
 		}
+		s.turning.Unlock()
+	} else {
+		err = s.engine.TurnOff()
 	}
-	if err := turn(); err != nil {
+	if err != nil {
 		return "Couldn't change iCloud sync: " + withoutPath(err).Error() + "."
 	}
 	if on {
