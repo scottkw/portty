@@ -65,12 +65,15 @@ interface SidebarProps {
   desktopStates?: Record<string, DesktopRowState>
   /** Portty 28: the Connections group renders only when App passes this; null until the first read. */
   connections?: ConnectionList | null
+  /** Phase 32: iCloud sync is on, which some rows have a word for. */
+  syncOn?: boolean
   onOpenConnection?: (row: ConnectionRow, pointer: boolean) => void
   onConnectNew?: (row: ConnectionRow) => void
   /** Phase 30: the Connections menu's SFTP items; sftpRows are the rows with an open SFTP tab. */
   onOpenSFTP?: (row: ConnectionRow, fresh: boolean) => void
   sftpRows?: ReadonlySet<string>
   onNewConnection?: () => void
+  onKeepConnection?: (connection: SavedConnection) => void
   onEditConnection?: (connection: SavedConnection) => void
   onDuplicateConnection?: (connection: SavedConnection) => void
   onDeleteConnection?: (connection: SavedConnection) => void
@@ -95,11 +98,13 @@ export function Sidebar({
   onOpenDesktop,
   desktopStates,
   connections,
+  syncOn = false,
   onOpenConnection,
   onConnectNew,
   onOpenSFTP,
   sftpRows = NO_ROWS,
   onNewConnection,
+  onKeepConnection,
   onEditConnection,
   onDuplicateConnection,
   onDeleteConnection,
@@ -312,12 +317,14 @@ export function Sidebar({
           <ConnectionsGroup
             connections={connections}
             sessions={sessions}
+            syncOn={syncOn}
             onOpen={(row, pointer) => onOpenConnection?.(row, pointer)}
             onConnectNew={(row) => onConnectNew?.(row)}
             onOpenSFTP={(row, fresh) => onOpenSFTP?.(row, fresh)}
             sftpRows={sftpRows}
             renderSession={sessionRow}
             onNew={() => onNewConnection?.()}
+            onKeep={(c) => onKeepConnection?.(c)}
             onEdit={(c) => onEditConnection?.(c)}
             onDuplicate={(c) => onDuplicateConnection?.(c)}
             onDelete={(c) => onDeleteConnection?.(c)}

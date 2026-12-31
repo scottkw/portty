@@ -64,7 +64,7 @@ func keyRecord(t *testing.T, offer, key string) keyTab {
 	if key != "" {
 		conn.Auth, conn.KeyFile = AuthKey, key
 	}
-	if _, err := c.Save(conn); err != nil {
+	if _, err := c.Save(conn, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(c.Path()) })

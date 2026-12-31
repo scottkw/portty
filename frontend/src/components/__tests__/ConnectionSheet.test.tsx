@@ -25,7 +25,7 @@ let root: Root
 
 beforeEach(() => {
   vi.mocked(ValidateConnection).mockReset().mockResolvedValue(valid)
-  vi.mocked(SaveConnection).mockReset().mockResolvedValue({ id: 'new', error: '' })
+  vi.mocked(SaveConnection).mockReset().mockResolvedValue({ id: 'new', status: 'saved', error: '' })
   vi.mocked(ChooseKeyFile).mockReset()
   vi.mocked(SavedSignIn).mockReset().mockResolvedValue(saved())
   vi.mocked(RemoveSavedSignIn).mockReset().mockResolvedValue('')
@@ -36,8 +36,12 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+let sheetProps: Parameters<typeof ConnectionSheet>[0]
+/** What App knows changes while the sheet is open. */
+const change = (props: Partial<typeof sheetProps>) => act(async () => root.render(<ConnectionSheet {...(sheetProps = { ...sheetProps, ...props })} />))
 async function render(props: Partial<Parameters<typeof ConnectionSheet>[0]> = {}) {
   const all = { initial: EMPTY, onSaved: vi.fn(), onClose: vi.fn(), ...props }
+  sheetProps = all
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -89,12 +93,12 @@ describe('ConnectionSheet: new', () => {
 
   it('saves once on a double Return, then reports it', async () => {
     let done!: () => void
-    vi.mocked(SaveConnection).mockReturnValue(new Promise((r) => { done = () => r({ id: 'new', error: '' }) }))
+    vi.mocked(SaveConnection).mockReturnValue(new Promise((r) => { done = () => r({ id: 'new', status: 'saved', error: '' }) }))
     const p = await render()
     await type('Host', 'box')
     await submit()
     await submit()
-    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, host: 'box' }]])
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, host: 'box' }, null]])
     expect(button('Save Connection').disabled).toBe(true)
     await key(window, 'Escape') // not while the write runs
     expect(p.onClose).not.toHaveBeenCalled()
@@ -120,7 +124,7 @@ describe('ConnectionSheet: new', () => {
     await type('Name', 'n')
     await type('Host', 'a b')
     expect(errors()).toEqual([])
-    vi.mocked(SaveConnection).mockResolvedValue({ id: '', error: '', fieldErrors: { user: 'user message', port: 'port message' } })
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: '', error: '', fieldErrors: { user: 'user message', port: 'port message' } })
     await submit()
     expect(errors()).toEqual(['port message', 'user message'])
     expect(document.activeElement).toBe(field('Port'))
@@ -145,7 +149,7 @@ describe('ConnectionSheet: new', () => {
   })
 
   it('keeps the sheet and says why when the write fails', async () => {
-    vi.mocked(SaveConnection).mockResolvedValue({ id: '', error: 'no space left' })
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: '', error: 'no space left' })
     const p = await render({ initial: { ...EMPTY, host: 'box' } })
     await submit()
     expect(errors()).toEqual(["Couldn't save the connection: no space left. Fix that, then save again."])
@@ -166,7 +170,7 @@ describe('ConnectionSheet: edit', () => {
     expect(checked()).toBe('Key File')
     expect(errors()).toEqual([])
     await submit()
-    expect(SaveConnection).toHaveBeenCalledWith(record)
+    expect(SaveConnection).toHaveBeenCalledWith(record, record)
   })
 
   it('shows an invalid record’s errors at once, even those its fields alone would not give', async () => {
@@ -255,7 +259,7 @@ describe('ConnectionSheet: Offer to save', () => {
     expect(document.activeElement).toBe(choice('Never'))
     expect(stops()).toEqual([-1, -1, 0])
     await submit()
-    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, id: 'c1', host: 'box', offerToSave: 'never' }]])
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...EMPTY, id: 'c1', host: 'box', offerToSave: 'never' }, { ...EMPTY, id: 'c1', host: 'box' }]])
   })
 })
 
@@ -379,5 +383,123 @@ describe('ConnectionSheet: what is saved', () => {
       "Couldn't remove it: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again.")
     await click(inConfirm('Cancel'))
     expect(line()).toBe('Saved on this Mac: password, for me@h:2222.')
+  })
+})
+
+// Phase 32 (SYNC-02): another Mac, or a tab here, changes the connection while the sheet is open (UI-SPEC section 6).
+describe('ConnectionSheet: changed or deleted meanwhile', () => {
+  const record: Connection = { ...EMPTY, id: 'c1', name: 'Office', host: 'h', user: 'me' }
+  const question = () => document.querySelectorAll<HTMLElement>('[role="dialog"]')[1]
+  const inQuestion = (text: string) => Array.from(question().querySelectorAll('button')).find((b) => b.textContent === text)!
+  const buttons = () => Array.from(container.querySelectorAll('form .dialog__buttons button'), (b) => b.textContent)
+  const alert = () => container.querySelector('form [role="alert"]')?.textContent
+  const DELETED = 'This connection was deleted while the sheet was open. Saving makes a new connection with these details, without saved sign-ins.'
+
+  it('asks before it writes over a change, and Cancel keeps everything typed', async () => {
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: 'changed', error: '' })
+    const p = await render({ initial: record })
+    await type('Host', 'mine.example')
+    button('Save Connection').focus()
+    await submit()
+    expect(question().querySelector('h2')!.textContent).toBe('“Office” has changed')
+    expect(question().querySelector('p')!.textContent).toBe(
+      'It was changed while this sheet was open. Overwriting replaces that change with everything in this sheet.' +
+      ' With iCloud sync on, that applies to all your Macs. To see the change, cancel here, then close and reopen the sheet.')
+    expect(Array.from(question().querySelectorAll('button'), (b) => b.textContent)).toEqual(['Cancel', 'Overwrite'])
+    expect(document.activeElement).toBe(inQuestion('Cancel'))
+    expect(inQuestion('Overwrite').className).toContain('button--destructive')
+    await key(window, 'Escape')
+    expect(question()).toBeUndefined()
+    expect(p.onClose).not.toHaveBeenCalled()
+    expect(field('Host').value).toBe('mine.example')
+    expect(document.activeElement).toBe(button('Save Connection'))
+
+    await submit() // it asks again
+    vi.mocked(SaveConnection).mockResolvedValue({ id: 'c1', status: 'saved', error: '' })
+    await click(inQuestion('Overwrite'))
+    const mine = { ...record, host: 'mine.example' }
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[mine, record], [mine, record], [mine, null]])
+    expect(p.onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('says why Overwrite could not write, in the sheet', async () => {
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: 'changed', error: '' })
+    const p = await render({ initial: { ...record, name: '' } })
+    await submit()
+    expect(question().querySelector('h2')!.textContent).toBe('“me@h” has changed')
+    vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: '', error: 'no space left' })
+    await click(inQuestion('Overwrite'))
+    expect(question()).toBeUndefined()
+    expect(errors()).toEqual(["Couldn't save the connection: no space left. Fix that, then save again."])
+    expect(p.onSaved).not.toHaveBeenCalled()
+  })
+
+  it.each(['the list', 'the first save', 'Overwrite'])('makes a new one of a deleted connection, noticed by %s', async (how) => {
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
+    const p = await render({ initial: record })
+    await type('Host', 'mine.example')
+    expect(buttons()).toEqual(['Cancel', 'Save Connection'])
+    if (how === 'the list') {
+      await change({ deleted: true })
+      expect(SaveConnection).not.toHaveBeenCalled()
+    } else {
+      if (how === 'Overwrite') {
+        vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: 'changed', error: '' })
+        await submit()
+      }
+      vi.mocked(SaveConnection).mockResolvedValue({ id: '', status: 'deleted', error: '' })
+      if (how === 'Overwrite') await click(inQuestion('Overwrite'))
+      else await submit()
+      expect(question()).toBeUndefined()
+    }
+    expect(alert()).toBe(DELETED)
+    expect(document.getElementById('connection-saved')).toBeNull()
+    expect(button('Remove…')).toBeUndefined()
+    expect(buttons()).toEqual(['Cancel', 'Save as New Connection'])
+    expect(field('Host').value).toBe('mine.example')
+    expect(p.onSaved).not.toHaveBeenCalled()
+
+    vi.mocked(SaveConnection).mockClear().mockResolvedValue({ id: 'new', status: 'saved', error: '' })
+    await submit()
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[{ ...record, id: '', host: 'mine.example' }, null]])
+    expect(p.onSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the question about a saved sign-in away with it', async () => {
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['password']))
+    await render({ initial: record })
+    await click(button('Remove…'))
+    expect(question()).toBeDefined()
+    await change({ deleted: true })
+    expect(question()).toBeUndefined()
+    expect(alert()).toBe(DELETED)
+  })
+
+  it('does not call a new connection deleted', async () => {
+    await render({ deleted: true })
+    expect(alert()).toBeUndefined()
+    expect(buttons()).toEqual(['Cancel', 'Save Connection'])
+  })
+
+  it('says above its footnote that a marked or kept connection is not synced', async () => {
+    const line = "This connection was deleted on another Mac, so it isn't synced any more. Duplicate it to share it again. A saved key stays with this one."
+    const p = await render({ initial: record })
+    expect(captions()).not.toContain(line)
+    await change({ apart: true }) // the deletion arrives now
+    expect(captions().slice(-2)).toEqual([line, 'Other options, such as ProxyJump, come from ~/.ssh/config.'])
+    expect(alert()).toBeUndefined()
+    await submit()
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[record, record]])
+    expect(p.onSaved).toHaveBeenCalled()
+  })
+
+  it('says that the Macs share the path of a missing key file', async () => {
+    vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
+    vi.mocked(SavedSignIn).mockResolvedValue(saved(['key']))
+    await render({ initial: { ...record, auth: 'key', keyFile: '/gone' }, shared: true })
+    const line = 'No file at this path on this Mac. Your Macs share this path, so changing it here changes it on all of them.'
+    expect(captions()).toContain(`${line} The saved key is used.`)
+    await type('Key file', '/elsewhere')
+    expect(captions()).toContain(line)
   })
 })

@@ -50,13 +50,50 @@ export interface SavedConnection extends Connection {
   displayName: string
   /** Field name to message; set means the record never connects. */
   fieldErrors?: Record<string, string>
+  /** Portty 32: another Mac deleted it, and it stays here without sync: until the user chooses (marked), or for good (kept). */
+  state?: 'marked' | 'kept'
+  /** marked: whether this Mac has its own private key for it couldn't be found out. */
+  unsure?: boolean
+  /** marked: the banner that asks was closed. */
+  seen?: boolean
 }
+// status is saved, changed (it isn't as opened any more), deleted, or '' with fieldErrors or error. Nothing is
+// stored but with saved. opened is the connection as the sheet was opened with it; null writes over any change.
 export interface SaveConnectionResult {
   id: string
+  status: '' | 'saved' | 'changed' | 'deleted'
   fieldErrors?: Record<string, string>
   error: string
 }
-export function SaveConnection(c: Connection): Promise<SaveConnectionResult>
+export function SaveConnection(c: Connection, opened: Connection | null): Promise<SaveConnectionResult>
+
+// Portty 32: sync with iCloud. SetICloudSync resolves to '' or the sentence to show; then it is as before.
+// The event connections:changed says that a sync has changed the list, icloud:changed that the status may
+// be another one. case is a row of 32-UI-SPEC section 2, with its count or its date ('' or RFC 3339); copy: a
+// copy is seen in iCloud; noAccount: on, and no Apple Account has been seen since; banner: why sync turned
+// itself off, until DismissICloudNotice, or ''.
+export interface ICloudState {
+  on: boolean
+  /** It is on or was at some time on this Mac. */
+  ever: boolean
+  case: 'list' | 'account' | 'removed' | 'off' | 'noAccount' | 'noRoom' | 'refused' | 'on' | 'arrived'
+  count: number
+  date: string
+  copy: boolean
+  noAccount: boolean
+  banner: '' | 'account' | 'removed'
+}
+export function ICloudStatus(): Promise<ICloudState>
+export function SetICloudSync(on: boolean): Promise<string>
+export function DismissICloudNotice(): Promise<void>
+// A marked connection stays on this Mac for good; '' or why that couldn't be stored. DeletedNoticeSeen: the banner
+// about these was closed.
+export function KeepConnection(id: string): Promise<string>
+export function DeletedNoticeSeen(ids: string[]): Promise<void>
+// The connections in iCloud that this Mac doesn't have, for the question before a removal; -1 when iCloud
+// can't be asked. RemoveICloudCopy resolves to '' or why it couldn't be removed; then nothing was changed.
+export function ICloudOnlyCount(): Promise<number>
+export function RemoveICloudCopy(): Promise<string>
 
 // Portty 29: what is saved for a connection, never a secret. status is ok, locked or daemon_outdated;
 // kinds are password, passphrase and key. RemoveSavedSignIn resolves to '' or locked.

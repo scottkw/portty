@@ -1,6 +1,7 @@
 // Portty 28: what the sidebar's Connections group lists (UI-SPEC section 1).
 import type { Connection, ConnectionList, SavedConnection, SessionInfo } from '../wailsjs/go/main/App'
 import { clean } from './shareCopy'
+import { KEPT_HINT, MARKED_HINT, markedTip } from './syncCopy'
 
 export interface ConnectionRow {
   /** saved:{id} or config:{alias}; a session's sessionKey names its row. */
@@ -12,6 +13,8 @@ export interface ConnectionRow {
   saved?: SavedConnection
   name: string
   hint?: string
+  /** What the hint means, on hover. */
+  hintTip?: string
   /** Oldest first. */
   sessions: SessionInfo[]
 }
@@ -42,7 +45,14 @@ const KIND_ORDER = { saved: 0, config: 1, gone: 2 }
 
 const created = (s: SessionInfo) => Date.parse(s.createdAt)
 
-export function connectionRows(list: ConnectionList | null, sessions: SessionInfo[]): ConnectionRow[] {
+/** A kept connection isn't synced, which is worth a word only while the others are. */
+function savedHint(c: SavedConnection, syncOn: boolean): Pick<ConnectionRow, 'hint' | 'hintTip'> {
+  if (c.state === 'marked') return { hint: MARKED_HINT, hintTip: markedTip(c.unsure) }
+  if (c.fieldErrors) return { hint: 'invalid' }
+  return { hint: c.state === 'kept' && syncOn ? KEPT_HINT : undefined }
+}
+
+export function connectionRows(list: ConnectionList | null, sessions: SessionInfo[], syncOn = false): ConnectionRow[] {
   const running = new Map<string, SessionInfo[]>()
   for (const s of [...sessions].sort((a, b) => created(a) - created(b))) {
     if (!s.ssh) continue
@@ -57,7 +67,7 @@ export function connectionRows(list: ConnectionList | null, sessions: SessionInf
   const rows: ConnectionRow[] = [
     ...(list?.saved ?? []).map((saved): ConnectionRow => {
       const key = `saved:${saved.id}`
-      return { key, kind: 'saved', saved, name: saved.displayName, hint: saved.fieldErrors ? 'invalid' : undefined, sessions: take(key) }
+      return { key, kind: 'saved', saved, name: saved.displayName, ...savedHint(saved, syncOn), sessions: take(key) }
     }),
     ...(list?.hosts ?? []).map((alias): ConnectionRow => {
       const key = `config:${alias}`

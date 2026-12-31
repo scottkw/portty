@@ -405,7 +405,7 @@ func savedFile() string { return filepath.Join(configDir(), "connections.json") 
 
 func saveOK(t *testing.T, app *App, c sshconn.Connection) string {
 	t.Helper()
-	res := app.SaveConnection(c)
+	res := app.SaveConnection(c, nil)
 	if res.ID == "" || res.Error != "" || len(res.FieldErrors) != 0 {
 		t.Fatalf("SaveConnection = %+v", res)
 	}
@@ -495,7 +495,7 @@ func readOnly(t *testing.T) {
 func TestSaveConnection(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	app := &App{}
-	res := app.SaveConnection(sshconn.Connection{Host: "a;b", Auth: sshconn.AuthAuto})
+	res := app.SaveConnection(sshconn.Connection{Host: "a;b", Auth: sshconn.AuthAuto}, nil)
 	if res.ID != "" || res.FieldErrors["host"] == "" || res.Error != "" {
 		t.Errorf("bad field: %+v", res)
 	}
@@ -504,9 +504,44 @@ func TestSaveConnection(t *testing.T) {
 	}
 	saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
 	readOnly(t)
-	res = app.SaveConnection(sshconn.Connection{Host: "h2", Auth: sshconn.AuthAuto})
+	res = app.SaveConnection(sshconn.Connection{Host: "h2", Auth: sshconn.AuthAuto}, nil)
 	if res.ID != "" || res.Error == "" || strings.HasSuffix(res.Error, ".") || len(res.FieldErrors) != 0 {
 		t.Errorf("write error: %+v", res)
+	}
+}
+
+// What the sheet hears of its Save Connection.
+func TestSaveConnection_Status(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{}
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	opened := app.ListConnections().Saved[0].Connection
+	want := func(what string, got SaveConnectionResult, want SaveConnectionResult) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", what, got, want)
+		}
+	}
+	mine, bad := opened, opened
+	mine.Name, bad.Host = "Mine", "a;b"
+	want("saved", app.SaveConnection(mine, &opened), SaveConnectionResult{ID: id, Status: "saved"})
+	mine.User = "me"
+	want("changed", app.SaveConnection(mine, &opened), SaveConnectionResult{Status: "changed"})
+	if got := app.SaveConnection(bad, &opened); got.FieldErrors["host"] == "" || got.Status != "" {
+		t.Errorf("a field before changed: %+v", got)
+	}
+	want("overwritten", app.SaveConnection(mine, nil), SaveConnectionResult{ID: id, Status: "saved"})
+	if err := catalog().Delete(id); err != nil {
+		t.Fatal(err)
+	}
+	want("deleted", app.SaveConnection(mine, &mine), SaveConnectionResult{Status: "deleted"})
+	want("deleted, overwritten", app.SaveConnection(mine, nil), SaveConnectionResult{Status: "deleted"})
+	if got := app.SaveConnection(bad, &opened); got.FieldErrors["host"] == "" || got.Status != "" {
+		t.Errorf("a field before deleted: %+v", got)
+	}
+	mine.ID = ""
+	if got := app.SaveConnection(mine, &opened); got.Status != "saved" || got.ID == id || got.ID == "" {
+		t.Errorf("as a new one: %+v", got)
 	}
 }
 

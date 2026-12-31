@@ -81,6 +81,9 @@ func FindKey(keyFile string) (path string, ok bool) {
 type Entry struct {
 	Connection
 	FieldErrors map[string]string `json:"fieldErrors,omitempty"`
+	State       string            `json:"state,omitempty"`  // Marked, Kept or "" (merge.go)
+	Unsure      bool              `json:"unsure,omitempty"` // whether this Mac has its own private key for it
+	Seen        bool              `json:"seen,omitempty"`   // the user has seen the question about it
 }
 
 // How List found the file.
@@ -102,12 +105,12 @@ type record = map[string]json.RawMessage
 // Catalog is connections.json in one folder. It keeps nothing in memory.
 type Catalog struct {
 	path string
-	now  func() time.Time
+	Now  func() time.Time // the clock; only a test sets another one
 }
 
 // OpenCatalog names the file in dir; it touches nothing.
 func OpenCatalog(dir string) *Catalog {
-	return &Catalog{path: filepath.Join(dir, catalogFile), now: time.Now}
+	return &Catalog{path: filepath.Join(dir, catalogFile), Now: time.Now}
 }
 
 // Path is the file's path.
@@ -124,13 +127,21 @@ func (c *Catalog) List() (entries []Entry, status string) {
 	return entries, status
 }
 
-// Save stores conn and returns its ID; an empty ID creates a record. A deleted
-// record with that ID comes back, because the user has just asked for it.
-func (c *Catalog) Save(conn Connection) (id string, err error) {
+// Why Save stores nothing.
+var (
+	ErrChanged = errors.New("the connection was changed meanwhile")
+	ErrDeleted = errors.New("the connection was deleted")
+)
+
+// Save stores conn and returns its ID; an empty ID creates a record. seen is the connection as the
+// user began to change it: if other values are stored now, the answer is ErrChanged. Without it conn
+// goes over whatever is there. A deleted record never comes back: ErrDeleted.
+func (c *Catalog) Save(conn Connection, seen *Connection) (id string, err error) {
 	if len(Validate(conn)) != 0 {
 		return "", errors.New("the connection isn't valid")
 	}
 	conn = conn.trimmed()
+	conn.Offer = knownOffer(conn.Offer)
 	if conn.Auth != AuthKey {
 		conn.KeyFile = "" // left in the sheet by another choice, and never checked
 	}
@@ -142,24 +153,33 @@ func (c *Catalog) Save(conn Connection) (id string, err error) {
 		}
 		id = hex.EncodeToString(b)
 	}
+	var refused error
 	err = c.change(func(records map[string]record) bool {
 		r := records[id]
-		if r == nil {
+		switch {
+		case r != nil && deleted(r), r == nil && conn.ID != "" && seen != nil:
+			refused = ErrDeleted
+			return false
+		case r == nil:
 			r = record{}
 			records[id] = r
+		case seen != nil:
+			if now := entry(id, r).Connection; now != *seen && now != conn {
+				refused = ErrChanged
+				return false
+			}
 		}
 		r["updatedAt"] = c.stamp(r)
-		delete(r, "deletedAt")
 		for field, value := range map[string]any{
 			"name": conn.Name, "host": conn.Host, "port": port,
 			"user": conn.User, "auth": conn.Auth, "keyFile": conn.KeyFile,
-			"offerToSave": knownOffer(conn.Offer),
+			"offerToSave": conn.Offer,
 		} {
 			r[field] = raw(value)
 		}
 		return true
 	})
-	if err != nil {
+	if err = errors.Join(err, refused); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -206,12 +226,50 @@ func (c *Catalog) Delete(id string, first ...func() error) error {
 			return false
 		}
 		at := c.stamp(r)
-		for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile", "offerToSave"} {
-			delete(r, field)
-		}
+		dropDetails(r)
+		delete(r, localField)
 		r["updatedAt"], r["deletedAt"] = at, at
 		return true
 	}, first...)
+}
+
+// Keep holds a marked connection on this Mac for good. It is not synced any more.
+func (c *Catalog) Keep(id string) error {
+	return c.note([]string{id}, func(n *elsewhere) { n.State, n.Unsure = Kept, false })
+}
+
+// MarkSeen notes that the user has seen the question about these marked connections.
+func (c *Catalog) MarkSeen(ids []string) error {
+	return c.note(ids, func(n *elsewhere) { n.Seen = true })
+}
+
+// note changes what this Mac notes about those of ids that are marked. Nothing of it is an edit, so
+// the time stays.
+func (c *Catalog) note(ids []string, edit func(*elsewhere)) error {
+	return c.change(func(records map[string]record) (write bool) {
+		for _, id := range ids {
+			if n, _ := elsewhereOf(records[id]); n.State == Marked {
+				edit(&n)
+				n.into(records[id])
+				write = true
+			}
+		}
+		return write
+	})
+}
+
+// Deleted returns those of ids that are deleted. A list that can't be used is an error.
+func (c *Catalog) Deleted(ids []string) (gone []string, err error) {
+	_, records, status := c.read()
+	if status != CatalogOK {
+		return nil, errUnreadable
+	}
+	for _, id := range ids {
+		if deleted(records[id]) {
+			gone = append(gone, id)
+		}
+	}
+	return gone, nil
 }
 
 var (
@@ -324,6 +382,13 @@ func repeatsName(b []byte) bool {
 	return value()
 }
 
+// dropDetails leaves of a deleted record what isn't about the server.
+func dropDetails(r record) {
+	for _, field := range []string{"name", "host", "port", "user", "auth", "keyFile", "offerToSave"} {
+		delete(r, field)
+	}
+}
+
 func deleted(r record) bool {
 	v, ok := r["deletedAt"]
 	return ok && string(v) != "null"
@@ -377,13 +442,14 @@ func entry(id string, r record) Entry {
 			errs[field] = fieldMessage[field]
 		}
 	}
-	return Entry{Connection: conn, FieldErrors: errs}
+	note, _ := elsewhereOf(r)
+	return Entry{Connection: conn, FieldErrors: errs, State: note.State, Unsure: note.Unsure, Seen: note.Seen}
 }
 
 // stamp is the time of this write: now, or just after the record's last one
 // when the clock has not moved past it.
 func (c *Catalog) stamp(r record) json.RawMessage {
-	at := c.now().UTC().Truncate(time.Millisecond)
+	at := c.Now().UTC().Truncate(time.Millisecond)
 	var s string
 	if json.Unmarshal(r["updatedAt"], &s) == nil {
 		if last, err := time.Parse(time.RFC3339Nano, s); err == nil && !at.After(last) {
@@ -402,6 +468,10 @@ func raw(v any) json.RawMessage {
 	return b
 }
 
+// SyncFile brings a file's bytes to the disk itself. Only a test that writes thousands of files, and
+// loses nothing in a crash, sets another one.
+var SyncFile = (*os.File).Sync
+
 // ReplaceFile writes a 0600 temp file beside path, syncs it and renames it
 // over path, so a crash leaves the old file or the new, never half of one. first
 // runs before the rename; its error keeps the old file.
@@ -416,7 +486,7 @@ func ReplaceFile(path string, b []byte, first ...func() error) error {
 		_, err = tmp.Write(b)
 	}
 	if err == nil {
-		err = tmp.Sync()
+		err = SyncFile(tmp)
 	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr

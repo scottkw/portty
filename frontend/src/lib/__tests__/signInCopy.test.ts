@@ -1,6 +1,6 @@
 // Phase 29: the words of the question to save, row by row from UI-SPEC section 2.
 import { describe, expect, it } from 'vitest'
-import { deleteSentence, outcomeLine, removeBody, saveButton, savedLine, saveMessage } from '../signInCopy'
+import { deleteBody, outcomeLine, removeBody, saveButton, savedLine, saveMessage } from '../signInCopy'
 
 const P = 'password'
 const F = 'passphrase'
@@ -70,15 +70,37 @@ describe('what is saved (UI-SPEC section 3)', () => {
     expect(removeBody(kinds)).toBe(
       `The saved ${list} ${verb} removed from the Keychain on this Mac. Portty asks again at the next sign-in.` +
       (key ? " Your key files aren't touched. If a key file is gone, this removes Portty's only copy." : ''))
-    expect(deleteSentence('ok', kinds)).toBe(
-      `The saved ${list} in this Mac's Keychain ${verb} also removed.` +
-      (key ? " If a key file is gone, this removes Portty's only copy." : ''))
   })
+})
 
-  it('says nothing about a delete with nothing saved, and what it can when it can’t look', () => {
-    expect(deleteSentence('ok', [])).toBe('')
-    for (const status of ['locked', 'daemon_outdated']) {
-      expect(deleteSentence(status, [])).toBe("Anything saved for it in this Mac's Keychain is also removed.")
-    }
+// 32-UI-SPEC section 5, the table at its beginning, without the lines about iCloud Keychain (32-08).
+describe('deleteBody', () => {
+  const OFF = 'This removes the saved connection from Portty.'
+  const FILES = ' Your ~/.ssh/config and known hosts stay as they are.'
+  const EVER = " If you turn sync on again, it's also deleted on your other Macs that sync, with the passwords saved there. A Mac with its own private key for it asks first."
+  const ON = 'This removes the saved connection from Portty on this Mac, and on each other Mac that syncs when it next hears from iCloud, with the passwords saved there. A Mac with its own private key for it asks first.'
+  const ONLY = " If a key file is gone, this removes Portty's only copy."
+  const LAST = ' If a key file is gone, this may remove the last copy of the key.'
+  const PASSWORD = " The saved password in this Mac's Keychain is also removed."
+  const TWO = " The saved password and key passphrase in this Mac's Keychain are also removed."
+  const ALL = " The saved password, key passphrase and private key in this Mac's Keychain are also removed."
+  const UNKNOWN = " Anything saved for it in this Mac's Keychain is also removed."
+  it.each([
+    ['off', 'ok', [], OFF + FILES],
+    ['off', 'ok', [P], OFF + FILES + PASSWORD],
+    ['off', 'ok', [P, F], OFF + FILES + TWO],
+    ['off', 'ok', [P, F, K], OFF + FILES + ALL + ONLY],
+    ['off', 'locked', [], OFF + FILES + UNKNOWN],
+    ['off', 'daemon_outdated', [], OFF + FILES + UNKNOWN],
+    ['ever', 'ok', [], OFF + EVER + FILES],
+    ['ever', 'ok', [P], OFF + EVER + FILES + PASSWORD],
+    ['ever', 'ok', [P, F, K], OFF + EVER + FILES + ALL + ONLY],
+    ['ever', 'locked', [], OFF + EVER + FILES + UNKNOWN],
+    ['on', 'ok', [], ON + FILES],
+    ['on', 'ok', [P], ON + FILES + PASSWORD],
+    ['on', 'ok', [P, F, K], ON + FILES + ALL + LAST],
+    ['on', 'locked', [], ON + FILES + UNKNOWN + LAST],
+  ] as const)('sync %s, %s, %j', (sync, status, kinds, body) => {
+    expect(deleteBody({ sync, status, kinds: [...kinds] })).toBe(body)
   })
 })

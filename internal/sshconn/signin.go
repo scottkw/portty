@@ -144,6 +144,38 @@ func keySaved(connectionID string) bool {
 	return err == nil
 }
 
+// OwnKey says whether this Mac's own Keychain has a private key for a connection.
+type OwnKey int
+
+const (
+	KeyNotAsked OwnKey = iota
+	KeyNone
+	KeySaved
+	KeyMaybe // the Keychain didn't say
+)
+
+// OwnKeys asks for the private key of each connection, without reading one. A Keychain that is locked,
+// or doesn't answer in time, isn't asked again.
+func OwnKeys(connectionIDs []string) map[string]OwnKey {
+	keys := map[string]OwnKey{}
+	locked := false
+	for _, id := range connectionIDs {
+		keys[id] = KeyMaybe
+		if locked {
+			continue
+		}
+		_, err := keychain.Note(account(id, SecretKey))
+		switch {
+		case err == nil:
+			keys[id] = KeySaved
+		case errors.Is(err, keychain.ErrNotFound):
+			keys[id] = KeyNone
+		}
+		locked = errors.Is(err, keychain.ErrLocked)
+	}
+	return keys
+}
+
 // targetName is where a sign-in goes, as the sheet shows it: user@host:port,
 // unset parts left out.
 func targetName(server, port string) string {

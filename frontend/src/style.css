@@ -1091,6 +1091,7 @@ html.is-inactive .sidebar__row[aria-current="page"] {
   color: var(--color-text-secondary);
 }
 .dialog__error {
+  display: block;
   margin-top: 8px;
   font-size: 12px;
   line-height: 16px;

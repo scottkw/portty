@@ -19,7 +19,11 @@ import {
   ChooseSFTPEditorApp,
   ResetSFTPEditorApp,
   RemoveSFTPCopies,
+  SetICloudSync,
+  ICloudOnlyCount,
+  RemoveICloudCopy,
   type DesktopStatusResult,
+  type ICloudState,
   type SFTPEditorAppInfo,
 } from '../wailsjs/go/main/App'
 import { ClipboardSetText } from '../wailsjs/wailsjs/runtime/runtime'
@@ -39,6 +43,10 @@ import {
   sharedWithPeople,
 } from '../lib/shareDesktopCopy'
 import { formatSize } from '../lib/formatSize'
+import {
+  COPY_DESCRIPTION, COPY_LABEL, COPY_REMOVE, NO_ICLOUD, REMOVE_COPY, SYNC_DESCRIPTION, SYNC_FOOTNOTE, SYNC_LABEL,
+  onlyInICloud, removeCopyFailed, syncFailed, syncStatus,
+} from '../lib/syncCopy'
 import { TAILSCALE_OFF_REASON, USERSPACE_SENTENCE, type TailscaleHealth } from '../lib/tailscale'
 import { shortHost } from '../lib/sidebarPeers'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -57,6 +65,11 @@ interface SettingsSheetProps {
   onTerminalFontChange?: (font: TerminalFont) => void
   // Phase 22: the click-to-share the sharer started and how to open its sheet (Row 6).
   share?: ShareRowProps
+  // Phase 32: iCloud's state as App read it last (null hides the group), how to read it again, and whether
+  // Settings was opened for it.
+  iCloud?: ICloudState | null
+  readICloud?: () => Promise<void>
+  focusICloud?: boolean
 }
 
 /** What Row 6 needs of the click-to-share: whether one is active, how many are watching, and the way to its sheet. */
@@ -479,7 +492,7 @@ export function SettingsSheet(props: SettingsSheetProps): React.ReactElement | n
   return <SettingsSheetContent {...props} />
 }
 
-function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffect, onAppearanceChange, onTerminalFontChange, share = NO_SHARE_ROW }: SettingsSheetProps): React.ReactElement {
+function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffect, onAppearanceChange, onTerminalFontChange, share = NO_SHARE_ROW, iCloud = null, readICloud, focusICloud = false }: SettingsSheetProps): React.ReactElement {
   const [pane, setPane] = useState<Pane>('general')
   const [appearance, setAppearanceState] = useState<Appearance>('system')
   const [appearanceLoaded, setAppearanceLoaded] = useState(false)
@@ -518,6 +531,52 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
     if (!removingCopies && document.activeElement === document.body) chooseAppRef.current?.focus() // its button is gone
   }, [removingCopies])
   const copies = editorApp?.copies ?? 0
+
+  // Sync connections with iCloud (Phase 32).
+  const [iCloudSaving, setICloudSaving] = useState(false)
+  const [iCloudError, setICloudError] = useState('')
+  const iCloudSwitchRef = useRef<HTMLDivElement>(null)
+  const focusSwitch = (): void => iCloudSwitchRef.current?.querySelector('button')?.focus()
+  const iCloudKnown = iCloud !== null
+  useEffect(() => { if (focusICloud && iCloudKnown) focusSwitch() }, [focusICloud, iCloudKnown])
+  const sync = iCloud && syncStatus(iCloud)
+  // VoiceOver hears another case, not another date.
+  const syncSaid = useRef({ case: '', text: '' })
+  if (iCloud && sync && syncSaid.current.case !== iCloud.case) syncSaid.current = { case: iCloud.case, text: `${sync.word}. ${sync.text}` }
+  // Remove from iCloud: how many connections only iCloud has. undefined: not asked; null: Go hasn't answered
+  // yet; -1: it can't say, and then nothing can be removed.
+  const [onlyThere, setOnlyThere] = useState<number | null | undefined>(undefined)
+  const copyRemovedRef = useRef(false)
+  useEffect(() => {
+    if (onlyThere !== undefined || !copyRemovedRef.current) return
+    copyRemovedRef.current = false
+    focusSwitch() // the button of the question is gone
+  }, [onlyThere])
+  async function askRemoveCopy(): Promise<void> {
+    setOnlyThere(null)
+    const n = await ICloudOnlyCount().catch(() => -1)
+    setOnlyThere((open) => (open === null ? n : open))
+  }
+  async function removeCopy(): Promise<void> {
+    const reason = await RemoveICloudCopy()
+    if (reason) throw new Error(removeCopyFailed(reason))
+    await readICloud?.()
+    copyRemovedRef.current = true
+    setOnlyThere(undefined)
+  }
+  async function toggleICloud(): Promise<void> {
+    setICloudSaving(true)
+    setICloudError('')
+    try {
+      const reason = await SetICloudSync(!iCloud?.on)
+      if (reason) setICloudError(reason)
+      await readICloud?.()
+    } catch (err) {
+      setICloudError(syncFailed(err instanceof Error ? err.message : String(err)))
+    } finally {
+      setICloudSaving(false)
+    }
+  }
 
   // Certificate Transparency acknowledgement (Security pane)
   const [ctDisclosed, setCTDisclosed] = useState(false)
@@ -816,6 +875,42 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
               {editorApp?.error && <p className="settings-sheet__error" role="alert">{editorApp.error}</p>}
               {toggleError && <p className="settings-sheet__error" role="alert">{toggleError}</p>}
 
+              {iCloud && sync && (
+                <>
+                  <h3 className="settings-section">iCloud</h3>
+                  <div className="settings-group" ref={iCloudSwitchRef}>
+                    <Row
+                      label={SYNC_LABEL}
+                      htmlFor="icloud-sync"
+                      description={SYNC_DESCRIPTION}
+                      descriptionId="icloud-sync-description"
+                    >
+                      <Switch
+                        id="icloud-sync"
+                        checked={iCloud.on}
+                        saving={iCloudSaving}
+                        describedBy="icloud-sync-description icloud-status icloud-status-text"
+                        onChange={() => void toggleICloud()}
+                      />
+                    </Row>
+                    <Row label="Status" description={sync.text} descriptionId="icloud-status-text">
+                      <span className="ts-status">
+                        <StatusDot kind={sync.dot} />
+                        <span className="ts-status__text" id="icloud-status">{sync.word}</span>
+                      </span>
+                    </Row>
+                    {iCloud.copy && (
+                      <Row label={COPY_LABEL} description={COPY_DESCRIPTION} descriptionId="icloud-copy-description">
+                        <button type="button" className="button button--secondary" aria-describedby="icloud-copy-description" onClick={() => void askRemoveCopy()}>{COPY_REMOVE}</button>
+                      </Row>
+                    )}
+                  </div>
+                  <p className="visually-hidden" aria-live="polite">{syncSaid.current.text}</p>
+                  <p className="settings-sheet__footnote">{SYNC_FOOTNOTE}</p>
+                  {iCloudError && <p className="settings-sheet__error" role="alert">{iCloudError}</p>}
+                </>
+              )}
+
               {/* Plugins (Phase 92 PUI-01, Phase 99 PUI-02) */}
               <PluginsSection onPluginToggleSideEffect={onPluginToggleSideEffect} />
             </div>
@@ -892,6 +987,26 @@ function SettingsSheetContent({ onClose, tailscaleHealth, onPluginToggleSideEffe
         onConfirm={handleRegenerateSigningKey}
         onCancel={() => setShowRegenModal(false)}
         destructive
+      />
+      <RegenerateKeyModal
+        isOpen={onlyThere !== undefined}
+        titleId="remove-icloud-copy-title"
+        title={REMOVE_COPY.title}
+        body={
+          <>
+            {REMOVE_COPY.body}
+            {!!onlyThere && onlyThere > 0 && <span className="end-session__note">{onlyInICloud(onlyThere)}</span>}
+            <span className="end-session__note">{REMOVE_COPY.note}</span>
+            {!!onlyThere && onlyThere < 0 && <span className="dialog__error" role="alert">{removeCopyFailed(NO_ICLOUD)}</span>}
+          </>
+        }
+        confirmLabel={REMOVE_COPY.confirm}
+        actingLabel={REMOVE_COPY.acting}
+        cancelLabel="Cancel"
+        confirmDisabled={onlyThere == null || onlyThere < 0}
+        destructive
+        onConfirm={removeCopy}
+        onCancel={() => setOnlyThere(undefined)}
       />
       <RegenerateKeyModal
         isOpen={removingCopies}

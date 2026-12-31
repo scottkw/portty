@@ -357,7 +357,7 @@ func saveConnection(t *testing.T, c sshconn.Connection) string {
 	if c.Auth == "" {
 		c.Auth = sshconn.AuthAuto
 	}
-	id, err := sshconn.OpenCatalog(daemonConfigDir()).Save(c)
+	id, err := sshconn.OpenCatalog(daemonConfigDir()).Save(c, nil)
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}

@@ -61,7 +61,7 @@ describe('connectionRows', () => {
 // Phase 29: a Duplicate keeps what Portty offers to save.
 describe('toConnection', () => {
   it('keeps offerToSave and drops what only the list adds', () => {
-    const record = toConnection(saved('c1', 'Box', { offerToSave: 'never', fieldErrors: { host: 'x' } }))
+    const record = toConnection(saved('c1', 'Box', { offerToSave: 'never', fieldErrors: { host: 'x' }, state: 'kept', seen: true }))
     expect(record).toEqual({ id: 'c1', name: 'Box', host: 'h', port: '', user: '', auth: 'auto', keyFile: '', offerToSave: 'never' })
     expect(NEW_CONNECTION.offerToSave).toBe('')
   })
@@ -94,6 +94,19 @@ describe('connectionRows: saved connections', () => {
 
   it('marks an invalid record', () => {
     expect(connectionRows(both([saved('c', 'n', { fieldErrors: { host: 'x' } })], []), [])[0].hint).toBe('invalid')
+  })
+
+  // Phase 32: another Mac deleted it, and it stays here.
+  it.each([
+    ['marked', { state: 'marked' }, 'deleted elsewhere', 'deleted elsewhere', 'Deleted on another Mac. This Mac has its own private key for it.'],
+    ['marked, unsure', { state: 'marked', unsure: true }, 'deleted elsewhere', 'deleted elsewhere', 'Deleted on another Mac. This Mac may have its own private key for it.'],
+    ['marked and invalid', { state: 'marked', fieldErrors: { host: 'x' } }, 'deleted elsewhere', 'deleted elsewhere', 'Deleted on another Mac. This Mac has its own private key for it.'],
+    ['kept', { state: 'kept' }, undefined, 'not synced', undefined],
+    ['kept and invalid', { state: 'kept', fieldErrors: { host: 'x' } }, 'invalid', 'invalid', undefined],
+    ['neither', {}, undefined, undefined, undefined],
+  ] as const)('gives a connection that is %s its hint', (_name, extra, off, on, tip) => {
+    const row = (syncOn: boolean) => connectionRows(both([saved('c', 'n', extra)], []), [], syncOn)[0]
+    expect([row(false).hint, row(true).hint, row(true).hintTip]).toEqual([off, on, tip])
   })
 
   it('keeps a deleted connection’s sessions under its name, and claims nothing while the file can’t be read', () => {

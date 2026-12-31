@@ -49,7 +49,7 @@ function fakeDaemon(start: SessionInfo[] = [], saved: SavedConnection[] = []) {
     ValidateConnection: () => ({ fieldErrors: {}, keyMissing: false }),
     SaveConnection: (c: unknown) => {
       changes.saved.push(c as Connection)
-      return { id: 'saved', error: '' }
+      return { id: 'saved', status: 'saved', error: '' }
     },
     SavedSignIn: () => signIn,
     DeleteConnection: (id: unknown) => {
@@ -342,6 +342,20 @@ describe('App: saved connections', () => {
     expect(d.changes.saved).toEqual([{ id: 'c1', name: 'Office', host: 'h', port: '2222', user: 'me', auth: 'auto', keyFile: '', offerToSave: '' }])
     expect(sheet()).toBeNull()
     expect(d.calls.list).toBe(reads + 1)
+  })
+
+  it('makes a new connection of one that another Mac deleted while its sheet was open', async () => {
+    const d = fakeDaemon([], [conn('c1', 'Office')])
+    await mountApp(d.impl)
+    await menu(savedRow('Office'), 'Edit…')
+    expect(sheet()!.querySelector('[role="alert"]')).toBeNull()
+    d.impl.DeleteConnection('c1') // elsewhere
+    await act(async () => { wailsEvents.get('connections:changed')!() })
+    await flush()
+    expect(sheet()!.querySelector('[role="alert"]')!.textContent).toMatch(/^This connection was deleted while the sheet was open\./)
+    await press('Save as New Connection')
+    expect(d.changes.saved.map((c) => [c.id, c.host])).toEqual([['', 'h']])
+    expect(sheet()).toBeNull()
   })
 
   it('gives the focus back to what the mouse opened the sheet from', async () => {
