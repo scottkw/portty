@@ -1,32 +1,26 @@
 # 31-09: where it stands, for the next executor
 
-All checks of the plan were made on 2026-12-30. The plan is NOT complete: four lines that must be PASS are PARTIAL, and the owner decides about them. No SUMMARY yet, STATE.md and ROADMAP.md untouched, FILE-01 to FILE-07 open.
+All checks of the plan were made on 2026-12-30. Updated on 2026-12-31. The plan is NOT complete: look-light, look-dark and hostile-in-app must be PASS and are PARTIAL, all three because of the Downloads folder in the test VM. No SUMMARY yet, STATE.md and ROADMAP.md untouched. Newer than this file: 31-10-NOTES.md.
 `plan_head_before` is 553c29f9 (also in `.git/gsd-plan-head-before-31-09`).
 
 | Part | State |
 |---|---|
 | Discard Edit keeps other files | done, 81b12238 |
 | Task 1: builds, servers, M-278, walls-in-build | done, a0d57ca9 |
-| Task 2, M-280 | undo-tabs, find, substitutions PASS; read-only and killed as specified (7716ce93); big-text PARTIAL |
-| Task 2, M-285 | look-light, look-dark, voiceover PARTIAL (a6c3493f) |
+| Task 2, M-280 | undo-tabs, find, substitutions PASS; read-only and killed as specified (7716ce93); big-text PASS since 31-10 |
+| Task 2, M-285 | look-light, look-dark, voiceover PARTIAL (a6c3493f); voiceover may stay so |
 | Task 3, M-279 and 31-SECURITY-REVIEW.md | seven PASS, hostile-in-app PARTIAL; review written |
 | Defects fixed | a tab's state beside a long name (b17b8348, f3ba2cb2); the app chooser let nobody choose (f3ba2cb2) |
 
-## For the owner to decide
+## Open
 
-1. **The Downloads folder in the test VM.** macOS refuses it to Portty there since an earlier check. Somebody has to allow it in the guest (System Settings, Privacy & Security, Files & Folders, Portty), or say that these parts stay unchecked. It holds up look-light, look-dark, hostile-in-app here, and save-changed in 31-10.
-2. **Typing speed at the start of a large file:** about 52 ms a key where 50 was the bound. Accept it, or lower the limit of 500,000 bytes (a text of UI-SPEC).
-3. **WebKit's "open in Preview" button** leaves the PDF among the temporary files (F-1). Accept, or a later fix.
-4. **A folder without end** fills the memory (F-2, from phase 30). Accept, or a later fix.
-5. **Copies for Mac apps have no mark of a download** (F-3), and **VoiceOver doesn't say read-only** (F-7). Accept, or a later fix.
-
-## What is left after the answers
-
-- With Downloads allowed: choose **Get Server's Version** for a changed text; look at the banner "Your version is in Downloads as ..." in light and dark, wide and in the smallest window; then the same with a `.command`, look at it with `ls -l@` (0600, marked), and double-click it in Finder. Set the three lines to PASS if it is so.
-- Put the owner's answers, quoted, into the notes of the lines and into "Accepted limits" of 31-RESULTS.md.
+- **The Downloads folder in the test VM.** The owner allowed the switch on 2026-12-31 ("Yes, turn them on"), but macOS wants the user's password for it, and no executor types one. The switch is off. What to do once it is on: 31-10-NOTES.md, steps 1 to 3.
+- **F-1** (WebKit's "open in Preview" leaves the PDF among the temporary files) and **F-3** (copies for Mac apps have no mark of a download): for the owner to accept, under "Accepted limits" of 31-RESULTS.md.
 - Then 31-09-SUMMARY.md, STATE.md and ROADMAP.md. Keep STATE.md's notes on the open owner checks.
 
-## The guest
+Settled since: **F-2** (a folder without end) is fixed (7f3d1130) and PASS on signed 2.9.25. **F-7** (VoiceOver and read-only) is fixed (53ff867e) and PASS on signed 2.9.25. The limit of 500,000 bytes stays, decided by the main session.
+
+## The guest, as 31-09 left it (now: 31-10-NOTES.md)
 
 - **Always without sound.** `on.sh` has `--no-audio`, refuses to start without it, and looks at the running process.
 - Off now, image detached. Start: attach PorttyVMs.sparsebundle, then `bash $S/p30/on.sh`; stop: `bash $S/p30/off.sh`, then detach. (`$S` is the session's scratchpad.)

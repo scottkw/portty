@@ -64,7 +64,7 @@
 
 - [x] **FILE-01**: User can preview remote images, PDFs and Markdown in Portty's preview tabs
 - [x] **FILE-02**: User can open a remote file in the Mac's default text editor, or in one other app chosen in Settings
-- [ ] **FILE-03**: User's changes upload each time they save in that editor, with a visible uploading, saved or failed state
+- [x] **FILE-03**: User's changes upload each time they save in that editor, with a visible uploading, saved or failed state
 - [x] **FILE-04**: User can edit UTF-8 text files in a built-in editor with save, find, an unsaved-changes warning, and line endings kept
 - [ ] **FILE-05**: User is asked what to do when the file changed on the server since it was opened
 - [ ] **FILE-06**: Saving a remote file keeps its permissions and symlink, and a failed upload never loses the user's edits
@@ -152,7 +152,7 @@ Each requirement maps to the phase that can verify all of it.
 | SFTP-13 | Phase 30 | Complete |
 | FILE-01 | Phase 31 | Complete |
 | FILE-02 | Phase 31 | Complete |
-| FILE-03 | Phase 31 | Pending |
+| FILE-03 | Phase 31 | Complete |
 | FILE-04 | Phase 31 | Complete |
 | FILE-05 | Phase 31 | Pending |
 | FILE-06 | Phase 31 | Pending |

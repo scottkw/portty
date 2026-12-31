@@ -57,7 +57,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=save-into item=M-281 result=PASS evidence=evidence/vm-saving.log note=another user's file and a folder without write permission: the reason, Return is Cancel, then Write into File with the same inode; the next save doesn't ask, after closing and opening it does; a setuid file of another user is refused without a question
 - check=save-into-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=32,768 of 387,022 bytes were there, the exact beginning; the banner says so; Reconnect repairs it without a question
 - check=save-swap-cut item=M-281 result=PASS evidence=evidence/vm-saving.log note=the old file is whole after the cut; two files saved while the link was down arrive by themselves after Reconnect; no part file is left
-- check=save-changed item=M-281 result=PARTIAL evidence=evidence/vm-saving.log note=seen: other content of the same size within the same second, Cancel, Overwrite, a second change while the question is open, a link turned to another file. Not run: Get Server's Version, because macOS refuses Portty the Downloads folder in the guest and the owner hasn't answered; steps in 31-10-NOTES.md
+- check=save-changed item=M-281 result=PARTIAL evidence=evidence/vm-saving.log note=seen: other content of the same size within the same second, Cancel, Overwrite, a second change while the question is open, a link turned to another file. Not run: Get Server's Version, because macOS refuses Portty the Downloads folder in the guest; the owner allowed the switch, and macOS asks for a password there; steps in 31-10-NOTES.md
 - check=save-gone item=M-281 result=PASS evidence=evidence/vm-saving.log note=deleted: Return is Cancel, then Create It Again with the mode it had; its folder deleted: Not uploaded, nothing is made
 - check=save-no-swap item=M-281 result=PASS evidence=evidence/vm-saving.log note=port 2225: the question with its reason, then the same inode
 - check=save-readonly item=M-281 result=PASS evidence=evidence/vm-saving.log note=the right taken away while the file is open: Not uploaded, nothing changed, Upload Again works once it is back; a read-only file takes no letters and leaves no edit
@@ -76,7 +76,7 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=app-chosen item=M-284 result=PASS evidence=evidence/vm-apps.log note=chosen in the Mac's panel, kept over a new start, Use Default; a file that is open in TextEdit stays there
 - check=app-refused item=M-284 result=PASS evidence=evidence/vm-apps.log note=Terminal, Preview, Script Editor and Safari: refused by name, the choice before stays
 - check=app-gone item=M-284 result=PASS evidence=evidence/vm-apps.log note=(not found) in Settings, and the reason with Settings... on a new and on an open file; no other app opens; put back it works
-- check=notify item=M-284 result=PARTIAL evidence=evidence/vm-apps.log note=seen in Portty's log: one notification for a failure and one for a question with TextEdit in front, none with Portty in front, none for a success or Cancel. Not seen: its words on the screen and the click, because macOS has notifications off for Portty in the guest; steps in 31-10-NOTES.md
+- check=notify item=M-284 result=PASS evidence=evidence/vm-apps.log note=signed 2.9.29, Portty's notifications allowed by the owner: with TextEdit in front one notification for a failure and one for a question, word for word as in UI-SPEC, no path, server or reason. A click brings Portty to the front and nothing else, also after Quit GUI Only (window back within 0.5 s, 3 of 3). None with Portty in front, for a success or after Cancel
 - check=after-close item=M-284 result=PASS evidence=evidence/vm-apps.log note=the tab's question counts the files; later saves stay on this Mac and are listed; Open My Edit goes on with the same text; the same after Portty was quit
 - check=remove-copies item=M-284 result=PASS evidence=evidence/vm-apps.log note=36 counted, 34 removed; the two others are one that changed while the question was open and one with another file beside it, the watched one and all edits stay
 - check=no-way-in item=M-286 result=PASS evidence=evidence/vm-no-way-in.log note=147 answers without a word of the three open files; portty list and attach know the shared tab alone; Safari at 1100 and 390 points shows one tab, "Session". The other Mac is a stand-in that sends what its Portty sends
@@ -92,12 +92,11 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 31-10 has a result for each of its lines but the owner's three. Not PASS, and what each waits for:
 
-- look-light, look-dark, hostile-in-app, save-changed, kept-actions: macOS refuses Portty the Downloads folder in the guest. The owner was asked and hasn't answered.
-- notify: macOS has Portty's notifications off in the guest. The same question.
+- look-light, look-dark, hostile-in-app, save-changed, kept-actions: macOS refuses Portty the Downloads folder in the guest. The owner allowed the switch on 2026-12-31 ("Yes, turn them on"), but macOS wants the user's password for it. Nothing was typed, the switch is off (evidence/vm-apps.log, at "Downloads"). Somebody has to type it, or the owner decides otherwise.
 - owner-editor, owner-server, owner-iphone: the owner, on his Macs, with the release candidate of phase 32. The steps worked word for word in the guest.
 - voiceover: may stay PARTIAL.
 
-The exact steps are in 31-10-NOTES.md. FILE-01, FILE-02 and FILE-04 are closed; FILE-03 waits for notify, FILE-05 for save-changed and kept-actions, FILE-06 for kept-actions, FILE-07 for hostile-in-app. Versions up to 2.9.29 are used up.
+The exact steps are in 31-10-NOTES.md. FILE-01 to FILE-04 are closed; FILE-05 waits for save-changed and kept-actions, FILE-06 for kept-actions, FILE-07 for hostile-in-app. Versions up to 2.9.29 are used up.
 
 no-secret and reopen-after-quit-gui failed in 2.9.27 and 2.9.28. Both were fixed on 2026-12-30 (a3b1b253, 28862488) and PASS on signed 2.9.29.
 
@@ -113,7 +112,6 @@ no-secret and reopen-after-quit-gui failed in 2.9.27 and 2.9.28. Both were fixed
 - An update that fails while it installs, a save in the middle of an install, an update beside unfinished transfers, and a full disk on this Mac, on a signed build. Tests cover the full disk.
 - TextEdit hung once in its own save, after macOS had opened it again at a login. Not seen again, not understood.
 - A start of Portty that was opened again eight times while it loaded had an empty window for about 8 s, once in 42 such starts; not understood. Not checked: opening it again with Start Minimized, in full screen or on another desktop.
-- The words of a notification and the click on it (notify).
 - An edit in a Mac app other than TextEdit: whether that app or macOS keeps versions of it.
 
 ## Accepted limits, for the owner

@@ -261,6 +261,55 @@ macOS has notifications off for Portty in this guest: "Notifications are not all
    a save that arrives: after 0.7 s | sent 0 | 3.conf~line one~line two~Fine.
 Not seen: the notification itself with its words, and the click on it.
 
+== notify: PASS, signed 2.9.29, 2026-12-31, after Portty's notifications were allowed in the guest (the owner's yes: "Yes, turn them on"; no password was asked)
+## M-284 notify, steps 5 to 7, notifications allowed, 2.9.29 [07:58:08]
+   start banner: none
+STEP 5, a failure
+   notify.conf with cmd+E: in front "TextEdit" after 4 s
+   TextEdit in front: True
+   banner after 4.9 s: "notify.conf" wasn't uploaded / P | Your edit is kept on this Mac. Open Portty to / upload it again. / ~/p31/s10/apps ...
+   clicked: in front "Portty"
+   row: • notify.conf | Not uploaded: you don't have permission | Upload Again | Details... | server unchanged: True
+   sent in all: 1
+   Portty in front, the file changes again:  banner none | sent 0 | in front "Portty" | row: • notify.conf | Not uploaded: you don't have permission | Upload Again | Details...
+STEP 6, a question
+   ask.conf with cmd+E: in front "TextEdit" after 3 s
+   banner after 2.6 s: "ask.conf" needs an answer / P / It isn't uploaded yet. Open Portty to answer. / /s10/apps / Modified | Size ...
+   clicked: in front "Portty" | the question: "ask.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. | ~/p31/s10/apps / Na | On the server: 53 bytes, modified 12/31/26, 1:59 PM | Modified / Yours: 71 bytes, edited 12/31/26, 1:59 PM | 12/31/26, 2:01 AM / Get Server's Version opens what is there now and puts yours in your | 12/31/26, 2:01 AM / Downloads folder. / 12/31/26, 2:04 AM / 12/31/26, 12:47 A
+   nothing answered, server unchanged: True | sent in all: 1
+   Return is Cancel; banner none | sent 0 | row: ask.conf | Not uploaded: you chose Cancel | Upload Again | Details... | server unchanged: True
+(the text behind the notification is the window under it; "sent" counts Portty's own log)
+
+## M-284 notify, step 7, 2.9.29 [08:00:27]
+   gui1.conf with cmd+E: in front "TextEdit" after 4 s
+   the question: > main • not uploaded / Quit Portty? / 2 files have edits that aren't on the server. Quit Everything keeps them | ~/p31/s10/apps / Na | on this Mac for later. / 3 files are open in other apps. After Quit Everything, later saves there / stay on this Mac. / Keep Running | Quit GUI Only | Quit Everything / other.bin | 12/30/26, 3:11 AM | 21.0 MB | c2.txt / tiny.txt | 12/30/26, 3:43 AM | 2 bytes | c3.txt / c4.txt / gui1.conf / into2.conf / intokill.conf / k.rtf / k.shtml / k.webarchive / k.xht / 6 items | 1 of 63 selected / Editing 3 files / notify.conf | Not uploaded: you don't have permission / ask.conf | Not uploaded: you chose Cancel / gui1.conf
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   a save in TextEdit arrives after 3.9 s | ne two~Typed while the window is hidden. | banner none | sent 0 | window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   refused: banner after 3.3 s: "gui1.conf" wasn't uploaded / Your edit is kept on this Mac. Open Portty to / upload it again.
+   before the click: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   clicked: in front "Finder" | window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   row: gui1.conf | Not uploaded: you don't have permission | Upload Again | Details... | server unchanged: True
+   sent in all: 1
+   tabs: • main • not uploaded | × | +
+This click came too late: a notification stays about five seconds, and it met the wallpaper, which shows the desktop. So three times more, clicked at once:
+## M-284 notify, step 7, the click with the window hidden, three times, 2.9.29 [08:02:43]
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   1: banner after 1.7 s: "gui1.conf" wasn't uploaded / Your edit is kept on this Mac. Open Portty to / upload it again.
+      clicked: window back True after 0.4 s | window there | in front "Portty" | type Foreground | Portty's windows 1
+      row: gui1.conf | Not uploaded: you don't have permission | Upload Again | Details... | server unchanged: True | sent 1
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   2: banner after 2.0 s: 'gui1.conf" wasn't uploaded / Your edit is kept on this Mac. Open Portty to / upload it again.
+      clicked: window back True after 0.3 s | window there | in front "Portty" | type Foreground | Portty's windows 1
+      row: gui1.conf | Not uploaded: you don't have permission | Upload Again | Details... | server unchanged: True | sent 1
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   3: banner after 3.4 s: "gui1.conf" wasn't uploaded / Your edit is kept on this Mac. Open Portty to / upload it again.
+      clicked: window back True after 0.5 s | window there | in front "Portty" | type Foreground | Portty's windows 1
+      row: gui1.conf | Not uploaded: you don't have permission | Upload Again | Details... | server unchanged: True | sent 1
+In the pictures each notification has its two or three lines and Portty's icon, no path, server or reason. The three edits were discarded afterwards.
+
+== Downloads: macOS asks for a password, 2026-12-31
+System Settings, Privacy & Security, Files & Folders, Portty: Desktop off, Documents on, Downloads off, Network Volumes on. Downloads clicked. macOS: "Allow "Portty" to bypass system protections for this folder?", "This app will be able to read, change, delete, and export everything in this protected folder.", Don't Allow | Allow. Allow clicked. Then: "Privacy & Security is trying to change Files & Folders settings. Enter the password for the user ... to continue with Privacy & Security.", Password, OK | Cancel. Nothing typed, Cancel. Looked at again: Downloads is off.
+
 == after-close: PASS
 ## M-284 after-close, 2.9.25 [20:00:06]
    after1.txt with cmd+E: in front "TextEdit" after 3 s
