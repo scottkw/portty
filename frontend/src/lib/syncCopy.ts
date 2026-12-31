@@ -38,7 +38,9 @@ export const onlyInICloud = (n: number): string => n === 1
 /** A date from Go in the Mac's form. */
 const shown = (date: string): string => new Date(date).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
 
-const DRIVE = "iCloud isn't available on this Mac. Check in System Settings that you're signed in and iCloud Drive is on."
+// Whether an organization blocks iCloud isn't a state of its own: a program that runs doesn't see the managed
+// setting change (32-RESULTS.md, managed-read), so it is only named as possible.
+const DRIVE = "iCloud isn't available on this Mac. Check in System Settings that you're signed in and iCloud Drive is on, or your organization may block it."
 
 export interface SyncStatus {
   word: string

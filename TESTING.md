@@ -3905,9 +3905,9 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
 - **M-290** iCloud isn't available, or is blocked (SYNC-05; Claude runs it in the portty-test VM, which has no Apple Account, on signed builds). Before each step save a connection and its password.
   1. A signed build on a Mac without an iCloud account. Settings, **iCloud**: turn the switch on. The status is **Waiting for iCloud**, with its sentence that syncing starts once this Mac is signed in. Quit, start again, look again, turn it off: **Off**, **No copy seen in iCloud.**
   2. The same with a build without the entitlements.
-  3. The managed setting `allowCloudDocumentSync` in `com.apple.applicationaccess` forced to no, once while Portty runs and once before it starts, with sync off and on; then the setting goes again. What has to show then is decided by the fact managed-read of `32-RESULTS.md`.
+  3. The managed setting `allowCloudDocumentSync` in `com.apple.applicationaccess` forced to no, once while Portty runs and once before it starts, with sync off and on; then the setting goes again. The switch works all the time, and the status stays as in step 1: its text names an organization that may block iCloud. There is no state **Blocked**, because a running program doesn't see the setting change (fact managed-read in `32-RESULTS.md`).
   4. After each: connecting, editing and deleting work, the saved password is used, and nothing is asked or lost.
-  PASS when: every status reads as in 32-UI-SPEC section 2, the switch works both ways wherever it isn't blocked, and Portty doesn't hang or end.
+  PASS when: every status reads as in 32-UI-SPEC section 2, the switch works both ways, and Portty doesn't hang or end.
   - _Last run:_ not run yet.
   - _Why not automatable:_ no test reaches the real iCloud, so what macOS answers without an account, without the entitlement or under management can only be seen in a guest; Portty's own part runs in `internal/cloudsync`.
 
