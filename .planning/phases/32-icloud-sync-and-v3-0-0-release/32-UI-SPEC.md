@@ -214,7 +214,7 @@ Uses iCloud Keychain, which must be on on each Mac. …
 | Switch, one per kind that is saved | **Sync password with iCloud** · **Sync key passphrase with iCloud** (for a key file) · **Sync private key with iCloud**, or **Sync private key and its passphrase with iCloud** when both are saved |
 | Caption under the switches | **Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If you turned the same one on on another Mac, wait until it shows here: turning it on too early can replace the other Mac's.** |
 
-**When a switch is there:** the connection is synced and that kind is saved here, or that kind is in iCloud Keychain. With sync off, or for a marked or kept connection (section 5), and nothing in iCloud Keychain, the sheet looks as it does today: the other Macs wouldn't have the connection. A sign-in saved for other details gets no switch, unless it is already in iCloud Keychain. A switch that is on can always be turned off.
+**When a switch is there:** the connection is synced and that kind is saved here, or that kind is in iCloud Keychain. With sync off, or for a marked or kept connection (section 5), and nothing in iCloud Keychain, the sheet looks as it does today: the other Macs wouldn't have the connection. A sign-in saved for other details gets no switch, unless it is already in iCloud Keychain. A switch that is on can always be turned off. For a marked or kept connection only such a switch shows, and once it is off it goes: the Mac that deleted the connection takes its items out of iCloud Keychain, so nothing may be turned on for it.
 
 ### A private key and its passphrase are one
 
@@ -298,6 +298,8 @@ The body depends on sync as below; the rest, the title and the buttons stay. A m
 | A key is among them, or it can't be known, with sync on | **If a key file is gone, this may remove the last copy of the key.** |
 
 Sign-ins go first, then the connection. If one can't be removed, the connection isn't deleted, with today's text.
+
+An item that another Mac turned on can reach this Mac only after the deletion. This Mac goes on looking for 30 days after iCloud has the deletion, under the same Apple Account and with sync on, and removes it then. It can't do that while iCloud Keychain is off here.
 
 ### When the deletion arrives on another Mac
 

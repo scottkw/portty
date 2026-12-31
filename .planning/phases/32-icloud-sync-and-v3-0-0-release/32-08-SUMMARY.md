@@ -137,6 +137,7 @@ nice -n 10 go test -short -cpu 1 -count=3 -run '^TestSyncOff_' ./internal/daemon
 
 ## Known limits
 
+- **For the release notes: iCloud Keychain switched off on the Mac where a connection is deleted.** That Mac then sees no item and can remove none, and Portty can't tell that it is off. The sign-in stays in iCloud Keychain of the other Macs, and no screen of Portty names it any more. If iCloud Keychain is turned on there within 30 days, with sync on, Portty still removes it (32-REVIEW-FIX.md, WR-01).
 - An own password that is older than iCloud's stays the older one when the switch is turned off or removed for all: the own copy is written from iCloud's only where there is none.
 - If iCloud's item is replaced by another Mac between the own copy and the removal, it stays and the sheet says so (`still_synced`).
 - The notices don't include Vite's few lines of loader code in the page, nor Go's PATENTS files.

@@ -282,53 +282,152 @@ func TestLastArrival(t *testing.T) {
 	}
 }
 
-// Deleted here while sync was off: the sign-ins in iCloud Keychain go once iCloud has the deletion, not before.
+// What another Mac puts into iCloud Keychain can arrive after its connection was deleted here, so the Mac that
+// deleted it goes on looking.
 func TestLater(t *testing.T) {
-	// deleted is a Mac with sync off again that has just deleted a connection which both had.
-	deleted := func(t *testing.T) (w *world, id string) {
+	const off, on = false, true
+	// deletedWith is a Mac that has just deleted a connection which both had, with sync on or off again.
+	deletedWith := func(t *testing.T, sync bool) (w *world, id string) {
 		w = newWorld(t, 2)
 		id = saved(t, w.lists[0], "box.example")
 		w.settle()
-		w.must(w.engines[0].TurnOff())
-		w.must(w.engines[0].DeletedHere(id))
-		w.must(w.lists[0].Delete(id))
+		if !sync {
+			w.must(w.engines[0].TurnOff())
+		}
+		w.must(w.engines[0].DeletedHere(id, func() error { return w.lists[0].Delete(id) }))
+		return w, id
+	}
+	deleted := func(t *testing.T) (w *world, id string) {
+		w, id = deletedWith(t, off)
 		w.pass(0)
 		if got := w.rings[0].removed; len(got) != 0 {
 			t.Errorf("sync is off, and it removed %v", got)
 		}
 		return w, id
 	}
-	is := func(t *testing.T, w *world, when string, removed ...string) {
+	// is compares how often the Mac has looked for the connection in all.
+	is := func(t *testing.T, w *world, when, id string, looks int) {
 		t.Helper()
-		if got := w.rings[0].removed; !slices.Equal(got, removed) {
-			t.Errorf("%s: removed %v, want %v", when, got, removed)
+		if got := w.rings[0].removed; !slices.Equal(got, slices.Repeat([]string{id}, looks)) {
+			t.Errorf("%s: looked for %v, want %d times for %.4s", when, got, looks, id)
 		}
 		if got := w.rings[1].removed; len(got) != 0 {
 			t.Errorf("%s: the other Mac removed %v", when, got)
 		}
 	}
+	// older moves the time at which iCloud got the deletion.
+	older := func(w *world, id string, by time.Duration) {
+		s := loadState(w.engines[0].path)
+		note := s.Later[id]
+		note.Sent = note.Sent.Add(-by)
+		s.Later[id] = note
+		w.must(s.save(w.engines[0].path))
+	}
+	const days = 24 * time.Hour
 
-	t.Run("sent", func(t *testing.T) {
+	t.Run("sync on", func(t *testing.T) {
+		w, id := deletedWith(t, on)
+		is(t, w, "before iCloud has the deletion", id, 0)
+		w.pass(0)
+		is(t, w, "in the pass that sends it", id, 1)
+		w.settle()
+		w.pass(0)
+		is(t, w, "within the hour", id, 1)
+		e := w.engines[0]
+		e.looked[id] = e.looked[id].Add(-59 * time.Minute)
+		w.pass(0)
+		is(t, w, "just within the hour", id, 1)
+		e.looked[id] = e.looked[id].Add(-time.Minute)
+		w.pass(0)
+		w.pass(0)
+		is(t, w, "after an hour", id, 2)
+		w.restart(0)
+		w.pass(0)
+		w.pass(0)
+		is(t, w, "the next launch", id, 3)
+	})
+	t.Run("30 days", func(t *testing.T) {
+		w, id := deletedWith(t, on)
+		w.pass(0)
+		older(w, id, 30*days-time.Hour)
+		w.restart(0)
+		w.pass(0)
+		if s := loadState(w.engines[0].path); len(s.Later) != 1 {
+			t.Error("the note went before 30 days")
+		}
+		older(w, id, time.Hour)
+		w.restart(0)
+		w.pass(0)
+		is(t, w, "a last look", id, 3)
+		if s := loadState(w.engines[0].path); len(s.Later) != 0 {
+			t.Errorf("the note is still there: %v", s.Later)
+		}
+		w.restart(0)
+		w.pass(0)
+		is(t, w, "then never again", id, 3)
+	})
+	t.Run("sync off for months", func(t *testing.T) {
 		w, id := deleted(t)
 		w.restart(0)
 		w.must(w.engines[0].TurnOn())
 		w.settle()
-		is(t, w, "on again", id)
+		is(t, w, "on again", id, 1)
+		if note := loadState(w.engines[0].path).Later[id]; time.Since(note.Sent) > time.Minute {
+			t.Errorf("the days count from %v, want from now on, not from the deletion", note.Sent)
+		}
+		older(w, id, 29*days)
+		w.restart(0)
 		w.pass(0)
-		is(t, w, "once is enough", id)
+		is(t, w, "29 days after iCloud got it", id, 2)
+	})
+	t.Run("no pass between the note and the deletion", func(t *testing.T) {
+		w := newWorld(t, 1)
+		id := saved(t, w.lists[0], "box.example")
+		w.settle()
+		w.must(w.engines[0].DeletedHere(id, func() error {
+			if w.engines[0].mu.TryLock() { // a pass would find it alive, and forget the note
+				w.engines[0].mu.Unlock()
+				t.Error("a pass could run now")
+			}
+			if s := loadState(w.engines[0].path); len(s.Later) != 1 {
+				t.Error("the deletion comes before its note")
+			}
+			return w.lists[0].Delete(id)
+		}))
+		w.pass(0)
+		is(t, &world{rings: []*ring{w.rings[0], newRing(t)}}, "then", id, 1)
 	})
 	t.Run("a refusal", func(t *testing.T) {
 		w, id := deleted(t)
 		w.must(w.engines[0].TurnOn())
-		remove := w.engines[0].removeSynced
-		w.engines[0].removeSynced = func(string) error { return errors.New("locked") }
+		remove, asked := w.engines[0].removeSynced, 0
+		w.engines[0].removeSynced = func(string) error { asked++; return errors.New("locked") }
 		if o := w.engines[0].Pass(); o.Err == nil {
 			t.Error("nobody hears of it")
+		}
+		w.pass(0)
+		if asked != 1 {
+			t.Errorf("a Keychain that doesn't answer holds up %d passes, want one an hour", asked)
 		}
 		w.restart(0)
 		w.engines[0].removeSynced = remove
 		w.pass(0)
-		is(t, w, "the next launch", id)
+		is(t, w, "the next launch", id, 1)
+	})
+	t.Run("a refusal, and several", func(t *testing.T) {
+		w := newWorld(t, 1)
+		for _, host := range []string{"one.example", "two.example", "three.example"} {
+			id := saved(t, w.lists[0], host)
+			w.must(w.engines[0].DeletedHere(id, func() error { return w.lists[0].Delete(id) }))
+		}
+		asked := 0
+		w.engines[0].removeSynced = func(string) error { asked++; return errors.New("locked") }
+		for range 3 {
+			w.engines[0].Pass()
+		}
+		if asked != 1 {
+			t.Errorf("it waited for the Keychain %d times, want once an hour for all of them", asked)
+		}
 	})
 	t.Run("not sent", func(t *testing.T) {
 		w, id := deleted(t)
@@ -337,49 +436,81 @@ func TestLater(t *testing.T) {
 		if o := w.engines[0].Pass(); o.Err == nil {
 			t.Error("nobody hears of it")
 		}
-		is(t, w, "iCloud took nothing")
+		is(t, w, "iCloud took nothing", id, 0)
 		w.engines[0].store = w.macs[0]
 		w.pass(0)
-		is(t, w, "then", id)
+		is(t, w, "then", id, 1)
+	})
+	t.Run("no iCloud identity", func(t *testing.T) {
+		w := newWorld(t, 2)
+		id := saved(t, w.lists[0], "box.example")
+		w.settle()
+		w.macs[0].SignIn(nil)
+		w.must(w.engines[0].DeletedHere(id, func() error { return w.lists[0].Delete(id) }))
+		w.pass(0)
+		is(t, w, "signed out", id, 0)
+		w.macs[0].SignIn([]byte("account"))
+		w.pass(0)
+		is(t, w, "signed in again", id, 1)
 	})
 	t.Run("another account", func(t *testing.T) {
 		w, id := deleted(t)
 		w.macs[0].SignIn([]byte("another"))
 		w.must(w.engines[0].TurnOn())
 		w.pass(0)
-		is(t, w, "the other account")
+		is(t, w, "the other account", id, 0)
 		w.must(w.engines[0].TurnOff())
 		w.macs[0].SignIn([]byte("account"))
 		w.must(w.engines[0].TurnOn())
 		w.pass(0)
-		is(t, w, "the first one again", id)
+		is(t, w, "the first one again", id, 1)
 	})
-	t.Run("the delete failed, and another Mac's comes", func(t *testing.T) {
+	t.Run("sync on, and already another account", func(t *testing.T) {
 		w := newWorld(t, 2)
 		id := saved(t, w.lists[0], "box.example")
 		w.settle()
-		w.must(w.engines[0].TurnOff())
-		w.must(w.engines[0].DeletedHere(id)) // and Portty ends, or the Keychain refuses
-		w.must(w.lists[1].Delete(id))
-		w.pass(1)
-		w.cloud.Deliver()
+		w.macs[0].SignIn([]byte("another"))
+		w.must(w.engines[0].DeletedHere(id, func() error { return w.lists[0].Delete(id) }))
+		w.pass(0) // sync goes off
 		w.must(w.engines[0].TurnOn())
-		w.settle()
-		if len(hosts(t, w.lists[0])) != 0 {
-			t.Fatal("the deletion didn't arrive")
-		}
-		is(t, w, "it wasn't deleted here")
+		w.pass(0)
+		is(t, w, "the other account never had it", id, 0)
+		w.must(w.engines[0].TurnOff())
+		w.macs[0].SignIn([]byte("account"))
+		w.must(w.engines[0].TurnOn())
+		w.pass(0)
+		is(t, w, "the one it was shared with", id, 1)
 	})
-	t.Run("no reason to wait", func(t *testing.T) {
-		w := newWorld(t, 1)
-		w.must(w.engines[0].DeletedHere("on")) // the delete removes them itself
-		if s := loadState(w.engines[0].path); len(s.Later) != 0 {
-			t.Errorf("sync on: %v", s.Later)
+	t.Run("the delete failed, and another Mac's comes", func(t *testing.T) {
+		for _, sync := range []bool{off, on} {
+			w := newWorld(t, 2)
+			id := saved(t, w.lists[0], "box.example")
+			w.settle()
+			if !sync {
+				w.must(w.engines[0].TurnOff())
+			}
+			refused := errors.New("the Keychain refuses")
+			if err := w.engines[0].DeletedHere(id, func() error { return refused }); !errors.Is(err, refused) {
+				t.Errorf("it said %v", err)
+			}
+			w.must(w.lists[1].Delete(id))
+			w.pass(1)
+			w.cloud.Deliver()
+			w.must(w.engines[0].TurnOn())
+			w.settle()
+			if len(hosts(t, w.lists[0])) != 0 {
+				t.Fatal("the deletion didn't arrive")
+			}
+			is(t, w, "it wasn't deleted here", id, 0)
 		}
+	})
+	t.Run("sync was never on", func(t *testing.T) {
+		w := newWorld(t, 1)
+		id := saved(t, w.lists[0], "box.example")
 		never := New(w.macs[0], w.lists[0], t.TempDir())
-		w.must(never.DeletedHere("never"))
-		if s := loadState(never.path); len(s.Later) != 0 {
-			t.Errorf("sync never on: %v", s.Later)
+		w.must(never.DeletedHere(id, func() error { return w.lists[0].Delete(id) }))
+		if s := loadState(never.path); len(s.Later) != 0 || len(hosts(t, w.lists[0])) != 0 {
+			t.Errorf("noted %v, the list is %v", s.Later, hosts(t, w.lists[0]))
 		}
 	})
 }

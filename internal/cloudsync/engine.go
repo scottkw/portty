@@ -83,12 +83,14 @@ type Engine struct {
 	left     int         // connections that the last pass had no room for
 	restored bool        // the own markers were looked at in this launch
 	full     atomic.Bool // macOS said that there is no room, and nothing was written since
+
+	looked map[string]time.Time // when this launch last looked into iCloud Keychain for a connection of Later
 }
 
 // New is the sync of catalog, with its state in dir. It touches nothing.
 func New(store Store, catalog *sshconn.Catalog, dir string) *Engine {
 	return &Engine{store: store, catalog: catalog, path: filepath.Join(dir, stateFile),
-		ownKeys: sshconn.OwnKeys, removeSaved: sshconn.RemoveSaved,
+		looked: map[string]time.Time{}, ownKeys: sshconn.OwnKeys, removeSaved: sshconn.RemoveSaved,
 		removeSynced: func(id string) error {
 			return sshconn.RemoveSynced(id, []string{sshconn.SecretPassword, sshconn.SecretPassphrase, sshconn.SecretKey})
 		}}
@@ -144,25 +146,27 @@ func (e *Engine) TurnOff() error {
 	return nil
 }
 
-// DeletedHere notes that the user deletes a connection on this Mac, before it is done. While sync is off
-// the other Macs still have the connection, so its sign-ins stay in iCloud Keychain until a pass has sent
-// the deletion.
-func (e *Engine) DeletedHere(id string) error {
+// DeletedHere notes that the user deletes a connection on this Mac, and then does it. While sync is off the
+// other Macs still have the connection, so its sign-ins stay in iCloud Keychain until a pass has sent the
+// deletion. With sync on another Mac may have turned a switch on whose item isn't here yet. No pass runs in
+// between: it would find the connection alive and forget the note.
+func (e *Engine) DeletedHere(id string, remove func() error) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	s := loadState(e.path)
-	if s.On || !s.Ever {
-		return nil
+	if s := loadState(e.path); s.Ever {
+		account := s.Account // the one it is shared with
+		if now := e.store.Account(); now != nil && (!s.On || account == nil) {
+			account = now
+		}
+		if s.Later == nil {
+			s.Later = map[string]deletedHere{}
+		}
+		s.Later[id] = deletedHere{Account: account}
+		if err := s.save(e.path); err != nil {
+			return err
+		}
 	}
-	account := e.store.Account()
-	if account == nil {
-		account = s.Account
-	}
-	if s.Later == nil {
-		s.Later = map[string][]byte{}
-	}
-	s.Later[id] = account
-	return s.save(e.path)
+	return remove()
 }
 
 // Active reports whether the storage is needed: sync is on, or own markers have to be looked at.
@@ -384,20 +388,41 @@ func (e *Engine) forget() error {
 	return errors.Join(err, s.save(e.path))
 }
 
+const (
+	lookAgain = time.Hour           // between two looks, so that a slow Keychain doesn't hold up every pass
+	keepLater = 30 * 24 * time.Hour // how long an item may still come after the deletion
+)
+
 // removeLater removes the sign-ins of the connections in ids from iCloud Keychain, where iCloud has the
-// deletion and the Apple Account is the one of then, and each note once that is done.
+// deletion and the Apple Account is the one of then. An item can come days later, and each kind on its own,
+// so finding one ends nothing: it looks in the pass that sent the deletion, at the first one of a launch and
+// every lookAgain, until keepLater is over.
 func (e *Engine) removeLater(s state, ids []string, has func(id string) bool) (err error) {
-	noted := len(s.Later)
+	var due []string
 	for _, id := range ids {
-		if !has(id) || !e.store.SameAccount(s.Later[id]) {
+		last, there := e.looked[id]
+		if (!there || time.Since(last) >= lookAgain) && has(id) && e.store.SameAccount(s.Later[id].Account) {
+			due = append(due, id)
+			e.looked[id] = time.Now()
+		}
+	}
+	changed := false
+	for _, id := range due {
+		if err == nil { // after a refusal the others wait too
+			err = e.removeSynced(id)
+		}
+		switch note := s.Later[id]; {
+		case note.Sent.IsZero():
+			note.Sent = time.Now()
+			s.Later[id] = note
+		case err == nil && time.Since(note.Sent) >= keepLater:
+			delete(s.Later, id)
+		default:
 			continue
 		}
-		if err = e.removeSynced(id); err != nil {
-			break
-		}
-		delete(s.Later, id)
+		changed = true
 	}
-	if len(s.Later) < noted {
+	if changed {
 		err = errors.Join(err, s.save(e.path))
 	}
 	return err
@@ -449,7 +474,7 @@ func (e *Engine) pass() Outcome {
 		return Outcome{Err: err}
 	}
 	stale := len(later) < len(s.Later)
-	maps.DeleteFunc(s.Later, func(id string, _ []byte) bool { return !slices.Contains(later, id) })
+	maps.DeleteFunc(s.Later, func(id string, _ deletedHere) bool { return !slices.Contains(later, id) })
 	if len(s.Forget) > noted || stale {
 		if err := s.save(e.path); err != nil {
 			return Outcome{Err: err}

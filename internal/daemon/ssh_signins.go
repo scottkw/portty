@@ -26,6 +26,11 @@ func (a *API) handleSyncSignIn(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if req.Action == sshconn.SyncOffHere || req.Action == sshconn.SyncOffForAll {
 		outcome, err = sshconn.TurnSyncOff(req.ConnectionID, req.Kind, req.Action, req.Write)
+	} else if entries, _ := sshconn.OpenCatalog(daemonConfigDir()).List(); !slices.ContainsFunc(entries, func(e sshconn.Entry) bool {
+		return e.ID == req.ConnectionID && e.State == ""
+	}) {
+		// Deleted, here or on another Mac: that Mac goes on taking its items away (cloudsync's Later).
+		outcome = sshconn.SyncChanged
 	} else {
 		outcome, write, err = sshconn.TurnSyncOn(req.ConnectionID, req.Kind, req.Action, req.Write)
 	}

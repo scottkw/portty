@@ -120,27 +120,31 @@ func removeSignIns(id string, synced bool, told []string) string {
 // DeleteConnection deletes a saved connection and what is saved for it; "" or the reason it couldn't:
 // one of removeSignIns when what is saved couldn't be removed. told is as there. Sessions to it keep
 // running. What is in iCloud Keychain goes only while the connection is synced. With sync off it goes
-// once the deletion is sent, and of one that another Mac deleted it is not this Mac's to remove.
+// once the deletion is sent, like what comes there only later (Engine.DeletedHere). Of one that another Mac
+// deleted it is not this Mac's to remove.
 func (a *App) DeleteConnection(id string, told []string) string {
 	engine := a.iCloud().engine
 	entries, _ := catalog().List()
 	shared := slices.ContainsFunc(entries, func(e sshconn.Entry) bool { return e.ID == id && e.State == "" })
 	synced := shared && engine.On()
-	if shared && !synced {
-		if err := engine.DeletedHere(id); err != nil {
-			return withoutPath(err).Error()
-		}
-	}
 	// The secrets first: a record without them is better than a secret nothing
 	// names. But only once the new list is written beside the old one, so that a
 	// connection that can't be deleted keeps them.
 	kept := ""
-	err := catalog().Delete(id, func() error {
-		if kept = removeSignIns(id, synced, told); kept != "" {
-			return errors.New(kept)
-		}
-		return nil
-	})
+	remove := func() error {
+		return catalog().Delete(id, func() error {
+			if kept = removeSignIns(id, synced, told); kept != "" {
+				return errors.New(kept)
+			}
+			return nil
+		})
+	}
+	var err error
+	if shared {
+		err = engine.DeletedHere(id, remove)
+	} else {
+		err = remove()
+	}
 	if err == nil { // once more: a tab may have saved one in between
 		kept = removeSignIns(id, false, nil)
 	}
@@ -148,7 +152,7 @@ func (a *App) DeleteConnection(id string, told []string) string {
 		return kept
 	}
 	if err != nil {
-		return err.Error()
+		return withoutPath(err).Error()
 	}
 	a.askSync()
 	a.sftpTabs().Forget("id:" + id)

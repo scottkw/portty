@@ -1329,11 +1329,11 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SYNC-03 | app_ssh_secrets_test.go | Go | Portty 32-07: `TestSecretsNowhere` with the switch on and with only iCloud Keychain's; `TestSecretsNowhere_SearchWorks` |
 | SYNC-03 | frontend/src/components/__tests__/ConnectionSheet.icloud.test.tsx | vitest | Portty 32-07: when a switch is there, its states, what VoiceOver is told, its errors, the question and the focus after it |
 | SYNC-03 | frontend/src/lib/__tests__/signInCopy.test.ts | vitest | Portty 32-07: the names of the switches and the line of each state |
-| SYNC-04 | internal/daemon/ssh_signins_test.go | Go | Portty 32-08: `TestSyncOff_Here`, `TestSyncOff_ForAll` (this Mac's own copy is read back before iCloud's goes), `TestSyncOff_StillSynced`, `TestSyncOff_ChangedMeanwhile` |
+| SYNC-04 | internal/daemon/ssh_signins_test.go | Go | Portty 32-08: `TestSyncOff_Here`, `TestSyncOff_ForAll` (this Mac's own copy is read back before iCloud's goes), `TestSyncOff_StillSynced`, `TestSyncOff_ChangedMeanwhile`, `TestSyncSignIn_DeletedElsewhere` (nothing is turned on for a connection that another Mac deleted) |
 | SYNC-04 | internal/sshconn/synced_test.go | Go | Portty 32-08: `TestSyncOff_Key` (never half a pair, with a failure at every step), `TestSyncOff_DuringSignIn` |
-| SYNC-04 | internal/cloudsync/engine_test.go | Go | Portty 32-08: `TestLater` (deleted with sync off: iCloud Keychain's go once iCloud has the deletion, for the same account only, and never for another Mac's deletion) |
+| SYNC-04 | internal/cloudsync/engine_test.go | Go | Portty 32-08: `TestLater` (a connection deleted here: iCloud Keychain's go once iCloud has the deletion, also those that come up to 30 days later, for the same account only, and never for another Mac's deletion) |
 | SYNC-04 | app_ssh_test.go | Go | Portty 32-08: `TestRemoveSignIn_Synced` (nothing goes that the question didn't name) |
-| SYNC-04 | app_icloud_test.go | Go | Portty 32-08: `TestDeleteConnection_SyncedSignIns`, `TestDeleteConnection_SyncOffThenOn`, `TestArriving_LeavesICloudAlone` |
+| SYNC-04 | app_icloud_test.go | Go | Portty 32-08: `TestDeleteConnection_SyncedSignIns`, `TestDeleteConnection_ItemsArriveLater`, `TestDeleteConnection_SyncOffThenOn`, `TestArriving_LeavesICloudAlone` |
 | SYNC-04 | frontend/src/lib/__tests__/signInCopy.test.ts | vitest | Portty 32-08: every body of Remove… and of the delete question with iCloud Keychain, letter for letter |
 | SYNC-04 | frontend/src/components/__tests__/ConnectionSheet.icloud.test.tsx | vitest | Portty 32-08: the question before a switch goes off, its buttons, failures and focus; Remove… for what iCloud Keychain has |
 | SYNC-04 | frontend/src/components/__tests__/App.icloud.test.tsx | vitest | Portty 32-08: the delete question names what is in iCloud Keychain, and asks again when that changed |

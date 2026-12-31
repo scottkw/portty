@@ -810,6 +810,41 @@ func TestDeleteConnection_SyncedSignIns(t *testing.T) {
 	}
 }
 
+// Another Mac turned a switch on, and its item reaches this Mac after the connection was deleted here: it goes too,
+// one kind after another, and nothing but the notes is asked for.
+func TestDeleteConnection_ItemsArriveLater(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	cloud := testutil.NewCloud()
+	mac := cloud.Mac()
+	app, _ := syncApp(t, mac)
+	id := saveOK(t, app, sshconn.Connection{Host: "h", Auth: sshconn.AuthAuto})
+	stays := saveOK(t, app, sshconn.Connection{Host: "s", Auth: sshconn.AuthAuto})
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	idle(t, app)
+	if got := app.DeleteConnection(id, nil); got != "" { // its question knew of none
+		t.Fatal(got)
+	}
+	idle(t, app)
+	for _, kind := range []string{"password", "key"} {
+		for _, id := range []string{id, stays} {
+			if err := keychain.WriteSynced(id+":"+kind, "u@h\n\nW1", []byte("late")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		again, _ := startSyncApp(t, mac)
+		idle(t, again)
+		if n := syncedOf(t, id); n != 0 {
+			t.Errorf("%d items stay in iCloud Keychain after a late %s", n, kind)
+		}
+	}
+	if n := syncedOf(t, stays); n != 2 {
+		t.Errorf("the other connection has %d, want 2", n)
+	}
+}
+
 // Deleted while sync was off: iCloud's stay for the other Macs until this one sends the deletion.
 func TestDeleteConnection_SyncOffThenOn(t *testing.T) {
 	for _, account := range []string{"account", "another"} { // the first is the one from before
