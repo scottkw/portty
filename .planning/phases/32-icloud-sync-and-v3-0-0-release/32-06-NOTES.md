@@ -4,8 +4,8 @@ Branch gsd/v3.0-32-04, from 6e53d889 (also in `gsd-plan-head-before-32-06` of th
 
 - Task 1 (the save with its three answers): done, d32017ab.
 - Task 2 (a deletion arrives; the mark, Keep): done, bd7471b0.
-- Task 3 (the delete question with sync, open tabs, TESTING.md): done.
-- Then: full runs, 32-06-SUMMARY.md.
+- Task 3 (the delete question with sync, open tabs, TESTING.md): done, 3d9c11a2 and 467e62a0.
+- Full runs: done, see 32-06-SUMMARY.md. Nothing is open.
 
 ## How it is built
 
