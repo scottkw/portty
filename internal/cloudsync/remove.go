@@ -183,8 +183,21 @@ func (e *Engine) RemoveCopy() error {
 	if err := s.save(e.path); err != nil {
 		return err
 	}
-	if e.store.SameAccount(account) && e.store.Write(write, remove) == nil { // the markers first
-		return nil
+	if e.store.SameAccount(account) {
+		if e.store.Write(write, remove) == nil { // the markers first
+			return nil
+		}
+		// A refusal doesn't say that nothing was taken: macOS sets the keys in memory first. So they go back,
+		// but for a value that was no text, which nobody can use.
+		back := map[string]string{}
+		for _, key := range remove {
+			if value, text := values[key]; text {
+				back[key] = value
+			}
+		}
+		if e.store.SameAccount(account) {
+			_ = e.store.Write(back, slices.Collect(maps.Keys(write))) // refused too, and taken all the same
+		}
 	}
 	if err := before.save(e.path); err != nil {
 		return err

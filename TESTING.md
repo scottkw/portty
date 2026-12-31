@@ -1339,7 +1339,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SYNC-04 | frontend/src/components/__tests__/App.icloud.test.tsx | vitest | Portty 32-08: the delete question names what is in iCloud Keychain, and asks again when that changed |
 | REL-03 | notices_test.go | Go | Portty 32-08: `TestNotices` (a dependency without its licence notice fails) |
 | SYNC-05 | internal/daemon/ssh_signins_test.go | Go | Portty 32-07: `TestSyncSignIn_OwnCopyStays` (without iCloud's item, without an answer, without access), `TestSyncSignIn_Gone` (nothing is put back by itself) |
-| SYNC-05 | internal/cloudsync/remove_test.go | Go | Portty 32-05: `TestRemove_NoIdentity` (nothing is changed), `TestRemove_OnlyInICloud` (the question reads and merges nothing) |
+| SYNC-05 | internal/cloudsync/remove_test.go | Go | Portty 32-05: `TestRemove_NoIdentity` (nothing is changed, also when iCloud takes the removal and then refuses it), `TestRemove_OnlyInICloud` (the question reads and merges nothing) |
 | SYNC-05 | internal/cloudsync/engine_test.go | Go | Portty 32-05: `TestStatus_Rows` (which state is said when several apply), `TestLastArrival` |
 | SYNC-05 | internal/cloudsync/account_test.go | Go | Portty 32-05: `TestAccount_NoIdentity`, `_FirstAfterTurnOn`, `_Changed` (before, during and by the notice alone: nothing is merged or written), `_ChangedCantStore`, `_SameAgain`, `TestCopySeen`; what macOS really answers is M-290 |
 | SYNC-05 | internal/cloudsync/room_test.go | Go | Portty 32-05: `TestRoom_Limits`, `_Order`, `_TwoMacs`, `_Tombstones`, `_Foreign`, `_QuotaNotice` |

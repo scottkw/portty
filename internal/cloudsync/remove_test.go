@@ -383,10 +383,11 @@ func TestRemove_NoIdentity(t *testing.T) {
 		change func(m *oneMac)
 		want   error
 	}{
-		"signed out":            {func(m *oneMac) { m.SignIn(nil) }, ErrUnavailable},
-		"another account":       {func(m *oneMac) { m.SignIn([]byte("two")) }, ErrUnavailable},
-		"another while reading": {func(m *oneMac) { m.OnRead = func() { m.SignIn([]byte("two")) } }, ErrUnavailable},
-		"the write fails":       {func(m *oneMac) { m.engine.store = failing{m} }, ErrUnavailable},
+		"signed out":                          {func(m *oneMac) { m.SignIn(nil) }, ErrUnavailable},
+		"another account":                     {func(m *oneMac) { m.SignIn([]byte("two")) }, ErrUnavailable},
+		"another while reading":               {func(m *oneMac) { m.OnRead = func() { m.SignIn([]byte("two")) } }, ErrUnavailable},
+		"the write fails":                     {func(m *oneMac) { m.engine.store = failing{m} }, ErrUnavailable},
+		"the write is taken and then refused": {func(m *oneMac) { m.engine.store = refusing{m} }, ErrUnavailable},
 		"the state can't be stored": {func(m *oneMac) {
 			dir := filepath.Dir(m.list.Path())
 			m.must(os.Chmod(dir, 0o500))
@@ -426,6 +427,34 @@ func TestRemove_NoIdentity(t *testing.T) {
 			})
 		}
 	}
+	t.Run("refused, and the next pass", func(t *testing.T) {
+		m := newMac(t)
+		m.turnOn()
+		m.pass()
+		m.engine.store = refusing{m}
+		if err := m.engine.RemoveCopy(); !errors.Is(err, ErrUnavailable) {
+			t.Error(err)
+		}
+		m.engine.store = m
+		m.pass()
+		if s := m.engine.Status(); !s.On || s.Banner != "" {
+			t.Errorf("sync went off after all: %+v", s)
+		}
+	})
+	t.Run("another account while it is refused", func(t *testing.T) {
+		m := newMac(t)
+		m.turnOn()
+		m.pass()
+		_, _, before := m.Calls()
+		m.engine.store = refusing{m}
+		m.OnWrite = func() { m.SignIn([]byte("two")) }
+		if err := m.engine.RemoveCopy(); !errors.Is(err, ErrUnavailable) {
+			t.Error(err)
+		}
+		if _, _, n := m.Calls(); n != before+1 {
+			t.Errorf("%d writes, want one: the storage may be the other account's now", n-before)
+		}
+	})
 	t.Run("never on, and no account", func(t *testing.T) {
 		m := newMac(t)
 		m.Token = nil
@@ -469,4 +498,12 @@ func TestRemove_OnlyInICloud(t *testing.T) {
 	if n, err := m.engine.OnlyInICloud(); n != 5 || err != nil {
 		t.Errorf("with a list that can't be used: %d, %v; want 5", n, err)
 	}
+}
+
+// refusing is a storage that takes everything and then says that it didn't: the real one sets the keys in memory first.
+type refusing struct{ Store }
+
+func (r refusing) Write(set map[string]string, remove []string) error {
+	_ = r.Store.Write(set, remove)
+	return errors.New("refused")
 }
