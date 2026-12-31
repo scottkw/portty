@@ -98,7 +98,7 @@ func (a *App) SaveConnection(c sshconn.Connection, opened *sshconn.Connection) S
 // removeSignIns removes everything saved for a connection: with synced first from iCloud Keychain, for
 // all Macs, and then here. told are the kinds in iCloud Keychain that the question named. It returns "",
 // "changed" when something else is there, or the side that failed: "icloud" or "keychain". Then the sides
-// after it are untouched. In its own process the app only reads notes and deletes.
+// after it are untouched. It reads only notes, no secret.
 func removeSignIns(id string, synced bool, told []string) string {
 	side, err := "icloud", error(nil)
 	if synced {
@@ -206,7 +206,7 @@ func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
 }
 
 // SyncSignIn turns the switch of one kind of sign-in. Its status is an sshconn.Sync* value, or
-// "unreachable" without an answer of the background service, which alone touches the secret. It never throws.
+// "unreachable" without an answer of the background service, which moves the secret. It never throws.
 func (a *App) SyncSignIn(connectionID, kind, action, write string) daemon.SyncSignInResponse {
 	client := a.signInClient()
 	if client == nil {
