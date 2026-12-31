@@ -284,7 +284,7 @@ Plans:
   4. On a release candidate, updating from v2.1.0 through the built-in updater keeps the Screen Recording and Accessibility permissions with no new prompt, and keeps live sessions. Proven in the VM first, then on a real Mac. (SIGN-03)
   5. The owner has read the README and `docs/releases/v3.0.0.md` against the shipped build and decided to publish. v3.0.0 then installs as a notarized DMG and through the built-in updater, and `TESTING.md` is up to date. (REL-03)
 
-**Plans:** 7/12 plans executed
+**Plans:** 8/12 plans executed
 
 Plans:
 
@@ -295,7 +295,7 @@ Plans:
 - [x] 32-05-PLAN.md — Status for every case, limits, and Remove from iCloud (wave 5)
 - [x] 32-06-PLAN.md — Changes and deletions that arrive while a connection is open or in use (wave 6)
 - [x] 32-07-PLAN.md — Chosen sign-ins through iCloud Keychain, read by the background service (wave 7)
-- [ ] 32-08-PLAN.md — Warnings before a sign-in is taken from the other Macs, and licence notices (wave 8)
+- [x] 32-08-PLAN.md — Warnings before a sign-in is taken from the other Macs, and licence notices (wave 8)
 - [ ] 32-09-PLAN.md — Finished sync in the VM: no iCloud, two Macs, the look, no way in, security review (wave 9, needs the external drive)
 - [ ] 32-10-PLAN.md — New candidate in the VM, rehearsed owner steps, and owner visit 2 on both Macs with one night (wave 10, needs the external drive and the owner)
 - [ ] 32-11-PLAN.md — README, release notes, TESTING.md, and the owner's three answers (wave 11, needs the owner)
@@ -321,4 +321,4 @@ Plans:
 | 29. Reconnect and Saved Credentials | v3.0 | 6/6 | In Progress | - |
 | 30. SFTP Browser and Transfers | v3.0 | 9/9 | In Progress | - |
 | 31. Remote File Preview and Editing | v3.0 | 10/10 | In Progress | - |
-| 32. iCloud Sync and v3.0.0 Release | v3.0 | 7/12 | In Progress | - |
+| 32. iCloud Sync and v3.0.0 Release | v3.0 | 8/12 | In Progress | - |

@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 31
 current_phase_name: Remote File Preview and Editing
 status: executing
-stopped_at: "Completed 32-07-PLAN.md (32-04 to 32-07 are done and merged; still open: the VM check of the three fixed limits of 31, 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+stopped_at: "Completed 32-08-PLAN.md (32-04 to 32-08 are done and merged; still open: the findings of 32-REVIEW.md, crash-typing-2s with a large text on a Mac at full speed (31), 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
 last_updated: "2026-12-31T17:57:04.000Z"
 last_activity: 2026-12-31
-last_activity_desc: 32-04 to 32-07 done; the list and chosen sign-ins sync in tests with a stand-in for iCloud
+last_activity_desc: 32-08 done; the three fixed limits of 31 seen on signed 2.9.33, one timing check to repeat
 state_head: 85768d947f8a8e5e5b98eca603346d377b5b6a9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 43
+  completed_plans: 44
   percent: 17
 ---
 
@@ -709,7 +709,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-31T17:57:04.000Z
-Stopped at: Completed 32-07-PLAN.md (32-04 to 32-07 are done and merged; still open: the VM check of the three fixed limits of 31, 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Stopped at: Completed 32-08-PLAN.md (32-04 to 32-08 are done and merged; still open: the findings of 32-REVIEW.md, crash-typing-2s with a large text on a Mac at full speed (31), 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
