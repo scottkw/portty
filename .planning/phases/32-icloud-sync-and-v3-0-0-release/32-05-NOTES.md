@@ -2,10 +2,11 @@
 
 Branch gsd/v3.0-32-04, from 4f8e7e4c (also in `gsd-plan-head-before-32-05` of the git folder).
 
-- Task 1 (the status, without iCloud, another account): done but for row 2, "Blocked by management".
+- Task 1 (the status, without iCloud, another account): done.
 - Task 2 (no room, refused records): done. `room.go` decides what goes; a connection that is in iCloud can lose its place to a turn-on ID or a deletion.
 - Task 3 (Remove from iCloud): done.
-- Last: row 2, once `fact=managed-read` in the main tree's 32-RESULTS.md has a result (PENDING on 2026-12-31, 9:17).
+- Row 2, "Blocked by management": not built. `fact=managed-read` is PARTIAL, so row 6 names an organization instead (UI-SPEC, "If it fails").
+- Open: the full vitest and the frontend build on the last code commit (32-05-SUMMARY.md, Results).
 
 ## How it is built
 
