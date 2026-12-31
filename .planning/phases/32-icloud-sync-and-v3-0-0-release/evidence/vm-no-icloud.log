@@ -1,0 +1,132 @@
+Phase 32, plan 09, task 1 (M-290). 2026-12-31, guest portty-test, macOS 27.3, no Apple Account. After each sign-in the driver
+looked for a window of macOS about the Keychain: none.
+2.9.35  as a release is built and signed: six entitlements, profile, no stand-in in the file (0 hits for its folder and for the test feed)
+2.9.36  the same commit (5a50c082) with the tag vmpreview: the stand-ins are in it; not used here
+2.9.37  2.9.35 signed without the four iCloud entitlements and without a profile; its signature is valid
+The connections and passwords are invented. The text is what stood on the screen, read by OCR, so quotes and dots can differ.
+"signed in, nothing typed": a new tab reached the server's shell with the saved password and answered a command.
+Parts marked [condensed] were written down from the driver's output, shortened; that output wasn't kept in a file. The others are the driver's own files,
+without names, addresses and what the driver printed when it stopped by its own mistake (a wrong click, a wrong pattern); those steps ran again.
+This Mac on battery (59 % at the start, 39 % at the end), Low Power Mode on. No time here is a measurement.
+
+== no-account, 2.9.35 [condensed]
+   cobalt: signed in, nothing typed | Connecting to server... / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:32:37 2026 from loopback
+   Settings, switch on: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and / Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   {'schemaVersion': 1, 'on': True, 'ever': True, 'turnOn': 'yes'} | connections.json 1d82c7ea99fd, as before the switch
+## no-account: save, edit, delete; off and on; restart [15:41:21]
+   after Duplicate…: (['amber', 'cobalt', 'jade'], 0)
+   after Edit…: (['amber', 'cobalt', 'jade two'], 0)
+   question: Delete "jade two"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection
+   after Delete…: (['amber', 'cobalt'], 1)
+   off: Status / Off / No copy seen in iCloud. | {'schemaVersion': 1, 'on': False, 'ever': True, 'later': 1}
+   on: Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once t
+   after a restart: Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once t | {'schemaVersion': 1, 'on': True, 'ever': True, 'turnOn': 'yes', 'later': 1}
+   list the same since the last edit: True
+   cobalt: signed in, nothing typed | Connecting to server... / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:32:37 2026 from loopback
+   amber: signed in, nothing typed | Connecting to server... / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:39:06 2026 from loopback
+   Portty's log about iCloud: nothing
+
+What macOS says (facts)
+- identity: none. The status is "Waiting for iCloud" and the state file keeps no Apple Account.
+- the storage: macOS keeps its key-value databases in "Daemon Containers/.../com.apple.kvs". They hold 11 values in 4 stores, and
+  0 lines with Portty's ID or a name of a connection, in all databases and their journals.
+- the save call: not seen, because Portty doesn't log it. By its code Portty writes nothing without an identity.
+- whether a notice of the storage comes: not seen. Portty's log says nothing about notices and macOS's log had no line.
+
+== synced-item-local, 2.9.35 [the switch: condensed; the rest: the driver's file]
+## synced-item-local, no-account state, sync on [15:45:01]
+   sheet: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   0, 3 and 9 s after the switch: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud
+   service's log: daemon.log:2026/12/31 21:45:10.845228 ssh-signins: password on: ok, <nil>
+## synced-item-local: the service alone, then a restart of the guest's Portty [15:46:08]
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved password. /  / ","Last login: Thu Dec 31 21:45:42 2026 from loopback /  / ","%                                                                                /   /  / user@Manageds-Virtual-Machine ~ % "]}
+## synced-item-local: after a restart of the guest [15:48:21]
+   window programs running: none
+   no session: 
+   sheet: Saved on this Mac: password, for server. In / Remove... / iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   cobalt: NO SHELL | 1 "te3.txt" has an edit that isn't on the server. | Show... X / Connecting to server..
+   question: Remove what's saved for "cobalt"? / The saved password is removed from the Keychain on this Mac. Portty / asks again at the next sign-in. The password in iCloud Keychain is / removed for all your Macs. A Mac without its own copy asks at the next / sign-in. / Cancel | Remove Saved Sign-In / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never | the / After a sign-in that works, Portty asks whether to save the password or / key passphrase. / Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password 
+   after: Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+
+(Right after the guest's restart its ssh server needed more than 15 s: the tab reached the shell a little later, with the saved password. The
+service had no socket yet 20 s after the start, so "no session".)
+
+== no-entitlement, 2.9.37
+## no-entitlement [15:52:27]
+   version 2.9.37 | service ['v2.9.37']
+   on: on in a connection's settings. / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   {'schemaVersion': 1, 'on': True, 'ever': True, 'turnOn': 'yes', 'later': 1}
+   sheet: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   amber: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:51:34 2026 from loopback / user@Manageds-Virtual-Machine ~ % •
+## no-entitlement, second part [15:55:08]
+   new and edited: (['amber', 'cobalt', 'jade two'], 1)
+   deleted: (['amber', 'cobalt'], 2)
+   the switch pressed: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / Couldn't turn this on: this copy of Portty can't use iCloud Keychain. / [the caption]
+   service: daemon.log:2026/12/31 21:55:50.338842 ssh-signins: password on: no_access, keychain: this build has no iCloud Keychain (status -34018)
+   amber: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:51:34 2026 from loopback / user@Manageds-Virtual-Machine ~ % |
+   off: on in a connection's settings. / Status / Off / No copy seen in iCloud. / If you edit a connection o
+   on again: on in a connection's settings. / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed 
+   after a restart: on in a connection's settings. / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed 
+   list the same: True
+   lines in the logs, now and 45 s later: ['16', '13'] ['16', '13']
+   last lines: 2026/12/31 21:52:36 daemon: launchd agent: ready (state 0)
+2026/12/31 21:52:47 update: up to date
+2026/12/31 21:57:58 navigation: guard installed
+2026/12/31 21:58:00 daemon: launchd agent: ready (state 0)
+2026/12/31 21:58:10 update: up to date
+   iCloud or Keychain in a log: daemon.log:2026/12/31 21:55:50.338842 ssh-signins: password on: no_access, keychain: this build has no iCloud Keychain (status -34018)
+
+== managed-setting, 2.9.35
+## managed-setting, 2.9.35 (real) [15:59:42]
+   before: admin
+   on, no setting: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   managed files: 2
+   on, set while it runs: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   amber: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:53:50 2026 from loopback / user@Manageds-Virtual-Machine ~ % •
+   turned off with the setting there: / Status / Off / No copy seen in iCloud. / 
+   turned on with it there: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   a sign-in's switch pressed: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   service: nothing
+   amber: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:53:50 2026 from loopback / user@Manageds-Virtual-Machine ~ % echo ok$((40+2)) / ok42 /
+   started with the setting there, on: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   amber: signed in, nothing typed | 1 "te3.txt" has an edit that isn't on the server. | Show... X / Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 21:53:50 2026 from loopback /
+   started with it there, off: / Status / Off / No copy seen in iCloud. / 
+   turned on after that: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   sign-in's switch: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   list the same: True
+   managed files: 0
+   the file gone, new start: / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before.
+   its switch as before: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   turning it off asks: + / Edit Connection / S6T / Name / amber / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / After a sign-in that works, Portty asks whether to save the password or / key passphrase. / Saved on this Mac: password, for server
+   amber: signed in, nothing typed | 1 "te3.txt" has an edit that isn't on the server. | Show... X / user@Manageds-Virtual-Machine ~ % echo ok$((40+2)) / ok42 / user@Manageds-Virtual-Machine ~ %
+   list the same: True {'schemaVersion': 1, 'on': True, 'ever': True, 'turnOn': 'yes', 'later': 2} | at the end: admin
+
+## managed-setting, the switch of a sign-in [16:08:03]
+   managed files: 2 | a new program reads: documents: there=yes forced=yes says=false; keychain: there=yes forced=yes says=false;
+   the switch pressed, set while it runs: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   service: daemon.log:2026/12/31 22:07:34.439448 ssh-signins: password on: ok, <nil>
+   amber: NO SHELL | Edit Connection / Name | Show... X / amber / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab, unless it's saved
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved password. /  / ","Last login: Thu Dec 31 22:01:04 2026 from loopback /  / ","%                                                                                /   /  / user@Manageds-Virtual-Machine ~ % "]}
+   after a new start: Saved on this Mac: password, for server. In / Remove... / iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   turning it off asks: + / Stop syncing the password for "amber" on this Mac? / S6T / This Mac keeps its own copy. Your other Macs can go on using the one / in iCloud Keychain. If you remove it there, Macs without their own copy / ask at the next sign-in. / o / Cancel | Remove for All Macs | Turn Off Here / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / After a sign-in that works, Portty asks whether t
+   Turn Off Here: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   service: daemon.log:2026/12/31 22:09:05.573277 ssh-signins: password off-here: ok, <nil>
+   Remove… asks: + / Remove what's saved for "amber"? / The saved password is removed from the Keychain on this Mac. Portty / asks again at the next sign-in. The password in iCloud Keychain is / removed for all your Macs. A Mac without its own copy asks at the next / sign-in. / Cancel | Remove Saved Sign-In / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab, unless it's saved. Keys aren't tried.
+   managed files: 0 | a new program reads: documents: there=yes forced=yes says=false; keychain: there=yes forced=yes says=false;
+   the file gone, a new start: Saved on this Mac: password, for server. In / Remove... / iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / Uses iCloud Keychain, which must be on on e
+   amber: signed in, nothing typed | 1 "te3.txt" has an edit that isn't on the server. | Show... X / user@Manageds-Virtual-Machine ~ % echo ok$((40+2)) / 0K42 / user@Manageds-Virtual-Machine ~ % echo ok$((40+2)) / ok42 / user
+   list the same: True | at the end: admin
+("amber: NO SHELL" above: Edit Connection was on the screen when the driver wanted to open the tab. Either Esc hadn't closed it or a click had opened it
+again; that wasn't found out. In five later tries, below and one before them, Esc closed it each time. The service signed in alone right after.)
+(In the part before, the driver's click missed the switch of the sign-in, so "pressed" and "turning it off asks" there show an unchanged sheet.)
+(After the file is gone new programs still read it as forced until the guest restarts: macOS's own cache, as in vm-rc1-gate.log.)
+
+== the switch again and again, Esc after each [condensed]
+0 off: Saved on this Mac: password / Sync password with iCloud || on: Saved on this Mac / In iCloud Keychain || closed by Esc: True
+ closed after Remove for All Macs: True
+1 off: Saved on this Mac: password / Sync password with iCloud || on: Saved on this Mac / In iCloud Keychain || closed by Esc: True
+2 off: Saved on this Mac: password / Sync password with iCloud || on: Saved on this Mac / In iCloud Keychain || closed by Esc: True
+daemon.log: four times "password on: ok", three times "password off-for-all: ok"
+in the end the item is removed for all Macs, and the managed file is gone
