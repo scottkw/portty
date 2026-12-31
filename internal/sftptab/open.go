@@ -297,6 +297,8 @@ func (t *Tab) read(o *opening, in serverPlace, name string, asText bool) (Opened
 		if text.readOnly, err = (serverPlace{remote: server, dir: path.Dir(real)}).readOnly(path.Base(real)); err != nil {
 			return no(failed(err, name))
 		}
+		// A file of /proc says 0 bytes, one of /sys too many. No save could ever compare it, so it is only shown.
+		text.readOnly = text.readOnly || info.Size() != int64(len(data))
 		if text.readOnly && forApp {
 			return no(named("read_only", name))
 		}

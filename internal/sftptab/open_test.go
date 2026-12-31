@@ -615,6 +615,23 @@ func TestOpen_StopsAtTheLimit(t *testing.T) {
 	}
 }
 
+// A text whose size isn't the one its server says, as in /proc and /sys: a save compares the two, so it could never go up.
+func TestOpen_SizeUntrue(t *testing.T) {
+	t.Parallel()
+	const has = "port 80\n"
+	for says, readOnly := range map[int64]bool{0: true, 4096: true, int64(len(has)): false} {
+		tab := openTab(t, t.TempDir())
+		tab.tabs.EditsDir = filepath.Join(t.TempDir(), "edits")
+		s := sipper{liar: liar{says: says}, text: has, most: func(int64) int { return pieceSize }}
+		connected(t, tab, func(conn io.ReadWriteCloser) {
+			_ = sftp.NewRequestServer(conn, sftp.Handlers{FileGet: s, FilePut: s, FileCmd: s, FileList: s}).Serve()
+		})
+		if o := openText(t, tab, goServer(t, tab, Where{Typed: "/"}), "file"); o.Text != has || o.Edit.ReadOnly != readOnly {
+			t.Errorf("says %d: %q, %+v", says, o.Text, o.Edit)
+		}
+	}
+}
+
 func TestOpen_ClosingEndsIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
