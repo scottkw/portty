@@ -1,6 +1,6 @@
 # 31-10: where it stands, for the next executor
 
-`plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). The result lines of 31-RESULTS.md say what is done: go on at the first PENDING one.
+`plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). All checks have a result but the owner's three. What is left waits for the owner or for a decision; the plan has no summary yet, and neither has 31-09.
 
 ## Waiting for the owner
 
@@ -10,12 +10,14 @@ macOS refuses Portty the Downloads folder in the test VM. The owner was asked wh
 
 reopen-after-quit-gui is FAIL: after **Quit GUI Only** a double-click on Portty in Finder doesn't bring the window back; the menu bar icon does. Cause and a fix of about 10 lines are in deferred-items.md. The plan wants it reported before anything is changed.
 
+no-secret is FAIL: Spotlight finds the text of kept edits (F-9 in 31-SECURITY-REVIEW.md). The fix, one folder name that ends in `.noindex`, moves the folder with the edits, so it waits for a decision too. Best before v3.0.0.
+
 ## The guest
 
 - Off and the image detached, unless a check runs. Always without sound: `bash $S/p30/on.sh` refuses to start without `--no-audio`. (`$S` is the session's scratchpad.) Stop: `bash $S/p30/off.sh`, then `hdiutil detach /Volumes/PorttyVMs`.
 - 2.9.28 is installed, 2.9.27 is on the image in `p31/2.9.27`; both from 0fbf1e81 (the TextEdit fix). Next free: 2.9.29 and 2.9.30.
 - macOS has notifications off for Portty in this guest. Switching them on is a permission too, so it waits for the owner like Downloads.
-- Never run `python3` or `git` in the guest: macOS then opens a window that offers to install the developer tools. It happened once; the window's process was ended, nothing was installed.
+- Never run `python3`, `git` or `strings` in the guest: macOS then offers to install the developer tools. It happened twice; nothing was installed.
 - Files on the server: `~/p31/s10` and `~/p31/s10/apps`, made by `set10.sh`. Port 2225 logs each request to `/var/tmp/p28/sftp2225.log`.
 
 ## Helpers
@@ -32,3 +34,9 @@ reopen-after-quit-gui is FAIL: after **Quit GUI Only** a double-click on Portty 
 3. The same with `~/p31/h-app/run-me.command`, then a double-click on the copy in Finder: macOS says "Not Opened", nothing runs. hostile-in-app is PASS.
 4. The same from a file that is open in TextEdit: a second window has the server's text, and a save in the older one doesn't reach the server (M-283 step 6).
 5. Notifications, once allowed (System Settings, Notifications, Portty): M-284 steps 5 to 7 with `~/p31/s10/apps/notify.conf` and `ask.conf`. The words and one click each. Then notify is PASS.
+
+## After a fix of no-secret or reopen-after-quit-gui
+
+- New build 2.9.29: `cd $S/p31; B=../p31 bash ../p30/build9.sh 2.9.29`, then `bash deploy.sh /Volumes/PorttyVMs/p31/2.9.29 2.9.29`.
+- no-secret: `f11.py`, then `f12.py` from the helpers. Neither `mdfind` line may name Portty's folder. An edit kept by 2.9.28 must still be listed, or the change says why not. TextEdit's versions stay; whether that is accepted is the owner's word.
+- reopen-after-quit-gui: **Quit GUI Only**, then a double-click on Portty in Finder: the window is back with its tabs. Also with the window merely hidden or in the Dock.

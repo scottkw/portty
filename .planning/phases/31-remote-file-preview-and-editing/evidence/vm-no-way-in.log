@@ -1,0 +1,113 @@
+Phase 31, plan 10, M-286 and the try of M-287: signed 2.9.28 (0fbf1e81) in portty-test, macOS 27.3, 2026-12-30.
+Names as in vm-saving.log. The share's key was never printed.
+
+== no-way-in: PASS
+Open at the same time: a preview (zq-view.md), an editor tab with a changed text (zq-editor.conf), a file in TextEdit (zq-app.txt), and an SSH tab "shareme" to the same server, shared.
+147 answers: 43 addresses on the share server, each without a key, with the share's key in the address, and with the key in the header that another Mac's Portty sends; 13 POST with that header; 8 on the relay's loopback port; the page itself.
+  404  GET /edits, GET /api/edits, GET /api/sftp/edits, GET /api/sftp/preview?path=zq-view.md, GET /api/sftp/read?path=zq-editor.conf, GET /preview?path=zq-view.md, GET /api/previews, GET /api/sessions/ID/preview, GET /sessions/ID/preview, GET /api/sessions/ID/edits, GET /api/editor-app, GET /settings/editor-app, GET /api/files/read?path=zq-editor.conf, GET /api/files/content?path=zq-view.md, GET /api/peer/edits, GET /api/peer/preview, GET /sftp, GET /api/sftp/list?path=., GET /api/sftp?path=~/p30, GET /api/sftp/transfers, GET /connections, GET /api/connections, GET /api/ssh-connections, GET /ssh-sessions, GET /transfers, GET /api/files/list?path=., GET /api/files/read?path=large.bin, GET /api/sessions/ID/files, GET /sessions/ID/sftp, GET /api/peer/sessions, GET /api/peer/sftp, GET /relay-port, GET /settings/plugins, relay GET /edits, relay GET /preview, relay GET /editor-app, relay GET /sftp, relay GET /api/sftp/list?path=., relay GET /connections, relay GET /api/files/remote/s/list
+  405  POST /edits (as another Mac's Portty), POST /api/edits (as another Mac's Portty), POST /api/sessions/ID/preview (as another Mac's Portty), POST /sessions/ID/preview (as another Mac's Portty), POST /api/peer/edits (as another Mac's Portty), POST /api/peer/sessions/ID/preview (as another Mac's Portty), POST /api/sftp (as another Mac's Portty), POST /api/peer/sftp (as another Mac's Portty), POST /api/peer/connections (as another Mac's Portty), POST /ssh-sessions (as another Mac's Portty), POST /api/files/write?path=x (as another Mac's Portty), POST /api/peer/sessions/ID/sftp (as another Mac's Portty)
+  401  GET /api/plugin-config (no key; as another Mac's Portty), GET /api/sessions (no key; as another Mac's Portty), GET /api/sessions/ID/info (no key; as another Mac's Portty), GET /desktop/check
+  200  GET /app/edits, GET /app/editor, GET /api/plugin-config (key in the address), GET /app/sftp, GET /app/connections, GET /dashboard, GET /api/sessions (key in the address), GET /api/sessions/meta, GET /api/sessions/ID/info (key in the address), POST /api/peer/sessions/ID/ssh-question {}, relay GET /sessions
+       (/app/... and /dashboard are the empty page of the web app, the same for any path; the other 200 are about the shared tab)
+The first round had a TextEdit that hung (see below), so all was asked again with its window open:
+## M-286 no-way-in once more, a TextEdit window really open [21:43:47]
+   zq-app.txt with cmd+E: in front "TextEdit" after 2 s
+   tabs: • main | × | C zq-editor.conf • edited | • zq-view.md | +
+   rows: • zq-app.txt | Saved on the server at 3:44 AM | Stop Uploading | on the server: zebraquartz app~More of zebra quartz
+   answers by code: {'404': 106, '200': 23, '401': 9, '405': 12, '302': 1} | with a word found: none
+   portty list: -- portty list: /    HOST     ID                                NAME     STATUS /    (local)  f83e9988e4e6266638e805364b0aea10  shareme  running
+   words in all answers: zq-editor: 0 zq-app: 0 zq-view: 0 zebraquartz: 0 p31/s10: 0 edits: 0 openIn: 0 sftp: 0 transfers: 0 connections: 0
+   counter-check, the shared tab's name: 5 | addresses asked: 147
+   portty attach with a file's or a tab's name: portty: no session named "zq-editor.conf". Run 'portty list' to see your sessions.
+portty: no session named "main". Run 'portty list' to see your sessions.
+   Safari 1100 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     words in the page: none
+   Safari 390 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     words in the page: none
+   the tabs in Portty meanwhile: • main | × | C zq-editor.conf • edited | • zq-view.md | +
+"Another Mac" is a stand-in: a program that sends what its Portty sends. No second Mac was used.
+
+== no-secret: FAIL, by its own rule "nowhere else"
+Typed: qxjv7marble in Portty's editor (saved, then more of it unsaved), wkzt5granite in TextEdit (saved, uploaded once; the later saves refused by the server, so that messages are written). Looked for, whatever the letters' case: both words and the two files' names (qzeditfile, qzappfile). In hex or base64 it wasn't looked for.
+With a copy planted in a temporary folder and one in the home folder the search found both; after their removal it found what stands below and nothing else.
+## M-286 no-secret, 2.9.28, both editors at work, Portty's messages kept [21:33:57]
+   in front: "TextEdit" A
+   rows: qzappfile.txt | Not uploaded: you don't have permission | Upload Again | Details...
+   tabs: • main • not uploaded | @ qzeditfile.conf • edited x
+   Portty's messages without the update check: 2026/12/31 03:25:09 navigation: guard installed
+2026/12/31 03:25:23 daemon: launchd agent: ready (state 0)
+2026/12/31 03:34:06 notification: dispatching native notification for identifier portty.edit.6013302506396726775baede5237c45e
+2026-12-31 03:34:06.966 Portty[1343:13103] Portty: dispatching native notification for identifier portty.edit.6013302506396726775baede5237c45e (main queue: 1)
+2026-12-31 03:34:06.968 Portty[1343:13253] Portty: notification authorization NOT granted for identifier portty.edit.6013302506396726775baede5237c45e (error=Error Domain=UNErrorDomain Code=1 "Notifications are not allowed for this application" UserInfo={NSLocalizedDescription=Notifications are not a
+   kept, Portty's editor: text 74 bytes 79417b68f299 | e one qxjv7marble two, not savedqxjv7marble three, not saved | TextEdit's lines with the word: 1
+== without it
+  process list with environments: 
+  Portty's messages: 
+  home: ~/Library/Application Support/portty/edits/ea8699c14856669e12c2ce51d5747f06/text : qxjv7marble 3, 
+  home: ~/Library/Application Support/portty/edits/6013302506396726775baede5237c45e/copy/qzappfile.txt : wkzt5granite 4, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.apple.textedit.sfl4 : qzappfile 1, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl4 : qzappfile 4, 
+  home: ~/Library/Daemon Containers/UUID/Data/Library/Saved Application State/UUID.savedState/windows.plist : qzappfile 2, 
+  home: ~/Library/DuetExpertCenter/_ATXDataStore.db-wal : qzappfile 1, 
+  home: ~/Library/DuetExpertCenter/caches/ATXDocumentPredictorScores-DocumentSpotlight : qzappfile 3, 
+  home: ~/Library/Biome/streams/restricted/App.DocumentInteraction/local/820176017130660 : qzappfile 15, 
+  home: ~/Library/Metadata/CoreSpotlight/, 9 files of Spotlight : qzappfile
+  macOS's versions: .DocumentRevisions-V100/db-V1/db.sqlite-wal : qzappfile 20, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/1f/com.apple.documentVersions/UUID.txt : wkzt5granite 4, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/1f/com.apple.documentVersions/UUID.txt : wkzt5granite 3, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/1f/com.apple.documentVersions/UUID.txt : wkzt5granite 2, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/1f/com.apple.documentVersions/UUID.txt : wkzt5granite 1, 
+  the system's log, 1846259 lines:
+   on the server: one~qxjv7marble one | two~wkzt5granite one
+   Spotlight, the text: qxjv7marble 3 wkzt5granite 2 | the names: qzeditfile 1 qzappfile 3
+What is clean: the process list with its environments, Portty's messages, the background service's log (in Portty's folder), the temporary folders, the system's log (1.8 million lines), a notification in the log, which names the edit's number only (its words weren't seen: macOS has notifications off for Portty here).
+Where the text is besides the edits folder and the server:
+ 1. Spotlight. A search for the word finds the kept text, of Portty's own editor too, for as long as the edit is kept:
+      search for qxjv7marble    ~/Library/Application Support/portty/edits/ID/text
+      search for wkzt5granite   ~/Library/Application Support/portty/edits/ID/copy/qzappfile.txt
+    (and the two files on the "server", which is this same Mac, and the search script itself)
+ 2. macOS's versions of TextEdit's document (.DocumentRevisions-V100, readable for the system only): one for each save. TextEdit makes them, as for any document.
+The name of a file that was open in TextEdit is in macOS's lists of recent documents and in Spotlight. The name of a file in Portty's editor is only in the record of the edit.
+After Discard Edit:
+## does macOS keep the versions after the copy is gone? [21:42:51]
+   discarded 5 | left: 0cba6d quit1.conf | TextEdit | 56 bytes | 070ae28b6b45ce6b
+1e8072 c2.txt | TextEdit | 27 bytes | c0d38783cd2d283d
+23868c quit1.conf | TextEdit | 85 bytes | 7fa1d4212465b4cd
+73e942 quit1.conf | TextEdit | 85 bytes | 7fa1d4212465b4cd
+c8a565 save2.txt | TextEdit | 76 bytes | e8d8db511b43d841
+cd0f86 qzappfile.txt | TextEdit | 4 bytes | 27dd8ed44a83ff94
+d8fd75 zq-app.txt | TextEdit | 16 bytes | 1dcd4ff016602ac9
+   edits left, lines with a word:        7, 0, zsh:1: no matches found: ~/Library/Application Support/portty/edits/*/text | versions: 0
+   Spotlight: qxjv7marble 0 wkzt5granite 0 | versions: 0
+So macOS had dropped both within seconds of the edit's end.
+What keeps Spotlight out, tried with a word in a folder in ~/Library/Application Support, 25 s after writing:
+      a plain folder                                   found
+      a folder with .metadata_never_index in it        found, whether the marker or the file was there first
+      a folder whose name ends in .noindex             not found
+Nothing was changed in Portty: it would move the folder with the edits.
+
+== TextEdit hung once
+In the first round TextEdit came to the front without a window and its menus didn't open: it stood in its own save (NSDocument, waiting for another activity of the document). It was the TextEdit that macOS had opened again at the login. After a restart of the guest, with a TextEdit opened again by macOS in the same way, the same steps worked. Seen once, not understood; what was typed never reached the file, and the row never said "Saved".
+
+== M-287, the owner's three steps, run word for word in the guest (this doesn't replace the owner's run)
+## M-287 owner-editor, in the guest [21:46:17]
+   own1.txt with cmd+E: in front "TextEdit" after 4 s
+   row after the first save: own1.txt | Saved on the server at 3:46 AM | Stop Uploading
+   in a terminal: # own editor~First save
+   row after the second: own1.txt | Saved on the server at 3:47 AM | Stop Uploading
+   in a terminal: # own editor~First save second save | -rw-r--r-- user:staff inode 732002, 36 bytes
+## M-287 owner-server, in the guest: a file of another user, writable for the group [21:47:15]
+   before: -rw-rw-r-- other:staff inode 731894, 11 bytes
+   asks: Waiting for your answer | Save / Write into "site.conf"? / 1 | The file belongs to another user or group, and a new file would belong / # / to you. / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save / again. Your edit stays on this Mac. / Portty asks this once, until you close the file. / Cancel | Write into File
+   after: -rw-rw-r-- other:staff inode 731894, 11 bytes | listen 80;~
+   the service's user reads it: listen 80;~
+   toolbar: Waiting for your answer | Save / Write into "site.conf"? / 1 | The file belongs to another user or group, and a new file would belong / # / to you.
+## M-287 owner-iphone, in the guest: an editor tab open, an SSH tab shared [21:47:32]
+   tabs: • main | C site.conf • waiting | + | shared: link=up server=server shareStopped=no shared=true
+   Safari 390 wide: 'Session' | words: none
+   after Write into File: -rw-rw-r-- other:staff inode 731894, 33 bytes | listen 80;~# changed by the group
+   the service's user reads it: listen 80;~# changed by the group
+   toolbar: ~/p31/s10/apps/site.conf on server | Save / listen 80; / # changed by the group
+The first click on the answer had missed: the button is "Write into File".

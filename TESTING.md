@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files â
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 31 (remote file preview and editing), plan 31-10 (signed builds in the VM, second half; TextEdit isn't offered .shtml, .xhtml and .webarchive): no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536**. Edited in place: internal/sftptab/appcopy_test.go.
+
 > Note: Portty Phase 31 (remote file preview and editing), the fixes of its code review (31-REVIEW.md) and of F-2 and F-7: no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536** (recounted from `git ls-files`, leaving out spike/ and .claire/). Edited in place: internal/sftptab/editquestion_test.go, appcopy_test.go, kept_test.go, open_test.go, remote_test.go, app_edits_test.go, App.editor.test.tsx, App.edits.test.tsx, RemoteEditor.test.tsx, RemoteEditor.find.test.tsx. New steps: 7 to 10 of M-280 and 3 of M-285.
 
 > Note: Portty Phase 31 (remote file preview and editing), plan 31-09 (signed builds in the VM, first half): no test file added, renamed or removed: Go **333**, vitest **189**, Playwright **10**, build-script **4**, total **536**. Edited in place: internal/sftptab/kept_test.go, internal/sftptab/appcopy_test.go, app_edits_test.go, KeptEditsDialog.test.tsx, App.edits.test.tsx (Discard Edit keeps other files). Later in the plan: app_editorapp_test.go (the panel has no filter, a file that is no app is refused) and TabBar.test.tsx (a tab's state). New manual checks: M-285, M-286, M-287.
@@ -3850,7 +3852,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   1. **no-way-in:** open a preview, an editor and a file in TextEdit from a server, and share an SSH tab to the same server. From a browser at normal and at phone size and from another Mac's Portty, with the share's key and without, ask every address that a preview of a terminal has and every kind 31-UI-SPEC section 10 names; run `portty list` and `portty attach` in a terminal. Search the answers and pages for the file's name, its path and a word of its text.
   2. **no-secret:** type a word that exists nowhere else into a file. Put a planted copy of it into a temporary folder: the search has to find it. Then without it, search the logs, the process list, the notifications, the temporary folders and Portty's own folder for the word, the path and the name of the edit.
   PASS when: every address of step 1 is refused or knows nothing, the pages show the shared terminal alone, and after step 2 the word is in the edits folder and on the server and nowhere else, the path and the name only where 31-UI-SPEC shows them.
-  - _Last run:_ not run yet (31-10).
+  - _Last run:_ 2026-12-30 (31-10), signed 2.9.28 in portty-test: step 1 PASS, with a stand-in for the other Mac and Safari for the phone. Step 2 FAIL: logs, processes, notifications, temporary folders and Portty's folder are clean, but Spotlight finds the text of a kept edit, and macOS keeps TextEdit's versions of it; both are gone after **Discard Edit**. A folder name that ends in `.noindex` would keep Spotlight out; it waits for a decision (F-9 of 31-SECURITY-REVIEW.md).
   - _Why not automatable:_ a second device and an installed app under launchd with its own processes, logs and folders; the tests ask the server's handlers alone and search their own folders.
 
 - **M-287** Server files on the owner's own Macs (FILE-02, FILE-03, FILE-06, FILE-07; the owner runs it).
@@ -3858,7 +3860,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. **owner-server:** open a config file that you may only change as a member of a group, save it, and check that the web server or service still reads it.
   3. **owner-iphone:** with an editor tab open and an SSH tab shared, open the share on the iPhone.
   PASS when: both saves arrive, the file still has its group and its service reads it, and the iPhone shows only the shared terminal.
-  - _Last run:_ not run yet (31-10 tries the steps in the VM first; then it waits for the owner).
+  - _Last run:_ waits for the owner. The steps were run word for word in portty-test on 2026-12-30 (31-10), signed 2.9.28, and worked: TextEdit for step 1; another user's file in a group for step 2, where Portty asks and **Write into File** is the answer; Safari at 390 points for step 3.
   - _Why not automatable:_ the owner's editor, servers and iPhone; Claude has none of them and doesn't touch the installed Portty.
 
 ### Category BV â€” iCloud Sync and the v3.0.0 Release (Phase 32)

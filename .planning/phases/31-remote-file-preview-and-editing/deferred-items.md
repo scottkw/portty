@@ -14,3 +14,9 @@
 - **31-09:** a server that sends a folder's names without end: `remote.list` (internal/sftptab) waits for pkg/sftp's `ReadDir`, which collects them all first. The limit `maxItems` counts only afterwards, and opening another folder doesn't stop it. A limit needs its own loop over the answers, or a context that ends with the folder. (F-2 of 31-SECURITY-REVIEW.md.) **Fixed on 2026-12-30 (7f3d1130):** the filter on the server's answers counts what one folder brings and ends it with an error over 512 MB.
 
 - **31-09:** the lying-server list says "This folder is empty." beside "Loading..." while a folder is being read.
+
+- **31-10:** Spotlight finds the text of kept edits (F-9 of 31-SECURITY-REVIEW.md; check no-secret). Fix: name the folder `edits.noindex` (`editsDir()` in the app; the text of UI-SPEC and the security review name it too). Before v3.0.0 nothing has to be moved; later it has. A file `.metadata_never_index` doesn't help on macOS 27.3.
+
+- **31-10:** a kill of Portty in the middle of a save can leave `.name.….portty-part` beside the file on the server. Portty doesn't look for it at the next start.
+
+- **31-10:** TextEdit hung once in its own save, after macOS had opened it again at a login (evidence/vm-no-way-in.log). Not seen again.

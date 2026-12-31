@@ -4,7 +4,7 @@ Scope: what phase 31 (FILE-01 to FILE-07) changes at the security boundary of th
 
 Names of servers, users and folders are left out. "The guest" is the test VM.
 
-**Verdict:** no open finding with a high severity. Eight findings, four of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; seen in tests, not yet on a signed build). Saving to real servers, crashes and what other devices can reach are checked in 31-10 (M-281 to M-284, M-286); where a threat below needs them, it says so.
+**Verdict:** no open finding with a high severity. Nine findings, four of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; both seen on signed builds in 31-10). Open: F-1, F-3 and F-9. Saving to real servers, crashes and what other devices can reach were checked in 31-10 (M-281 to M-284, M-286; `evidence/vm-saving.log`, `vm-apps.log`, `vm-endings.log`, `vm-no-way-in.log`).
 
 ## What is new
 
@@ -65,7 +65,7 @@ Each new one, with what the page gives. None takes a path, an app or a command f
 | `RemoveSFTPCopies` | nothing | Only unchanged copies that nobody watches |
 | `SFTPEditsKept` | how many edits the page wrote to the disk before the end | It only ends a wait that ends by itself too |
 
-None of them is in the background service or in what a share link can reach (`TestSFTP_NotInTheService`; on real devices M-286 in 31-10).
+None of them is in the background service or in what a share link can reach (`TestSFTP_NotInTheService`; from outside, on a signed build, M-286: no-way-in).
 
 ## Where text of a server is shown
 
@@ -112,7 +112,7 @@ severity: medium status: open, for the owner (accepted limits)
 When the pointer is over a PDF preview, WebKit shows its own buttons. One of them opens the PDF in Preview. For that, WebKit writes it to the Mac's folder for temporary files (folder 0700, file 0400, no mark of a download), and it stays there after Preview and Portty's tab are closed. It needs a click of the user. Preview itself asked before it opened a link of that PDF. But it contradicts the design's sentence that a preview never lies on this Mac's disk; `TestOpen_NothingOnTheMac` covers Portty's own part only. The same button has been there for PDFs of this Mac's own sessions since phase 11.
 
 **F-2. A folder that never ends fills the memory.**
-severity: medium status: fixed (7f3d1130), not yet seen on a signed build
+severity: medium status: fixed (7f3d1130), seen on signed 2.9.25: the message after 26 s at most, memory 320 MB at most
 A lying server that sent names of a folder without end was read without a limit, also after the user had gone on to another folder: in the guest Portty used up to 9.7 GB after some seven minutes. The window and the terminals went on, and closing the tab ended it and gave the memory back. It was from phase 30, not from this one, and needed a server that the user himself connected to. Files were not affected: they stop at 20 MB.
 Now the filter on the server's answers (`internal/sftptab/answers.go`) adds up what one reading of a folder brings, with 256 bytes for each name beside its text. Over 512 MB the reading ends with the error "the folder has too many items", never with a short list, and the connection goes on. `TestRemote_EndlessFolder`. **What it can't do:** the sum is for one folder. A tree of ever new folders, each below the limit, isn't bounded by it. A server that sends answers without a name is stopped only after about two million of them; they take time and no memory.
 
@@ -133,12 +133,17 @@ severity: low status: accepted
 Only a script that already runs in the page could use it, and none does. Wails' own calls and Portty's connections would have to be listed first.
 
 **F-7. VoiceOver doesn't say that a text is read-only.**
-severity: low status: fixed (53ff867e), not yet heard with VoiceOver
+severity: low status: fixed (53ff867e), heard with VoiceOver on a signed build
 No security matter by itself. It is here because the user could think that he changed a file: letters typed there do nothing. The text area's name ends with ", read-only" now. `RemoteEditor.test.tsx`; with VoiceOver in 31-10 (check=voiceover-read-only).
 
 **F-8. A terminal that isn't on the list and says that it edits text would be accepted.**
 severity: low status: accepted
 The user has to choose it himself, and the copy isn't executable.
+
+**F-9. Spotlight finds the text of kept edits.**
+severity: low status: open, for a decision
+A search on this Mac finds the words of an edit that isn't uploaded yet, of Portty's own editor and of copies for Mac apps: Spotlight reads the edits folder as any other. Only the user himself finds them, and they were gone from the search seconds after **Discard Edit**. But a server's configuration can hold passwords, and M-286 asks that the text is nowhere else. macOS also keeps versions of a file that TextEdit saves, readable for the system only, and drops them with the copy; that is TextEdit's doing.
+Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; a folder whose name ends in `.noindex` stays out. So the fix is one name, `edits.noindex` in place of `edits`. It wasn't made in 31-10, because it moves the folder in which edits outlive Portty. No released version has that folder yet.
 
 ## Each threat
 
@@ -148,8 +153,8 @@ The user has to choose it himself, and the copy isn't executable.
 |--------|-----------|---------------|--------|
 | T-31-01 | Foreign script calls Portty's functions | PreviewRenderers "desktop: index.html"; fact=page-policy; VM page-policy, hostile-text | holds |
 | T-31-02 | The window is led to a stranger's page | `TestNavigation_Rule`, `_Installed`, `_BeforeRun`, `TestSFTP_OpenFile`; fact=nav-guard; VM nav-guard, hostile-pdf | holds |
-| T-31-03 | A server sends without end, lies about a size or gives empty answers | `TestOpen_StopsAtTheLimit`, `TestOpen_OKForAnAnswer`, `TestRemote_EndlessFolder`; VM lying-server | holds; for folders since the fix of F-2, in tests |
-| T-31-04 | A server's file reaches a share viewer or stays on the disk | `TestOpen_NothingOnTheMac`; other devices M-286 in 31-10 | Portty writes nothing; WebKit's button does, F-1 |
+| T-31-03 | A server sends without end, lies about a size or gives empty answers | `TestOpen_StopsAtTheLimit`, `TestOpen_OKForAnAnswer`, `TestRemote_EndlessFolder`; VM lying-server | holds; for folders since the fix of F-2 |
+| T-31-04 | A server's file reaches a share viewer or stays on the disk | `TestOpen_NothingOnTheMac`; VM no-way-in (M-286) | no other device saw anything; Portty writes nothing; WebKit's button does, F-1 |
 | T-31-05 | The page asks for a made-up path | `TestOpen_IDsOnly` | holds |
 | T-31-06 | A name with direction marks looks like another | `TestOpen_Picture`; VM lying-server | holds: shown as `photo\u202Egnp.command` |
 | T-31-07 | A small file with a huge picture blanks the window | `TestOpen_Pixels`, `TestOpen_TwoFrames`; VM image-bomb | holds; the page's process used up to 773 MB for a moment |
@@ -158,16 +163,16 @@ The user has to choose it himself, and the copy isn't executable.
 | T-31-10 | HTML is taken for a picture by its name | `TestOpen_Kinds`; VM hostile-text | holds |
 | T-31-11 | An opening that never ends holds the tab | `TestOpen_Stop`; VM lying-server | holds: Esc ended each |
 | T-31-12 | Text the editor would silently change | `TestText_Read`, `FuzzText` | holds |
-| T-31-13 | Someone else's change is written over | `TestWriteEdit_SameSecond`, `TestEdits_CrashAnywhere`; M-281 in 31-10 | holds in tests, but for the last instant |
-| T-31-14 | A save changes owner, group or permissions | `TestWriteEdit_Bits`, `_BitsRefused`, `_Owner`; M-281 in 31-10 | holds in tests |
+| T-31-13 | Someone else's change is written over | `TestWriteEdit_SameSecond`, `TestEdits_CrashAnywhere`; VM save-changed (M-281) | holds, but for the last instant |
+| T-31-14 | A save changes owner, group or permissions | `TestWriteEdit_Bits`, `_BitsRefused`, `_Owner`; VM save-keeps, save-group, save-into (M-281) | holds |
 | T-31-15 | A foreign content gets a setuid bit | `TestWriteEdit_Bits` | holds |
-| T-31-16 | An edit is lost by a crash, a full disk or a cut | `TestEdits_OnDiskFirst`, `_CrashAnywhere`, `_Draft`; VM killed (M-280); M-282 in 31-10 | holds |
+| T-31-16 | An edit is lost by a crash, a full disk or a cut | `TestEdits_OnDiskFirst`, `_CrashAnywhere`, `_Draft`; VM killed (M-280), crash-uploading, save-swap-cut, save-into-cut (M-281, M-282) | holds; a full disk in tests only |
 | T-31-17 | A server's secrets are readable by others | `TestSFTP_EditEndToEnd`, `TestWriteEdit_Owner`; VM: folder and copies looked at | holds: 0700 and 0600 |
 | T-31-18 | The write check changes a file | `TestWriteEdit_MayWrite`; fact=write-check | holds |
 | T-31-19 | An unanswered rename is taken for a failure | `TestEdits_CrashAnywhere` | holds |
 | T-31-20 | Undo in one tab changes another file | RemoteEditor tests; VM undo-tabs | holds |
 | T-31-21 | macOS changes quotes or dashes | RemoteEditor test; VM substitutions | holds |
-| T-31-22 | Typing is lost when the app ends | RemoteEditor, `TestEdits_Draft`; VM killed (M-280) | holds, up to about the last second |
+| T-31-22 | Typing is lost when the app ends | RemoteEditor, `TestEdits_Draft`; VM killed (M-280), crash-typing (M-282) | holds: nothing is missing after a pause of a second, at most the last 5 seconds in steady typing |
 | T-31-23 | The copy behind the text runs its content | RemoteEditor.find with markup | holds |
 | T-31-24 | A file without write permission is replaced | `TestEdits_ReadOnly`, `TestEdits_RightTakenAway`; VM read-only (M-280) | holds |
 | T-31-25 | A key press or an old answer overwrites the server's file | `TestEditChanged_Overwrite`, EditQuestionDialog; VM look (Cancel has the focus) | holds |
@@ -176,27 +181,27 @@ The user has to choose it himself, and the copy isn't executable.
 | T-31-28 | An in-place write empties a file that changed meanwhile | `TestEditInto_ChangedMeanwhile` | holds |
 | T-31-29 | The copy in Downloads is a program | `TestEditChanged_Server`; VM: the same marked copy by "Save a Copy…" | holds; Downloads itself not checked in the VM |
 | T-31-30 | An upload after Reconnect surprises the user | `TestEdits_AfterReconnect` | holds |
-| T-31-31 | An edit is lost at quit, update, logout or crash | `TestEnds_KeepEdits`, `TestKept_List`, `TestUpdate_KeepsTextFirst`; M-282 in 31-10 | holds in tests |
+| T-31-31 | An edit is lost at quit, update, logout or crash | `TestEnds_KeepEdits`, `TestKept_List`, `TestUpdate_KeepsTextFirst`; VM quit, update-ask, move, logout (M-282) | holds |
 | T-31-32 | An old edit is uploaded over newer work | `TestKept_Answers`, `_OpenMyEdit`, `_NoConnection` | holds |
 | T-31-33 | A question says that edits are kept when they aren't | `TestEditCounts`, App.edits | holds |
-| T-31-34 | A kept edit goes to another server | `TestKept_OtherServer`; M-281 in 31-10 | holds in tests |
-| T-31-35 | Questions hold up a logout or an update | `TestEnds_KeepEdits`, `TestUpdate_KeepsTextFirst`; M-282 in 31-10 | holds in tests |
+| T-31-34 | A kept edit goes to another server | `TestKept_OtherServer`; VM save-other-server (M-281) | holds; another jump host, or a name that leads elsewhere now, isn't noticed |
+| T-31-35 | Questions hold up a logout or an update | `TestEnds_KeepEdits`, `TestUpdate_KeepsTextFirst`; VM logout, update-ask (M-282) | holds: Portty asks nothing at a logout and ends within 3 s |
 | T-31-36 | A saved copy is readable for others | `TestKept_SaveCopy`; VM | holds: 0600 |
 | T-31-37 | A script or bundle of a server runs on the Mac | `TestAppCopy_OpenAndSave`, `TestSFTP_AppNeverFromThePage`; VM hostile-in-app | holds: nothing ran; no mark of a download, F-3 |
 | T-31-38 | The editor runs what a file asks for | `TestAppCopy_OpenAndSave`; VM hostile-in-vscode | holds: VS Code opened a workspace with a task in "Restricted Mode", and nothing ran. With its question about trust switched off it asked before the task, and nothing ran either |
 | T-31-39 | Half a file is uploaded | `TestWatch_SlowWriter`, `_EmptiedFirst` | holds; an editor that saves unfinished text by itself is only shown |
-| T-31-40 | A save is missed | `TestWatch_WrittenInto`, `_Replaced`, `_MissingInBetween`, `_Vim`, `_SameSizeSameTime`; M-283 in 31-10 | holds in tests |
+| T-31-40 | A save is missed | `TestWatch_WrittenInto`, `_Replaced`, `_MissingInBetween`, `_Vim`, `_SameSizeSameTime`; VM textedit-two, vscode-two, vim-two (M-283) | holds |
 | T-31-41 | A link in the copy's place uploads another file | `TestWatch_NotAFile` | holds |
 | T-31-42 | Portty replaces a file under an open editor | `TestAppQuestion_Server`, `TestAppCopy_Twice` | holds |
-| T-31-43 | A terminal as the app for server files | `TestEditorApp_Kinds`, `_Default`; M-284 in 31-10 | holds in tests, but for unknown terminals, F-8 |
+| T-31-43 | A terminal as the app for server files | `TestEditorApp_Kinds`, `_Default`; VM app-refused (M-284) | holds, but for unknown terminals, F-8 |
 | T-31-44 | Another program takes the chosen app's place | `TestEditorApp_Missing` | holds; one that fakes path and ID runs as the user already |
-| T-31-45 | Remove Copies deletes unsent work | `TestOldCopy_Remove`; M-284 in 31-10 | holds in tests |
+| T-31-45 | Remove Copies deletes unsent work | `TestOldCopy_Remove`; VM remove-copies (M-284) | holds |
 | T-31-46 | A link leads the removal elsewhere | `TestOldCopy_Remove` | holds |
 | T-31-47 | A notification shows paths or servers | `TestEditNotice` | holds |
 | T-31-48 | A click on a notification answers a question | `TestEditNotice` | holds |
-| T-31-59 | An edit overwrites the same path on another server | `TestEdit_OtherServer`; M-281 in 31-10 | holds in tests |
+| T-31-59 | An edit overwrites the same path on another server | `TestEdit_OtherServer`; VM save-other-server (M-281) | holds |
 | T-31-60 | A turned link sends the edit into another file | `TestEdit_LinkMoved` | holds |
-| T-31-61 | A save in a Mac app goes to another server | `TestAppCopy_OtherServer`; M-281 in 31-10 | holds in tests |
+| T-31-61 | A save in a Mac app goes to another server | `TestAppCopy_OtherServer`; VM save-other-server (M-281) | holds |
 | T-31-62 | TextEdit rewrites a web page | `TestAppCopy_TextEditHTML`; VM hostile-in-app: `page.html` refused | holds |
 | T-31-SC | Package installs | No package was added in any plan of this phase | holds |
 
