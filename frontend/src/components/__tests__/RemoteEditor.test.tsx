@@ -145,6 +145,7 @@ describe('RemoteEditor: what it says', () => {
     await ed.type('two')
     await act(async () => { ed.save()!.click() }) // not by the button
     await key(ed.area, 's', cmd)
+    expect(await key(ed.area, 's', { ...cmd, repeat: true })).toBe(true) // held
     expect(calls).toEqual([['save', 'e1', 'one'], ['save', 'e1', 'two']])
     await ed.tell({ state: 'waiting' })
     await key(ed.area, 's', cmd)
@@ -414,6 +415,17 @@ describe('RemoteEditor: typing', () => {
     expect(ed.area.value).toBe('漢')
   })
 
+  it('goes back to where an accent was typed, not to the change before that', async () => {
+    const ed = await mount({}, 'one\ntwo\n')
+    await put('x')
+    ed.area.setSelectionRange(8, 8)
+    await act(async () => { ed.area.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); change('insertCompositionText', 'é') })
+    await act(async () => { ed.area.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })) })
+    expect(state(ed.area)).toEqual(['xone\ntwoé\n', 9, 9])
+    await key(ed.area, 'z', cmd)
+    expect(state(ed.area)).toEqual(['xone\ntwo\n', 8, 8])
+  })
+
   it('writes a step again as a whole when WebKit made something else of it', async () => {
     const ed = await mount({}, 'e')
     ed.area.setSelectionRange(1, 1)
@@ -446,6 +458,13 @@ describe('RemoteEditor: typing', () => {
     }
   })
 
+  it('is written into by nobody but the user: not by React either, at each key', async () => {
+    const ed = await mount()
+    await ed.type('mine')
+    await ed.tell({ state: 'edited' })
+    expect([ed.area.value, ed.area.defaultValue]).toEqual(['mine', ''])
+  })
+
   it('keeps the keyboard, or gets it, with a click on anything but a field', async () => {
     const ed = await mount({ readOnly: false, state: 'failed', reason: 'the disk is full' })
     const down = (on: Element) => {
@@ -468,6 +487,7 @@ describe('RemoteEditor: read-only', () => {
     expect(ed.banners()).toEqual(["The server doesn't let you change this file, so it's open for reading only."])
     expect(ed.q('.banner')!.classList.contains('banner--info')).toBe(true)
     expect([ed.area.readOnly, ed.area.disabled, ed.area.value]).toEqual([true, false, TEXT])
+    expect(ed.area.getAttribute('aria-label')).toBe('nginx.conf, /etc/nginx/nginx.conf on www@shop.example, read-only') // VoiceOver doesn't say it by itself
     for (const k of ['s', 'z', 'Z']) expect(await key(ed.area, k, { ...cmd, shiftKey: k === 'Z' })).toBe(true)
     for (const shiftKey of [false, true]) expect(await key(ed.area, 'Tab', { shiftKey })).toBe(false)
     expect(document.execCommand).not.toHaveBeenCalled()

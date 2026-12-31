@@ -79,6 +79,8 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
   const [told, setTold] = useState(true) // the banner of a read-only file
   const [where, setWhere] = useState(!!kept) // the banner about Downloads
   const compare = () => setDirty(area.current!.value !== onServer.current)
+  // Not as defaultValue: React would write all of that into the text area again at every key.
+  useLayoutEffect(() => { area.current!.value = text }, [])
 
   // Go carries out calls side by side, so an older text could arrive after a newer one: one at a time.
   const line = useRef<Promise<unknown>>(Promise.resolve())
@@ -289,7 +291,7 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
     const inText = e.target === area.current
     const key = e.key.toLowerCase()
     const act =
-      e.metaKey && key === 's' && !e.shiftKey ? () => { if (words.save === 'on' || edit.state === 'uploading') void give(SaveSFTPEdit) } // Go does it after the one that runs
+      e.metaKey && key === 's' && !e.shiftKey ? () => { if (!e.repeat && (words.save === 'on' || edit.state === 'uploading')) void give(SaveSFTPEdit) } // Go does it after the one that runs
       : e.metaKey && key === 'f' && !e.shiftKey ? openFind
       : e.metaKey && key === 'g' ? () => go(e.shiftKey ? -1 : 1)
       : find && !e.metaKey && key === 'escape' ? closeFind
@@ -352,9 +354,9 @@ export function RemoteEditor({ edit, text, copy: kept, sftp, active, onWord, onK
             onSearchOptionsChange={(o) => setFind(search({ ...find, exact: o.caseSensitive }))}
             onNext={() => go(1)} onPrev={() => go(-1)} onClose={closeFind} />
         )}
-        <textarea ref={area} className="editor__text" aria-label={`${edit.name}, ${place}`} defaultValue={text} readOnly={edit.readOnly}
+        <textarea ref={area} className="editor__text" aria-label={`${edit.name}, ${place}${edit.readOnly ? ', read-only' : ''}`} readOnly={edit.readOnly}
           onInput={typed} onScroll={follow}
-          onCompositionStart={() => { composing.current = true }} onCompositionEnd={() => { composing.current = false; remember(true) }}
+          onCompositionStart={() => { known.current.select = selected(); composing.current = true }} onCompositionEnd={() => { composing.current = false; remember(true) }}
           spellCheck={false} autoCorrect="off" autoCapitalize="off" autoComplete="off" />
       </div>
     </div>

@@ -269,7 +269,7 @@ The same is asked again before every upload. If the answer is now no, nothing is
 
 ### VoiceOver
 
-The text is a text area named **{name}, {path} on {server}**; read-only is announced by macOS. The state in the bar is `role="status"`: **Saved on the server** and **Not uploaded** are read, **Edited** and **Uploading…** aren't. Banners are `role="status"` and never take the focus.
+The text is a text area named **{name}, {path} on {server}**. When it is read-only, **, read-only** follows in the name: macOS doesn't announce it (seen in M-285, changed 2026-12-30 after the review). The state in the bar is `role="status"`: **Saved on the server** and **Not uploaded** are read, **Edited** and **Uploading…** aren't. Banners are `role="status"` and never take the focus.
 
 ---
 
