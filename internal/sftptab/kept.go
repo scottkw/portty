@@ -214,8 +214,8 @@ func (t *Tabs) again(e *edit) *edit {
 	return nil
 }
 
-// alone reports whether the folder of the copy has nothing else in it, and nothing lies beside that. Save As offers that folder, so another file there
-// can be the user's own.
+// alone reports whether the folder of the copy has nothing else in it, and nothing lies beside that. Save As offers
+// that folder, so another file there can be the user's own.
 func (e *edit) alone() bool {
 	in, err := os.ReadDir(e.file(copyFolder))
 	in = slices.DeleteFunc(in, func(i os.DirEntry) bool { return i.Name() == ".DS_Store" }) // Finder's

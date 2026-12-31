@@ -1061,8 +1061,8 @@ func (t *Tab) writeInto(e *edit, f there, src *os.File, cause string) error {
 	return err
 }
 
-// confirm notes that the server has the content of this hash, and no unfinished copy at part any more. That is so whatever this Mac's disk
-// says to the note: the record on it still has sending then, by which a later run finds it out.
+// confirm notes that the server has the content of this hash, and no unfinished copy at part any more. That is so
+// whatever this Mac's disk says to the note: the record on it still has sending then, by which a later run finds it out.
 func (e *edit) confirm(hash, part string) {
 	e.disk.Lock()
 	defer e.disk.Unlock()
