@@ -467,7 +467,9 @@ func (e *edit) layCopy(f textFile) error {
 		if err != nil {
 			return err
 		}
-		_, err = file.Write(f.data)
+		if _, err = file.Write(f.data); err == nil {
+			err = syncCopy(file) // or a power cut can leave it empty, which would count as the user's edit
+		}
 		if err = errors.Join(err, file.Close()); err == nil {
 			e.known, err = e.stamp()
 			e.seen = e.known

@@ -77,7 +77,10 @@ var (
 )
 
 // What this Mac's disk can refuse, for tests.
-var replaceFile = sshconn.ReplaceFile
+var (
+	replaceFile = sshconn.ReplaceFile
+	syncCopy    = (*os.File).Sync
+)
 
 const recordVersion = 1
 

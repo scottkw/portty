@@ -312,7 +312,7 @@ func TestAppCopy_BadName(t *testing.T) {
 	}
 }
 
-func TestAppCopy_OnDiskFirst(t *testing.T) { // it sets replaceFile
+func TestAppCopy_OnDiskFirst(t *testing.T) { // it sets replaceFile and syncCopy
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	write(t, filepath.Join(dir, "a.conf"), "one\n")
@@ -345,6 +345,15 @@ func TestAppCopy_OnDiskFirst(t *testing.T) { // it sets replaceFile
 		t.Errorf("%q, %q", left, d.asked())
 	}
 	full = false
+
+	// Flushed before the app gets it: after a power cut an empty copy would count as the user's edit.
+	flushed := ""
+	syncCopy = func(f *os.File) error { flushed = content(t, f.Name()); return unix.EIO }
+	t.Cleanup(func() { syncCopy = (*os.File).Sync })
+	if o := d.in(t, "a.conf"); o.Problem.Code != "failed" || flushed != "one\n" || len(d.asked()) != 0 || len(inside(t, d.tabs.EditsDir)) != 0 {
+		t.Errorf("%+v, flushed %q, asked %q", o, flushed, d.asked())
+	}
+	syncCopy = (*os.File).Sync
 	if d.opened(t, "a.conf"); len(d.asked()) != 1 {
 		t.Errorf("%q", d.asked())
 	}
