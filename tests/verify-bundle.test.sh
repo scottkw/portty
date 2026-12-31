@@ -292,7 +292,9 @@ mkdir -p "$APP/Contents/Resources"
 echo "just text" >"$APP/Contents/Resources/readme.txt"
 LOG="$WORK/order.log"
 : >"$LOG"
-env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" SIGN_IDENTITY="Test Identity" bash "$SIGNER" "$APP" >/dev/null 2>&1
+# Only the identity is given: entitlements and profile are the signer's own defaults.
+env -u PROFILE -u ENTITLEMENTS PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" FAKE_SEE="$APP/Contents/embedded.provisionprofile" \
+  SIGN_IDENTITY="Test Identity" bash "$SIGNER" "$APP" >/dev/null 2>&1
 RC=$?
 LINES=()
 while IFS= read -r l; do LINES+=("$l"); done <"$LOG"
@@ -342,20 +344,24 @@ else
   fail "THIRD_PARTY_NOTICES.txt is in the bundle before the first codesign call" "rc $RC, log: $(cat "$LOG")"
 fi
 
-# A copy of the signer in a source tree without the notices.
-mkdir -p "$WORK/nonotices/scripts" "$WORK/nonotices/build"
-cp "$SIGNER" "$WORK/nonotices/scripts/"
-cp "$ENT" "$WORK/nonotices/build/"
-APP=$(make_app nonoticesapp 14.0 14.0 app.portty.Portty arm64)
-LOG="$WORK/nonotices.log"
-: >"$LOG"
-OUT=$(env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" SIGN_IDENTITY="Test Identity" bash "$WORK/nonotices/scripts/sign-bundle.sh" "$APP" 2>&1)
-RC=$?
-if [[ $RC -eq 1 && "$OUT" == *"ERROR: licence notices not found"* && ! -s "$LOG" ]]; then
-  pass "a source tree without THIRD_PARTY_NOTICES.txt exits 1 and signs nothing"
-else
-  fail "a source tree without THIRD_PARTY_NOTICES.txt exits 1 and signs nothing" "rc $RC, out: $OUT, log: $(cat "$LOG")"
-fi
+# A copy of the signer in a source tree that lacks one of the files every signed Portty carries.
+for missing in THIRD_PARTY_NOTICES.txt build/Portty.provisionprofile; do
+  TREE="$WORK/without-${missing##*/}"
+  mkdir -p "$TREE/scripts" "$TREE/build"
+  for f in scripts/sign-bundle.sh build/entitlements.plist build/Portty.provisionprofile THIRD_PARTY_NOTICES.txt; do
+    [[ "$f" == "$missing" ]] || cp "$SCRIPT_DIR/../$f" "$TREE/$f"
+  done
+  APP=$(make_app "app-without-${missing##*/}" 14.0 14.0 app.portty.Portty arm64)
+  LOG="$TREE.log"
+  : >"$LOG"
+  OUT=$(env -u PROFILE PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" SIGN_IDENTITY="Test Identity" bash "$TREE/scripts/sign-bundle.sh" "$APP" 2>&1)
+  RC=$?
+  if [[ $RC -eq 1 && "$OUT" == *"not found: $TREE"*"/$missing"* && ! -s "$LOG" ]]; then
+    pass "a source tree without $missing exits 1 and signs nothing"
+  else
+    fail "a source tree without $missing exits 1 and signs nothing" "rc $RC, out: $OUT, log: $(cat "$LOG")"
+  fi
+done
 
 APP=$(make_app noident 14.0 14.0 app.portty.Portty arm64)
 LOG="$WORK/noident.log"
@@ -393,12 +399,28 @@ for key in CFBundleIdentifier CFBundleExecutable; do
   fi
 done
 
-# PROFILE= (SIGN-02): optional, copied to Contents/embedded.provisionprofile before signing.
+# PROFILE (SIGN-02, SIGN-03): Portty's own unless the caller names another one or, with PROFILE=,
+# none. Copied to Contents/embedded.provisionprofile before signing.
 EMBEDDED=Contents/embedded.provisionprofile
-if [[ ! -e "$WORK/order/Portty.app/$EMBEDDED" ]]; then
-  pass "PROFILE unset embeds no profile (the four calls above are today's signature)"
+if [[ $(grep -c '^present$' "$WORK/order.log.seen") -eq 4 && $(grep -c . "$WORK/order.log.seen") -eq 4 ]] &&
+  cmp -s "$SCRIPT_DIR/../build/Portty.provisionprofile" "$WORK/order/Portty.app/$EMBEDDED"; then
+  pass "PROFILE unset embeds build/Portty.provisionprofile before the four calls above"
 else
-  fail "PROFILE unset embeds no profile"
+  fail "PROFILE unset embeds build/Portty.provisionprofile before the four calls above" "seen: $(cat "$WORK/order.log.seen")"
+fi
+
+# The bundle still holds the profile of the signature before.
+mkdir -p "$WORK/none"
+cp -R "$WORK/order/Portty.app" "$WORK/none/"
+LOG="$WORK/none.log"
+: >"$LOG"
+env PATH="$WORK/bin:$PATH" FAKE_LOG="$LOG" FAKE_SEE="$WORK/none/Portty.app/$EMBEDDED" SIGN_IDENTITY="Test Identity" PROFILE= \
+  bash "$SIGNER" "$WORK/none/Portty.app" >/dev/null 2>&1
+RC=$?
+if [[ $RC -eq 0 && $(grep -c '^absent$' "$LOG.seen") -eq 4 && $(grep -c . "$LOG.seen") -eq 4 && ! -e "$WORK/none/Portty.app/$EMBEDDED" ]]; then
+  pass "PROFILE= signs without a profile, also where an earlier signature left one"
+else
+  fail "PROFILE= signs without a profile, also where an earlier signature left one" "rc $RC, seen: $(cat "$LOG.seen")"
 fi
 
 printf 'profile\0bytes\n' >"$WORK/test.provisionprofile"
@@ -437,10 +459,14 @@ refused_profile "PROFILE with a wrong CFBundleIdentifier copies and signs nothin
   "$WORK/test.provisionprofile" "nothing signed"
 
 GOT_ENT=$(plutil -convert json -o - "$ENT" | jq -S -c .)
-if [[ "$GOT_ENT" == '{"com.apple.security.network.client":true,"com.apple.security.network.server":true}' ]]; then
-  pass "build/entitlements.plist is exactly network.client and network.server"
+ID=S2K7P43927.app.portty.Portty
+WANT_ENT='{"com.apple.application-identifier":"'$ID'","com.apple.developer.team-identifier":"S2K7P43927",'
+WANT_ENT+='"com.apple.developer.ubiquity-kvstore-identifier":"'$ID'","com.apple.security.network.client":true,'
+WANT_ENT+='"com.apple.security.network.server":true,"keychain-access-groups":["'$ID'"]}'
+if [[ "$GOT_ENT" == "$WANT_ENT" ]]; then
+  pass "build/entitlements.plist is exactly the two network and four iCloud entitlements (SIGN-03)"
 else
-  fail "build/entitlements.plist is exactly network.client and network.server" "got: $GOT_ENT"
+  fail "build/entitlements.plist is exactly the two network and four iCloud entitlements (SIGN-03)" "got: $GOT_ENT"
 fi
 
 echo ""

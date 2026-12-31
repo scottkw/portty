@@ -346,6 +346,17 @@ assert_file_contains_literal "build.sh signs through scripts/sign-bundle.sh" \
 assert_file_contains_literal "build.sh verifies the signature with verify-bundle.sh --signed" \
   'scripts/verify-bundle.sh" "$APP" --signed' "$BUILD_SH"
 
+# The static launch check stops a build macOS would kill before it is sent to Apple (SIGN-03).
+order=$(awk '/^sign_and_notarize\(\)/{on=1} on && /^}$/{exit}
+  on && /verify-bundle.sh" "\$APP" --signed$/{print "signed"}
+  on && /^  bash .*verify-launch.sh" "\$APP" --static$/{print "static"}
+  on && /ditto -c -k|notarytool submit/{print "notarize"}' "$BUILD_SH" | uniq | tr '\n' ' ')
+if [[ "$order" == "signed static notarize " ]]; then
+  pass "sign_and_notarize runs verify-bundle.sh --signed, then verify-launch.sh --static, then notarizes"
+else
+  fail "sign_and_notarize runs verify-bundle.sh --signed, then verify-launch.sh --static, then notarizes" "got: $order"
+fi
+
 output=$(grep -c -- '--deep' "$BUILD_SH" || true)
 if [[ "$output" -eq 0 ]]; then
   pass "build.sh has no deep codesign flag"

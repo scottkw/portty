@@ -6,5 +6,17 @@
     <true/>
     <key>com.apple.security.network.server</key>
     <true/>
+    <!-- macOS kills an app that claims the four below without Portty.provisionprofile inside it.
+         sign-bundle.sh puts it there. -->
+    <key>com.apple.application-identifier</key>
+    <string>S2K7P43927.app.portty.Portty</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>S2K7P43927</string>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>S2K7P43927.app.portty.Portty</string>
+    </array>
+    <key>com.apple.developer.ubiquity-kvstore-identifier</key>
+    <string>S2K7P43927.app.portty.Portty</string>
 </dict>
 </plist>

@@ -140,6 +140,8 @@ sign_and_notarize() {
   # Step 2: Verify the signature gates (team, runtime, timestamp, identifier, designated requirement)
   echo "==> Verifying signature"
   bash "$(dirname "$0")/scripts/verify-bundle.sh" "$APP" --signed
+  # Entitlements, profile and certificate belong together, or macOS kills the app at launch
+  bash "$(dirname "$0")/scripts/verify-launch.sh" "$APP" --static
 
   # Step 3: Create zip for notarytool (ditto preserves macOS metadata; NOT zip -r)
   local ZIP="build/bin/portty-notarize.zip"

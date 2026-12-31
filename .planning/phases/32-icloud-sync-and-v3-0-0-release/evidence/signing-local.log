@@ -1,0 +1,52 @@
+Phase 32, plan 02, task 1. 2026-12-30, on this Mac (macOS 27.3.1). Nothing of Portty was started, nothing was notarized.
+
+build: v2.9.31 from 5606c41e plus this task's own changes (the commit that adds this file), in a throwaway git worktree,
+with release.yml's command: wails build -platform darwin/arm64 -tags wailsassets -ldflags "-X main.Version=v2.9.31", macOS 14.0
+as the minimum, then the icon. Two differences: -skipbindings, because making the bindings runs a part of Portty (the ones in the
+repository were used), and the Wails command here is 2.16.0, on GitHub it is the 2.10.2 of go.mod.
+The certificate is the one build/Portty.provisionprofile names. It is never shown; "…" stands for it. PROFILE and ENTITLEMENTS weren't set.
+
+== as every signed Portty: only the identity is given
+$ SIGN_IDENTITY=… bash scripts/sign-bundle.sh build/bin/Portty.app
+==> Signing Contents/MacOS/Portty
+build/bin/Portty.app/Contents/MacOS/Portty: replacing existing signature
+==> Signing build/bin/Portty.app
+build/bin/Portty.app: replacing existing signature
+exit=0
+$ bash scripts/verify-bundle.sh build/bin/Portty.app --signed
+OK: 1 Mach-O files, arm64 only, minos 14.0 or later (--signed)
+exit=0
+$ bash scripts/verify-launch.sh build/bin/Portty.app --static
+OK: static checks passed
+exit=0
+$ cmp build/Portty.provisionprofile build/bin/Portty.app/Contents/embedded.provisionprofile
+exit=0
+entitlements in the signature:
+{
+  "com.apple.application-identifier": "S2K7P43927.app.portty.Portty",
+  "com.apple.developer.team-identifier": "S2K7P43927",
+  "com.apple.developer.ubiquity-kvstore-identifier": "S2K7P43927.app.portty.Portty",
+  "com.apple.security.network.client": true,
+  "com.apple.security.network.server": true,
+  "keychain-access-groups": [
+    "S2K7P43927.app.portty.Portty"
+  ]
+}
+designated requirement:
+designated => identifier "app.portty.Portty" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = S2K7P43927
+== the same bundle, signed again with PROFILE set to nothing
+$ PROFILE= SIGN_IDENTITY=… bash scripts/sign-bundle.sh build/bin/Portty.app
+==> Signing Contents/MacOS/Portty
+build/bin/Portty.app/Contents/MacOS/Portty: replacing existing signature
+==> Signing build/bin/Portty.app
+build/bin/Portty.app: replacing existing signature
+exit=0
+$ bash scripts/verify-bundle.sh build/bin/Portty.app --signed
+OK: 1 Mach-O files, arm64 only, minos 14.0 or later (--signed)
+exit=0
+$ bash scripts/verify-launch.sh build/bin/Portty.app --static
+FAIL: profile Contents/embedded.provisionprofile is missing, and the signature claims com.apple.application-identifier com.apple.developer.team-identifier com.apple.developer.ubiquity-kvstore-identifier keychain-access-groups; macOS may refuse to launch Portty.app, its background service and the portty command
+exit=1
+
+The build worktree and both bundles were removed afterwards.
+Not shown here: that macOS starts the first bundle and kills the second (32-03, in the guest), and that GitHub signs it (M-248).

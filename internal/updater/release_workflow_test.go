@@ -73,6 +73,19 @@ func step(t *testing.T, j, name string) string {
 	return s
 }
 
+// lines returns the step's lines without indentation, blank lines and comments. Compared as a whole
+// they pin a step that must not be passed over: a condition, continue-on-error, another shell or a
+// swallowed exit state is one line more or a different one.
+func lines(s string) []string {
+	var out []string
+	for l := range strings.Lines(s) {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // dmgSuffixes reads the single suffix list from release.yml's workflow-level env.
 func dmgSuffixes(t *testing.T, wf string) []string {
 	t.Helper()
@@ -165,13 +178,13 @@ func TestReleaseWorkflow_NotarizesAndStaplesDMG(t *testing.T) {
 }
 
 func TestReleaseWorkflow_PrereleaseFlag(t *testing.T) {
-	up := step(t, job(t, readWorkflow(t), "publish"), "Upload to GitHub Release")
+	up := lines(step(t, job(t, readWorkflow(t), "publish"), "Upload to GitHub Release"))
 	for _, want := range []string{
-		"draft: ${{ contains(github.ref_name, '-rc') }}",
+		"draft: true", // a final tag too: published by hand, after its own file passed (REL-03)
 		"prerelease: ${{ contains(github.ref_name, '-') }}",
 	} {
-		if !strings.Contains(up, want) {
-			t.Errorf("publish step lacks %q (the updater skips drafts and prereleases)", want)
+		if !slices.Contains(up, want) {
+			t.Errorf("publish step lacks the line %q (the updater skips drafts and prereleases):\n%s", want, strings.Join(up, "\n"))
 		}
 	}
 }
@@ -274,11 +287,16 @@ func TestReleaseWorkflow_InsideOutSigning(t *testing.T) {
 	}
 	j := job(t, wf, "sign-macos")
 	sign := step(t, j, "Sign .app with hardened runtime")
-	if !before(sign, "bash scripts/sign-bundle.sh build/bin/Portty.app", "bash scripts/verify-bundle.sh build/bin/Portty.app --signed") {
-		t.Errorf("the sign step must run sign-bundle.sh and then the --signed gate:\n%s", sign)
-	}
-	if !strings.Contains(sign, `SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME"`) {
-		t.Errorf("the sign step does not pass the certificate name as SIGN_IDENTITY:\n%s", sign)
+	// SIGN-03: profile and entitlements are sign-bundle.sh's own defaults, which belong together, and
+	// a build macOS would kill for them stops here, not after notarization.
+	if want := []string{
+		"Sign .app with hardened runtime",
+		"run: |",
+		`SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" bash scripts/sign-bundle.sh build/bin/Portty.app`,
+		"bash scripts/verify-bundle.sh build/bin/Portty.app --signed",
+		"bash scripts/verify-launch.sh build/bin/Portty.app --static",
+	}; !slices.Equal(lines(sign), want) {
+		t.Errorf("the sign step is\n%s\nwant exactly\n%s", sign, strings.Join(want, "\n"))
 	}
 	notarize := step(t, j, "Notarize .app")
 	if !before(notarize, "xcrun stapler staple build/bin/Portty.app", "bash scripts/verify-bundle.sh build/bin/Portty.app --notarized") {
@@ -349,18 +367,22 @@ func TestReleaseWorkflow_LaunchGate(t *testing.T) {
 	}
 	j := job(t, wf, "sign-macos")
 	s := step(t, j, launchGate)
-	for _, want := range []string{
-		"bash scripts/verify-launch.sh build/bin/Portty.app",
-		`EXPECTED_VERSION="$GITHUB_REF_NAME"`,
-		`SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME"`,
-		"CANARY_SURVIVOR=report", // GitHub's runners have SIP off; only the two workflows set it
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("the launch gate step lacks %q:\n%s", want, s)
-		}
+	// CANARY_SURVIVOR=report: GitHub's runners have SIP off; only the two workflows set it.
+	if want := []string{
+		launchGate,
+		`run: EXPECTED_VERSION="$GITHUB_REF_NAME" SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" CANARY_SURVIVOR=report bash scripts/verify-launch.sh build/bin/Portty.app`,
+	}; !slices.Equal(lines(s), want) {
+		t.Errorf("the launch gate step is\n%s\nwant exactly\n%s", s, strings.Join(want, "\n"))
 	}
-	if strings.Contains(s, "continue-on-error") || strings.Contains(s, "--static") {
-		t.Errorf("the launch gate step must run the whole gate and stop the job:\n%s", s)
+	// Nor may the jobs around it be told to go on, or the steps get a shell that does.
+	if strings.Contains(wf, "continue-on-error") || strings.Contains(wf, "defaults:") {
+		t.Error("release.yml sets continue-on-error or defaults")
+	}
+	for name, needs := range map[string]string{"sign-macos": "needs: [build-macos]", "publish": "needs: [build-macos, sign-macos]"} {
+		head, _, _ := strings.Cut(job(t, wf, name), "    steps:\n")
+		if !strings.Contains(head, needs+"\n") || strings.Contains(head, "    if:") {
+			t.Errorf("%s must run only after its needs passed, without a condition:\n%s", name, head)
+		}
 	}
 	for _, pair := range [][2]string{
 		{"Notarize .app", launchGate},

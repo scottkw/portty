@@ -5,8 +5,40 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
+
+// TestKeychain_FileBased: with keychain-access-groups in the signature, a query
+// that names no keychain could look into the other one, and saved sign-ins
+// would seem gone. So the one place every query comes from names it.
+func TestKeychain_FileBased(t *testing.T) {
+	b, err := os.ReadFile("keychain_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	_, rest, _ := strings.Cut(src, "CFMutableDictionaryRef pk_query(")
+	body, rest, ok := strings.Cut(rest, "\n}\n")
+	if !ok || !strings.Contains(body, "CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanFalse);") {
+		t.Errorf("pk_query does not name the file-based keychain:\n%s", body)
+	}
+	for _, m := range regexp.MustCompile(`\bq = (\w+)`).FindAllStringSubmatch(rest, -1) {
+		if m[1] != "pk_query" {
+			t.Errorf("a query comes from %s, want pk_query", m[1])
+		}
+	}
+	calls := regexp.MustCompile(`SecItem(?:CopyMatching|Add|Update|Delete)\((\w+)`).FindAllStringSubmatch(src, -1)
+	if len(calls) == 0 {
+		t.Error("no SecItem call found")
+	}
+	for _, m := range calls {
+		if m[1] != "q" {
+			t.Errorf("%s is called without pk_query's query", m[0])
+		}
+	}
+}
 
 // TestKeychain_TestBinary: no test reaches the developer's Keychain. Without a
 // scratch folder every call is an error; with one, items are files there.

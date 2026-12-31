@@ -20,7 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
 
-      # Every final release publishes its notes from docs/releases/<tag>.md; fail before any build if they are missing.
+      # Every final release carries its notes from docs/releases/<tag>.md; fail before any build if they are missing.
       - name: Release notes present (final releases)
         run: |
           case "$GITHUB_REF_NAME" in *-*) exit 0 ;; esac
@@ -233,11 +233,13 @@ jobs:
       # Signs inside out, one codesign per Mach-O, identifier app.portty.Portty. The gate fails on the
       # wrong team, a missing runtime flag, no timestamp, changed entitlements, a non-arm64 slice, a
       # minos below 14.0 or a designated requirement other than v1.2's (the office Mac's grants
-      # depend on it).
+      # depend on it). The static launch check stops a build whose profile, entitlements and
+      # certificate don't belong together before an hour of notarization (SIGN-03).
       - name: Sign .app with hardened runtime
         run: |
           SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" bash scripts/sign-bundle.sh build/bin/Portty.app
           bash scripts/verify-bundle.sh build/bin/Portty.app --signed
+          bash scripts/verify-launch.sh build/bin/Portty.app --static
 
       - name: Notarize .app
         run: |
@@ -254,8 +256,8 @@ jobs:
 
       # Notarization and Gatekeeper pass an app that macOS kills at launch for its entitlements.
       # Runs while build.keychain still exists (it signs the canary). GitHub's runners have SIP
-      # off, so a surviving canary is reported, not failed; the release candidate is opened in a
-      # Mac with SIP on before every final release (SIGN-02).
+      # off, so a surviving canary is reported, not failed; every candidate's file and, while it is
+      # still a draft, the final release's own are started on a Mac with SIP on (SIGN-02).
       - name: App, background service and command launch (SIGN-02)
         run: EXPECTED_VERSION="$GITHUB_REF_NAME" SIGN_IDENTITY="$MACOS_CERTIFICATE_NAME" CANARY_SURVIVOR=report bash scripts/verify-launch.sh build/bin/Portty.app
 
@@ -382,11 +384,16 @@ jobs:
             artifacts/*.dmg
             artifacts/checksums.txt
           fail_on_unmatched_files: true
-          draft: ${{ contains(github.ref_name, '-rc') }}
+          # Every release waits as a draft, a final one too: a published one is offered to every
+          # installed Portty at once. Published by hand, after its own file has passed in the VM
+          # (TESTING.md M-245): gh release edit TAG --draft=false --latest
+          # Never run this job again once the release is public: it could take the release back to
+          # a draft or exchange its files.
+          draft: true
           # Any pre-release suffix (-rc, -beta, -alpha, ...) is flagged so the
           # in-app updater, which skips prereleases, never offers it.
           prerelease: ${{ contains(github.ref_name, '-') }}
-          # Publishes with the job's GITHUB_TOKEN (contents: write). No workflow
+          # Runs with the job's GITHUB_TOKEN (contents: write). No workflow
           # triggers on `release` any more (DIST-03), so the old
           # RELEASE_PUBLISH_TOKEN PAT is unused and can be deleted from the
           # repo secrets.

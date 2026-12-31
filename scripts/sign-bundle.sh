@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Inside-out signer: signs every Mach-O in a Portty.app, then the bundle itself.
 # Usage: SIGN_IDENTITY=<identity> [ENTITLEMENTS=<plist>] [PROFILE=<provisionprofile>] scripts/sign-bundle.sh APP
+# ENTITLEMENTS and PROFILE default to the pair in build/, which belongs together: with the one and
+# without the other macOS kills the app at launch. `PROFILE=` (set to nothing) means none, for the
+# VM check that sees macOS do so (TESTING.md M-245).
 # Called by build.sh (--sign) and release.yml. Never signs with the deep option: one codesign
 # call per item, nested code first, so every Mach-O carries its own hardened-runtime signature
 # and timestamp. Verify the result with scripts/verify-bundle.sh APP --signed.
@@ -26,7 +29,8 @@ if [[ ! -f "$ENTITLEMENTS" ]]; then
   echo "ERROR: entitlements file not found: $ENTITLEMENTS" >&2
   exit 1
 fi
-if [[ -n "${PROFILE:-}" && ! -f "$PROFILE" ]]; then
+PROFILE="${PROFILE-$ROOT/build/Portty.provisionprofile}" # no colon: empty stays empty
+if [[ -n "$PROFILE" && ! -f "$PROFILE" ]]; then
   echo "ERROR: provisioning profile not found: $PROFILE" >&2
   exit 1
 fi
@@ -78,10 +82,10 @@ sign() { # sign PATH [extra codesign args...]
 }
 
 # R-3: PROFILE is the one profile slot, filled before anything is signed so the bundle seals it.
-# release.yml passes build/Portty.provisionprofile from Phase 32 on, together with the new
-# entitlements. When Apple grants request T558S9Q5B3, the same profile is regenerated to carry
-# that entitlement too.
-if [[ -n "${PROFILE:-}" ]]; then
+# When Apple grants request T558S9Q5B3, the same profile is regenerated to carry that
+# entitlement too.
+rm -f "$APP/Contents/embedded.provisionprofile" # one of an earlier signature
+if [[ -n "$PROFILE" ]]; then
   cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
 fi
 mkdir -p "$APP/Contents/Resources"
