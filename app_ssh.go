@@ -129,12 +129,15 @@ type SavedSignInResult struct {
 	Kinds   []string `json:"kinds"`
 	Target  string   `json:"target"`
 	Differs bool     `json:"differs"`
+	// States is what is where, for the switches; SyncedKinds are the kinds in iCloud Keychain.
+	States      []sshconn.KindState `json:"states"`
+	SyncedKinds []string            `json:"syncedKinds"`
 }
 
-// SavedSignIn says what is saved for a connection. It never throws, and it reads
-// no secret. A service below daemon.SignInAPI would not use what is saved.
+// SavedSignIn says what is saved for a connection, here (Kinds) and in iCloud Keychain. It never
+// throws, and it reads no secret. A service below daemon.SignInAPI would not use what is saved.
 func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
-	result := SavedSignInResult{Status: "ok", Kinds: []string{}}
+	result := SavedSignInResult{Status: "ok", Kinds: []string{}, States: []sshconn.KindState{}, SyncedKinds: []string{}}
 	if a.client != nil {
 		if h, err := a.client.HealthInfo(); err == nil && daemon.DaemonAPI(h) < daemon.SignInAPI {
 			result.Status = "daemon_outdated"
@@ -147,6 +150,10 @@ func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
 		return result
 	}
 	saved, err := sshconn.SavedFor(entries[i].Connection)
+	var states []sshconn.KindState
+	if err == nil {
+		states, err = sshconn.SyncState(entries[i].Connection)
+	}
 	if err != nil {
 		log.Printf("saved sign-in: %v", err)
 		result.Status = "locked"
@@ -155,7 +162,26 @@ func (a *App) SavedSignIn(connectionID string) SavedSignInResult {
 	if len(saved.Kinds) > 0 {
 		result.Kinds, result.Target, result.Differs = saved.Kinds, saved.Target, saved.Differs
 	}
+	if len(states) > 0 {
+		result.States = states
+		result.SyncedKinds = append(result.SyncedKinds, sshconn.SyncedKinds(states)...)
+	}
 	return result
+}
+
+// SyncSignIn turns the switch of one kind of sign-in. Its status is an sshconn.Sync* value, or
+// "unreachable" without an answer of the background service, which alone touches the secret. It never throws.
+func (a *App) SyncSignIn(connectionID, kind, action, write string) daemon.SyncSignInResponse {
+	client := a.signInClient()
+	if client == nil {
+		return daemon.SyncSignInResponse{Status: "unreachable"}
+	}
+	reply, err := client.SyncSignIn(daemon.SyncSignInRequest{ConnectionID: connectionID, Kind: kind, Action: action, Write: write})
+	if err != nil {
+		log.Printf("sync a sign-in: %v", err)
+		return daemon.SyncSignInResponse{Status: "unreachable"}
+	}
+	return reply
 }
 
 // RemoveSavedSignIn removes everything saved for a connection; "" or "locked".

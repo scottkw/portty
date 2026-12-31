@@ -102,7 +102,30 @@ export interface SavedSignInResult {
   kinds: string[]
   target: string
   differs: boolean
+  states: SignInState[]
+  /** The kinds in iCloud Keychain. */
+  syncedKinds: string[]
 }
+/** One kind of sign-in: this Mac's own copy, the one in iCloud Keychain, or both. */
+export interface SignInState {
+  kind: string
+  /** off, on, own, replaced, gone or received; '' has no switch. */
+  state: string
+  own: boolean
+  synced: boolean
+  /** A private key's passphrase goes with it. */
+  passphrase: boolean
+  /** The one in iCloud Keychain, or without one the own copy, was saved for other details. */
+  differs: boolean
+  target: string
+  write: string
+}
+/**
+ * Turns the switch of one kind. action is on, on-this-mac or on-icloud; write names the item in iCloud Keychain that
+ * the user was asked about. status is ok, differs (then with the write that is there), changed, locked, no_access,
+ * failed or unreachable.
+ */
+export function SyncSignIn(connectionID: string, kind: string, action: string, write: string): Promise<{ status: string; write?: string }>
 export function SavedSignIn(connectionID: string): Promise<SavedSignInResult>
 export function RemoveSavedSignIn(connectionID: string): Promise<string>
 // '' or the reason it couldn't be deleted: keychain when what is saved couldn't be removed.

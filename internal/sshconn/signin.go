@@ -87,12 +87,7 @@ type Saved struct {
 // SavedFor says what is saved for c, from the items' notes: no secret is read.
 // A Keychain that can't be read is an error, never an empty answer.
 func SavedFor(c Connection) (Saved, error) {
-	now := targetName(Target{Host: c.Host, User: c.User}.Server(), c.Port)
-	var keyFile string
-	if c.Auth == AuthKey {
-		keyFile, _ = FindKey(c.KeyFile)
-	}
-	saved := Saved{Target: now}
+	saved := Saved{Target: targetName(Target{Host: c.Host, User: c.User}.Server(), c.Port)}
 	for _, kind := range savedKinds {
 		note, err := keychain.Note(account(c.ID, kind))
 		if errors.Is(err, keychain.ErrNotFound) {
@@ -103,19 +98,17 @@ func SavedFor(c Connection) (Saved, error) {
 		}
 		saved.Kinds = append(saved.Kinds, kind)
 		// An item without a note shows the connection's own details.
-		target, noted, _ := strings.Cut(note, "\n") // a passphrase's file as ssh names it
-		if target == "" || saved.Differs {
+		n := parseNote(note)
+		if n.target == "" || saved.Differs {
 			continue
 		}
-		saved.Target = target
-		where, _, _ := strings.Cut(target, " via ")
-		// Only a key and its passphrase are tied to a key file.
-		saved.Differs = where != now || noted != "" && c.Auth == AuthKey && keyName(noted) != keyName(keyFile)
+		saved.Target, saved.Differs = n.target, n.differs(c)
 	}
 	return saved, nil
 }
 
-// RemoveSaved removes everything saved for a connection; nothing saved is fine.
+// RemoveSaved removes everything saved for a connection in this Mac's own Keychain; nothing saved is
+// fine. What is in iCloud Keychain stays.
 //
 // shortcut: a Keychain that refuses one item keeps the ones already removed
 // gone, because restoring them would mean reading secrets in the app.
@@ -129,19 +122,22 @@ func RemoveSaved(connectionID string) error {
 }
 
 // anySaved asks, without reading a secret, whether something may be saved for a
-// connection.
+// connection, here or in iCloud Keychain.
 func anySaved(connectionID string) bool {
 	return slices.ContainsFunc(savedKinds, func(kind string) bool {
-		_, err := keychain.Note(account(connectionID, kind))
-		return !errors.Is(err, keychain.ErrNotFound)
+		if _, err := keychain.Note(account(connectionID, kind)); !errors.Is(err, keychain.ErrNotFound) {
+			return true
+		}
+		_, err := keychain.NoteSynced(account(connectionID, kind))
+		return !errors.Is(err, keychain.ErrNotFound) && !errors.Is(err, keychain.ErrNoAccess)
 	})
 }
 
-// keySaved: a key that can sign in without its file is saved for a connection.
-// Only its note is asked for.
-func keySaved(connectionID string) bool {
-	_, err := keychain.Note(account(connectionID, SecretKey))
-	return err == nil
+// keySaved: a key that can sign in without its file is saved for c, or one that
+// fits is in iCloud Keychain. Only the notes are asked for.
+func keySaved(c Connection) bool {
+	_, err := keychain.Note(account(c.ID, SecretKey))
+	return err == nil || syncedKeyFits(c)
 }
 
 // OwnKey says whether this Mac's own Keychain has a private key for a connection.
@@ -155,7 +151,7 @@ const (
 )
 
 // OwnKeys asks for the private key of each connection, without reading one. A Keychain that is locked,
-// or doesn't answer in time, isn't asked again.
+// or doesn't answer in time, isn't asked again. A key that is only in iCloud Keychain isn't this Mac's own.
 func OwnKeys(connectionIDs []string) map[string]OwnKey {
 	keys := map[string]OwnKey{}
 	locked := false
@@ -218,6 +214,9 @@ type savedItem struct {
 	Version int     `json:"version"`
 	Binding binding `json:"binding"`
 	Secret  []byte  `json:"secret"`
+	// Only in iCloud Keychain (synced.go): the passphrase of a key, and the write that put the item there.
+	Passphrase []byte `json:"passphrase,omitempty"`
+	Write      string `json:"write,omitempty"`
 }
 
 // binding is where a secret was used, all as `ssh -G` prints it. It is inside
@@ -243,11 +242,23 @@ func (b binding) equal(o binding) bool {
 }
 
 // keyName is a key file's path as ssh's passphrase question has it: "%.100s".
-func keyName(path string) string { return path[:min(len(path), 100)] }
+func keyName(path string) string { return path[:min(len(path), keyNameLimit)] }
+
+const keyNameLimit = 100
 
 // holds: the item is this secret, used in this place.
 func (i savedItem) holds(b binding, secret []byte) bool {
 	return i.Binding.equal(b) && bytes.Equal(i.Secret, secret)
+}
+
+// same: both hold the same sign-in, whichever write put them there.
+func (i savedItem) same(o savedItem) bool {
+	return i.holds(o.Binding, o.Secret) && bytes.Equal(i.Passphrase, o.Passphrase)
+}
+
+func (i savedItem) clear() {
+	clear(i.Secret)
+	clear(i.Passphrase)
 }
 
 func readSaved(account string) (savedItem, error) {
@@ -268,13 +279,19 @@ func parseSaved(data []byte) (savedItem, error) {
 	return item, nil
 }
 
-// savedRead is an item as this attempt found it. item and err never change.
+// savedRead is what this attempt found of a kind. Only used, usedFor and again change.
 type savedRead struct {
-	item savedItem
+	item savedItem // the one that counts
 	err  error
-	// The saved one has answered, for the key usedFor. Guarded by signIn.one.
+	// This Mac's own one, which is the only one that a save replaces.
+	own    savedItem
+	ownErr error
+	synced bool // item is the one in iCloud Keychain
+	// The saved one has answered, for the key usedFor; again: that wasn't the end of it. They change
+	// under both of signIn's locks.
 	used    bool
 	usedFor string
+	again   bool
 }
 
 // askedKey is a key ssh has asked the passphrase of.
@@ -312,6 +329,9 @@ type signIn struct {
 	one    sync.Mutex      // one question at a time: there is one terminal, or one dialog
 	asking sync.Mutex      // held while ui is being asked
 	said   map[string]bool // the lines shown; guarded by one
+
+	states   []KindState // what is where, once load has asked; guarded by one
+	hasAsked bool
 
 	mu       sync.Mutex // what was learnt, until the sign-in has worked
 	saved    map[string]*savedRead
@@ -384,7 +404,8 @@ func (s *signIn) end() {
 	s.mu.Lock() // an SFTP stream can be read on another goroutine
 	defer s.mu.Unlock()
 	for _, got := range s.saved {
-		clear(got.item.Secret)
+		got.item.clear()
+		got.own.clear()
 	}
 	clear(s.password)
 	for _, k := range s.keys {
@@ -421,6 +442,11 @@ func (s *signIn) answer(ctx context.Context, req askRequest, own bool) ([]byte, 
 		s.keep(q.Kind, q.Key, typed)
 	} else if own && newPasswordQuestion.MatchString(req.Prompt) {
 		s.keep(SecretPassword, "", nil) // the one typed before is being replaced
+		s.mu.Lock()
+		if got := s.saved[SecretPassword]; got != nil {
+			got.again = true // and so is the saved one
+		}
+		s.mu.Unlock()
 	}
 	if !ok && s.app && ctx.Err() == nil {
 		// Without an answer ssh would send an empty one, so it is ended first.
@@ -495,8 +521,9 @@ func (s *signIn) keep(kind, key string, typed []byte) {
 	*last = slices.Clone(typed)
 }
 
-// load reads the item of kind, once in an attempt, and says when the
-// Keychain fails; the caller holds one.
+// load reads the item of kind that counts, once in an attempt, and says when the
+// Keychain fails; the caller holds one. The one in iCloud Keychain gives way to
+// this Mac's own when it can't be read or is for other details.
 func (s *signIn) load(kind string) *savedRead {
 	s.mu.Lock()
 	got := s.saved[kind]
@@ -505,7 +532,22 @@ func (s *signIn) load(kind string) *savedRead {
 		return got
 	}
 	got = &savedRead{}
-	got.item, got.err = readSaved(account(s.id, kind))
+	got.own, got.ownErr = readSaved(account(s.id, kind))
+	got.item, got.err = got.own, got.ownErr
+	if s.fromICloud(kind) {
+		data, err := keychain.ReadSynced(account(s.id, kind))
+		var item savedItem
+		if err == nil {
+			item, err = parseSynced(data)
+			clear(data)
+		}
+		none := errors.Is(got.ownErr, keychain.ErrNotFound)
+		if err == nil && (none || s.fits(kind, item.Binding)) {
+			got.item, got.err, got.synced = item, nil, true
+		} else if none {
+			got.err = err
+		}
+	}
 	s.mu.Lock()
 	s.saved[kind] = got
 	s.mu.Unlock()
@@ -517,6 +559,24 @@ func (s *signIn) load(kind string) *savedRead {
 		s.say(unusableLine)
 	}
 	return got
+}
+
+// fromICloud: the item of kind in iCloud Keychain counts. What is where is asked once in an attempt.
+// When either side doesn't say, this Mac's own item is tried, as without iCloud.
+func (s *signIn) fromICloud(kind string) bool {
+	if !s.hasAsked {
+		s.hasAsked = true
+		if own, err := notesOf(s.id, false); err == nil {
+			synced, _ := notesOf(s.id, true)
+			s.states = states(own, synced)
+		}
+	}
+	return slices.ContainsFunc(s.states, func(k KindState) bool { return k.Kind == kind && k.fromICloud() })
+}
+
+// fits: an item with b can answer for this connection, as far as that is known before a question.
+func (s *signIn) fits(kind string, b binding) bool {
+	return b.sameTarget(s.bound) && (kind == SecretPassword || s.keyFile == "" || keyName(b.KeyFile) == keyName(s.keyFile))
 }
 
 // fromSaved answers from the Keychain, once in an attempt, and says in the tab
@@ -538,6 +598,9 @@ func (s *signIn) fromSaved(kind, key string) ([]byte, bool) {
 	}
 	if got.used {
 		if got.usedFor == key { // asked again: it didn't do
+			s.mu.Lock()
+			got.again = true
+			s.mu.Unlock()
 			s.say(refused)
 		}
 		return nil, false
@@ -549,7 +612,9 @@ func (s *signIn) fromSaved(kind, key string) ([]byte, bool) {
 	want.KeyFile = key
 	saved := got.item.Binding
 	if saved.equal(want) {
+		s.mu.Lock()
 		got.used, got.usedFor = true, key
+		s.mu.Unlock()
 		s.say(using)
 		return slices.Clone(got.item.Secret), true
 	}
@@ -568,6 +633,8 @@ type typedSecret struct {
 	secret []byte
 	// passphrase opens a key, whose bytes are read at the press.
 	passphrase []byte
+	// ownOnly: it is offered although iCloud Keychain has it, because the own copy is missing.
+	ownOnly bool
 }
 
 // toSave is what this sign-in may offer to save: what was typed, was accepted
@@ -611,19 +678,24 @@ func (s *signIn) toSave(key acceptedKey) (q SaveQuestion, secrets []typedSecret)
 	// overwritten.
 	never := !listed || offer == OfferNever || s.notNow.Load()
 	for _, got := range s.saved {
-		never = never || got.err != nil && !errors.Is(got.err, keychain.ErrNotFound)
+		never = never || got.ownErr != nil && !errors.Is(got.ownErr, keychain.ErrNotFound)
 	}
 	if offer == OfferKey {
 		if t, ok := s.keyCandidate(key, passphrase); ok {
+			// Beside an own key iCloud's passphrase isn't used, so the key takes it along.
+			if got := s.saved[SecretPassphrase]; opened == nil && len(t.passphrase) > 0 && got.synced {
+				typed = append(typed, typedSecret{kind: SecretPassphrase, bound: got.item.Binding, secret: slices.Clone(t.passphrase), ownOnly: true})
+			}
 			typed = append(typed, t)
 		}
 	}
 	q.ID = rand.Text()
 	for _, t := range typed {
 		got := s.saved[t.kind]
-		replaces := got != nil && got.err == nil
+		replaces := got != nil && got.ownErr == nil
 		if never || t.kind != SecretKey && len(t.secret) == 0 ||
-			replaces && got.item.holds(t.bound, t.secret) {
+			replaces && got.own.holds(t.bound, t.secret) && (t.ownOnly || !got.synced) ||
+			got != nil && got.synced && got.item.holds(t.bound, t.secret) && !t.ownOnly {
 			forget([]typedSecret{t})
 			continue
 		}
@@ -642,6 +714,16 @@ func (s *signIn) signedIn(service Service, key acceptedKey) {
 	if s.stopKey != nil {
 		s.stopKey()
 	}
+	for _, kind := range []string{SecretPassword, SecretPassphrase} {
+		if accepted, ok := s.newInICloud(kind, key); ok {
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				defer accepted.clear()
+				s.follow(kind, accepted)
+			}()
+		}
+	}
 	q, secrets := s.toSave(key)
 	if service == nil || len(secrets) == 0 {
 		forget(secrets)
@@ -649,6 +731,68 @@ func (s *signIn) signedIn(service Service, key acceptedKey) {
 	}
 	s.wg.Add(1)
 	go s.offer(service, q, secrets)
+}
+
+// newInICloud is the item of iCloud Keychain that has just signed in, when this Mac has an own copy with
+// something else: another Mac replaced it since the switch was turned on here.
+func (s *signIn) newInICloud(kind string, key acceptedKey) (savedItem, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	got := s.saved[kind]
+	if got == nil || !got.synced || !got.used || got.again || got.ownErr != nil || got.own.same(got.item) {
+		return savedItem{}, false
+	}
+	switch kind {
+	case SecretPassword:
+		if s.password != nil {
+			return savedItem{}, false
+		}
+	case SecretPassphrase:
+		// It opened the key when ssh could have asked again and didn't, or when that key signed in.
+		if s.key(got.usedFor).times != 1 || s.prompts < 2 && got.usedFor != keyName(key.path) {
+			return savedItem{}, false
+		}
+	}
+	item := got.item
+	item.Secret = bytes.Clone(item.Secret)
+	return item, true
+}
+
+// follow brings this Mac's own copy up to date with accepted, unless something was saved here since.
+func (s *signIn) follow(kind string, accepted savedItem) {
+	s.mu.Lock()
+	found := s.saved[kind].own
+	found.Secret = bytes.Clone(found.Secret)
+	s.mu.Unlock()
+	defer found.clear()
+	own := place{false, account(s.id, kind)}
+	before, err := own.read()
+	if err != nil {
+		return // it is tried again after the next sign-in
+	}
+	defer clear(before)
+	now, err := parseSaved(before)
+	defer now.clear()
+	note, noteErr := own.note()
+	if err != nil || noteErr != nil || !now.same(found) {
+		return
+	}
+	n := parseNote(note)
+	n.target, n.write = s.note, accepted.Write
+	if kind == SecretPassphrase {
+		n.keyFile = accepted.Binding.KeyFile
+	}
+	accepted.Write = "" // an own item has it in its note
+	data, err := json.Marshal(accepted)
+	if err != nil {
+		return
+	}
+	defer clear(data)
+	r := &rewrite{}
+	if r.put(own, before, n.String(), data) != nil {
+		r.undo()
+	}
+	r.forget()
 }
 
 func forget(secrets []typedSecret) {
@@ -700,7 +844,7 @@ func (s *signIn) newer(t typedSecret, data []byte) bool {
 	found := s.saved[t.kind]
 	s.mu.Unlock()
 	return !now.holds(t.bound, t.secret) &&
-		(found == nil || found.err != nil || !now.holds(found.item.Binding, found.item.Secret))
+		(found == nil || found.ownErr != nil || !now.holds(found.own.Binding, found.own.Secret))
 }
 
 // save writes the items and says what became of it: all of them are written, or
@@ -761,10 +905,9 @@ func (s *signIn) save(secrets []typedSecret) string {
 			_ = undo(nil)
 			return OutcomeExpired
 		}
-		note := s.note
-		if t.kind != SecretPassword {
-			note += "\n" + t.bound.KeyFile // the sheet tells a changed key file by it
-		}
+		// The sheet tells a changed key file by the note. It names no write: this one isn't what is in
+		// iCloud Keychain, so its switch is off here now.
+		note := itemNote{target: s.note, keyFile: t.bound.KeyFile}.String()
 		data, err := json.Marshal(savedItem{Version: itemVersion, Binding: t.bound, Secret: t.secret})
 		if err == nil {
 			err = keychain.Write(account(s.id, t.kind), note, data)

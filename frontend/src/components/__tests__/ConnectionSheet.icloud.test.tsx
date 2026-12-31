@@ -1,0 +1,160 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { ConnectionSheet } from '../ConnectionSheet'
+import { SavedSignIn, SyncSignIn, ValidateConnection, type Connection, type SignInState } from '../../wailsjs/go/main/App'
+
+// Portty 32 (SYNC-03): the sign-ins that the user picks for all their Macs (32-UI-SPEC section 4). The secrets stay
+// in the background service; here its codes are faked.
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  ChooseKeyFile: vi.fn(),
+  RemoveSavedSignIn: vi.fn(),
+  SavedSignIn: vi.fn(),
+  SaveConnection: vi.fn(),
+  SyncSignIn: vi.fn(),
+  ValidateConnection: vi.fn(),
+}))
+
+const record: Connection = { id: 'c1', name: '', host: 'h', port: '', user: 'me', auth: 'auto', keyFile: '', offerToSave: '' }
+const CAPTION = "Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If you turned the same one on on another Mac, wait until it shows here: turning it on too early can replace the other Mac's."
+const LOCKED = "Couldn't turn this on: the Keychain on this Mac is locked or didn't answer. Unlock it, then try again."
+
+/** A kind in one of the states of the switch. */
+const kind = (state: string, more: Partial<SignInState> = {}): SignInState => {
+  const [own, synced] = [state !== 'received', !['off', 'gone'].includes(state)]
+  return { kind: 'password', state, own, synced, passphrase: false, differs: false, target: synced ? 'me@h' : '', write: synced ? 'W1' : '', ...more }
+}
+const answer = (...states: SignInState[]) => ({
+  status: 'ok', kinds: states.filter((s) => s.own).map((s) => s.kind), target: 'me@h', differs: false,
+  states, syncedKinds: states.filter((s) => s.synced).map((s) => s.kind),
+})
+const has = (...states: SignInState[]) => vi.mocked(SavedSignIn).mockResolvedValue(answer(...states))
+
+let container: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  vi.mocked(ValidateConnection).mockReset().mockResolvedValue({ fieldErrors: {}, keyMissing: false })
+  vi.mocked(SavedSignIn).mockReset()
+  vi.mocked(SyncSignIn).mockReset()
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  document.body.innerHTML = ''
+})
+
+async function render(props: Partial<Parameters<typeof ConnectionSheet>[0]> = {}) {
+  if (container?.isConnected) {
+    act(() => root.unmount())
+    container.remove()
+  }
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+  await act(async () => root.render(<ConnectionSheet initial={record} shared onSaved={vi.fn()} onClose={vi.fn()} {...props} />))
+}
+const switches = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
+const labels = () => switches().map((s) => (s as HTMLButtonElement).labels![0].textContent)
+const on = () => switches().map((s) => s.getAttribute('aria-checked') === 'true')
+const line = () => document.getElementById('connection-saved')?.textContent
+/** What VoiceOver reads after the switch's name. */
+const described = (s = switches()[0]) => s.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent)
+const alerts = () => Array.from(container.querySelectorAll('[role="alert"]'), (e) => e.textContent)
+const click = (el: HTMLElement) => act(async () => { el.click() })
+
+describe('ConnectionSheet: a password in iCloud Keychain', () => {
+  it('has a switch, off at first, under the saved line', async () => {
+    has(kind('off'))
+    await render()
+    expect([labels(), on(), described()]).toEqual([['Sync password with iCloud'], [false], [CAPTION]])
+    expect(line()).toBe('Saved on this Mac: password, for me@h.')
+    expect(document.getElementById('connection-saved')!.compareDocumentPosition(switches()[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(SyncSignIn).not.toHaveBeenCalled()
+  })
+
+  it('has none where the other Macs would not have the connection or the sign-in would not fit', async () => {
+    has(kind('off'))
+    await render({ shared: false }) // sync off
+    expect([switches().length, container.textContent!.includes('iCloud')]).toEqual([0, false])
+    await render({ shared: false, apart: true }) // marked or kept
+    expect(switches()).toHaveLength(0)
+    has(kind('off', { differs: true }))
+    await render()
+    expect(switches()).toHaveLength(0)
+    has()
+    await render()
+    expect([switches().length, line()]).toEqual([0, 'Nothing is saved for this connection.'])
+    await render({ deleted: true })
+    expect(switches()).toHaveLength(0)
+    await render({ initial: { ...record, id: '' } })
+    expect(switches()).toHaveLength(0)
+  })
+
+  it('keeps the switch of what is in iCloud Keychain also without sync, for a kept connection and for other details', async () => {
+    has(kind('received'))
+    for (const props of [{ shared: false }, { shared: false, apart: true }]) {
+      await render(props)
+      expect([labels(), on()]).toEqual([['Sync password with iCloud'], [true]])
+    }
+    has(kind('received', { differs: true }))
+    await render()
+    expect([on(), described()]).toEqual([[true], ['This Mac reaches the server with other details, so Portty asks.', CAPTION]])
+  })
+
+  it.each([
+    ['on', true, 'Saved on this Mac: password, for me@h. In iCloud Keychain: password, for me@h.', ''],
+    ['received', true, 'In iCloud Keychain: password, for me@h.', ''],
+    ['own', false, 'Saved on this Mac: password, for me@h. In iCloud Keychain: password, for me@h.', 'This Mac uses its own password, not the one in iCloud Keychain.'],
+    ['gone', false, 'Saved on this Mac: password, for me@h.', "The password isn't in iCloud Keychain now. This Mac uses its own copy."],
+  ])('shows the state %s', async (state, checked, saved, note) => {
+    has(kind(state))
+    await render()
+    expect([on(), line(), described()]).toEqual([[checked], saved, [note, CAPTION].filter(Boolean)])
+  })
+
+  it('turns on: dimmed and focused meanwhile, once, then as the Keychain says', async () => {
+    has(kind('off'))
+    await render()
+    let done!: (r: { status: string }) => void
+    vi.mocked(SyncSignIn).mockReturnValue(new Promise((r) => { done = r }))
+    switches()[0].focus()
+    await click(switches()[0])
+    await click(switches()[0])
+    expect(vi.mocked(SyncSignIn).mock.calls).toEqual([['c1', 'password', 'on', '']])
+    expect([switches()[0].getAttribute('aria-disabled'), switches()[0].disabled, on()]).toEqual(['true', false, [false]])
+    expect(document.activeElement).toBe(switches()[0])
+    has(kind('on'))
+    await act(async () => done({ status: 'ok' }))
+    expect([on(), alerts()]).toEqual([[true], []])
+    expect(document.activeElement).toBe(switches()[0])
+  })
+
+  it.each([
+    ['locked', LOCKED],
+    ['failed', LOCKED],
+    ['no_access', "Couldn't turn this on: this copy of Portty can't use iCloud Keychain."],
+    ['unreachable', "Couldn't turn this on: Portty's background service on this Mac didn't answer. Try again."],
+    ['changed', 'What is in iCloud Keychain has just changed, so nothing was done. Try again.'],
+  ])('says under the switch why it stays off: %s', async (status, text) => {
+    has(kind('off'))
+    await render()
+    vi.mocked(SyncSignIn).mockResolvedValue({ status })
+    await click(switches()[0])
+    expect([on(), alerts(), switches()[0].getAttribute('aria-disabled')]).toEqual([[false], [text], null])
+    expect(container.querySelector('.connection-sheet__sync .dialog__error')!.textContent).toBe(text)
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'ok' })
+    has(kind('on'))
+    await click(switches()[0]) // it works now
+    expect([on(), alerts()]).toEqual([[true], []])
+  })
+
+  it.each([
+    ['locked', "Couldn't check what's saved: the Keychain on this Mac is locked or didn't answer."],
+    ['daemon_outdated', "Portty's background service on this Mac is too old to manage saved sign-ins. Relaunch Portty to update it."],
+  ])('shows the line %s alone', async (status, text) => {
+    vi.mocked(SavedSignIn).mockResolvedValue({ ...answer(), status })
+    await render()
+    expect([line(), switches().length, container.textContent!.includes('Remove…')]).toEqual([text, 0, false])
+  })
+})

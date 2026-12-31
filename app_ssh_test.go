@@ -604,7 +604,7 @@ func lockKeychain(t *testing.T, dir string) (unlock func()) {
 	}
 }
 
-// A service below API 7 would not use what is saved, so the sheet says so.
+// A service below API 8 would not use what is saved, so the sheet says so.
 func TestSavedSignIn_OutdatedService(t *testing.T) {
 	dir := testutil.ScratchSSH(t, "")
 	t.Setenv("HOME", t.TempDir())
@@ -622,14 +622,56 @@ func TestSavedSignIn_OutdatedService(t *testing.T) {
 			t.Errorf("SavedSignIn = %+v, want %+v", got, want)
 		}
 	}
-	none := func(status string) SavedSignInResult { return SavedSignInResult{Status: status, Kinds: []string{}} }
-	all := SavedSignInResult{Status: "ok", Kinds: []string{"password", "passphrase", "key"}, Target: "u@h"}
+	none := func(status string) SavedSignInResult { return SavedSignInResult{Status: status, Kinds: []string{}, States: []sshconn.KindState{}, SyncedKinds: []string{}} }
+	all := none("ok")
+	all.Kinds, all.Target = []string{"password", "passphrase", "key"}, "u@h"
+	all.States = []sshconn.KindState{
+		{Kind: "password", State: sshconn.StateOff, Own: true},
+		{Kind: "passphrase", Own: true},
+		{Kind: "key", State: sshconn.StateOff, Own: true, Passphrase: true},
+	}
 	want(health(daemon.SignInAPI-1), id, none("daemon_outdated"))
 	want(health(daemon.SignInAPI), id, all)
 	want(&App{}, id, all) // no service to ask
 	want(&App{}, "not a connection", none("ok"))
 	lockKeychain(t, dir)
 	want(health(daemon.SignInAPI), id, none("locked"))
+}
+
+// Phase 32 (SYNC-03): the sheet hears what is in iCloud Keychain, and the background service turns the
+// switches; the app only passes codes on.
+func TestSyncSignIn_Binding(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	id := saveOK(t, &App{}, sshconn.Connection{Host: "h", User: "u", Auth: sshconn.AuthAuto})
+	if err := keychain.WriteSynced(id+":password", "u@old\n\nW1", []byte("never read")); err != nil {
+		t.Fatal(err)
+	}
+	want := SavedSignInResult{
+		Status: "ok", Kinds: []string{}, SyncedKinds: []string{"password"},
+		States: []sshconn.KindState{{Kind: "password", State: sshconn.StateReceived, Synced: true, Differs: true, Target: "u@old", Write: "W1"}},
+	}
+	if got := (&App{}).SavedSignIn(id); !reflect.DeepEqual(got, want) {
+		t.Errorf("SavedSignIn = %+v, want %+v", got, want)
+	}
+
+	const health, turn = "GET /health", "POST /ssh-signins"
+	current := shareRoute{body: fmt.Sprintf(`{"status":"ok","api":%d}`, daemon.SignInAPI)}
+	app, _ := fakeShareDaemon(t, map[string]shareRoute{health: current, turn: {body: `{"status":"differs","write":"W2"}`}})
+	if got := app.SyncSignIn(id, "password", "on", ""); got != (daemon.SyncSignInResponse{Status: "differs", Write: "W2"}) {
+		t.Errorf("SyncSignIn = %+v", got)
+	}
+	refused, _ := fakeShareDaemon(t, map[string]shareRoute{health: current, turn: {status: http.StatusBadRequest}})
+	old, hits := fakeShareDaemon(t, map[string]shareRoute{health: {body: fmt.Sprintf(`{"status":"ok","api":%d}`, daemon.SignInAPI-1)}, turn: {body: `{"status":"ok"}`}})
+	for name, app := range map[string]*App{"no client": {}, "a refusal": refused, "an old service": old} {
+		if got := app.SyncSignIn(id, "password", "on", ""); got.Status != "unreachable" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if slices.Contains(*hits, turn) {
+		t.Error("asked an old service")
+	}
 }
 
 func TestRemoveSavedSignIn(t *testing.T) {

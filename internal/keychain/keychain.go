@@ -1,5 +1,5 @@
 // Package keychain keeps Portty's SSH secrets as generic passwords in the login
-// Keychain. No call shows a window and none waits longer than a few seconds: a
+// Keychain, and those the user picked also in iCloud Keychain (synced.go). No call shows a window and none waits longer than a few seconds: a
 // Mac nobody sits at can answer neither.
 package keychain
 
@@ -25,12 +25,14 @@ var (
 	ErrNotFound = errors.New("keychain: no such item")
 	ErrLocked   = errors.New("keychain: locked, or no answer in time")
 	ErrUnusable = errors.New("keychain: the item can't be read or written")
+	// ErrNoAccess: this build isn't signed for iCloud Keychain (synced.go), so nothing of it is there.
+	ErrNoAccess = errors.New("keychain: this build has no iCloud Keychain")
 )
 
 // Read returns the secret data of account.
 func Read(account string) ([]byte, error) {
 	if testing.Testing() {
-		return fakeRead(account)
+		return fakeOwn.read(account)
 	}
 	return bounded(func() ([]byte, error) { return read(account) })
 }
@@ -39,7 +41,7 @@ func Read(account string) ([]byte, error) {
 // readable without the secret, so it never holds any of it.
 func Write(account, note string, data []byte) error {
 	if testing.Testing() {
-		return fakeWrite(account, note, data)
+		return fakeOwn.write(account, note, data)
 	}
 	// A copy: a call that outlives limit must not see the caller clear data.
 	data = bytes.Clone(data)
@@ -54,7 +56,7 @@ func Write(account, note string, data []byte) error {
 // access list is not asked; ErrNotFound without an item.
 func Note(account string) (string, error) {
 	if testing.Testing() {
-		return fakeNote(account)
+		return fakeOwn.note(account)
 	}
 	got, err := bounded(func() ([]byte, error) { return note(account) })
 	return string(got), err
@@ -63,7 +65,7 @@ func Note(account string) (string, error) {
 // Delete removes the item of account; no item is not an error.
 func Delete(account string) error {
 	if testing.Testing() {
-		return fakeDelete(account)
+		return fakeOwn.remove(account)
 	}
 	_, err := bounded(func() ([]byte, error) { return nil, remove(account) })
 	return err
@@ -91,8 +93,24 @@ func bounded(call func() ([]byte, error)) ([]byte, error) {
 // A test binary never reaches the framework, so no test touches the developer's
 // Keychain: the items, and their notes, are files in the scratch folder ssh
 // gets (sshconn), and a file "keychain-locked" or "keychain-unusable" there stands for that state.
-func fakeItem(account string) (string, error) {
-	dir, err := filepath.EvalSymlinks(os.Getenv("PORTTY_TEST_SSH_DIR"))
+// The items of iCloud Keychain are files in a folder of their own, which several "Macs" can share.
+type fakeStore struct{ env string }
+
+var (
+	fakeOwn    = fakeStore{"PORTTY_TEST_SSH_DIR"}
+	fakeSynced = fakeStore{"PORTTY_TEST_SYNCED_DIR"}
+)
+
+// OnTestChange, set by a test, sees every write and removal before it happens. It returns what is
+// stored, nil for nothing at all, or the error of a call that did nothing.
+var OnTestChange func(synced bool, account string, data []byte) ([]byte, error)
+
+func (s fakeStore) item(account string) (string, error) {
+	folder := os.Getenv(s.env)
+	if folder == "" && s == fakeSynced {
+		return "", ErrNoAccess // as in a build that nobody signed for it
+	}
+	dir, err := filepath.EvalSymlinks(folder)
 	if err != nil || !underTemp(dir) {
 		return "", errors.New("keychain: test binary without a scratch folder")
 	}
@@ -113,8 +131,8 @@ func underTemp(dir string) bool {
 	return false
 }
 
-func fakeRead(account string) ([]byte, error) {
-	file, err := fakeItem(account)
+func (s fakeStore) read(account string) ([]byte, error) {
+	file, err := s.item(account)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +148,8 @@ func noteFile(file string) string {
 	return filepath.Join(filepath.Dir(file), strings.Replace(filepath.Base(file), "keychain-item-", "keychain-note-", 1))
 }
 
-func fakeNote(account string) (string, error) {
-	file, err := fakeItem(account)
+func (s fakeStore) note(account string) (string, error) {
+	file, err := s.item(account)
 	if err != nil {
 		return "", err
 	}
@@ -145,10 +163,15 @@ func fakeNote(account string) (string, error) {
 	return string(note), err
 }
 
-func fakeWrite(account, note string, data []byte) error {
-	file, err := fakeItem(account)
+func (s fakeStore) write(account, note string, data []byte) error {
+	file, err := s.item(account)
 	if err != nil {
 		return err
+	}
+	if OnTestChange != nil {
+		if data, err = OnTestChange(s == fakeSynced, account, data); err != nil || data == nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(noteFile(file), []byte(note), 0o600); err != nil {
 		return err
@@ -156,10 +179,15 @@ func fakeWrite(account, note string, data []byte) error {
 	return os.WriteFile(file, data, 0o600)
 }
 
-func fakeDelete(account string) error {
-	file, err := fakeItem(account)
+func (s fakeStore) remove(account string) error {
+	file, err := s.item(account)
 	if err != nil {
 		return err
+	}
+	if OnTestChange != nil {
+		if _, err := OnTestChange(s == fakeSynced, account, nil); err != nil {
+			return err
+		}
 	}
 	for _, f := range []string{file, noteFile(file)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {

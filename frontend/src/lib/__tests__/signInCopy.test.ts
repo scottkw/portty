@@ -1,6 +1,6 @@
 // Phase 29: the words of the question to save, row by row from UI-SPEC section 2.
 import { describe, expect, it } from 'vitest'
-import { deleteBody, outcomeLine, removeBody, saveButton, savedLine, saveMessage } from '../signInCopy'
+import { deleteBody, outcomeLine, removeBody, saveButton, savedLine, saveMessage, syncedLine, syncLabel, syncNote } from '../signInCopy'
 
 const P = 'password'
 const F = 'passphrase'
@@ -102,5 +102,33 @@ describe('deleteBody', () => {
     ['on', 'locked', [], ON + FILES + UNKNOWN + LAST],
   ] as const)('sync %s, %s, %j', (sync, status, kinds, body) => {
     expect(deleteBody({ sync, status, kinds: [...kinds] })).toBe(body)
+  })
+})
+
+// Portty 32 (SYNC-03): the switches (32-UI-SPEC section 4). The sheet's test has the caption and the errors.
+describe('a sign-in in iCloud Keychain', () => {
+  const state = (kind: string, state = 'off', passphrase = false, differs = false) =>
+    ({ kind, state, own: true, synced: true, passphrase, differs, target: '', write: '' })
+
+  it('names what a switch is for', () => {
+    expect([state(P), state(F), state(K), state(K, 'off', true)].map(syncLabel)).toEqual([
+      'Sync password with iCloud', 'Sync key passphrase with iCloud', 'Sync private key with iCloud', 'Sync private key and its passphrase with iCloud',
+    ])
+    expect(syncedLine([P, F, K], 'me@h:2222')).toBe('In iCloud Keychain: password, key passphrase and private key, for me@h:2222.')
+  })
+
+  it.each([
+    [P, 'off', false, ''],
+    [P, 'on', false, ''],
+    [P, 'received', false, ''],
+    [K, 'on', false, ''],
+    [K, 'received', true, 'This Mac reaches the server with other details, so Portty asks.'],
+    [P, 'own', false, 'This Mac uses its own password, not the one in iCloud Keychain.'],
+    [K, 'own', false, 'This Mac uses its own private key, not the one in iCloud Keychain.'],
+    [K, 'replaced', false, 'Another Mac replaced the private key in iCloud Keychain. This Mac still uses its own.'],
+    [P, 'gone', false, "The password isn't in iCloud Keychain now. This Mac uses its own copy."],
+    [F, 'gone', false, "The key passphrase isn't in iCloud Keychain now. This Mac uses its own copy."],
+  ])('%s, %s, other details %s: %s', (kind, word, differs, text) => {
+    expect(syncNote(state(kind, word, false, differs))).toBe(text)
   })
 })

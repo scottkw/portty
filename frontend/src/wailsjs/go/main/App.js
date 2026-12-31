@@ -77,6 +77,7 @@ export const DeletedNoticeSeen       = (ids) => Call('main.App.DeletedNoticeSeen
 export const ICloudOnlyCount         = ()    => Call('main.App.ICloudOnlyCount', [])
 export const RemoveICloudCopy        = ()    => Call('main.App.RemoveICloudCopy', [])
 export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])
+export const SyncSignIn              = (id, kind, action, write) => Call('main.App.SyncSignIn', [id, kind, action, write])
 export const RemoveSavedSignIn       = (id)  => Call('main.App.RemoveSavedSignIn', [id])
 export const ValidateConnection      = (c)   => Call('main.App.ValidateConnection', [c])
 export const SSHSaveQuestion         = (sessionID, remote) => Call('main.App.SSHSaveQuestion', [sessionID, remote])
