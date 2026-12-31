@@ -80,10 +80,10 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=after-close item=M-284 result=PASS evidence=evidence/vm-apps.log note=the tab's question counts the files; later saves stay on this Mac and are listed; Open My Edit goes on with the same text; the same after Portty was quit
 - check=remove-copies item=M-284 result=PASS evidence=evidence/vm-apps.log note=36 counted, 34 removed; the two others are one that changed while the question was open and one with another file beside it, the watched one and all edits stay
 - check=no-way-in item=M-286 result=PASS evidence=evidence/vm-no-way-in.log note=147 answers without a word of the three open files; portty list and attach know the shared tab alone; Safari at 1100 and 390 points shows one tab, "Session". The other Mac is a stand-in that sends what its Portty sends
-- check=no-secret item=M-286 result=FAIL evidence=evidence/vm-no-way-in.log note=logs, process list, temporary folders and Portty's folder are clean. But Spotlight finds the text of a kept edit, of Portty's own editor too, and macOS keeps TextEdit's versions of it; both are gone after Discard Edit. An edits folder whose name ends in .noindex keeps Spotlight out (tried); not changed, because it moves the folder with the edits (F-9)
+- check=no-secret item=M-286 result=PASS evidence=evidence/vm-no-way-in.log note=signed 2.9.29 (a3b1b253, F-9): Spotlight finds neither the kept edit of Portty's editor nor the copy for TextEdit, and finds the same text in a folder with another name at that moment. Both outlive Quit Everything byte for byte; Discard Edit removes them. Edits kept by 2.9.28 are in the old folder and aren't listed, as meant. macOS's own traces of TextEdit are under Accepted limits
 - check=save-from-sftp-tab item=M-276 result=PASS evidence=evidence/vm-extra.log note=the password typed in an SFTP tab was saved with Save Password; a second tab, all tabs opened again and a new start don't ask
 - check=delete-connection item=M-276 result=PASS evidence=evidence/vm-extra.log note=the connection and its Keychain item are gone, every other item is there, and another connection still signs in with its saved password
-- check=reopen-after-quit-gui item=M-282 result=FAIL evidence=evidence/vm-extra.log note=a double-click in Finder and open -a don't bring the window back, 3 of 3; the menu bar icon does in about 1 s, with all tabs. Older than this phase (v2.1.0 too). Cause known, nothing changed: Portty has no answer to macOS's "open again"; the owner decides
+- check=reopen-after-quit-gui item=M-282 result=PASS evidence=evidence/vm-extra.log note=signed 2.9.29 (28862488): after Quit GUI Only a double-click in Finder and open -a bring the window back within 1 s, 3 of 3 each, with tabs, Dock icon and keyboard. Also hidden with cmd+H, in the Dock, already there, by the Dock icon and the menu bar icon. Opened again while the page loads: an empty window until the page is there. A start from the disk image shows no empty window
 - check=owner-editor item=M-287 result=PENDING evidence=- note=
 - check=owner-server item=M-287 result=PENDING evidence=- note=
 - check=owner-iphone item=M-287 result=PENDING evidence=- note=
@@ -94,12 +94,12 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 
 - look-light, look-dark, hostile-in-app, save-changed, kept-actions: macOS refuses Portty the Downloads folder in the guest. The owner was asked and hasn't answered.
 - notify: macOS has Portty's notifications off in the guest. The same question.
-- no-secret: Spotlight finds the text of kept edits (F-9 of 31-SECURITY-REVIEW.md). The fix moves the edits folder, so it waits for a decision.
-- reopen-after-quit-gui: Portty doesn't answer macOS's "open again" (deferred-items.md). The fix waits for a decision.
 - owner-editor, owner-server, owner-iphone: the owner, on his Macs, with the release candidate of phase 32. The steps worked word for word in the guest.
 - voiceover: may stay PARTIAL.
 
-The exact steps are in 31-10-NOTES.md. FILE-01, FILE-02 and FILE-04 are closed; FILE-03 waits for notify, FILE-05 for save-changed and kept-actions, FILE-06 for kept-actions, FILE-07 for hostile-in-app. Versions up to 2.9.28 are used up.
+The exact steps are in 31-10-NOTES.md. FILE-01, FILE-02 and FILE-04 are closed; FILE-03 waits for notify, FILE-05 for save-changed and kept-actions, FILE-06 for kept-actions, FILE-07 for hostile-in-app. Versions up to 2.9.29 are used up.
+
+no-secret and reopen-after-quit-gui failed in 2.9.27 and 2.9.28. Both were fixed on 2026-12-30 (a3b1b253, 28862488) and PASS on signed 2.9.29.
 
 ## Unproven
 
@@ -112,6 +112,7 @@ The exact steps are in 31-10-NOTES.md. FILE-01, FILE-02 and FILE-04 are closed; 
 - A real second Mac, a real iPhone and a real server of somebody else: all were stand-ins in the guest (31-10).
 - An update that fails while it installs, a save in the middle of an install, an update beside unfinished transfers, and a full disk on this Mac, on a signed build. Tests cover the full disk.
 - TextEdit hung once in its own save, after macOS had opened it again at a login. Not seen again, not understood.
+- A start of Portty that was opened again eight times while it loaded had an empty window for about 8 s, once in 42 such starts; not understood. Not checked: opening it again with Start Minimized, in full screen or on another desktop.
 - The words of a notification and the click on it (notify).
 - An edit in a Mac app other than TextEdit: whether that app or macOS keeps versions of it.
 
@@ -123,18 +124,18 @@ Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md. F-2 (a folde
 - **Extra access lists, attributes and hard links** of a file on the server don't survive a save, and Portty can't see that they were there.
 - **A file that Portty has to write into** (another user's file, or a folder without write permission) stays cut short on the server if the connection drops while it writes, until you save again. Your text is kept on this Mac.
 - **An editor that saves while you type** uploads unfinished text. TextEdit saves by itself about half a minute after typing.
-- **What a PDF does inside macOS's own viewer, and what an app you chose does with a file, is theirs to decide.** TextEdit rewrites .rtf files in its own way when it saves. macOS keeps versions of what you save in TextEdit until the copy is gone.
+- **What a PDF does inside macOS's own viewer, and what an app you chose does with a file, is theirs to decide.** TextEdit rewrites .rtf files in its own way when it saves.
 - **Another machine behind the same address.** Portty compares user, address and port, also behind an alias of your ssh config, and doesn't send a kept edit to another one (save-other-server; the alias in tests). It doesn't notice a changed jump host, or a name that leads to another machine now. ssh's own check of the host key still applies.
 - **A crash can cost the last seconds of typing:** at most five while you type without a pause, nothing after a pause of a second. Your edits are in Time Machine backups of this Mac.
 - **A crash in the middle of a save can leave a small hidden file** (`.name.….portty-part`) beside the file on the server. Portty doesn't remove it later.
 - **WebKit's own button "open in Preview"** over a PDF preview leaves the server's PDF among this Mac's temporary files (F-1, medium).
 - **The copies for Mac apps have no mark of a download,** so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
 - **Typing in a text of 500,000 bytes** with very many short lines takes about as long as in WebKit's own text area, 20 to 52 ms a key in the VM, most 92 from outside (big-text). The limit stays: decided by the main session, not by the owner.
-- **Spotlight finds the text of a kept edit** on this Mac for as long as the edit is kept (F-9, low). This one can be fixed.
+- **What you save in TextEdit leaves traces that are macOS's own:** versions of the document until the copy is gone, its name in the lists of recent documents, and now and then a typed word in macOS's list of learned words, which stays. Portty's own editor leaves none of these. Spotlight finds neither kind of edit any more (F-9, fixed).
 
 ## For later phases
 
 - `portty open` shows SVG files of this Mac in the same way, so a hostile SVG that the user opens himself can stop the window for a minute too. Sessions live in the background service and go on.
 - **32:** the edits folder and `editor-app.json` stay on their Mac and must not be synced.
 - **32:** the release notes and the README name the built-in editor's limits: UTF-8 text up to 500,000 bytes, find and undo, no colours, no replace.
-- **32:** if the edits folder gets a name that ends in `.noindex` (F-9), do it before v3.0.0: afterwards the edits of users have to be moved.
+- **32:** the edits folder is `edits.noindex` since 2.9.29. Edits kept by a test build up to 2.9.28 stay in `edits`; those builds ran in the test VM.

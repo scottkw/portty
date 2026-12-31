@@ -52,3 +52,206 @@ The five items without a connection are older than this check; none was added.
      window back: True after 1.2 s | in front "Portty" | tabs: • pw9 | • pw9 2 | • pw | processes: 16381 17561| sessions: 0
 A picture before each double-click shows Portty selected in Finder; the click went to the middle of its icon. Afterwards Finder's menu is still in the menu bar, and macOS names Portty as the app in front.
 Cause, by reading: macOS tells a running app that is opened again with applicationShouldHandleReopen. Neither Portty nor Wails 2 (AppDelegate.m) has it, and AppKit itself only brings back a window in the Dock, not one that was taken off the screen with orderOut (QuitGUIOnly, WindowHide). Only the menu bar icon's entries call WindowShow. Not changed: the plan wants it reported first.
+
+== reopen-after-quit-gui once more on signed 2.9.29 (28862488): PASS
+"type" is what macOS says of the app: Foreground has a Dock icon, UIElement has none. "keyboard works without a click": an echo typed right after the window is back was answered in the terminal.
+## reopen-after-quit-gui, 2.9.29 [22:06:08]
+   tabs: • main | Ø qzeditfile.conf • edited x | shell 1 | + | ((-)) Share | window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   double-click in Finder 1:
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   double-click in Finder 2:
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   double-click in Finder 3:
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   open -a Portty 1:
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   open -a Portty 2:
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "Finder" | type UIElement | Portty's windows 0
+   open -a Portty 3:
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1
+     keyboard works without a click
+The three tabs were there after each double-click and after open -a 1. For open -a 2 and 3 only the terminal's tab in front is sure: the comparison stumbled over the sign the text recognition reads for the editor's icon. The runs below name the tabs.
+## the other ways, 2.9.29 [22:08:14]
+     keyboard works without a click
+   hidden with cmd+H:
+    before: window not on the screen | in front "Finder" | type Foreground | Portty's windows 0
+   -> double-click
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "Finder" | type Foreground | Portty's windows 0
+   -> open -a
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "Finder" | type Foreground | Portty's windows 0
+     label over it: Portty
+   -> Dock
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+   in the Dock (yellow button):
+    before: window not on the screen | in front "Portty" | type Foreground | Portty's windows 0
+   -> double-click
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "Portty" | type Foreground | Portty's windows 0
+   -> open -a
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "Portty" | type Foreground | Portty's windows 0
+     (this click hit the icon beside Portty's, because the Dock makes room for the window; done again below)
+## window in the Dock, a click on Portty's icon there, 2.9.29 [22:24:12]
+    before: window not on the screen | in front "Portty" | type Foreground | Portty's windows 0
+     label: Portty
+     window back: True after 0.8 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 6122 app | tabs: shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "Portty" | type Foreground | Portty's windows 0
+     label: Portty
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 6122 app | tabs: shell 1
+     keyboard works without a click
+## window already there, and the Dock and menu bar icon, 2.9.29 [22:10:13]
+    before: window not on the screen | in front "Finder" | type Foreground | Portty's windows 1
+   already there -> double-click
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+    before: window not on the screen | in front "TextEdit" | type Foreground | Portty's windows 1
+   already there -> open -a
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+     label over it: Portty
+   already there -> Dock
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   after Quit GUI Only, the Dock: label over it: Portty
+     window back: True after 0.3 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   menu bar icon: Open Portty / pre | Share Desktop... / 1.0 € | shell 1 / •515 > copy / Quit Portty / 000 / 000 / aınıdna ofeuu | AIIA LHAI QUOLI 1
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+   Quit GUI Only: window not on the screen | in front "TextEdit" | type UIElement | Portty's windows 0
+   menu bar icon: Open Portty / pre | Share Desktop... / 1.0 € | shell 1 / •515 > copy / Quit Portty / 000 / 000 / aınıdna ofeuu | AIIA LHAI QUOLI 1
+     window back: True after 0.9 s
+     window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 992 app | tabs: main | qzeditfile.conf • edited | shell 1
+     keyboard works without a click
+
+-- a cold start
+"behind" = the window behind, "empty" = Portty's window without its page, "page" = the page is there; seconds after the start.
+## a cold start, opened again once after some time; seconds, 2.9.29 [22:13:59]
+   not opened again: behind 0.0, empty 1.2, page 1.2 | behind 0.0, empty 1.0, page 1.1
+   again after 0.1 s: behind 0.0, empty 0.9, page 1.1 | behind 0.0, empty 1.1, page 1.2
+   again after 0.3 s: behind 0.0, empty 0.9, page 1.0 | behind 0.0, empty 0.9, page 1.0
+   again after 0.5 s: behind 0.0, empty 1.0, page 1.1 | behind 0.0, empty 0.9, page 1.1
+   again after 0.7 s: behind 0.0, page 1.0 | behind 0.0, empty 1.1, page 1.1
+   again after 1.0 s: behind 0.0, empty 0.9, page 1.1 | behind 0.0, page 1.1
+   again after 1.5 s: behind 0.0, empty 1.0, page 1.1 | behind 0.0, page 1.1
+   eight times: behind 0.0, empty 0.8, page 1.1
+   window there | in front "Portty" | type Foreground | Portty's windows 1 | 896 daemon, 3250 app
+## a cold start, opened again eight times, 2.9.29 [22:16:15]
+    behind 0.0, empty 0.8, page 1.1
+    behind 0.0, empty 0.8, page 1.1
+     (an SFTP tab was opened)
+    behind 0.0, empty 0.8, page 1.1
+    behind 0.0, empty 1.4, page 1.8
+    behind 0.0, empty 0.8, page 1.1
+     (an SFTP tab was opened)
+    behind 0.0, empty 0.8, page 1.1
+    behind 0.0, empty 0.9, page 1.3
+    behind 0.1, empty 0.7, page 1.0
+     (an SFTP tab was opened)
+    behind 0.0, empty 0.8, page 1.1
+## the same after an end with the window in the Dock, 2.9.29 [22:18:05]
+   opened eight times: behind 0.1, empty 1.0, page 1.4
+   not opened again: behind 0.0, empty 0.9, page 1.1
+   opened eight times: behind 0.0, empty 0.8, page 1.3
+   not opened again: behind 0.0, page 1.0
+   opened eight times: behind 0.0, empty 1.0, page 1.4
+   not opened again: behind 0.0, empty 1.1, page 1.1
+## many cold starts, opened again eight times or not at all, 2.9.29 [22:19:46]
+   opened again, 7 starts: page there after at most 1.1 s, half of them 1.0; empty window for at most 0.3 s, half of them 0.2
+   not, 7 starts: page there after at most 1.1 s, half of them 1.0; empty window for at most 0.3 s, half of them 0.1
+   opened again, 14 starts: page there after at most 1.5 s, half of them 1.1; empty window for at most 0.5 s, half of them 0.2
+   not, 14 starts: page there after at most 1.4 s, half of them 1.1; empty window for at most 0.4 s, half of them 0.1
+   opened again, 21 starts: page there after at most 1.5 s, half of them 1.2; empty window for at most 0.5 s, half of them 0.2
+   not, 21 starts: page there after at most 1.4 s, half of them 1.1; empty window for at most 0.4 s, half of them 0.1
+   opened again, 28 starts: page there after at most 1.5 s, half of them 1.2; empty window for at most 0.5 s, half of them 0.2
+   not, 28 starts: page there after at most 1.5 s, half of them 1.1; empty window for at most 0.4 s, half of them 0.1
+Before these, one start that was opened again eight times had an empty grey window from 1.2 s on for about 8 s, then all was there and the keyboard worked. Not seen again in 41 starts like it; not understood.
+Right after a restart of the guest everything is slow. macOS starts Portty again at the login:
+## a restart of the guest with Portty running; macOS starts it again at the login, 2.9.29 [22:51:51]
+   guest booted, Portty's age, load: Thu Dec 31 04:50:24 2026 | 00:08 | load: 1.81 0.60 0.23
+   6 s: windows none, page not there, type UIElement, Portty's age 00:14
+   80 s: windows 0 30 1024 711, page not there, type Foreground, Portty's age 01:28
+   89 s: windows 0 30 1024 711, page there, type Foreground, Portty's age 01:36
+   window there | in front "Portty" | type Foreground | Portty's windows 1 | 617 app, 960 daemon
+## a restart of the guest with Portty running; opened again about 30 s after macOS started it, 2.9.29 [22:56:19]
+   guest booted, Portty's age, load: Thu Dec 31 04:54:59 2026 | 00:10 | load: 1.32 0.49 0.19
+   5 s: windows none, page not there, type UIElement, Portty's age 00:14
+   21 s: open -a Portty
+   51 s: windows none, page not there, type Foreground, Portty's age 01:00
+   54 s: windows 0 30 1024 711, page not there, type Foreground, Portty's age 01:03
+   94 s: windows 0 30 1024 711, page there, type Foreground, Portty's age 01:44
+   window there | in front "Portty" | type Foreground | Portty's windows 1 | 593 app, 943 daemon
+## a restart of the guest, Portty opened right after it, 2.9.28 [23:05:20]
+   guest booted, Portty's age, load: Thu Dec 31 05:04:06 2026 | load: 2.07 0.63 0.24
+   6 s: windows none, page not there, type UIElement, Portty's age 00:05
+   84 s: windows 0 30 1024 711, page not there, type Foreground, Portty's age 01:23
+   94 s: windows 0 30 1024 711, page there, type Foreground, Portty's age 01:33
+   window there | in front "Portty" | type Foreground | Portty's windows 1 | 669 app, 975 daemon
+So opening it again while the page is loading shows the empty window earlier, for as long as the page takes. It loses nothing and the page isn't later. Without opening it again the window is empty for about 10 s there too, and 2.9.28 is just as slow.
+
+-- a start from the disk image. "windows" counts Portty's windows but not its question
+2.9.29 also in Applications: the image is ejected, its file goes to the Trash, and the installed copy opens, with one window.
+## the image's 2.9.29 with 2.9.28 in Applications, not running [22:27:20]
+   processes:  | installed: 2.9.28
+   double-click in the image's window: /Volumes/Portty/Portty.app/Contents/MacOS/Portty | windows: none
+     on the screen: Restricted Mode is intended for safe code browsing. Trust this window to enable all features. | Manage | Learn More / * vs2.conf X | • •• / Users > admin > Library > Application Support > portty > edits > ID > copy > # vs2.conf / Portty ~ / Replace Portty 2.9.28 in / Applications? / This copy is version 2.9.29. / Portty / Cancel | Replace
+     opened again 1 : windows none
+     opened again 2 : windows none
+     opened again 3 : windows none
+   same process: 6798 app
+   double-click once more under the question: 6798 app | windows: none | question there: True
+   Replace, opened again six times meanwhile:
+     0.0 s: VS Code and the image's window
+     5.7 s: a light window
+   then: 2.9.29 | /Volumes/Portty/Portty.app/Contents/MacOS/Portty
+/Applications/Portty.app/Contents/MacOS/Portty | windows: 0 30 1024 712 | window there | in front "Portty" | type none | Portty's windows 1
+No empty window, neither under the question nor while it installs; the light window after 5.7 s is the installed 2.9.29, a few seconds later with its page in the picture. One of my six "open" fell between Replace and the end of the first copy, so macOS started a second copy from the image, which asked again. It then answered neither its buttons nor SIGTERM and used 2.6 processors; ended by force. It is a new process and not one that is opened again, so it isn't this fix; not looked into (deferred-items.md).
+## the image's 2.9.29 with no Portty in Applications [22:32:48]
+     on the screen:  | none | /Applications/Portty.app/Contents/MacOS/Portty daemon
+     opened again 1 : windows none
+     opened again 2 : windows none
+     opened again 3 : windows none
+   double-click once more: windows none | 6941 daemon, 7914 Support/portty/update/run-N/Portty.app/Contents/MacOS/Portty, 7948 Support/portty/update/run-N/Portty.app/Contents/MacOS/Portty
+     on the screen: 88= • / carics / Mail | Maps | Messages
+With no Portty in Applications it installs without a question. A moment later: 2.9.29 in Applications, one window with its page, the image ejected.
+Not checked: Start Minimized, and Portty in full screen or on another desktop.

@@ -4,7 +4,7 @@ Scope: what phase 31 (FILE-01 to FILE-07) changes at the security boundary of th
 
 Names of servers, users and folders are left out. "The guest" is the test VM.
 
-**Verdict:** no open finding with a high severity. Nine findings, four of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; both seen on signed builds in 31-10). Open: F-1, F-3 and F-9. Saving to real servers, crashes and what other devices can reach were checked in 31-10 (M-281 to M-284, M-286; `evidence/vm-saving.log`, `vm-apps.log`, `vm-endings.log`, `vm-no-way-in.log`).
+**Verdict:** no open finding with a high severity. Nine findings, five of them fixed: F-4 and F-5 in 31-09, F-2 and F-7 after the code review (31-REVIEW-FIX.md; both seen on signed builds in 31-10), F-9 after 31-10 (seen on signed 2.9.29). Open: F-1 and F-3. Saving to real servers, crashes and what other devices can reach were checked in 31-10 (M-281 to M-284, M-286; `evidence/vm-saving.log`, `vm-apps.log`, `vm-endings.log`, `vm-no-way-in.log`).
 
 ## What is new
 
@@ -141,9 +141,9 @@ severity: low status: accepted
 The user has to choose it himself, and the copy isn't executable.
 
 **F-9. Spotlight finds the text of kept edits.**
-severity: low status: fixed after 31-10, not yet seen on a signed build
+severity: low status: fixed (a3b1b253), seen on signed 2.9.29
 A search on this Mac finds the words of an edit that isn't uploaded yet, of Portty's own editor and of copies for Mac apps: Spotlight reads the edits folder as any other. Only the user himself finds them, and they were gone from the search seconds after **Discard Edit**. But a server's configuration can hold passwords, and M-286 asks that the text is nowhere else. macOS also keeps versions of a file that TextEdit saves, readable for the system only, and drops them with the copy; that is TextEdit's doing.
-Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; a folder whose name ends in `.noindex` stays out. So the fix is one name, `edits.noindex` in place of `edits`. Made on 2026-12-30, before any released version has that folder. Edits kept by a test build up to 2.9.28 stay in `edits` and aren't listed any more. TextEdit's versions remain.
+Tried on macOS 27.3: a `.metadata_never_index` file in the folder does nothing; a folder whose name ends in `.noindex` stays out. So the fix is one name, `edits.noindex` in place of `edits`. Made on 2026-12-30, before any released version has that folder. Edits kept by a test build up to 2.9.28 stay in `edits` and aren't listed any more. On signed 2.9.29 a search finds neither kind of edit, while it finds a copy of the same text in another folder (`evidence/vm-no-way-in.log`). TextEdit's versions remain until the copy is gone. macOS's list of learned words can keep a single word typed in TextEdit for longer; one typed in Portty's editor wasn't in it.
 
 ## Each threat
 

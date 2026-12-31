@@ -1,23 +1,23 @@
 # 31-10: where it stands, for the next executor
 
-`plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). All checks have a result but the owner's three. What is left waits for the owner or for a decision; the plan has no summary yet, and neither has 31-09.
+`plan_head_before` is 608c159c (also in `.git/gsd-plan-head-before-31-10`). All checks have a result but the owner's three. What is left waits for the owner; the plan has no summary yet, and neither has 31-09.
 
-The full run at the end (code as in 0fbf1e81): the Go race run without internal/desktop, all frontend tests (3926 passed (3926)), the frontend build and the three gates: green. The plan's own verify line for M-286 fails on no-secret, as it should.
+The full run at the end (code as in 0fbf1e81): the Go race run without internal/desktop, all frontend tests (3926 passed (3926)), the frontend build and the three gates: green.
 
 ## Waiting for the owner
 
 macOS refuses Portty the Downloads folder in the test VM. The owner was asked whether the switch may be turned on and hasn't answered. Nobody turns it on, resets it or works around it. He should be asked in one go about the notifications too. Until then notify, kept-actions, look-light, look-dark, hostile-in-app and a part of save-changed stay PARTIAL; the exact steps are at the end of this file.
 
-## A finding for the owner
+## The two findings are fixed
 
-reopen-after-quit-gui is FAIL: after **Quit GUI Only** a double-click on Portty in Finder doesn't bring the window back; the menu bar icon does. Cause and a fix of about 10 lines are in deferred-items.md. The plan wants it reported before anything is changed.
-
-no-secret is FAIL: Spotlight finds the text of kept edits (F-9 in 31-SECURITY-REVIEW.md). The fix, one folder name that ends in `.noindex`, moves the folder with the edits, so it waits for a decision too. Best before v3.0.0.
+no-secret (a3b1b253, the folder is `edits.noindex`) and reopen-after-quit-gui (28862488, reopen_darwin.m) PASS on signed 2.9.29, built from 28862488. Two small new things are in deferred-items.md: the empty window while the page loads, and a second start from the disk image during **Replace**.
 
 ## The guest
 
 - Off and the image detached, unless a check runs. Always without sound: `bash $S/p30/on.sh` refuses to start without `--no-audio`. (`$S` is the session's scratchpad.) Stop: `bash $S/p30/off.sh`, then `hdiutil detach /Volumes/PorttyVMs`.
-- 2.9.28 is installed, 2.9.27 is on the image in `p31/2.9.27`; both from 0fbf1e81 (the TextEdit fix). Next free: 2.9.29 and 2.9.30.
+- 2.9.29 is installed (from 28862488), also on the image in `p31/2.9.29`; 2.9.27 and 2.9.28 there are from 0fbf1e81. Next free: 2.9.30.
+- `edits.noindex` is empty. The old folder `edits` still has nine edits of 2.9.28; 2.9.29 doesn't read it.
+- For about 90 seconds after a restart Portty's page doesn't appear, in 2.9.28 too: wait before a check.
 - macOS has notifications off for Portty in this guest. Switching them on is a permission too, so it waits for the owner like Downloads.
 - Never run `python3`, `git` or `strings` in the guest: macOS then offers to install the developer tools. It happened twice; nothing was installed.
 - Files on the server: `~/p31/s10` and `~/p31/s10/apps`, made by `set10.sh`. Port 2225 logs each request to `/var/tmp/p28/sftp2225.log`.
@@ -26,6 +26,7 @@ no-secret is FAIL: Spotlight finds the text of kept edits (F-9 in 31-SECURITY-RE
 
 `spike/icloud/build/vm/p31/helpers/` (ignored by git), run from `$S/p31`: `x.py` holds everything of 31-10; `g.sh A.py B.py` runs drivers one after another in the background and refuses while one is running, `gw.sh SECONDS A.out` waits. `res.py CHECK RESULT EVIDENCE NOTE` writes a result line, `san2.sh` takes names and addresses out of a log.
 
+- `r1.py` holds the window checks (`guionly`, `finder`, `keys`, `after`, `cold`), `f16.py` to `f18.py` the check of no-secret. A Portty that takes over from the disk image puts the .dmg in the Trash: copy it first.
 - Close all tabs before a new check: with more than six the names can't be read.
 - After full screen macOS makes the window 1200 points wide: end Portty with `quitgui()` and start it again.
 
@@ -37,8 +38,4 @@ no-secret is FAIL: Spotlight finds the text of kept edits (F-9 in 31-SECURITY-RE
 4. The same from a file that is open in TextEdit: a second window has the server's text, and a save in the older one doesn't reach the server (M-283 step 6).
 5. Notifications, once allowed (System Settings, Notifications, Portty): M-284 steps 5 to 7 with `~/p31/s10/apps/notify.conf` and `ask.conf`. The words and one click each. Then notify is PASS.
 
-## After a fix of no-secret or reopen-after-quit-gui
-
-- New build 2.9.29: `cd $S/p31; B=../p31 bash ../p30/build9.sh 2.9.29`, then `bash deploy.sh /Volumes/PorttyVMs/p31/2.9.29 2.9.29`.
-- no-secret: `f11.py`, then `f12.py` from the helpers. Neither `mdfind` line may name Portty's folder. An edit kept by 2.9.28 must still be listed, or the change says why not. TextEdit's versions stay; whether that is accepted is the owner's word.
-- reopen-after-quit-gui: **Quit GUI Only**, then a double-click on Portty in Finder: the window is back with its tabs. Also with the window merely hidden or in the Dock.
+A new build: `cd $S/p31; B=../p31 bash ../p30/build9.sh 2.9.30`, then `bash deploy.sh /Volumes/PorttyVMs/p31/2.9.30 2.9.30`.

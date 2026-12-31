@@ -111,3 +111,88 @@ In the first round TextEdit came to the front without a window and its menus did
    the service's user reads it: listen 80;~# changed by the group
    toolbar: ~/p31/s10/apps/site.conf on server | Save / listen 80; / # changed by the group
 The first click on the answer had missed: the button is "Write into File".
+
+== no-secret once more on signed 2.9.29 (28862488), after the fix of F-9: PASS
+The installed bundle is the built one (same code directory). The kept edits are in edits.noindex, 0700.
+## M-286 no-secret, 2.9.29, both editors at work, Portty's messages kept [22:33:46]
+   in front: "TextEdit" A
+   rows: @ qzappfile.txt | Not uploaded: you don't have permission | Upload Again | Details...
+   tabs: • main • not uploaded | @ qzeditfile.conf • edited x | +
+   Portty's messages without the update check: 2026/12/31 04:33:48 navigation: guard installed
+2026/12/31 04:33:49 daemon: launchd agent: ready (state 0)
+2026/12/31 04:34:34 notification: dispatching native notification for identifier portty.edit.ID
+2026-12-31 04:34:34.163 Portty[8118:55665] Portty: dispatching native notification for identifier portty.edit.ID (main queue: 1)
+2026-12-31 04:34:34.166 Portty[8118:55682] Portty: notification authorization NOT granted for identifier portty.edit.ID (error=Error Domain=UNErrorDomain Code=1 "Notifications are not allowed for this application" UserInfo={NSLocalizedDescription=Notifications are not a
+   kept, Portty's editor: text 60 bytes c6cf13bfceb4 | one~qxjv7marble one zz three tabsqxjv7marble nine, not saved | TextEdit's lines with the word: 1
+   the folder: drwx------ edits.noindex
+## Spotlight, 2.9.29 [22:35:15]
+   the edits are kept since a minute [22:35:15]
+      the text qxjv7marble: ~/p31/s10/apps/qzeditfile.conf ; ~/p31/secret31.sh
+      the text wkzt5granite: ~/p31/secret31.sh
+      the name qzeditfile: ~/p31/s10/apps/qzeditfile.conf
+      the name qzappfile: ~/Library/Application Support/portty/edits/ID/copy/qzappfile.txt
+   a control file in Application Support, and a copy of the kept text in a folder with another name: found after 1 s
+   with both [22:35:43]
+      the text qxjv7marble: ~/p31/s10/apps/qzeditfile.conf ; ~/Library/Application Support/p31-control/control.txt ; ~/Library/Application Support/p31-control/plain/text ; ~/p31/secret31.sh
+      the text wkzt5granite: ~/Library/Application Support/p31-control/control.txt ; ~/p31/secret31.sh
+      the name qzeditfile: ~/p31/s10/apps/qzeditfile.conf
+      the name qzappfile: ~/Library/Application Support/portty/edits/ID/copy/qzappfile.txt
+The guest is its own "server", so the server's file and the search script with the words in it are found too. The file qzappfile.txt that is found by name is an edit of 2.9.28 in the old folder.
+== with a planted copy
+  process list with environments: 
+  temp or log: TMP/p31-planted/a.txt : qxjv7marble 1, 
+  Portty's messages: 
+  home: ~/Library/Application Support/portty/edits.noindex/ID/copy/qzappfile.txt : wkzt5granite 3, 
+  home: ~/Library/Application Support/portty/edits.noindex/ID/text : qxjv7marble 2, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.apple.textedit.sfl4 : qzappfile 2, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl4 : qzappfile 4, 
+  home: ~/Library/Daemon Containers/UUID/Data/Library/Saved Application State/UUID.savedState/windows.plist : qzappfile 2, 
+  home: ~/Library/LanguageModeling/en-dynamic.lm/dynamic-lexicon.dat : wkzt5granite 1, 
+  home: ~/Library/DuetExpertCenter/_ATXDataStore.db-wal : qzappfile 1, 
+  home: ~/Library/Biome/streams/restricted/App.DocumentInteraction/local/820176017130660 : qzappfile 9, 
+  home: ~/Library/Metadata/CoreSpotlight/, some files of Spotlight : qzappfile
+  home: ~/planted.txt : qxjv7marble 1, 
+  macOS's versions: .DocumentRevisions-V100/db-V1/db.sqlite-wal : qzappfile 34, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 2, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 1, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 3, 
+  the system's log, 1328320 lines:
+== without it
+  process list with environments: 
+  Portty's messages: 
+  home: ~/Library/Application Support/portty/edits.noindex/ID/copy/qzappfile.txt : wkzt5granite 3, 
+  home: ~/Library/Application Support/portty/edits.noindex/ID/text : qxjv7marble 2, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.ApplicationRecentDocuments/com.apple.textedit.sfl4 : qzappfile 2, 
+  home: ~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl4 : qzappfile 4, 
+  home: ~/Library/Daemon Containers/UUID/Data/Library/Saved Application State/UUID.savedState/windows.plist : qzappfile 2, 
+  home: ~/Library/LanguageModeling/en-dynamic.lm/dynamic-lexicon.dat : wkzt5granite 1, 
+  home: ~/Library/DuetExpertCenter/_ATXDataStore.db-wal : qzappfile 1, 
+  home: ~/Library/Biome/streams/restricted/App.DocumentInteraction/local/820176017130660 : qzappfile 9, 
+  home: ~/Library/Metadata/CoreSpotlight/, some files of Spotlight : qzappfile
+  macOS's versions: .DocumentRevisions-V100/db-V1/db.sqlite-wal : qzappfile 34, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 2, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 1, 
+  macOS's versions: .DocumentRevisions-V100/PerUID/501/22/com.apple.documentVersions/UUID.txt : wkzt5granite 3, 
+  the system's log, 1312856 lines:
+   on the server: one~qxjv7marble one | two~wkzt5granite one wkzt5granite nine
+   Spotlight, the text: qxjv7marble 2 wkzt5granite 2 | the names: qzeditfile 1 qzappfile 2
+Compared with 2.9.28: neither edit is found by its text any more, while a control file and a copy of the same text in a folder with another name are found after 1 s.
+## an edit outlives Quit Everything and a new start, Discard Edit removes it, 2.9.29 [22:41:22]
+   before: ['text 60 bytes c6cf13bfceb4', 'copy/qzappfile.txt 56 bytes eee77dba685e']
+   Quit Everything: processes 0 | kept: True
+   new start, banner: 1 2 files have edits that aren't on the server. | the same bytes: True
+   list: Edits Not on the Server / They stay on this Mac until you upload or discard them. / qzeditfile.conf / ~/p31/s10/apps/qzeditfile.conf on server, / edited  / Upload | Save a Copy... | Discard.. / qzappfile.txt / ~/p31/s10/apps/qzappfile.txt on server, edited /  / Upload | Save a Copy... | Discard... / Close / now ccooron
+   Open My Edit: ~/p31/s10/apps/qzeditfile.conf on server | Edited | Save / bne
+      (tab of qzeditfile.conf not found)
+   macOS's versions with the word before Discard: 3
+   discarded 2 | left: ~/p31/esum.sh:4: no matches found: */
+   in the folder now: 0 | the word anywhere in Portty's folder: 0
+grep: ~/Library/Application Support/portty/daemon.sock: Operation not supported on socket
+   on the server unchanged: True
+   macOS's versions 25 s later: 0 | the learned word: 1
+   banner after all: none
+Edits kept by 2.9.28 in the folder "edits" (nine) are not listed and have no banner in 2.9.29. That is meant: no released version has that folder. Spotlight still knows them (qzappfile.txt above).
+What stays with macOS, not with Portty:
+ 1. Versions of a document that TextEdit saves (three here), readable for the system only, gone within 25 s after Discard Edit.
+ 2. TextEdit's document names in the lists of recent documents and in Spotlight.
+ 3. New: macOS's own list of learned words (~/Library/LanguageModeling, 0600) has the word that was typed in TextEdit. It was learned in the check of 2.9.28 and is still there after Discard Edit. The word typed in Portty's editor isn't in it.
