@@ -46,8 +46,9 @@ func ValidID(id string) bool {
 //  4. iCloud gets only what it lacks, has older, or has as the loser of rule 3. A difference in
 //     content or format alone is never a reason: two Macs would answer each other for ever.
 //
-// So nothing goes from the list because iCloud is empty or lacks it, and a record there that isn't
-// valid counts as none. A list that can't be used is an error and nothing is sent.
+// So nothing goes from the list because iCloud is empty or lacks it. A record there that isn't valid
+// changes nothing here and stays, until this Mac has a later edit or a deletion for it; one of a newer
+// Portty stays in any case. A list that can't be used is an error, and nothing is sent.
 func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 	m := Merged{Send: map[string][]byte{}}
 	err := c.change(func(records map[string]record) bool {
