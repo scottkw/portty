@@ -16,7 +16,7 @@ const NONE = { code: '', reason: '', name: '' }
 const AT = 1_760_000_000_000
 const edit = (e: Partial<SFTPEdit>): SFTPEdit => ({
   id: 'e1', key: 'k1', conn: 'id:c1', tab: '', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop', app: '',
-  state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
+  state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, missing: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
 })
 
 let root: Root

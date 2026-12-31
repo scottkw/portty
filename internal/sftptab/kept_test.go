@@ -1141,6 +1141,78 @@ func TestDiscard_KeepsOtherFiles(t *testing.T) {
 	}
 }
 
+// A copy that was given another name, or another place in the edit's folder, can be the newest text there is: nothing
+// that clears away removes it, whatever it is called now.
+func TestDiscard_KeepsRenamedCopy(t *testing.T) {
+	t.Parallel()
+	for _, now := range []string{"copy/b.conf", "copy/.a.conf", "copy/a.conf~", "b.conf", ".hidden", "elsewhere/a.conf"} {
+		for _, how := range []string{"watched", "after a new start", "an unsent edit"} {
+			t.Run(now+", "+how, func(t *testing.T) {
+				t.Parallel()
+				w := watching(t, "one\n")
+				down := t.TempDir()
+				w.tabs.Downloads = func() (string, error) { return down, nil }
+				dir := filepath.Join(w.tabs.EditsDir, w.id)
+				if how == "an unsent edit" {
+					write(t, w.copy, "mine\n")
+					w.tabs.StopEdit(w.id)
+				} else {
+					write(t, w.copy, "two\n")
+					w.look(t, 2)
+					w.arrived(t, "two\n")
+				}
+				full := filepath.Join(dir, now)
+				if now == "elsewhere/a.conf" {
+					must(t, os.Rename(filepath.Join(dir, "copy"), filepath.Join(dir, "elsewhere")))
+				} else {
+					must(t, os.Rename(w.copy, full))
+				}
+				write(t, full, "newest\n")
+				write(t, filepath.Join(dir, ".DS_Store"), "x")
+				write(t, filepath.Join(filepath.Dir(full), ".DS_Store"), "x")
+				tabs := w.tabs
+				switch how {
+				case "watched":
+					w.missed(t)
+				case "after a new start":
+					w.tabs.Close(w.ID)
+					tabs = started(t, w.tabs.EditsDir)
+					tabs.Downloads = w.tabs.Downloads
+				}
+				if n, _ := tabs.OldCopies(); n != 0 {
+					t.Errorf("%d counted", n)
+				}
+				if err := tabs.RemoveCopies(); err != nil || content(t, full) != "newest\n" {
+					t.Fatalf("%v", err)
+				}
+				if !listed(tabs, w.id) {
+					t.Fatalf("%+v", tabs.Edits())
+				}
+				got := tabs.DiscardEdit(w.id)
+				item, _, _ := strings.Cut(strings.TrimPrefix(now, "copy/"), "/")
+				if got.Problem != (Problem{}) || !slices.Equal(got.Moved, []string{item}) || snap(t, dir) != "nothing" {
+					t.Errorf("%+v, %q", got, tree(t, dir))
+				}
+				if is := content(t, filepath.Join(down, strings.TrimPrefix(now, "copy/"))); is != "newest\n" {
+					t.Errorf("%q", is)
+				}
+			})
+		}
+	}
+}
+
+// Another file that lies beside a copy, or beside its folder, keeps that copy too.
+func TestOldCopy_BesideItsFolder(t *testing.T) {
+	t.Parallel()
+	d, _, ids, copies := oldCopies(t, "a.conf")
+	mine := filepath.Join(d.tabs.EditsDir, ids["a.conf"], "mine.conf")
+	write(t, mine, "only here\n")
+	n, _ := d.tabs.OldCopies()
+	if err := d.tabs.RemoveCopies(); n != 0 || err != nil || content(t, mine) != "only here\n" || content(t, copies["a.conf"]) != "one\n" {
+		t.Errorf("%d, %v", n, err)
+	}
+}
+
 // It can't be removed: it says so, and it is counted again.
 func TestOldCopy_RemoveFails(t *testing.T) {
 	t.Parallel()

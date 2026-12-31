@@ -58,8 +58,8 @@ function problemText(p: SFTPProblem, name: string): string {
 export type SFTPFileProblem = SFTPProblem & { size: number; app?: string; other?: SFTPEdit | null }
 
 /** Why it isn't opened a second time: a Mac app has it, or an edit from there is left. */
-function openThere(name: string, { app, state }: SFTPEdit): string {
-  switch (state) {
+function openThere(name: string, { app, state, missing }: SFTPEdit): string {
+  if (!missing) switch (state) {
     case 'opening':
     case 'uploading': return `Portty is still working on “${name}” for ${app}. Try again in a moment.`
     case 'waiting': return `Answer the question about “${name}” first.`

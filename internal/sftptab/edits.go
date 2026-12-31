@@ -56,6 +56,7 @@ type Edit struct {
 	// or what else its record says.
 	Unreadable string `json:"unreadable"`
 	Gone       bool   `json:"gone"`     // its connection was deleted
+	Missing    bool   `json:"missing"`  // failed: its copy is no longer where it was, and the server has all that Portty knows of
 	ReadOnly   bool   `json:"readOnly"` // the server doesn't let the user write to it: it is shown, and is none of Edits
 	Cut        bool   `json:"cut"`      // the server's file may be cut short
 	Size       int64  `json:"size"`     // in bytes, as for the server
@@ -168,7 +169,7 @@ type edit struct {
 
 // turn puts e into a state, which ends its question. edits.mu is held.
 func (e *edit) turn(state, reason string) {
-	e.page.State, e.page.Reason, e.page.Question = state, reason, nil
+	e.page.State, e.page.Reason, e.page.Question, e.page.Missing = state, reason, nil, false
 	e.news = state == EditFailed || state == EditWaiting
 }
 
@@ -365,7 +366,7 @@ type textFile struct {
 func (t *Tabs) opened(key string) (Opened, bool) {
 	for _, e := range t.edits.all {
 		if e.page.Key == key && e.page.App != "" {
-			return t.inUse(key)
+			return t.inUse(key, false)
 		}
 		if e.page.Tab != "" && e.page.Key == key {
 			return e.opened(), true
@@ -1070,7 +1071,7 @@ func (t *Tabs) settle(e *edit, discard bool) error {
 	if e.page.App != "" {
 		t.notice(e) // what was saved just now stays an edit
 	}
-	beside := discard && len(e.others()) > 0
+	beside := discard && len(e.others(copyFolder))+len(e.others(".")) > 0
 	t.edits.mu.Lock()
 	q, watched := e.page.Question, e.page.App != "" && e.page.Tab != ""
 	listed, old := slices.Contains(t.edits.all, e), slices.Contains(t.edits.old, e)

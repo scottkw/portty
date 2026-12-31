@@ -311,7 +311,7 @@ describe('FilePane: Open in the Mac’s editor', () => {
     expect([message(), document.activeElement]).toEqual([null, list()])
   })
 
-  const other = (state: string, app = 'TextEdit') => ({ other: { id: 'e7', app, state } as SFTPEdit })
+  const other = (state: string, app = 'TextEdit', missing = false) => ({ other: { id: 'e7', app, state, missing } as SFTPEdit })
   it.each<[SFTPFileProblem, string]>([
     [no('app_gone', { app: 'Nova' }), "Nova isn't on this Mac any more. Choose another app in Settings."],
     [no('no_app'), 'This Mac has no app for text files. Choose one in Settings.'],
@@ -328,6 +328,7 @@ describe('FilePane: Open in the Mac’s editor', () => {
     [no('open_there', other('uploading')), 'Portty is still working on “notes.txt” for TextEdit. Try again in a moment.'],
     [no('open_there', other('waiting')), 'Answer the question about “notes.txt” first.'],
     [no('open_there', other('failed')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
+    [no('open_there', other('failed', 'TextEdit', true)), '“notes.txt” is open in TextEdit. Choose Stop Uploading in its row first.'],
     [no('open_there', other('kept')), "“notes.txt” has an edit from TextEdit that isn't uploaded. Upload or discard it first."],
     [no('too_large', { size: 21_300_000 }), '“notes.txt” is 21.3 MB. Portty opens files up to 20 MB. Download it instead.'],
   ])('says why it didn’t for %o, and offers what has it, and never another app', async (problem, text) => {

@@ -331,7 +331,7 @@ describe('TransferList: edits without an editor', () => {
   const AT = 1_760_000_000_000
   const edit = (e: Partial<SFTPEdit>): SFTPEdit => ({
     id: 'e1', key: 'k1', conn: 'id:c1', tab: '', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop', app: '',
-    state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
+    state: 'kept', reason: '', unsafe: '', unreadable: '', gone: false, missing: false, readOnly: false, cut: false, size: 4, got: 0, edited: AT, saved: 0, question: null, ...e,
   })
   const text = (el: Element) => el.querySelector('.sftp-row__detail')!.textContent
   const title = (el: Element) => el.querySelector('.sftp-row__name')!.getAttribute('title')
@@ -406,8 +406,9 @@ describe('TransferList: files that are open in a Mac app', () => {
   const AT = 1_760_000_000_000
   const edit = (e: Partial<SFTPEdit>): SFTPEdit => ({
     id: 'e1', key: 'k1', conn: 'id:c1', tab: 'sftp-1', name: 'nginx.conf', path: '/etc/nginx/nginx.conf', server: 'www@shop', app: 'TextEdit',
-    state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, readOnly: false, cut: false, size: 4_000_000, got: 0, edited: 0, saved: 0, question: null, ...e,
+    state: 'open', reason: '', unsafe: '', unreadable: '', gone: false, missing: false, readOnly: false, cut: false, size: 4_000_000, got: 0, edited: 0, saved: 0, question: null, ...e,
   })
+  const LOST = 'its copy was renamed, moved or deleted, so later saves stay on this Mac'
   const bar = () => items()[0].querySelector('progress')
   afterEach(() => { vi.useRealTimers() })
 
@@ -421,6 +422,7 @@ describe('TransferList: files that are open in a Mac app', () => {
     [{ state: 'waiting', edited: AT }, 'Waiting for your answer', [], null],
     [{ state: 'failed', edited: AT, reason: 'the connection was lost' }, 'Not uploaded: the connection was lost', ['Upload Again nginx.conf', 'Details nginx.conf'], null],
     [{ state: 'failed', edited: AT, reason: 'you chose Cancel' }, 'Not uploaded: you chose Cancel', ['Upload Again nginx.conf', 'Details nginx.conf'], null],
+    [{ state: 'failed', missing: true, edited: AT, saved: AT, reason: LOST }, `Not uploaded: ${LOST}`, ['Stop Uploading nginx.conf'], null],
     [{ tab: '', state: 'kept', edited: AT }, `Edited ${shownDate(AT / 1000)}, not uploaded`, ['Upload nginx.conf', 'Details nginx.conf'], null],
   ])('says how it is: %o', async (e, words, has, value) => {
     edits = [edit(e)]
@@ -454,6 +456,14 @@ describe('TransferList: files that are open in a Mac app', () => {
     edits = [edit({ state: 'opening' }), edit({ id: 'e2', key: 'k2', name: 'b', path: '/b' })]
     await show([], {}, false)
     await press('Cancel nginx.conf')
+    expect(api.stop.mock.calls).toEqual([['e1']])
+  })
+
+  it('says how to go on when the copy is missing, also without a link', async () => {
+    edits = [edit({ state: 'failed', missing: true, reason: LOST })]
+    await show([], {}, false)
+    expect(items()[0].querySelector('.sftp-row__detail')!.getAttribute('title')).toBe(`Not uploaded: ${LOST}. Open the file again to go on.`)
+    await press('Stop Uploading nginx.conf')
     expect(api.stop.mock.calls).toEqual([['e1']])
   })
 

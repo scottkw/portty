@@ -167,7 +167,10 @@ func (a *App) noticeEdit(e sftptab.Edit) {
 		return
 	}
 	title, body := "“"+e.Name+"” wasn't uploaded", "Your edit is kept on this Mac. Open Portty to upload it again."
-	if e.State == sftptab.EditWaiting {
+	switch {
+	case e.Missing:
+		title, body = "“"+e.Name+"” isn't uploaded any more", "Its copy was renamed, moved or deleted, so later saves stay on this Mac. Open the file in Portty again."
+	case e.State == sftptab.EditWaiting:
 		title, body = "“"+e.Name+"” needs an answer", "It isn't uploaded yet. Open Portty to answer."
 	}
 	a.sendNotificationFunc(editNotificationID+e.ID, title, body)

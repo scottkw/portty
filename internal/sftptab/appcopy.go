@@ -27,13 +27,14 @@ type MacApp struct {
 }
 
 const (
-	textEdit    = "com.apple.TextEdit"
-	maxAppName  = 30 // characters, or a menu item gets too wide
-	noAppName   = "Mac Editor"
-	lookEvery   = time.Second
-	emptyLooks  = 5
-	copyFolder  = "copy"
-	copyAllowed = 0o600
+	textEdit     = "com.apple.TextEdit"
+	maxAppName   = 30 // characters, or a menu item gets too wide
+	noAppName    = "Mac Editor"
+	lookEvery    = time.Second
+	emptyLooks   = 5
+	missingLooks = 10 // seconds; the longest save measured has no file for 0.2 (31-RESULTS.md, fact app-saves)
+	copyFolder   = "copy"
+	copyAllowed  = 0o600
 )
 
 var errInApp = errors.New("it was opened in an app of this Mac")
@@ -189,11 +190,11 @@ func (t *Tabs) launch(ctx context.Context, app MacApp, e *edit) Problem {
 	return Problem{}
 }
 
-// openThere is the edit whose copy an app has and that was opened by this path of this server, nil for none. The
-// server isn't asked: by another path the same file is found once it was.
+// openThere is the edit whose copy an app has and that was opened by this path of this server, nil for none; one whose
+// copy is missing can't be opened again. The server isn't asked: by another path the same file is found once it was.
 func (t *Tabs) openThere(identity, full string) *edit {
 	t.edits.mu.Lock()
-	all := t.inApps()
+	all := slices.DeleteFunc(t.inApps(), func(e *edit) bool { return e.page.Missing })
 	t.edits.mu.Unlock()
 	for _, e := range all {
 		e.disk.Lock()
@@ -280,11 +281,12 @@ func (e *edit) closable() bool {
 }
 
 // inUse answers with the edit that has the file key already, and rather with one that is open than with one that is
-// only kept, and of those rather with one of Portty's editor. t.edits.mu is held.
-func (t *Tabs) inUse(key string) (Opened, bool) {
+// only kept, and of those rather with one of Portty's editor. forApp: one whose copy is missing doesn't count, since
+// closeClean ends it. t.edits.mu is held.
+func (t *Tabs) inUse(key string, forApp bool) (Opened, bool) {
 	var found *edit
 	for _, e := range t.edits.all {
-		if e.page.Key == key && !e.closable() && (found == nil || e.page.Tab != "" || found.page.Tab == "" && e.page.App == "") {
+		if e.page.Key == key && !e.closable() && !(forApp && e.page.Missing) && (found == nil || e.page.Tab != "" || found.page.Tab == "" && e.page.App == "") {
 			found = e
 		}
 	}
@@ -304,7 +306,7 @@ func (t *Tabs) inUse(key string) (Opened, bool) {
 // usedForApp is inUse for an app: what one has left of the file, and nothing is doing anything with, is asked about.
 // t.edits.mu is held.
 func (t *Tabs) usedForApp(key, name string) (Opened, bool) {
-	o, used := t.inUse(key)
+	o, used := t.inUse(key, true)
 	if e := o.Other; used && e.App != "" && (e.State == EditKept || e.State == EditFailed && e.Tab == "") {
 		return t.asksFor(key, name, true)
 	}
@@ -368,12 +370,11 @@ func (t *Tab) mayWatch(e, next *edit) (o Opened, ok bool) {
 	defer t.mu.Unlock()
 	tabs.edits.mu.Lock()
 	defer tabs.edits.mu.Unlock()
-	i := slices.Index(tabs.edits.all, e)
 	kept, _ := tabs.asksFor(e.page.Key, "", true)
-	used, _ := tabs.inUse(e.page.Key)
+	used, _ := tabs.inUse(e.page.Key, true)
 	var err error
 	switch {
-	case i < 0:
+	case !slices.Contains(tabs.edits.all, e):
 		err = errEditGone
 	case len(kept.Kept) > 1: // the next one says which of them it found first
 		err = errSeveral
@@ -393,7 +394,7 @@ func (t *Tab) mayWatch(e, next *edit) (o Opened, ok bool) {
 		return Opened{}, true
 	}
 	closed := tabs.closeClean(e.page.Key)
-	e.over, tabs.edits.all[i] = true, next
+	e.over, tabs.edits.all[slices.Index(tabs.edits.all, e)] = true, next
 	next.tab, next.seen = t, next.known
 	next.page.Tab, next.page.Conn, next.page.Saved = t.ID, t.key, e.page.Saved
 	if next.turn(EditOpen, ""); !next.onServer() {
@@ -408,11 +409,15 @@ func (t *Tab) mayWatch(e, next *edit) (o Opened, ok bool) {
 }
 
 // closeClean closes the editor of Portty that has the file key without changes, and says which edit that was, "" for
-// none. The caller settles it. edits.mu is held.
+// none. The caller settles it. An edit of it whose copy is missing goes among the old ones. edits.mu is held.
 func (t *Tabs) closeClean(key string) (closed string) {
-	for _, e := range t.edits.all {
-		if e.page.Key == key && e.closable() {
+	for _, e := range slices.Clone(t.edits.all) {
+		switch {
+		case e.page.Key != key:
+		case e.closable():
 			e.keep, e.page.Tab, e.wanted, closed = true, "", false, e.page.ID
+		case e.page.Missing:
+			t.setAside(e)
 		}
 	}
 	return closed
@@ -542,8 +547,8 @@ func (t *Tabs) inApps() (all []*edit) {
 
 // look uploads what an app saved, by these rules (31-RESULTS.md, fact app-saves). A save can take several steps, so
 // it counts once two looks saw the same. A copy that is missing, or empty and wasn't, is most often one that is being
-// saved: a missing one is waited for, an empty one counts after emptyLooks. What is no file, or can't be read, is said
-// in the row and tried again.
+// saved: a missing one is said in the row after missingLooks, an empty one counts after emptyLooks. What is no file, or
+// can't be read, is said there too. All of them are looked at again.
 func (t *Tabs) look(e *edit) {
 	e.disk.Lock()
 	defer e.disk.Unlock()
@@ -559,7 +564,10 @@ func (t *Tabs) look(e *edit) {
 	var content []byte
 	switch {
 	case gone(err):
-		return
+		if e.same < missingLooks {
+			return
+		}
+		err = errMissing
 	case err != nil:
 	case is == e.known && !odd, is.size == 0 && had && e.same < emptyLooks:
 		return
@@ -582,16 +590,26 @@ func (t *Tabs) look(e *edit) {
 	}
 }
 
-// strange says in the row of e why its copy can't be uploaded, unless that says more by now.
+var errMissing = errors.New("its copy was renamed, moved or deleted, so later saves stay on this Mac")
+
+// strange says in the row of e why its copy can't be uploaded, unless that says more by now. That a copy is missing
+// waits until the server has what was saved before. e.disk is held.
 func (t *Tabs) strange(e *edit, why error) {
 	t.edits.mu.Lock()
 	defer t.edits.mu.Unlock()
 	if e.page.Tab == "" || e.busy || e.page.Question != nil {
 		return
 	}
+	missing := errors.Is(why, errMissing)
+	if missing {
+		if e.ahead = false; !e.onServer() {
+			return
+		}
+	}
 	e.odd = true
 	if text := reason(why); e.page.State != EditFailed || e.page.Reason != text {
 		e.turn(EditFailed, text)
+		e.page.Missing = missing
 		t.tell()
 	}
 }

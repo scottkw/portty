@@ -233,21 +233,21 @@ export function TransferList({ tab, totals, connected, onGone, onDetails, onDele
                 {edits.map((e, i) => {
                   const name = editName(e)
                   const text = editText(e, connected)
-                  const failed = e.state === 'failed'
+                  const failed = e.state === 'failed' && !e.missing // then there is nothing to upload again
                   const several = e.edited > 0 && edits.some((other) => other !== e && other.key === e.key && e.key !== '')
                   const coming = e.state === 'opening'
                   return (
                     <div key={e.id} className="sftp-row" role="listitem" style={{ top: i * ROW_HEIGHT }}>
                       <PencilSquareIcon className="sftp-row__icon" role="img" aria-label={e.app ? `Open in ${e.app}` : `Edit of ${name}`} />
                       <span className="sftp-row__name" title={`${e.path || name}${several ? `, edited ${shownDate(e.edited / 1000)}` : ''}`}>{name}</span>
-                      <span className="sftp-row__detail sftp-transfers__state" title={text}>{text}</span>
+                      <span className="sftp-row__detail sftp-transfers__state" title={e.missing ? `${text}. Open the file again to go on.` : text}>{text}</span>
                       {((coming && e.got < e.size) || (e.app && e.state === 'uploading')) && <EditBar key={e.state} edit={e} late={!coming} />}
                       {coming && (
                         <button key="cancel" type="button" className="tab-bar__icon-button" aria-label={`Cancel ${name}`} title="Cancel" onClick={() => void StopSFTPEdit(e.id)}>
                           <XMarkIcon aria-hidden="true" />
                         </button>
                       )}
-                      {e.tab && e.state === 'open' && (
+                      {e.tab && (e.state === 'open' || e.missing) && (
                         <button key="stop" type="button" className="button button--secondary" aria-label={`Stop Uploading ${name}`} title={`Later saves in ${e.app} stay on this Mac`}
                           onClick={() => void StopSFTPEdit(e.id)}>Stop Uploading</button>
                       )}

@@ -1603,7 +1603,7 @@ function App(): React.ReactElement {
   const showEdit = useCallback((asked: SFTPEdit) => {
     const e = editsRef.current.find((x) => x.id === asked.id) ?? asked
     const tab = tabsRef.current.find((t) => (e.app ? t.sftp?.id === e.tab : t.edit?.first.id === e.id))
-    if (!tab || (e.app && e.state === 'failed')) { setShowKept(true); return }
+    if (!tab || (e.app && e.state === 'failed' && !e.missing)) { setShowKept(true); return }
     if (e.app) setSftpRow({ tab: e.tab, edit: e.id })
     setActiveId(tab.id)
   }, [])
@@ -2502,7 +2502,7 @@ function App(): React.ReactElement {
           onAnswer={(action) => void answerClose(closingTab, action)}
         />
       )}
-      {showKept && !showQuitModal && <KeptEditsDialog edits={edits.filter((e) => e.tab === '' || (e.app && e.state === 'failed'))} onUpload={(e) => void uploadKept(e)} onClose={() => setShowKept(false)} />}
+      {showKept && !showQuitModal && <KeptEditsDialog edits={edits.filter((e) => e.tab === '' || (e.app && e.state === 'failed' && !e.missing))} onUpload={(e) => void uploadKept(e)} onClose={() => setShowKept(false)} />}
       {sftpDetails && !sftpClose && !showQuitModal && <TransferDetailsDialog {...sftpDetails} onClose={() => setSftpDetails(null)} />}
       {sftpAsk && ('move' in sftpAsk
         ? <MoveDialog {...sftpAsk} isOpen={!sftpClose && !showQuitModal} onClose={() => setSftpAsk(null)} />

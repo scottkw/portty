@@ -287,6 +287,7 @@ Files open in a Mac app are rows at the top of 30's bottom list, above the trans
 | Uploaded | **Saved on the server at {time}** | none | **Stop Uploading** |
 | Question | **Waiting for your answer** | none | none |
 | Failed or cancelled | **Not uploaded: {reason}** (cancelled: **Not uploaded: you chose Cancel**) | none | **Upload Again**, **Details…** |
+| Copy renamed, moved or deleted (2026-12-31) | **Not uploaded: its copy was renamed, moved or deleted, so later saves stay on this Mac**; `title` goes on **. Open the file again to go on.** | none | **Stop Uploading** |
 | Link down, nothing unsent | **Open in {app}, not connected** | none | **Stop Uploading** |
 | Kept edit (section 8) | **Edited {date}, not uploaded** | none | **Upload**, **Details…** |
 
@@ -295,6 +296,7 @@ Files open in a Mac app are rows at the top of 30's bottom list, above the trans
 - Portty can't see when you close the file in `{app}`. The row stays until you end it.
 - **Stop Uploading** doesn't ask; `title` **Later saves in {app} stay on this Mac**. The working copy is kept (locked); see below.
 - **Details…** opens the dialog of section 8.
+- **A missing copy (2026-12-31, the owner's decision "fix").** Apps can take the copy away for a moment while they save, so the row says it only after the copy was missing for ten seconds. It isn't guessed which other file it could be, and nothing of another name is uploaded. Is the copy back under its name, the row says what it said before, and saves are uploaded again. What wasn't uploaded before is said first, with its own reason and **Upload Again**. The server has all that Portty knows of such a file, so it isn't in the dialog of section 8 and doesn't count as an edit that isn't on the server; it counts as open in `{app}`. **Open in {app}** on the file makes a new copy, and the old row goes.
 - A save during an upload is uploaded after it. Always the newest saved content is sent.
 - The SFTP tab shows ` · waiting`, else ` · not uploaded`, while a row has that state.
 
@@ -313,6 +315,7 @@ A failed upload or an open question would go unseen while the user looks at `{ap
 | Case | Title | Text |
 |------|-------|------|
 | Failed | **“{name}” wasn't uploaded** | **Your edit is kept on this Mac. Open Portty to upload it again.** |
+| Copy missing | **“{name}” isn't uploaded any more** | **Its copy was renamed, moved or deleted, so later saves stay on this Mac. Open the file in Portty again.** |
 | Question | **“{name}” needs an answer** | **It isn't uploaded yet. Open Portty to answer.** |
 
 No path, server or reason in it. Nothing for successful uploads. A click only brings Portty to the front.
@@ -341,7 +344,7 @@ The other way round, opening a file in the built-in editor while it is open in t
 
 | Row shows | Text |
 |-----------|------|
-| **Stop Uploading** | **“{name}” is open in {app}. Choose Stop Uploading in its row first.** |
+| **Stop Uploading**, also of a missing copy | **“{name}” is open in {app}. Choose Stop Uploading in its row first.** |
 | Opening, Uploading | **Portty is still working on “{name}” for {app}. Try again in a moment.** |
 | Waiting for your answer | **Answer the question about “{name}” first.** |
 | Not uploaded, or kept edit | **“{name}” has an edit from {app} that isn't uploaded. Upload or discard it first.** |
@@ -484,7 +487,7 @@ An edit open in a built-in tab isn't listed; the tab shows it.
 
 Added while building (31-06): an edit that can't be read may have no name, and is then called **Unknown file**. The banner and the header **Editing** count files, not edits. While one is being uploaded, its **Upload** and **Discard…** are `aria-disabled`. **Couldn't discard the edit: {reason}.** in the question, which stays. A row whose copy can't be read says **Portty can't read this copy: {reason}** and has only **Details…**. If the edit is gone when **Open My Edit** is pressed, the pane says **Couldn't open “{name}”: the edit is no longer on this Mac.**
 
-Added while checking (31-09): **Discard Edit** deletes nothing that the user saved beside the copy, where an app's Save As leads. It goes to Downloads first, and the dialog says so in its message place: **“{name}” was beside your edit and is in Downloads now.** or **{n} other items were beside your edit and are in Downloads now.** After the last entry the dialog then stays, with only that message and **Close**. If something can't be moved, nothing is deleted, and the question says **Couldn't discard the edit: {reason}.** Items that begin with a dot or end in "~" are the editors' own and go with the edit.
+Added while checking (31-09): **Discard Edit** deletes nothing that the user saved beside the copy, where an app's Save As leads. It goes to Downloads first, and the dialog says so in its message place: **“{name}” was beside your edit and is in Downloads now.** or **{n} other items were beside your edit and are in Downloads now.** After the last entry the dialog then stays, with only that message and **Close**. If something can't be moved, nothing is deleted, and the question says **Couldn't discard the edit: {reason}.** Items that begin with a dot or end in "~" are the editors' own and go with the edit. Changed on 2026-12-31: without the copy they can be the copy itself under another name, so then they go to Downloads too, and so does what lies one folder further up. **Remove Copies…** leaves an edit with any such item alone.
 
 ### Opening a file that has one
 
