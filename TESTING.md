@@ -3816,11 +3816,11 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. A file in Latin-1, one with mixed line endings and one of 5 MB: refused by a double-click with **Open in {app}** beside it, and with that they open. An `.html` file is refused with TextEdit and opens in the others.
   3. While a large file is on its way press X; while macOS asks something about the app press X. The row is gone, and nothing is watched.
   4. With a file open in the app, move the app to the Trash after Portty has started, then ⌘E on that file: **{app} isn't on this Mac any more. Choose another app in Settings.**, and no other app opens. ⌘E on another file: the app that macOS names for text by then, or that there is none.
-  5. TextEdit with an `.html`, `.shtml`, `.xhtml` and `.webarchive` file: **TextEdit shows “{name}” as a web page and would rewrite it. Choose another app in Settings.**, nothing opens, and the server's file is as it was. An `.rtf` file opens: that is TextEdit's own format, it shows the formatted text and saves RTF again.
+  5. TextEdit with an `.html`, `.shtml`, `.xhtml` and `.webarchive` file: **TextEdit shows “{name}” as a web page and would rewrite it. Edit it in Portty, or choose another app in Settings.**, nothing opens, and the server's file is as it was. An `.rtf` file opens: that is TextEdit's own format, it shows the formatted text and saves RTF again.
   6. Change the file on the server, then save in the app: the question comes over its SFTP tab. **Get Server's Version**: a second window of the app has the server's text, the user's version is in Downloads, and the pane says to close the older window. Save in the older window: the server's file stays as it is.
   7. **Stop Uploading**, then save in the app: nothing reaches the server. Save and close the SFTP tab within a second: the edit is listed.
   PASS when: every save arrives within seconds of it, no save is missed or cut short, the names, states and reasons are as said, and only the named app ever starts.
-  - _Last run:_ not run yet (31-10).
+  - _Last run:_ 2026-12-30 (31-10), signed 2.9.25 and 2.9.27 in portty-test: steps 1 to 5 and 7 PASS; step 5 was a finding on 2.9.25 (TextEdit rewrites .shtml and .webarchive, and can't save .xhtml), fixed and seen on 2.9.27. In step 4 the app was moved to another folder, not to the Trash. Step 6 waits for the owner: **Get Server's Version** needs the Downloads folder.
   - _Why not automatable:_ a test may start no app: how macOS opens a file in a named one, how real editors save (in place, by a swap, with files beside it), and what macOS says of an app that won't start. The tests run the same code with a stand-in that writes into the copy.
 
 - **M-284** The app for server files, notifications and old copies (FILE-02, FILE-03, FILE-06, FILE-07; Claude runs it in the portty-test VM on a signed build, against the guest's sshd).
@@ -3835,7 +3835,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   9. Settings says how many unchanged copies there are, with their size. Change one of them in TextEdit, and save another one with **Save As** under a new name in the folder that TextEdit offers. Then **Remove Copies…**: Cancel has the focus. **Remove Copies**: the changed one is listed as an edit with its text, the one with the new file beside it stays with that file, a file that is open and watched still uploads, and `edits` in Portty's folder has nothing else.
   10. An update with a file open in TextEdit: the alert names it, and **Not Now** is the default.
   PASS when: every text is as said, only the chosen app ever starts, a click on a notification changes nothing on the server or on this Mac, and no text is lost.
-  - _Last run:_ not run yet (31-10).
+  - _Last run:_ 2026-12-30 (31-10), signed 2.9.25 in portty-test: steps 1 to 3, 8 and 9 PASS, step 4 without the part about Terminal as the Mac's app for text. Steps 5 to 7: Portty sends one notification for a failure and one for a question, and none with Portty in front (its own log); the notification itself and the click on it weren't seen, because macOS has notifications off for Portty in that guest and the owner decides about it.
   - _Why not automatable:_ the panel, the notifications and the apps are macOS's own, and no test may open one.
 
 - **M-285** How everything of this phase looks, and what VoiceOver says (FILE-01, FILE-04, FILE-06; Claude runs it in the portty-test VM on a signed build).

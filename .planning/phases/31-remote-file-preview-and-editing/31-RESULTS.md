@@ -69,18 +69,21 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=logout item=M-282 result=PENDING evidence=- note=
 - check=close-tab item=M-282 result=PENDING evidence=- note=
 - check=kept-actions item=M-282 result=PENDING evidence=- note=
-- check=textedit-two item=M-283 result=PENDING evidence=- note=
-- check=textedit-autosave item=M-283 result=PENDING evidence=- note=
-- check=vscode-two item=M-283 result=PENDING evidence=- note=
-- check=vim-two item=M-283 result=PENDING evidence=- note=
-- check=app-chosen item=M-284 result=PENDING evidence=- note=
-- check=app-refused item=M-284 result=PENDING evidence=- note=
-- check=app-gone item=M-284 result=PENDING evidence=- note=
-- check=notify item=M-284 result=PENDING evidence=- note=
-- check=after-close item=M-284 result=PENDING evidence=- note=
-- check=remove-copies item=M-284 result=PENDING evidence=- note=
+- check=textedit-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=on the server 1.3 s after each save; of two saves right after each other the last text is there whole. .shtml, .xhtml and .webarchive were a finding, fixed in 0fbf1e81
+- check=textedit-autosave item=M-283 result=PASS evidence=evidence/vm-apps.log note=measured: TextEdit saves by itself 32.8 s after typing, and when its window closes
+- check=vscode-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=through a link, CRLF and 0640 stay; both saves arrive, also two within a second; 75 s of unsaved typing send nothing
+- check=vim-two item=M-283 result=PASS evidence=evidence/vm-apps.log note=with its own defaults (a swap) and with backupcopy=yes (in place): every :w arrives within 2.4 s
+- check=app-chosen item=M-284 result=PASS evidence=evidence/vm-apps.log note=chosen in the Mac's panel, kept over a new start, Use Default; a file that is open in TextEdit stays there
+- check=app-refused item=M-284 result=PASS evidence=evidence/vm-apps.log note=Terminal, Preview, Script Editor and Safari: refused by name, the choice before stays
+- check=app-gone item=M-284 result=PASS evidence=evidence/vm-apps.log note=(not found) in Settings, and the reason with Settings... on a new and on an open file; no other app opens; put back it works
+- check=notify item=M-284 result=PARTIAL evidence=evidence/vm-apps.log note=seen in Portty's log: one notification for a failure and one for a question with TextEdit in front, none with Portty in front, none for a success or Cancel. Not seen: its words on the screen and the click, because macOS has notifications off for Portty in the guest; steps in 31-10-NOTES.md
+- check=after-close item=M-284 result=PASS evidence=evidence/vm-apps.log note=the tab's question counts the files; later saves stay on this Mac and are listed; Open My Edit goes on with the same text; the same after Portty was quit
+- check=remove-copies item=M-284 result=PASS evidence=evidence/vm-apps.log note=36 counted, 34 removed; the two others are one that changed while the question was open and one with another file beside it, the watched one and all edits stay
 - check=no-way-in item=M-286 result=PENDING evidence=- note=
 - check=no-secret item=M-286 result=PENDING evidence=- note=
+- check=save-from-sftp-tab item=M-276 result=PASS evidence=evidence/vm-extra.log note=the password typed in an SFTP tab was saved with Save Password; a second tab, all tabs opened again and a new start don't ask
+- check=delete-connection item=M-276 result=PASS evidence=evidence/vm-extra.log note=the connection and its Keychain item are gone, every other item is there, and another connection still signs in with its saved password
+- check=reopen-after-quit-gui item=M-282 result=FAIL evidence=evidence/vm-extra.log note=a double-click in Finder and open -a don't bring the window back, 3 of 3; the menu bar icon does in about 1 s, with all tabs. Older than this phase (v2.1.0 too). Cause known, nothing changed: Portty has no answer to macOS's "open again"; the owner decides
 - check=owner-editor item=M-287 result=PENDING evidence=- note=
 - check=owner-server item=M-287 result=PENDING evidence=- note=
 - check=owner-iphone item=M-287 result=PENDING evidence=- note=

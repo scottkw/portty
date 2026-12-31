@@ -1,0 +1,351 @@
+Phase 31, plan 10, M-283 and M-284: files of a server in Mac editors, the app for them, notifications and old copies.
+Signed 2.9.25 (608c159c) in portty-test, macOS 27.3, 2026-12-30; the part that says 2.9.27 has the fix of this plan (0fbf1e81).
+Names and lines as in vm-saving.log. "on this Mac": the first digits of the edit's id, name, app, bytes and SHA-256 of the copy.
+
+== textedit-two, textedit-autosave: PASS
+## M-283 textedit-two, 2.9.25 [19:32:55]
+   before  f5b361642e89 28 bytes -rw-r--r-- user:staff inode 682643
+   te1.txt with cmd+E: in front "TextEdit" after 2 s
+     row: te1.txt | Open in TextEdit | Stop Uploading
+   first  save, on the server after 1.3 s: be2b4b808de3 40 bytes -rw-r--r-- user:staff inode 692110 | # te1.txt~line one~line two~Text first.
+     row: te1.txt | Saved on the server at 1:33 AM | Stop Uploading
+   second save, on the server after 1.3 s: 735f52036def 53 bytes -rw-r--r-- user:staff inode 692155 | ne one~line two~Text first. Text second.
+     row: te1.txt | Saved on the server at 1:33 AM | Stop Uploading
+   two saves within a second or two: 5baafcdb40c8 68 bytes -rw-r--r-- user:staff inode 692218 | ~Text first. Text second. Third. Fourth. | d1cd46 te1.txt | TextEdit | 68 bytes | 5baafcdb40c8df35
+## M-283 textedit-autosave [19:33:54]
+   before  f02d926ba8cb 28 bytes -rw-r--r-- user:staff inode 682658
+   te2.txt with cmd+E: in front "TextEdit" after 2 s
+   without a save it is on the server after 32.8 s: f51c543cf83d 48 bytes -rw-r--r-- user:staff inode 692287 | xt~line one~line two~Typed, never saved.
+     row: te2.txt | Saved on the server at 1:34 AM | Stop Uploading
+   window closed without cmd+S: 0.8 s: a82f86867726 81 bytes -rw-r--r-- user:staff inode 692323 |  saved. More, then the window is closed.
+
+== TextEdit with other formats: a finding, fixed in 0fbf1e81
+k.xhtml: TextEdit drew it as a web page. cmd+S said: The document "k.xhtml" could not be saved. You don't have permission. Closing it offered Duplicate, Discard, Cancel. The server's file and the copy stayed as they were (286 bytes, 1a84ab3b6c9b). So nothing is rewritten, but the user can't save.
+## M-283 TextEdit with .xhtml, .rtf and .webarchive (deferred-items.md), 2.9.25 [19:39:42]
+ - k.rtf
+      before 6b7248d4868b 112 bytes -rw-r--r-- user:staff inode 683493
+   k.rtf with cmd+E: in front "TextEdit" after 2 s
+      TextEdit shows: + / k.rtf ~ / Macs. / BIUS | Helvetica | Regular | 12 | 1.0 € | hcheck@loopback | Download / ConnecT / ~/p31/s10/apps / behind word one | Modified | Size / code | rtf / 12/31/26, 12:48 AM | 112 bytes / extra | webarchive | 2 KB / 12/31/26, 12:48
+      saved: 0.1 s eb12214a74ea 388 bytes -rw-r--r-- user:staff inode 692930
+      what is different: 1,4c1,11
+< {\rtf1\ansi\ansicpg1252\cocoartf2822
+< {\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+< \f0\fs24 \cf0 word \b one\b0 \
+< }
+---
+> {\rtf1\ansi\ansicpg1252\cocoartf2909
+> \cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;\f1\fswiss\fcharset0 Helvetica-Bold;}
+> {\colortbl;\red255\green255\blue255;}
+> {\*\expandedcolortbl;;}
+> \viewkind0
+> \pard\tx560\tx1120\tx1680\tx2240\tx2800\tx3360\tx3920\tx4480\tx5040\tx5600\tx6160\tx6720\pardirnatural\partightenfactor0
+> 
+> \f0\fs24 \cf0 word 
+> \f1\b one
+> \f0\b0 \
+> added}
+\ No newline at end of file
+ - k.webarchive
+      before 4b174c19ee16 1564 bytes -rw-r--r-- user:staff inode 683499
+   k.webarchive with cmd+E: in front "TextEdit" after 2 s
+      TextEdit shows: + / k.webarchive ~ / Macs. / Times | Bold | 24 | = | hcheck@loopback | Download / ConnecT / ~/p31/s10/apps / 2 / behinc / Heading | Modified | Size / code | rtf | 112 bytes / 12/31/26, 12:48 AM / word one / extra | webarchive | 2 KB / 12/31/26, 
+      saved: 0.2 s c948ffd5332e 1073 bytes -rw-r--r-- user:staff inode 693019
+      what is different: Binary files /tmp/before-k.webarchive and /dev/fd/11 differ
+k.rtf
+k.shtml
+k.webarchive
+k.xht
+k.xhtml
+## M-283 TextEdit with .xhtml, .rtf and .webarchive (and two more endings of web pages), 2.9.25 [19:45:02]
+ - k.shtml
+      before f53f6b880467 55 bytes -rw-r--r-- user:staff inode 693908
+   k.shtml with cmd+E: in front "TextEdit" after 3 s
+      TextEdit shows: + / k.shtml ~ / Macs. / Times | Bold | 24 | hcheck@loopback | Download / ConnecT / ~/p31/s10/apps / 2 / behinc / Heading | Modified | Size / code / ter1.txt | 12/31/26, 12:47 AM | 31 bytes / word one / extra | ter2.txt | 31 bytes / 12/31/26, 12:
+      saved: 0.2 s 8d9f4fc3f974 786 bytes -rw-r--r-- user:staff inode 693974
+      what is different: 1c1,19
+< <h1>Heading</h1><!--#include file=x --><p>word one</p>
+---
+> <!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+> <html>
+> <head>
+>   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+>   <meta http-equiv="Content-Style-Type" content="text/css">
+>   <title></title>
+>   <meta name="Generator" content="Cocoa HTML Writer">
+>   <meta name="CocoaVersion" content="2775.3">
+>   <style type="text/css">
+>     p.p2 {margin: 0.0px 0.0px 12.0px 0.0px; font: 12.0px Times; -webkit-text-stroke: #000000}
+>     span.s1 {font-kerning: none}
+>   </style>
+> </head>
+> <body>
+> <h1 style="margin: 0.0px 0.0px 16.1px 0.0px; font: 24.0px Times; -webkit-text-stroke: #000000"><span class="s1"><b>Heading</b></span></h1>
+> <p class="p2"><span class="s1">word one</span></p>
+> <p class="p2"><span class="s1">added</span></p>
+> </body>
+> </html>
+ - k.xht
+      before f53f6b880467 55 bytes -rw-r--r-- user:staff inode 693909
+   k.xht with cmd+E: in front "TextEdit" after 2 s
+      TextEdit shows: →main | + / k.xht ~ / Macs. | <h1>Heading</h1><!--#include file=x --><p>word one</p> / O.0.1 | Download / Conned / check/p31/s10/apps / behinc / Modified | Size / code | 31 bytes / 12/31/26, 12:47 AM / extra | 31 bytes / 12/31/26, 12:47 AM / hop / 12/31/26, 12
+      saved: 0.2 s 316ccfe7a045 60 bytes -rw-r--r-- user:staff inode 694050
+      what is different: 1a2
+> added
+\ No newline at end of file
+Not measured: .xht with real XHTML in it, .xhtm and .shtm. They are refused with the others because macOS gives them the same types (public.xhtml, public.html). The k.xht above had HTML in it, and TextEdit showed its text and saved it as text.
+
+== vim-two: PASS (vim in Portty's terminal, on the copy's path; the app that Portty named was TextEdit)
+## M-283 vim-two, 2.9.25 [19:40:29]
+   vim: VIM - Vi IMproved 9.1 (2024 Jan 02, compiled Nov 14 2026 19:09:06)
+ls: ~/.vimrc: No such file or directory
+ - vi1.conf (its own defaults)
+      before  eac14915137a 29 bytes -rw-r--r-- user:staff inode 682431
+   vi1.conf with cmd+E: in front "TextEdit" after 2 s
+      row: Z vi1.conf | Open in TextEdit | Stop Uploading
+      in vim: vil.conf / line one / line two
+      first  :w, on the server after 2.4 s: d7f5db6e186b 35 bytes -rw-r--r-- user:staff inode 693123 | # vi1.conf~line one~line two~first~
+      second :w, on the server after 2.4 s: 80e700ac860a 42 bytes -rw-r--r-- user:staff inode 693133 | vi1.conf~line one~line two~first~second~
+      two at once, the second with :wq: 2a2a7db48dbe 55 bytes -rw-r--r-- user:staff inode 693144 | f~line one~line two~first~second~third~fourth~ | fcaa57 vi1.conf | TextEdit | 55 bytes | 2a2a7db48dbebaf1
+      row: vi1.conf | Saved on the server at 1:41 AM | Stop Uploading
+ - vi2.conf -c 'set backupcopy=yes'
+      before  36801690bf5c 29 bytes -rw-r--r-- user:staff inode 682729
+   vi2.conf with cmd+E: in front "TextEdit" after 2 s
+      row: • vi2.conf | Open in TextEdit | Stop Uploading
+      in vim: vi2.conf / line one / line two
+      first  :w, on the server after 2.0 s: c19fb13d49b0 35 bytes -rw-r--r-- user:staff inode 693212 | # vi2.conf~line one~line two~first~
+      second :w, on the server after 1.4 s: 32975672f97b 42 bytes -rw-r--r-- user:staff inode 693219 | vi2.conf~line one~line two~first~second~
+      two at once, the second with :wq: 2029c0b75611 55 bytes -rw-r--r-- user:staff inode 693227 | f~line one~line two~first~second~third~fourth~ | 9badec vi2.conf | TextEdit | 55 bytes | 2029c0b756113b2d
+      row: • vi2.conf | Saved on the server at 1:42 AM | Stop Uploading
+
+== the link down, a slow link, Stop Uploading, a save right before the tab closes
+## M-283 a save in the app while the link is down, 2.9.25 [19:42:34]
+   te3.txt with cmd+E: in front "TextEdit" after 2 s
+   net: rst 22 since 01:42:45
+   row, link down: • te3.txt | Open in TextEdit, not connected | Stop Uploading
+   saved: server unchanged: True | row: • te3.txt | Not uploaded: the connection was lost | Upload Again | Details...
+   net: rules removed 01:43:04
+   Reconnect, on the server after 0.2 s 8da820a187e4 52 bytes -rw-r--r-- user:staff inode 693415 | ine one~line two~While the link is down.
+   row: • te3.txt | Saved on the server at 1:43 AM | Stop Uploading
+## M-283 a save during an upload on a slow link [19:43:13]
+   before bbf46abf485f 387000 bytes -rw-r--r-- user:staff inode 682744
+   slow.conf with cmd+E: in front "TextEdit" after 3 s
+   net: slow 22 1 since 01:43:22
+   row while it uploads: slow.conf | Uploading...
+      server: 3953510368d1 387004 bytes -rw-r--r-- user:staff inode 693616 | ends with 's http://app; }\nONE'
+      server: 56b1dd600fe7 387008 bytes -rw-r--r-- user:staff inode 693634 | ends with 'tp://app; }\nONE TWO'
+   net: rules removed 01:43:48
+   on this Mac: 7d4ff2 slow.conf | TextEdit | 387008 bytes | 56b1dd600fe7bbcd
+   row: slow.conf | Saved on the server at 1:43 AM | Stop Uploading, no part files left
+## M-283 step 7: Stop Uploading, and a save right before the SFTP tab closes [19:44:00]
+   nw2.txt with cmd+E: in front "TextEdit" after 2 s
+   nothing reaches the server: True
+   row: no row: Editing 5 files / vi1.conf | Saved on the server at 1:41 AM | Stop Uploading / vi2.conf | Saved on the server at 1:42 AM | Stop Uploading / te3.txt | Saved on the server at 1:43 AM | Stop Uploading / 
+   save1.txt with cmd+E: in front "TextEdit" after 3 s
+   closing: O.0.1 / Close "main"? / check/p31/s10/apps / 5 files are open in TextEdit. After closing, later saves there stay on this / Na | Mac. | Modified / 12/31/26, 12:47 AM / Keep Open | Close Tab / 12/31/26, 12:47 AM / large.bin | 12/30/20, 5:33 AM | 1.0 GB | nWI.ConT | 12/31/26, 12:47 AM / mid.bin | 12/30
+   server: 87832bf71f4b 66 bytes -rw-r--r-- user:staff inode 693871 changed | 4a5898 save1.txt | TextEdit | 66 bytes | 87832bf71f4b668e
+
+== 2.9.27: the refusal, files that Portty's editor doesn't take, X while a file is on its way: PASS
+## M-283 the refusal in 2.9.27 [20:11:39]
+r1.html r1.shtml r1.webarchive r1.xhtml
+   r1.html: in front "Portty" | TextEdit shows "r1.html" as a web page / and would rewrite it. Edit it in Portty, or | Settings... X / choose another app in Settings. / Name ^ | Modi | copy: (no copy) | server unchanged: True
+   r1.shtml: in front "Portty" | TextEdit shows "r1.shtml" as a web page / and would rewrite it. Edit it in Portty, or | Settings... X / choose another app in Settings. / Name ^ | Mod | copy: (no copy) | server unchanged: True
+   r1.xhtml: in front "Portty" | TextEdit shows "r1.xhtml" as a web page / and would rewrite it. Edit it in Portty, or | Settings... X / choose another app in Settings. / Name ^ | Mod | copy: (no copy) | server unchanged: True
+   r1.webarchive: in front "Portty" | TextEdit shows "r1.webarchive" as a web / page and would rewrite it. Edit it in / Settings... X / Portty, or choose another app in / Settings. | copy: (no copy) | server unchanged: True
+   k.rtf with cmd+E: in front "TextEdit" after 2 s
+   k.rtf: in front "TextEdit"
+## M-283 step 2: files that Portty's editor doesn't take [20:13:25]
+   folder: • | server | Download / T | ~/p31/text
+   latin1.txt, double-click: This Mac | Upload | • | server | Download / ~/p30/G | £ | T | ~/p31/text / Name ^ | Modified | Size | "latin1.txt" isn't UTF-8 text, so / 4 | Open in TextEdit / gap.bin | 21.0 MB | Portty's editor could damage it. / 12/30/26, 3:07 AM / 21.0 MB | Name ^ | Modified | Size / grow.bin | 12/30/26, 3:19 AM / 
+     Open in TextEdit: in front "TextEdit"
+     one letter saved: on the server after 1.4 s 7a192739a140 17 bytes -rw-r--r-- user:staff inode 698135 | before 97af54ec8a32 16 bytes -rw-r--r-- user:staff inode 612323
+     what is different:        1
+00000000: 6361 66e9 2069 6e20 4c61 7469 6e2d 310a  caf. in Latin-1.
+00000010: 78                                       x
+   mixed.txt, double-click: This Mac | Upload | • | server | Download / ~/p30/G | £ | T | ~/p31/text / Name ^ | Modified | Size | "mixed.txt" mixes kinds of line / 21.0 MB | endings, and Portty's editor would Open in TextEdit X / gap.bin | 12/30/26, 3:07 AM / change them. / grow.bin | 12/30/26, 3:19 AM | 21.0 MB / Name ^ | Modifie
+     Open in TextEdit: in front "Portty"
+   five-mb.txt, double-click: This Mac | Upload | • | server | Download / ~/p30/G | £ | T | ~/p31/text / Name ^ | Modified | Size / "five-mb.txt" is 5.4 MB, too large | Open in TextEdit / gap.bin | 21.0 MB | for Portty's editor. / 12/30/26, 3:07 AM / 21.0 MB | Name ^ | Modified | Size / grow.bin | 12/30/26, 3:19 AM / large.bin | 12/
+     Open in TextEdit: in front "TextEdit"
+     one letter saved: on the server after 2.2 s 0035410ba28b 5384132 bytes -rw-r--r-- user:staff inode 698227 | before 7be06f00e507 5384131 bytes -rw-r--r-- user:staff inode 612310
+     what is different:   100000
+00000010: 6967 2066 696c 6520 3d20 7661 6c75 6520  ig file = value 
+00000020: 3730 3030 3030 0a78                      700000.x
+mixed.txt: the driver missed the button; once more:
+## M-283 step 2, mixed.txt again [20:16:42]
+   Open in TextEdit: in front "TextEdit"
+   one letter saved: after 1.9 s dfb8586ae831 16 bytes -rw-r--r-- user:staff inode 698470 
+   before: 00000000: 6f6e 650a 7477 6f0d 0a74 6872 6565 0a    one.two..three. 
+   now:    00000000: 6f6e 650a 7477 6f0d 0a74 6872 6565 0a78  one.two..three.x
+## M-283 a large file over a slow link, nothing pressed [20:21:22]
+   net: slow 22 1 since 02:21:22
+   on its way: ['over-1mb.txt | Opening in TextEdit, 98 KB of 1.0 MB']
+   in front "TextEdit" after 7 s | 42f7d9 over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1
+5b763e over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1
+   net: rules removed 02:21:37
+   row: ['over-1mb.txt | Open in TextEdit | Stop Uploading']
+   Stop Uploading, row: none
+## M-283 step 3: X while the file is on its way [20:21:46]
+   net: slow 22 1 since 02:21:47
+   on its way: ['over-1mb.txt | Opening in TextEdit, 164 KB of 1.0 MB']
+   after X, row: none | on this Mac: 42f7d9 over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1
+5b763e over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1
+   net: rules removed 02:21:58
+   15 s later: in front "Portty" | on this Mac: 42f7d9 over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1
+5b763e over-1mb.txt | TextEdit | 1049000 bytes | a11dd26d3baab1d1 | parts none
+   edits folders with an unfinished file:        0
+The first copy, 42f7d9, is from a try before, where the click missed the X.
+
+== app-chosen: PASS; vscode-two: PASS
+## M-284 app-chosen, 2.9.25 [19:45:49]
+   before: "Open in" in an SFTP tab uses this app. Each save there uploads | 47 AM / TextEdit (Mac's default) | Choose... / the file. Some apps save by themselves while you type, so / unfinished changes are uploaded too. | 47 AM
+   chosen: "Open in" in an SFTP tab uses this app. Each save | 47 AM / there uploads the file. Some apps save by | Visual Studio Code | Choose... | Use Default / themselves while you type, so unfinished changes | 47 AM
+   the menu: wnload / M | 30 bytes / Rename / 55 bytes / Move... / 55 bytes / Copy Path | HC / Permissions... | M / M | 32 bytes / Delete... / VSz.COnI | 1201/20, 12.47 AM | 29 bytes / 1 of 48 selected / Saved on the server at 1:45 AM | Stop Uploading / Saved on the server at 1:45 AM | Stop Uploading / Edited 12/31/26, 1:31 AM, not uploaded | Upload | Details... / Edited 12/31/26, 1:44 AM, not uploaded | Upload | Details... / •tv
+## M-283 vscode-two: CRLF, 0640, through a link [19:46:15]
+   before  link 682429 -> vs1.conf | add2dda603c4 32 bytes -rw-r----- user:staff inode 682882 | # vs1.conf^M~line one^M~line two^M~
+   vs-link.conf with cmd+E: in front "Code" after 11 s
+   VS Code: < > | Search | 08 | • / Restricted Mode is intended for safe code browsing. Trust this window to enable all features. | Manage | Learn More / * vs1.conf X | ... / Users > ~ > Library > Application Support > portty > edits > 205da34ff612a77b36331a426c012ee8 > copy > ø vs1.conf / # vs1.conf / 2 | line one / line two / 4 / Restricted Mode | 040 | Ln 1, Col 1 | Spaces: 4 | UTF-8 | CRLF | Properties
+   a question about trust: False
+   first save, on the server after 1.3 s: link 682429 -> vs1.conf | 39f6e6102110 38 bytes -rw-r----- user:staff inode 694228 | # vs1.conf^M~line one^M~line two^M~first
+     row: vs-link.conf | Saved on the server at 1:46 AM | Stop Uploading
+   second save, on the server after 1.9 s: link 682429 -> vs1.conf | 4e2230b2418e 45 bytes -rw-r----- user:staff inode 694273 | # vs1.conf^M~line one^M~line two^M~first second
+     row: vs-link.conf | Saved on the server at 1:47 AM | Stop Uploading
+   two at once: link 682429 -> vs1.conf | 2edf3db4960e 58 bytes -rw-r----- user:staff inode 694314 | # vs1.conf^M~line one^M~line two^M~first second third fourth
+   75 s after typing without a save: server link 682429 -> vs1.conf | 2edf3db4960e 58 bytes -rw-r----- user:staff inode 694314 | wo^M~first second third fourth
+   saved: irst second third fourth not saved
+   te2.txt with cmd+E: in front "Code" after 22 s
+   te2.txt, first opened in TextEdit, while VS Code is chosen: "Code"
+VS Code asked nothing about trust, it opened the file in its Restricted Mode.
+## M-284 app-chosen: a file that is open in TextEdit stays there [19:51:49]
+   c1.txt with cmd+E: in front "TextEdit" after 2 s
+   chosen: me apps save by | Visual Studio Code | Choose... | Use Default / themselves while you type, so unfinished changes | O AM
+   cmd+E again on c1.txt: in front "TextEdit"
+   Use Default: AM / Choose... / the file. Some apps save by themselves while you type, so / unfinished changes are uploaded too. | O AM
+   quit and start: the choice is kept?
+     after a new start: ach save / there uploads the file. Some apps save by | Visual Studio Code | Choose... | Use Default / themselves while you type, so unfinished changes
+
+== app-refused, app-gone: PASS
+## M-284 app-refused, 2.9.25 [19:49:09]
+   Terminal.app: [" Terminal can't edit text files. Choose a text editor. | Stop Uploading"] | still: True
+   Preview.app: [" Preview can't edit text files. Choose a text editor. | Stop Uploading"] | still: True
+   Script Editor.app: [" Script Editor can't edit text files. Choose a text editor. | Stop Uploading"] | still: True
+   Safari.app: [" Safari can't edit text files. Choose a text editor. | Stop Uploading"] | still: True
+   stored: {"path":"/Applications/Visual Studio Code.app","bundle":"com.microsoft.VSCode"}
+## M-284 app-gone [19:50:19]
+   0
+Visual Studio Code.app
+   Settings: "Open in" in an SFTP tab uses this app. | Visual Studio Code (not | 47 AM / Each save there uploads the file. Some | Choose... | Use Default / found) | 1 AM / apps save by themselves while you type, / so unfinished changes are uploaded too.
+   vs2.conf, cmd+E: in front "Portty": Visual Studio Code isn't on this Mac any / Settings... X / more. Choose another app in Settings. / Name ^ | Modified | Size
+     apps that run: 5341 /System/Applications/TextEdit.app/Contents/MacOS/TextEdit
+   vs-link.conf, cmd+E: in front "Portty": Visual Studio Code isn't on this Mac any / Settings... X / more. Choose another app in Settings. / Name ^ | Modified | Size
+     apps that run: 5341 /System/Applications/TextEdit.app/Contents/MacOS/TextEdit
+   its button Settings... opens: True
+   put back, signature ok
+   vs2.conf with cmd+E: in front "Code" after 3 s
+   row: vs2.conf | Open in Visual Studio Code | Stop Uploading
+   Settings: "Open in" in an SFTP tab uses this app. Each save | 1 AM / there uploads the file. Some apps save by | Visual Studio Code | Choose... | Use Default / themselves while you type, so unfinished changes | 2 AM
+   Use Default: "Open in" in an SFTP tab uses this app. Each save there uploads TextEdit (Mac's default) | Choose... | 1 AM / the file. Some apps save by themselves while you type, so / unfinished changes are uploaded too. | 2 AM | stored: none
+
+== notify: PARTIAL
+macOS has notifications off for Portty in this guest: "Notifications are not allowed for this application". Switching them on is a permission of the guest, so it wasn't done. Seen instead: what Portty hands to macOS, by its own log. Each notification writes two lines there, so "sent 2" is one notification.
+## M-284 notify, Portty's side: macOS has notifications off for Portty in this guest, so each one is counted in Portty's own log, 2.9.25 [20:03:35]
+   notify.conf Open My Edit: in front "TextEdit"
+   failure with TextEdit in front: sent 2 | in front "TextEdit"
+   20 s later, still: 2
+   row: • notify.conf | Not uploaded: you don't have permission | Upload Again | Details...
+   Portty in front: "Portty"
+   a failure with Portty in front: sent 0 | row: • notify.conf | Not uploaded: you don't have permission | Upload Again | Details...
+   ask.conf Open My Edit: in front "TextEdit"
+   a question with TextEdit in front: sent 2
+   the question: O.0.1 / "ask.conf" changed on the server / It was changed there after you opened it. Your edit is safe on this Mac. | check/p31/s10/apps / Na | On the server: 47 bytes, modified 12/31/26, 2:04 AM | Modified / Yours: 53 bytes, edited 12/31/26, 2:05 AM | 12/31/26, 2:01 AM / Get Server's Version opens what is there now and puts you
+   Return is Cancel: server unchanged True | sent 0 | row: ask.conf | Not uploaded: you chose Cancel | Upload Again | Details...
+   note3.conf with cmd+E: in front "TextEdit" after 2 s
+   a save that arrives: after 0.7 s | sent 0 | 3.conf~line one~line two~Fine.
+Not seen: the notification itself with its words, and the click on it.
+
+== after-close: PASS
+## M-284 after-close, 2.9.25 [20:00:06]
+   after1.txt with cmd+E: in front "TextEdit" after 3 s
+   after2.txt with cmd+E: in front "TextEdit" after 2 s
+   closing: O.0.1 / Close "main"? / 4 files are open in TextEdit. After closing, later saves there stay on this | check/p31/s10/apps / Na | Mac. | Modified / 1 file has an edit that isn't on the server. It's kept on this Mac, and you / 12/31/26, 12:47 AM / can upload it later. / 12/31/26, 12:47 AM / Keep Open | Close Tab | 12/31/26, 1:54 AM / 12/31/26, 12:47 AM / other.bin | 12/30/26, 3:11 AM | 21.0 MB | c2.txt | 12/31/26, 12:47
+   tabs: shell 1 | × | + | ((•)) Share
+   saved: nothing reaches the server: True | 5c772d after1.txt | TextEdit | 48 bytes | 978711874811db7d
+94f0a0 after1.txt | TextEdit | 31 bytes | 572ea048864822c3
+   the tab again, row: after1.txt | Edited 12/31/26, 2:00 AM, not uploaded | Upload | Details...
+   cmd+E on it: O.0.1 / "after1.txt" has an edit that isn't on the server / check/p31/s10/apps / It was kept on this Mac on 12/31/26, 2:00 AM. Open it to go on where / Na | you stopped. To start from the server's version, discard the edit first. | Modified / 12/31/26, 12:47 AM / Cancel | Open My Edit | 12/31/26, 12
+   Open My Edit: in front "TextEdit" | afterl.txt / # afterl.txt / line one | O.0.1 / line two / After the close. | | check/p31/s10/apps / Modified / 12/31/26, 12:47 AM / 12/31/26, 12:47 AM / 12/31/26, 1:58 AM / 12/31/26, 12:47 AM / 12/31/
+   the next save, on the server after 0.8 s abc68556b70c 58 bytes -rw-r--r-- user:staff inode 696394 | 1.txt~line one~line two~After the close. And more.
+   row: after1.txt | Saved on the server at 2:01 AM | Stop Uploading
+   the same after Portty was quit
+   start banner: 1 6 files have edits that aren't on the server.
+   row: after2.txt | Edited 12/31/26, 2:01 AM, not uploaded | Upload | Details... | server unchanged: True
+   Upload: on the server after 0.2 s a64d5349ddaa 47 bytes -rw-r--r-- user:staff inode 696514 | r2.txt~line one~line two~Portty is quit.
+
+== remove-copies: PASS
+## M-284 remove-copies, 2.9.25 [20:02:40]
+   c4.txt with cmd+E: in front "TextEdit" after 2 s
+   before, in the edits folder:
+      014372 after2.txt | TextEdit | 47 bytes | a64d5349ddaa578b
+      1f3445 te3.txt | TextEdit | 52 bytes | 8da820a187e444dc
+      205da3 vs-link.conf | Visual Studio Code | 68 bytes | de43b669c905404f
+      25bddc vs2.conf | Visual Studio Code | 29 bytes | 0cb19242a772b768
+      29cf1b other2.conf | TextEdit | 83 bytes | 05fe6f94ecb0312f
+      2e12b7 notify.conf | TextEdit | 41 bytes | 84bbb98b04c5ea20
+      38178a k.webarchive | TextEdit | 1073 bytes | 36c54929ce6d74b0
+      396d19 te2.txt | TextEdit | 81 bytes | a82f868677266d3e
+      4a5898 save1.txt | TextEdit | 66 bytes | 87832bf71f4b668e
+      4d8c10 k.rtf | TextEdit | 390 bytes | 903c5fc20f03f0c2
+      4df48e find.txt | TextEdit | 61 bytes | 75e55ebd0c08b4a0
+      5429ea open-me.code-workspace | Visual Studio Code | 295 bytes | 2d5967e28ce13a70
+      546bbb run-me.sh | Visual Studio Code | 71 bytes | feb7326890efc662
+      5c772d after1.txt | TextEdit | 58 bytes | abc68556b70ce02f
+      5ef276 ask.conf | TextEdit | 42 bytes | 5c7a248c680422dc
+      60dd96 open-me.code-workspace | TextEdit | 295 bytes | 2d5967e28ce13a70
+      614187 k.shtml | TextEdit | 786 bytes | f4044c351739d97b
+      6749f6 swapless.conf |  | 94 bytes | d73c94b3b8b0e23b
+      676cb0 a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-a-long-name-123.conf | TextEdit | 16 bytes | 29d6dad83e3d377c
+      7d4ff2 slow.conf | TextEdit | 387008 bytes | 56b1dd600fe7bbcd
+      808738 k.xht | TextEdit | 61 bytes | 8ac0c1f067005df3
+      81dc8d run-me.command | TextEdit | 81 bytes | c1708f2892dc6eaf
+      9106d7 k.xhtml | TextEdit | 286 bytes | 1a84ab3b6c9b47ec
+      94f0a0 after1.txt | TextEdit | 31 bytes | 572ea048864822c3
+      96736d Info.plist | TextEdit | 346 bytes | d424ba2d7fcddb42
+      9b114c c1.txt | TextEdit | 27 bytes | afee4088370a4af7
+      9badec vi2.conf | TextEdit | 55 bytes | 2029c0b756113b2d
+      a6a3a6 app.conf | TextEdit | 94 bytes | bf76c867ccc08740
+      a7e806 six.txt | TextEdit | 5384131 bytes | 7be06f00e507cae1
+      abf75c sites.conf | TextEdit | 94 bytes | bf76c867ccc08740
+      b3d6b6 c4.txt | TextEdit | 27 bytes | 8ec781ba75763cd4
+      b815e9 Named.app | TextEdit | 85 bytes | e4b368d86ee0def5
+      b9f764 run | TextEdit | 79 bytes | 1f86d57928b4aa3c
+      bac0b4 app.conf | TextEdit | 113 bytes | ae9507e6003a6f76
+      c94e5e five-mb.txt | TextEdit | 5384131 bytes | 7be06f00e507cae1
+      d1cd46 te1.txt | TextEdit | 68 bytes | 5baafcdb40c8df35
+      d8aa27 te2.txt | Visual Studio Code | 81 bytes | a82f868677266d3e
+      dab8ba nw2.txt | TextEdit | 50 bytes | dc6c325657281af7
+      df5454 note3.conf | TextEdit | 37 bytes | 193a3bec41dc6cd5
+      eb3d0c run-me.command | Visual Studio Code | 81 bytes | c1708f2892dc6eaf
+      f86de9 run-me.sh | TextEdit | 71 bytes | feb7326890efc662
+      fb31c2 after2.txt | TextEdit | 31 bytes | 55d0f8169fc17820
+      fb3437 close2.conf |  | 74 bytes | b382b140c8ad0224
+      fcaa57 vi1.conf | TextEdit | 55 bytes | 2a2a7db48dbebaf1
+   Settings: 36 unchanged copies of server files, 11.2 MB, are on this Mac.
+   beside the copy of Info.plist a new file, as Save As in TextEdit makes one: Info.plist mine.txt
+    Remove 36 unchanged copies? / Edits that aren't on the server stay. If a copy is still open in an app, / close it there first, or later saves to it are lost. / 1 AM / Cancel | Remove Copies / 47 AM / Dark / System Settings. | 8 AM / 47 AM / 47 AM / Leave the name empty to use SF Mono. Nerd Font icons keep | SF Mono | 13 ^ / 47 AM / 47 AM / App for server files / "Open in" in an SFTP tab uses this app. Each save there uploads | 47 AM / TextEdit (Mac's default) | Choose... / the file. Some apps sa
+   Return is Cancel, copies as before: 44
+   while it asks, a copy of sites.conf changes: f0190e8d640fb207
+   Settings now: n" in an SFTP tab uses this app. Each save there uploads | 47 AM / TextEdit (Mac's default) | Choose…. / the file. Some apps save by themselves while you type, so / unfinished changes are uploaded too. | 47 AM / 9 AM / Start hidden in the menu bar / 5 AM / Opens with no window. Click the menu bar icon to show it. / O AM / GPU-accelerated terminal rendering with automatic DOM fallback if the GPU context is lost. / dit
+   after, in the edits folder:
+      2e12b7 notify.conf | TextEdit | 41 bytes | 84bbb98b04c5ea20
+      5ef276 ask.conf | TextEdit | 42 bytes | 5c7a248c680422dc
+      6749f6 swapless.conf |  | 94 bytes | d73c94b3b8b0e23b
+      9106d7 k.xhtml | TextEdit | 286 bytes | 1a84ab3b6c9b47ec
+      96736d Info.plist | TextEdit | 346 bytes | d424ba2d7fcddb42
+      abf75c sites.conf | TextEdit | 112 bytes | f0190e8d640fb207
+      b3d6b6 c4.txt | TextEdit | 27 bytes | 8ec781ba75763cd4
+      bac0b4 app.conf | TextEdit | 113 bytes | ae9507e6003a6f76
+      dab8ba nw2.txt | TextEdit | 50 bytes | dc6c325657281af7
+      fb3437 close2.conf |  | 74 bytes | b382b140c8ad0224
+   mine.txt: saved as
+   the watched file still uploads: after 1.3 s f651b1cefd10 42 bytes -rw-r--r-- user:staff inode 696664
+   sites.conf listed as an edit: This Mac | Upload | • | server | Download
+   the list after a new start: Edits Not on the Server / They stay on this Mac until you upload or discard them. / sites.conf / ~/p31/look/sites.conf on server, edited / 12/31/26, 2:03 AM / Upload | Save a Copy... | Discard... / app.conf / ~/p31/look/app.conf on server, edited 12/31/26, / 2:02 AM / Upload | Save a Copy….. | Discard... / ask.conf / ~/p31/s10/apps/ask.conf on server, edited / 12/31/26, 1:54 AM / Upload | Save a Copy... | Discard... / notify.cont / /users/user/p31/s10/apps/notify.conf on server, edited / 12/31/26, 1:54 AM / Upload | Save a Copy... | Discard... / Close
+Of the 36 copies counted 34 are gone. sites.conf stayed because it changed while the question was open, Info.plist because of the new file beside it. k.xhtml, with an unfinished file of TextEdit beside it, was not counted and stayed too.

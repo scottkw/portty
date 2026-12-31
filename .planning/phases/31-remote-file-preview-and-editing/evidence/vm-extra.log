@@ -1,0 +1,54 @@
+Phase 31, plan 10: three checks from 30-VERIFICATION.md and 32-01. Signed 2.9.27 (0fbf1e81) in portty-test, macOS 27.3, 2026-12-30, with the guest's own Keychain.
+
+== save-from-sftp-tab: PASS
+pw9 is a new connection to the guest's sshd that signs in with a password.
+## save-from-sftp-tab, 2.9.27
+   connection pw9 made: True
+   Keychain before: jump:password key:passphrase keyk:key pw2:password pw:password
+   signed in, banner: i Save the password for "pw9" in the Keychain on this Mac? | Save Password Never for This Connection X
+   macOS Keychain dialog, saving: none
+   Keychain after Save: jump:password key:passphrase keyk:key pw2:password pw9:password pw:password
+   second tab, Open SFTP in New Tab: "pw9 2" is there with the folder, nothing was asked
+   all closed, opened again, asks: False
+   after a new start, asks: False
+
+== delete-connection: PASS
+The first try, with Return: the question keeps Cancel in front, and the connection stayed.
+## delete-connection, 2.9.27
+   Keychain before: jump:password key:passphrase keyk:key pw2:password pw9:password pw:password
+   question: O.0.1 / Delete "pw9"? / This removes the saved connection from Portty. Your ~/.ssh/config and | check / Na | known hosts stay as they are. The saved password in this Mac's | Modified / Keychain is also removed. / 12/29/26, 2:24 AM / 2 SFTP tabs to this server are open. They stay open, but they can't / reconnect. | 12/29/26, 2:24
+   Delete Connection: in the list: False | in connections.json: 0
+   macOS Keychain dialog, deleting: none
+   Keychain after: jump:password key:passphrase keyk:key pw2:password pw:password | items without a connection, before and after: 5 5
+   pw, another connection with a saved password, asks: False
+The five items without a connection are older than this check; none was added.
+
+== reopen-after-quit-gui: FAIL by Finder, 3 of 3; PASS by the menu bar icon, 4 of 4
+## reopen-after-quit-gui, 2.9.27
+   tabs: • pw9 | • pw9 2 | • pw
+   Quit GUI Only: window gone: True | processes: 16381 17561 | sessions: 0
+   double-click in Finder 1 at 536,530:
+     window back: False after 20.5 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then open -a Portty:
+     window back: False after 10.3 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then the menu bar icon:
+     window back: True after 0.3 s | in front "Portty" | tabs: • pw9 | • pw9 2 | • pw | processes: 16381 17561| sessions: 0
+   Quit GUI Only: window gone: True | processes: 16381 17561 | sessions: 0
+   double-click in Finder 2 at 537,530:
+     window back: False after 20.3 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then open -a Portty:
+     window back: False after 10.5 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then the menu bar icon:
+     window back: True after 0.3 s | in front "Portty" | tabs: • pw9 | • pw9 2 | • pw | processes: 16381 17561| sessions: 0
+   Quit GUI Only: window gone: True | processes: 16381 17561 | sessions: 0
+   double-click in Finder 3 at 537,530:
+     window back: False after 20.0 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then open -a Portty:
+     window back: False after 10.6 s | in front "Portty" | tabs: - | processes: 16381 17561| sessions: 0
+     then the menu bar icon:
+     window back: True after 0.3 s | in front "Portty" | tabs: • pw9 | • pw9 2 | • pw | processes: 16381 17561| sessions: 0
+   Quit GUI Only: window gone: True | processes: 16381 17561 | sessions: 0
+   by the menu bar icon:
+     window back: True after 1.2 s | in front "Portty" | tabs: • pw9 | • pw9 2 | • pw | processes: 16381 17561| sessions: 0
+A picture before each double-click shows Portty selected in Finder; the click went to the middle of its icon. Afterwards Finder's menu is still in the menu bar, and macOS names Portty as the app in front.
+Cause, by reading: macOS tells a running app that is opened again with applicationShouldHandleReopen. Neither Portty nor Wails 2 (AppDelegate.m) has it, and AppKit itself only brings back a window in the Dock, not one that was taken off the screen with orderOut (QuitGUIOnly, WindowHide). Only the menu bar icon's entries call WindowShow. Not changed: the plan wants it reported first.
