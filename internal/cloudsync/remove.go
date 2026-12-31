@@ -24,7 +24,8 @@ const (
 	maxNamed  = 100
 )
 
-// ErrUnavailable says that there is no iCloud identity, or not the one that sync is for.
+// ErrUnavailable says that there is no iCloud identity, or not the one that sync is for, or that iCloud's storage
+// can't be read or written.
 var ErrUnavailable = errors.New("iCloud isn't available right now")
 
 type marker struct {
@@ -114,8 +115,8 @@ func (e *Engine) read(account []byte) (values map[string]string, odd []string, e
 	if !e.store.SameAccount(account) {
 		return nil, nil, ErrUnavailable
 	}
-	values, odd = e.store.Read()
-	if !e.store.SameAccount(account) {
+	values, odd, err = e.store.Read()
+	if err != nil || !e.store.SameAccount(account) {
 		return nil, nil, ErrUnavailable
 	}
 	return values, odd, nil

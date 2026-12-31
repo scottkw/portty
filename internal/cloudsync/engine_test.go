@@ -125,6 +125,47 @@ func TestSync_UnusableList(t *testing.T) {
 	}
 }
 
+// A read that fails is no empty iCloud: nothing is sent over what may be there, and nothing is called removed.
+func TestSync_FailedRead(t *testing.T) {
+	m := newMac(t)
+	m.turnOn()
+	m.pass()
+	gone := saved(t, m.list, "gone.example")
+	m.pass()
+	// What is there now is newer than this Mac's.
+	m.cloud.Put("c."+m.mine, `{"format":1,"host":"newer.example","updatedAt":"2099-01-01T00:00:00Z"}`)
+	m.Download()
+	m.must(m.engine.DeletedHere(gone, func() error { return m.list.Delete(gone) }))
+	before, state := m.text(), loadState(m.engine.path)
+	_, _, writes := m.Calls()
+
+	unread := errors.New("unreadable")
+	m.ReadErr = unread
+	for range 2 {
+		if o := m.engine.Pass(); !errors.Is(o.Err, unread) || len(o.Changed)+len(o.Deleted)+len(o.Marked) != 0 {
+			t.Errorf("%+v", o)
+		}
+	}
+	if n, err := m.engine.OnlyInICloud(); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("only in iCloud: %d, %v", n, err)
+	}
+	if err := m.engine.RemoveCopy(); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("removing the copy: %v", err)
+	}
+	if _, _, n := m.Calls(); n != writes {
+		t.Errorf("%d writes", n-writes)
+	}
+	if m.text() != before || !reflect.DeepEqual(loadState(m.engine.path), state) {
+		t.Errorf("the list or the state changed: %s", m.text())
+	}
+
+	m.ReadErr = nil
+	m.pass()
+	if got := hosts(t, m.list); !reflect.DeepEqual(got, map[string]string{m.mine: "newer.example"}) {
+		t.Errorf("then the list is %v", got)
+	}
+}
+
 // Every row of 32-UI-SPEC section 2 by what is true on this Mac, and which one wins.
 func TestStatus_Rows(t *testing.T) {
 	const theirs = `{"format":1,"host":"theirs.example"}`

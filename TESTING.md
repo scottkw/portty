@@ -1306,7 +1306,7 @@ The path column must contain a repo-relative file path ending in `.go`, `.ts`, `
 | SYNC-01 | internal/cloudsync/state_test.go | Go | Portty 32-04: `TestSync_StateFile` (missing, unreadable or newer is off, and only the switch replaces it) |
 | SYNC-01 | internal/sshconn/merge_test.go | Go | Portty 32-04: `TestMerge_BothListsAreKept`, `TestMerge_Refused` (a crafted record is refused as a local one is and doesn't stop the others), `TestMerge_SizeLimit`, `TestMerge_LocalFieldNeverTravels`, `TestMerge_UnknownFieldsTravel` |
 | SYNC-02 | internal/sshconn/merge_test.go | Go | Portty 32-04: `TestMerge_Rules`, `TestMerge_SameTime`, `TestMerge_NothingFromNothing`, `TestMerge_NewestWins`, `TestMerge_DeletionStays` |
-| SYNC-02 | internal/cloudsync/engine_test.go | Go | Portty 32-04: `TestSync_KeysAndOddValues`, `TestSync_UnusableList` |
+| SYNC-02 | internal/cloudsync/engine_test.go | Go | Portty 32-04: `TestSync_KeysAndOddValues`, `TestSync_UnusableList`, `TestSync_FailedRead` (a failed read is no empty iCloud) |
 | SYNC-02 | internal/cloudsync/converge_test.go | Go | Portty 32-04: `TestConverge_Random` (500 runs of 40 steps on three Macs), `TestConverge_LateMac`, `TestConverge_SameSecond`, `TestConverge_DroppedFirstWrite` |
 | SYNC-02 | app_icloud_test.go | Go | Portty 32-04: `TestSync_NoNotice` (focus, wake and launch bring a change without iCloud's notice), `TestSync_OnePassAtATime` |
 | SYNC-02 | internal/cloudsync/remove_test.go | Go | Portty 32-05: `TestRemove_OtherMacStops`, `_OfflineMac`, `_TurnedOnAgain`, `_AnyOrder` (the marker before, between, after or lost until the next launch), `_DeletedStaysDeleted`, `_CraftedMarker`, `_ManyMacs`: the copy goes, every Mac keeps its list |

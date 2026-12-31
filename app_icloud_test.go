@@ -992,7 +992,7 @@ func TestArriving_LeavesICloudAlone(t *testing.T) {
 			}
 			if x.removed {
 				var on string
-				values, _ := app.cloud.store.Read()
+				values, _, _ := app.cloud.store.Read()
 				for key := range values {
 					if strings.HasPrefix(key, "on.") {
 						on += `"` + strings.TrimPrefix(key, "on.") + `",`

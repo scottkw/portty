@@ -80,16 +80,16 @@ func (iCloudStore) SameAccount(saved []byte) bool {
 }
 
 func (iCloudStore) HasCopy() bool {
-	_, names := readICloud(1)
+	_, names, _ := readICloud(1) // unread, no copy is seen
 	return slices.ContainsFunc(names, cloudsync.ConnectionKey)
 }
 
-func (iCloudStore) Read() (values map[string]string, odd []string) { return readICloud(0) }
+func (iCloudStore) Read() (values map[string]string, odd []string, err error) { return readICloud(0) }
 
 // readICloud returns the texts, and the keys of everything else; with namesOnly every key is one.
-func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
+func readICloud(namesOnly C.int) (values map[string]string, odd []string, err error) {
 	if testing.Testing() {
-		return nil, nil
+		return nil, nil, errNoICloud
 	}
 	var n C.size_t
 	p := C.porttyICloudRead(namesOnly, &n)
@@ -97,7 +97,7 @@ func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
 	var all map[string]*[]byte
 	if err := json.Unmarshal(taken(p, n), &all); err != nil {
 		log.Printf("icloud sync: reading: %v", err)
-		return nil, nil
+		return nil, nil, errNoICloud
 	}
 	values = map[string]string{}
 	for key, value := range all {
@@ -107,7 +107,7 @@ func readICloud(namesOnly C.int) (values map[string]string, odd []string) {
 			values[key] = string(*value)
 		}
 	}
-	return values, odd
+	return values, odd, nil
 }
 
 func (iCloudStore) Write(set map[string]string, remove []string) error {

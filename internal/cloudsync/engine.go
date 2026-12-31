@@ -57,8 +57,9 @@ type Store interface {
 	// HasCopy reports whether there is a key of a connection. It is the only question while sync is
 	// off, and reads no record.
 	HasCopy() bool
-	// Read returns every key with a text, and the keys whose value is something else.
-	Read() (values map[string]string, odd []string)
+	// Read returns every key with a text, and the keys whose value is something else. After an error
+	// nothing is known: that is no empty iCloud.
+	Read() (values map[string]string, odd []string, err error)
 	// Write sets and removes keys in one go.
 	Write(set map[string]string, remove []string) error
 }
@@ -438,9 +439,10 @@ func (e *Engine) pass() Outcome {
 	}
 	var values map[string]string
 	var odd []string
+	var err error
 	who := e.look(s)
 	if who == ours {
-		values, odd = e.store.Read()
+		values, odd, err = e.store.Read()
 		who = e.look(s) // it may have changed meanwhile, and then nobody knows whose records these are
 	}
 	switch who {
@@ -452,6 +454,9 @@ func (e *Engine) pass() Outcome {
 			e.switched.Store(true) // still on, so the next pass has to know
 		}
 		return o
+	}
+	if err != nil {
+		return Outcome{Err: err}
 	}
 	e.fresh = false
 	have, cloud := porttys(values, odd), records(values, odd)

@@ -189,7 +189,7 @@ func randomRun(t *testing.T, seed uint64) string {
 			if rng.IntN(2) == 0 {
 				continue
 			}
-			known, _ := w.macs[mac].Read()
+			known, _, _ := w.macs[mac].Read()
 			for _, all := range []map[string]string{texts(w.cloud.Server()), known} {
 				for key := range all {
 					if strings.HasPrefix(key, kind) {

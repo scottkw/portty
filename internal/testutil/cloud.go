@@ -25,6 +25,7 @@ func NewCloud() *Cloud { return &Cloud{server: map[string]any{}} }
 type CloudMac struct {
 	Token   []byte // the Apple Account; nil is a Mac without an iCloud identity. SignIn while the app runs
 	OnRead  func() // runs before each Read
+	ReadErr error  // what each Read fails with
 	OnWrite func() // runs before each Write
 	Quiet   bool   // this Mac never gets a notice, as one of the two real ones
 
@@ -199,13 +200,16 @@ func (m *CloudMac) HasCopy() bool {
 	return false
 }
 
-func (m *CloudMac) Read() (values map[string]string, odd []string) {
+func (m *CloudMac) Read() (values map[string]string, odd []string, err error) {
 	if m.OnRead != nil {
 		m.OnRead()
 	}
 	m.cloud.mu.Lock()
 	defer m.cloud.mu.Unlock()
 	m.reads++
+	if m.ReadErr != nil {
+		return nil, nil, m.ReadErr
+	}
 	values = map[string]string{}
 	for key, value := range m.seen {
 		if s, ok := value.(string); ok {
@@ -214,7 +218,7 @@ func (m *CloudMac) Read() (values map[string]string, odd []string) {
 			odd = append(odd, key)
 		}
 	}
-	return values, odd
+	return values, odd, nil
 }
 
 func (m *CloudMac) Write(values map[string]string, remove []string) error {

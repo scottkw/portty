@@ -18,8 +18,8 @@ func TestICloud_BridgeRefusesInTests(t *testing.T) {
 	if s.SameAccount([]byte("x")) || s.SameAccount(nil) {
 		t.Error("SameAccount says yes")
 	}
-	if values, odd := s.Read(); len(values) != 0 || len(odd) != 0 {
-		t.Errorf("Read: %d values, %d odd", len(values), len(odd))
+	if values, odd, err := s.Read(); len(values) != 0 || len(odd) != 0 || err != errNoICloud {
+		t.Errorf("Read: %d values, %d odd, %v; want %v", len(values), len(odd), err, errNoICloud)
 	}
 	if err := s.Write(nil, nil); err != errNoICloud {
 		t.Errorf("Write: %v, want %v", err, errNoICloud)
