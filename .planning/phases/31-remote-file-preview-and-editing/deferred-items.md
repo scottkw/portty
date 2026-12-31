@@ -10,3 +10,7 @@
 
 - **31-09:** after **Quit GUI Only** Portty's window is hidden, and `open -a Portty` didn't bring it back in portty-test (waited two minutes, twice); after a SIGTERM and a new start it was there. Not checked in an older version, and not with a click in Finder or in the menu bar.
 - **31-09:** between **Uploading…** and **Saved on the server at …** the bar can say **Edited** for a moment (once in five saves).
+
+- **31-09:** a server that sends a folder's names without end: `remote.list` (internal/sftptab) waits for pkg/sftp's `ReadDir`, which collects them all first. The limit `maxItems` counts only afterwards, and opening another folder doesn't stop it. A limit needs its own loop over the answers, or a context that ends with the folder. (F-2 of 31-SECURITY-REVIEW.md.)
+
+- **31-09:** the lying-server list says "This folder is empty." beside "Loading..." while a folder is being read.

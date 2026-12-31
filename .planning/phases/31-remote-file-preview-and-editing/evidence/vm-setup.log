@@ -34,3 +34,14 @@ A script made the files on the server, below ~/p31 (its source: spike/icloud/bui
 Made in the guest, copied nowhere. The Markdown file and two SVGs are the ones of the page's own tests, with the address of the listener in them.
 
 guest on 12:32:19, off 13:13:14 (this Mac's clock); tart list has no running line.
+
+== later builds
+Made in the same way, signed, not notarized; verify-bundle.sh --signed: exit 0 for each. The full Go race run, the daemon's tests and all frontend tests passed before each pair (the second: 189 files, 3,916 tests).
+  from b17b8348 (a tab's state beside a long name):              2.9.21 CDHash 6a7a92385c8c1e9963684722afd5ca01ffed2103   2.9.22 CDHash 7b2c6481952791b791091758b2e707acffdd32fc
+  from f3ba2cb2 (the app chooser, and the tab's state again):     2.9.23 CDHash 636257c941c9add8bd753bd7e7889b91554b3988   2.9.24 CDHash f657ef9d9e00a26d2d5056be748a4f64411311c8
+walls-in-build again: the policy alone and the whole <meta> tag are 1 time each in the program files of all four. "navigation: guard installed" is in what 2.9.21 and 2.9.23 write at their start.
+2.9.23 is installed in the guest now, signature ok. 2.9.24 lies on the image, p31/2.9.24; the disk image for the update feed in the guest is still the one of 2.9.20, so 31-10 needs a new one.
+
+VS Code in the guest: 31-01 had written its settings before the first start, and its question about trust was switched off among them. That line was taken out on 2026-12-30, so it has its default again.
+The lying server on port 2226 was another program during M-279 (more lies); the one of phase 30 is back (same checksum as its source copy).
+A command of these checks called python3 in the guest, and macOS offered to install developer tools. Cancelled; nothing was installed.

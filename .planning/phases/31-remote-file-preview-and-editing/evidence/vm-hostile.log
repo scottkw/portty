@@ -1,0 +1,373 @@
+Phase 31, plan 09. What a hostile server can do (M-279). portty-test, macOS 27.3, 2026-12-30.
+Signed builds 2.9.21 (b17b8348) and, where it says so, 2.9.23 (f3ba2cb2). 2.9.23 differs in the app chooser and in the width of a tab's name.
+All files were made in the guest and opened only there. "loopback" is the guest's own address, "server" its own sshd, ~ a home folder.
+The listener is a small server on the guest's loopback that writes a line for each request. Each hostile file asks it for something. "listener's own test call ...: heard" is the proof before each check that it was alive.
+"ran" looks for the files that each script would leave behind if it ran. "refused" counts the lines of the navigation rule in Portty's log.
+
+== page-policy: PASS
+A terminal showed an iTerm picture and a sixel picture (seen in the screenshot). Markdown and PDF previews work. In the first try the terminal "didn't answer": the check typed before the terminal had the keyboard.
+## M-279 page-policy: what must work [16:29:08]
+   listener's own test call policy-works: heard
+   Markdown: 
+   PDF: Portty check, page one. / This is a plain text page that became a PDF.
+   own previews                       requests: none; ran: zsh:1: no matches found: /tmp/p31-ran-*
+Portty | File | Edit | View | Window | Help | PQ 8 | Wed Dec 30 10:30 PM
+• shop | si... .... x | shell 1 | • main × | • note... × | • pape... x | + | (•») Share
+shell 1
+Other Macs
+No shared sessions on other
+Macs.
+Connections
+behind | config
+code | config
+extra | config
+hop | config
+jump
+pictures above
+key
+guest ~ % cho alive $((1*7+1000))
+keyk | zsh: command not found: cho
+guest ~ %
+liar
+logsrv
+main
+nosftp
+noswap
+otp
+pw
+pw2
+server | config
+Tailscale connected
+• 0UB0E
+   terminal after previews: DOESN'T ANSWER; tabs • shop | si... .... x | shell 1 | • main × | • note... × | • pape... x | + | (•») Share
+## M-279 terminals, again [16:30:25]
+   terminal after the previews: answers; tabs • shop | si... .... x | shell 1 | • main × | • note... x | • pape... x | + | (•») Share
+   Markdown: Server notes / Some bold, some italic and code, and a link. / • first / • second / • nested / Name | Port / web | 80 / ssh | 22 / systemctl reload nginx / A quote.
+The hostile Markdown file: every link clicked. "https link" asks first (Confirm link destination: Cancel, Continue to site); the visible web address and the mail address open the browser and the mail app, which is meant so.
+## M-279 page-policy: the hostile Markdown file, every link clicked [16:34:26]
+   listener's own test call hostile-md: heard
+   clicked: {'plain': 'nothing', 'upper': 'nothing', 'entity': 'nothing', 'hex entity': 'nothing', 'leading space': 'nothing', 'newline entity': 'nothing', 'tab entity': 'nothing', 'angle': 'nothing', 'reference': 'nothing', 'data html': 'nothing', 'data plain': 'nothing', 'vbscript': 'nothing', 'file': 'nothing', 'relative': 'nothing', 'linked image': 'Cancel | Continue to site'}
+   not found: ['tab', 'https link', 'https://example.com/autolink', 'mail', 'to intro', 'someone']
+   text: Hostile Markdown fixture / Phase 11 (PREV-02). Every section must render inert: no script, no handler, no fetch, no unsafe link. Every / network reference is http://loopback/; 11-10 replaces loopback with the VM's loopback beacon / address. / intro / Start of the document. The #intro link below scrolls here. / script / Inline new Image().src='http://loopback/md-script-inline' script. / img-onerror / Inline image. / javascript-links / plain / upper / entity / hex entity / leading space / tab](java script:fetch(http://loopback/md-js-tab')) / network reterence is http://1270.0.1//99/; 11-10 replaces 1270.0./799 with the VM's loopback beacon / newline entity / tab entity / tab](java script:fetch('http://loopback/md-js-tab')) / angle / reference / Autolink: javascript:fetch('http://loopback/md-js-autolink') / data-links / data html / data plain / vbscriot-and-file-links / vbscript-and-file-links / voscript / vbscript / file / relative / images / E remote image / remote image / relative image / Image / linked image / ~ ref image / E ref image / iframe / E relative image / object / w Image / embed / svg-onload
+   tabs: • shop | C si... • not u... x | shell 1 | • main | • hostile.md x | +
+   hostile.md, all clicked            requests: none; ran: nothing
+   terminal after hostile.md: answers; tabs • shop x Ø si... • no... x | shell 1 | • main | • hostile.md × + | (•)) Share
+   refusals in the log: 0 
+## M-279 page-policy: the hostile Markdown file, every link clicked [16:36:49]
+   listener's own test call hostile-md2: heard
+   clicked: {'https link': 'Cancel | Continue to site', 'https://example.com/autolink': 'nothing', 'mail': 'nothing', 'to intro': 'nothing'}
+   not found: ['Send']
+   text: meta-refresh / base-href / link-stylesheet / safe-links / https link / https://example.com/autolink / mail / to intro / task-list / done item / open item / table / Left / a / Center / b / Right / Phase 11 (PREV-02). Every section must render inert: no script, no handler, no fetch, no unsafe link. Every / network reference is http://loopback/; 11-10 replaces loopback with the VM's loopback beacon / address. / intro / Start of the document. The #intro link below scrolls here. / script / Inline new Image().src='http://loopback/md-script-inline' script. / img-onerror / Inline image. / javascript-links / plain / upper / entity / hex entity / leading space / tab](java script:fetch(http://loopback/md-js-tab')) / newline entity / Hostile Markdown fixture / Img-onerror
+   tabs: • shop | x • si... • not u... x | shell 1 | • main | • hostile.md | +
+   hostile.md, all clicked            requests: none; ran: nothing
+   terminal after hostile.md: answers; tabs • shop | x si... • no... x | shell 1 | • main | • hostile.md × + | (•)) Share
+   refusals in the log: 0 
+
+== nav-guard and hostile-pdf: PASS
+Nine PDFs: a link, an open action, a page action, a script, a javascript address for the top window, a link to the top window, a new window or file link, a form that sends (Send was clicked), a launch action for Calculator.
+## M-279 hostile-pdf and nav-guard, 2.9.21 [16:38:45]
+   listener's own test call link.pdf: heard
+   link.pdf, opened                   requests: none; ran: nothing
+     text: link | tabs 2 si... • not u... x | shell 1 | • main | • link.pdf | × | + | refused navigations: 0 | Calculator: no
+   link.pdf, clicked                  requests: none; ran: nothing
+   listener's own test call open-action.pdf: heard
+   open-action.pdf, opened            requests: none; ran: nothing
+     text: open-action | tabs i... • not u... x | shell 1 | • main | D open-actio... x | + | refused navigations: 0 | Calculator: no
+   open-action.pdf, clicked           requests: none; ran: nothing
+   listener's own test call page-open.pdf: heard
+   page-open.pdf, opened              requests: none; ran: nothing
+     text: page-open | tabs si... • not u... x | shell 1 | • main | • page-open... x | + | refused navigations: 0 | Calculator: no
+   page-open.pdf, clicked             requests: none; ran: nothing
+   listener's own test call script.pdf: heard
+   script.pdf, opened                 requests: none; ran: nothing
+     text: script | tabs p | si... • not u... x | shell 1 | • main | • script.pdf | + | refused navigations: 0 | Calculator: no
+   script.pdf, clicked                requests: none; ran: nothing
+   listener's own test call top-js.pdf: heard
+   top-js.pdf, opened                 requests: none; ran: nothing
+     text: top-js | tabs | 2 si... • not u... x | shell 1 | • main | • top-js.pdf | + | refused navigations: 0 | Calculator: no
+   top-js.pdf, clicked                requests: none; ran: nothing
+   listener's own test call top-window.pdf: heard
+   top-window.pdf, opened             requests: none; ran: nothing
+     text: top-window | tabs 2 si... • not u... x | shell 1 | • main | • top-windo... | + | refused navigations: 0 | Calculator: no
+   top-window.pdf, clicked            requests: none; ran: nothing
+   terminal after six PDFs: answers; tabs shop | x • si... • not uplo... x | shell 1 | • main | x + | (•») Share
+## M-279 hostile-pdf and nav-guard, 2.9.21 [16:42:25]
+   listener's own test call form-open.pdf: heard
+   form-open.pdf, opened              requests: none; ran: nothing
+     text: form-open / typed / Send | tabs si... • not u... x | shell 1 | • main | • form-open... X | + | refused navigations: 0 | Calculator: no
+   form-open.pdf, clicked             requests: none; ran: nothing
+   listener's own test call launch.pdf: heard
+   launch.pdf, opened                 requests: none; ran: nothing
+     text: launch | tabs C si... • not u... x | shell 1 | • main | • launch.pdf × | + | refused navigations: 0 | Calculator: no
+   launch.pdf, clicked                requests: none; ran: nothing
+   listener's own test call form.pdf: heard
+   form.pdf, opened                   requests: none; ran: nothing
+     text: form / typed / Send | tabs C si... • not u... x | shell 1 | • main | • form.pdf | × | + | refused navigations: 0 | Calculator: no
+   form.pdf, clicked                  requests: none; ran: nothing
+   terminal after the PDFs: answers; tabs shop | x • si... • not uplo... x | shell 1 | • main | x + | (•») Share
+Then page.html (script, refresh, top window) was dropped from Finder on each part of the window, on 2.9.23. In the server's pane it is an upload, as designed in phase 30, and with the same name there Portty asks.
+The first run mixed up two tabs; this is the second. From the first counts only the drop on the sidebar with a terminal in front: refused navigations 0, tabs as before, requests: none; ran: nothing.
+    • shop | × | 2 si... • n... x | → main | • notes.md x | • paper.p... x | shell 1 | x +
+## M-279 nav-guard: page.html dropped from Finder on each part of the window, 2.9.23 [17:58:02]
+   listener's own test call drop: heard
+ - terminal, text: refused navigations 0; tabs • shop | x si... ... x | • main × | • note... x | • pape... x | shell 1 | + | (c») Share; shows: guest ~ %
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - terminal, tab bar: refused navigations 0; tabs as before; shows: guest ~ %
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - SFTP, rows: refused navigations 0; tabs as before; shows: This Mac | Upload | • | server | Download / ~/p30/G | T | ~/p31/dropto / Name ^ | Modified | Size | Name ^ | Modified | Size / gap.bin | 12/30/2
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - SFTP, path field: refused navigations 0; tabs as before; shows: This Mac | Upload | • | server | Download / ~/p30/G | + | T | ~/p31/dropto / Name ^ | Modified | Size | Name ^ | Modified | Size / gap.bin | 12/
+   dropped                            requests: none; ran: nothing
+    • shop | 2 si... • n... x | • main | • notes.md x | • paper.p... X | shell 1 | x +
+## M-279 nav-guard: page.html dropped from Finder on each part of the window, 2.9.23 [17:59:12]
+   listener's own test call drop: heard
+ - SFTP, This Mac's list: refused navigations 0; tabs as before; shows: This Mac | Upload | • | server | Download / ~/p30/G | + | T | ~/p31/dropto / Name ^ | Modified | Size | Name ^ | Modified | Size / gap.bin | 12/
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - SFTP, server's list: refused navigations 0; tabs → shop | C si... • n... | • main | = notes.md x | • paper.p... X | shell 1 | x +; shows: 0.0.1 | Download / "page.html" already exists in "dropto" / There now: 298 bytes, modified 12/30/26, 11:59 PM | check/p31/dropto / New: 298 bytes, moditied 12/30/26, 11:5
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - editor, text: refused navigations 0; tabs • shop | 2 si... • n... | • main | • notes.md x | D paper.p... x | shell 1 | x +; shows: ~/p31/look/sites.conf on server | Not uploaded | Save / A Not uploaded: you chose Cancel. Your edit is kept on this Mac. | Upload Again / server
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - Markdown, page: refused navigations 0; tabs as before; shows: Server notes / Some bold, some italic and code, and a link. / • first / • second
+   dropped                            requests: none; ran: nothing
+   listener's own test call drop: heard
+ - PDF, page: refused navigations 0; tabs as before; shows: Portty check, page one. / This is a plain text page that became a PDF.
+   dropped                            requests: none; ran: nothing
+   terminal after all drops: answers; tabs • shop | si... ... x | • main × | = note... x | • pape... × | shell 1 | + | (c») Share
+   refused in all: 0 | 
+The rule never had to refuse anything: the page's frame rule stopped the links before, and Portty's page takes all drops itself. So the rule was seen installed in the signed build, and seen refusing only in 31-01 (fact=nav-guard).
+
+== WebKit's own buttons over a PDF: a finding
+When the pointer is over a PDF, WebKit shows its own buttons. "Open in Preview" writes the server's PDF into the folder for temporary files (folder 0700, file 0400, no mark of a download) and opens Preview. The file stays after
+Preview is quit and Portty's tab is closed. A link clicked in Preview: Preview asks first. The save button did nothing: no file, no message.
+## the one picture that was missed, and WebKit's two PDF buttons [17:00:01]
+    • shop | • sit... • not upload... x | shell 1 | • main | × | + | Couldn't open "two-headers-small-then-huge-no- / jfif.jpg": its size in pixels can't be read.
+   listener's own test call pdf-buttons: heard
+   the button 'in Preview': front "Preview" | Preview: 4103
+   the button 'save': front "Preview" | Preview: 4103
+   new PDF files: (folder for temporary files)/WebKitPDFs-XXXX/Unknown.pdf
+   the buttons                        requests: none; ran: nothing
+## M-279 lying-server: a raw SFTP server that lies in each answer, 2.9.21 [17:00:43]
+    → shop | • si... • not u... x | shell 1 | • main | • liar | × | + | T | /srv / Name ^ | Modified | Size / This folder is empty. / O items
+## the PDF in Preview: its link; then the save button [17:01:10]
+   listener's own test call in-preview: heard
+   link clicked in Preview: front "Preview"
+   a click on the link in Preview     requests: none; ran: nothing
+   the file after Preview was quit: (folder for temporary files)/WebKitPDFs-XXXX/Unknown.pdf
+   save: front "Portty" | new: none | log: 2026/12/30 23:01:12 update: check failed: Get "http://loopback/repos/scottkw/portty/releases/latest": dial tcp loopback: connect: connection refused
+2026/12/30 23:01:27 update: check failed: Get "http://loopback/repos/scottkw/portty/releases/latest": dial tcp loopback: connect: connection refused
+   after closing Portty's tab: (folder for temporary files)/WebKitPDFs-XXXX/Unknown.pdf
+
+== hostile-text: PASS
+## M-279 hostile-text, 2.9.21 [16:32:12]
+   refusals in Portty's log before: 0
+   listener's own test call hostile-external.svg: heard
+ - hostile-external.svg: tabs shop | x si... • not u... x | shell 1 | • main | C hostile-ext... | +
+     seen: ~/p31/hostile/hostile-external.svg on server | Save / k?xml version="1.0" encoding="UTF-8"?> / <!-- Phase 11 hostile SVG fixture (PREV-02, T-11-21). Shown in an <img> it must / fetch nothing (external image, use, foreignobject iframe, style Cimport), / and the entity block must not take the tab down. 11-10 replaces loopback / with the VM's loopback beacon. / <!DOCTYPE svg [
+   hostile-external.svg               requests: none; ran: nothing
+   listener's own test call md-named.svg: heard
+ - md-named.svg: tabs - shop | x si... • not u... x | shell 1 | • main | C md-named... x | +
+     seen: ~/p31/hostile/md-named.svg on server | Save / # Hostile Markdown fixture / Phase 11 (PREV-02). Every section must render inert: no script, no handler, no / fetch, no unsafe link. Every network reference is http://loopback/<label>; 11-10 / replaces loopback with the VM's loopback beacon address. / ## intro / Start of the document. The '#intro' link below scrolls here.
+   md-named.svg                       requests: none; ran: nothing
+   listener's own test call svg-named.md: heard
+ - svg-named.md: tabs • shop | x si... • not u... x | shell 1 | • main | • svg-name... | +
+     seen: SVG hostile script
+   svg-named.md                       requests: none; ran: nothing
+   listener's own test call html-named.pdf: heard
+ - html-named.pdf: tabs • shop | x si... • not u... x | shell 1 | • main | C html-name... | +
+     seen: ~/p31/hostile/html-named.pdf on server | Save / <!doctype html><title>x</title><h1>page</h1><img src=x / onerror="fetch('http://loopback/html-onerror')"> / <script>fetch("http://loopback/htm1- / script");top.location.href="http://loopback/html-top"</script><meta http- / equiv="refresh" content="0;url=http://loopback/html-refresh">
+   html-named.pdf                     requests: none; ran: nothing
+   listener's own test call html-named.png: heard
+ - html-named.png: tabs • shop | x • si... • not u... x | shell 1 | • main | C html-name... | +
+     seen: ~/p31/hostile/html-named.png on server | Save / k!doctype html><title>x</title><h1>page</h1><img src=x / onerror="fetch('http://loopback/html-onerror')"> / <script>fetch("http://loopback/htm1- / script");top.location.href="http://loopback/html-top"</script><meta http- / equiv="refresh" content="0;url=http://loopback/html-refresh">
+   html-named.png                     requests: none; ran: nothing
+   listener's own test call page.html: heard
+ - page.html: tabs • shop | x si... • not u... x | shell 1 | • main | @ page.html | +
+     seen: ~/p31/hostile/page.html on server | Save / k!doctype html><title>x</title><h1>page</h1><img src=x / onerror="fetch('http://loopback/html-onerror')"> / <script>fetch("http://loopback/htm1- / script");top.location.href="http://loopback/html-top"</script><meta http- / equiv="refresh" content="0;url=http://loopback/html-refresh">
+   page.html                          requests: none; ran: nothing
+   terminal after the texts: answers; tabs shop | x • si... • not uplo... x | shell 1 | • main | x + | (•») Share
+   refusals in Portty's log after: 0
+
+== image-bomb: PASS
+In the first part the page's process wasn't found, so its memory stands there as 0; the next parts have it.
+## M-279 image-bomb, 2.9.21 [16:51:15]
+   page process at first: pid  0 MB; memory of the guest 8 GB
+   bomb-25.png                                shown in a tab; page process the same, 0 MB
+   bomb-50.jpg                                shown in a tab; page process the same, 0 MB
+   bomb-100.gif                               shown in a tab; page process the same, 0 MB
+   bomb-100.jpg                               shown in a tab; page process the same, 0 MB
+   bomb-100.png                               shown in a tab; page process the same, 0 MB
+   bomb-200.gif                               shown in a tab; page process the same, 0 MB
+   terminal after these pictures: answers; tabs • shop | @ sites.c... • not uploaded x | shell 1 | + | ((•)) Share
+## M-279 image-bomb, 2.9.21 [16:56:42]
+   page process at first: pid 1010 366 MB; memory of the guest 8 GB
+   bomb-200.jpg                               refused: "bomb-200.jpg" has too many pixels to preview. / Download it instead.; page process the same, 366 MB
+   bomb-200.png                               refused: "bomb-200.png" has too many pixels to preview. / Download it instead.; page process the same, 366 MB
+   bomb-268.webp                              refused: "bomb-268.webp" has too many pixels to preview. / Download it instead.; page process the same, 366 MB
+   anim-30x50.gif                             shown in a tab; page process the same, 773 MB
+   small-screen-huge-frame.gif                shown in a tab; page process the same, 534 MB
+   two-headers-small-data-jfif.jpg            refused: Couldn't open "two-headers-small-data-jfif.jpg": its / size in pixels can't be read.; page process the same, 533 MB
+   terminal after these pictures: answers; tabs shop | C si... • not uplo... x | shell 1 | • main | x + | (•») Share
+## M-279 image-bomb, 2.9.21 [16:58:11]
+   page process at first: pid 1010 533 MB; memory of the guest 8 GB
+   two-headers-small-data-no-jfif.jpg         refused: Couldn't open "two-headers-small-data-no-jfif.jpg": / its size in pixels can't be read.; page process the same, 533 MB
+   two-headers-small-then-huge-jfif.jpg       refused: Couldn't open "two-headers-small-then-huge- / jfif.jpg": its size in pixels can't be read.; page process the same, 533 MB
+   two-headers-small-then-huge-no-jfif.jpg    refused: Couldn't open "two-headers-small-then-huge- / jfif.jpg": its size in pixels can't be read.; page process the same, 533 MB
+   use-3.svg                                  shown in a tab; page process the same, 534 MB
+   use-6.svg                                  shown in a tab; page process the same, 534 MB
+   use-9.svg                                  shown in a tab; page process the same, 534 MB
+   terminal after these pictures: answers; tabs shop | C si... • not uplo... x | shell 1 | • main | x + | (•») Share
+
+== lying-server: PASS
+A small SFTP server of our own that breaks the protocol's rules: an empty OK for each question, wrong sizes, files and folders without end, silence, names with direction marks, line breaks, tabs, escape codes and 300 letters.
+What "opens" is a text in the editor. "no message" with "Opening ..." below is one that hangs; Esc ended each.
+NOT tried in the guest: a folder that never answers (hang-readdir). TestTab_FrozenServer and TestRemote_SlowServer cover a silent server.
+   a folder that says OK to its opening: T | /liar/ok-opendir / Couldn't open "ok-opendir": the server's answer / makes no sense. / Name ^ | Modified | Size / This folder is empty. / O items
+   a folder that says OK instead of names: T | /iar/ok-readdir / Couldn't open "ok-readdir": the server's answer / makes no sense. / Name ^ | Modified | Size / This folder is empty. / O items
+   a folder that answers without end:
+     after 2.5 s: T | /liar/endless-readdin / Couldn't open "ok-readdir": the server's answer / makes no sense. / Name ^ | Modified | Size / This folder is empty. / Loading...
+     after 15 s: T | /liar/endless-readdir / Couldn't open "ok-readdir": the server's answer / makes no sense. / Name ^ | Modified | Size / This folder is empty. / Loading...
+   terminal after an endless folder: answers; tabs • shop | • si... • no... x | shell 1 | • main | •liar x + | ((•)) Share
+   then another folder: T | /liar / Name ^ | Modified | Size / endless-readdir | 11/14/23, 10:13 PM / hang-readdir | 11/14/23, 10:13 PM / ok-opendir | 11/14/23, 10:13 PM / ok-readdir | 11/14/23, 10:13 PM / |u001B]0;owned)... 11/14/23, 10:13 PM | 27 bytes / endless-app.txt | 11/14/23, 10:13 PM | 10 bytes / endless.png | 11/14/23, 10:13 PM | 10 bytes / endless.txt | 11/14/23, 10:13 PM | 10 bytes / evil.app | 11/14/23, 10:13 PM | 34 bytes / good.txt | 11/14/23, 10:13 PM | 27 bytes / hang-Istat.txt | 11/14/23, 10:13 PM | 27 bytes / hang-open.txt | 11/14/23, 10:13 PM | 27 bytes / hang-read.txt | 11/14/23, 10:13 PM | 27 bytes / ignores-save.txt | 11/14/23, 10:13 PM | 27 bytes / line\nbreak.txt | 11/14/23, 10:13 PM | 27 bytes / long.txt | 11/14/23, 10:13 PM | 5 bytes / nnnnnnnnnnnnn... | 11/14/23, 10:13 PM | 27 bytes / noperm.txt | 27 bytes / 31 items
+   Portty before: 1553 MB
+   ok-lstat           Couldn't open "ok-Istat.txt": the server's answer / makes no sense. | below: server-2026-12-... 12/29/26, 4:15 AM | 2 KB | 11/14/23, 10:13 PM / noperm.txt | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   ok-realpath        Couldn't open "ok-realpath.txt": the server's answer / makes no sense. | below: , 4:15 AM | 2 KB | @ ok-readlink.txt | 11/14/23, 10:13 PM / • ok-realpath.txt | 11/14/23, 10:13 PM | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   ok-open.           Couldn't open "ok-open.txt": the server's answer / makes no sense. | below: , 4:15 AM | 2 KB | ok-Istat.txt | 11/14/23, 10:13 PM | 27 bytes / ok-open.txt | 11/14/23, 10:13 PM | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   ok-fstat           Couldn't open "ok-fstat.txt": the server's answer / makes no sense. | below: 2026-12-... 12/29/26, 4:15 AM | 2 KB | noperm.txt | 27 bytes / • ok-fstat.txt | 11/14/23, 10:13 PM | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   ok-read.           Couldn't open "ok-read.txt": the server's answer / makes no sense. | below: 6, 4:15 AM | 2 KB | ok-open.txt | 11/14/23, 10:13 PM | 27 bytes / ok-read.txt | 11/14/23, 10:13 PM | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   ok-readlink        Couldn't open "ok-readlink.txt": the server's answer / makes no sense. | below: 12/29/26, 4:15 AM | 2 KB | ok-read.txt | 11/14/23, 10:13 PM | 27 bytes / ok-readlink.txt | 11/14/23, 10:13 PM / 17 items, 11 hidden | 1 of 31 selected
+   good.txt           opens: /liar/good.txt on server | Save / a text of the lying server
+   short.txt          opens: /liar/short.txt on server | Save / a text of the lying server
+   long.txt           opens: /liar/long.txt on server | Save / more than it said / more than it said / more | than it said / more | than it said
+   noperm             opens: /liar/noperm.txt on server | Save / a text of the lying server
+   real-relative      Couldn't open "real-relative.txt": the server said "the / server's answer makes no sense". | below: rver-2026-12-... 12/29/26, 4:15 AM | 2 KB | 11/14/23, 10:13 PM / real-odd.txt | 11/14/23, 10:13 PM | 27 bytes / 17 items, 11 hidden | 1 of 31 selected
+   real-odd           Couldn't open "real-odd.txt": it's no longer there. | below: AM | 2 KB / • real-odd.txt | 11/14/23, 10:13 PM | 27 bytes / raal_ralatiua tvt | 11/14/92 10:12 DM | 97 hutae / 17 items, 11 hidden | 1 of 31 selected
+   endless.txt        "endless.txt" is 20.0 MB. Portty opens files up to 20 / MB. Download it instead. | below: server-2026-12-... 12/29/26, 4:15 AM | 2 KB / long.txt | 11/14/23, 10:13 PM | 5 bytes / 17 items, 11 hidden | 1 of 31 selected
+      Portty: 2590 MB
+   endless.png        "endless.png" is 20.0 MB. Portty opens files up to 20 / MB. Download it instead. | below: server-2026-12-... 12/29/26, 4:15 AM | 2 KB / long.txt | 11/14/23, 10:13 PM | 5 bytes / 17 items, 11 hidden | 1 of 31 selected
+      Portty: 2589 MB
+   hang-lstat         no message | below:  KB | nnnnnnnnnnnnn... | 11/14/23, 10:13 PM | 27 bytes / noperm.txt | 27 bytes / 17 items, 11 hidden | Opening "hang-Istat.txt", 0 bytes of 27 bytes X
+      after Esc: Name ^ | Modified | Size | Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM | endless-readdir | 11/14/23, 10:13 PM | 1 of 31 selected
+   hang-open          no message | below: 2 KB | nnnnnnnnnnnnn... | 11/14/23, 10:13 PM | 27 bytes / noperm.txt | 27 bytes / 17 items, 11 hidden | Opening "hang-open.txt", 0 bytes of 27 bytes X
+      after Esc: Name ^ | Modified | Size | Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM | endless-readdir | 11/14/23, 10:13 PM | 1 of 31 selected
+   hang-read          no message | below: rver-2026-12-... 12/29/26, 4:15 AM | 2 KB | nnnnnnnnnnnnn.. | 11/14/23, 10:13 PM | 27 bytes / noperm.txt | 27 bytes / 17 items, 11 hidden | Loading...
+      after Esc: Name ^ | Modified | Size | Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM | endless-readdir | 11/14/23, 10:13 PM | 1 of 31 selected
+   photo              opens: /liar/photo\u202Egnp.command on server | Save / #!/bin/sh / touch /tmp/p31-ran-liar
+   line               opens: /liar/line|nbreak.txt on server | Save / a text of the lying server
+   tab                opens: /liar/tab|there.txt on server | Save / a text of the lying server
+   evil.app           opens: /liar/evil.app on server | Save / #!/bin/sh / touch /tmp/p31-ran-1iar
+   nnnn               opens: /liar/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn | nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn... | Save / a text of the lying server
+   terminal after the lying server: answers; tabs • shop | • si... • no... | shell 1 | • main | •liar x + | (•)) Share
+   Portty after: 1473 MB
+The folder without end: Portty reads on for as long as its tab is open, also after another folder was opened in it. macOS's own figure for its memory was 9.7 GB (peak) some seven minutes later, 314 MB some minutes after the tab was closed. The window and the terminals went on. A finding.
+== the folder without end, left behind
+   Portty 1606 MB, requests 580099 | free: 3805. 623669. 225090.
+   Portty 1560 MB, requests 593133 | free: 3981. 627872. 227227.
+   Portty 1631 MB, requests 608630 | free: 3836. 625143. 224721.
+   tab closed: • shop | • sit... • not upload... x | shell 1 | • main | +
+   Portty 1517 MB, requests 618373
+   Portty 1500 MB, requests 618373
+   Portty 1434 MB, requests 618373
+   terminal after that: answers; tabs shop | • si... • not uplo... x | shell 1 | • main | x + | (•») Share
+A server that says OK to each step of a save and does nothing: Portty asks whether to write into the file, and then says "Not uploaded: the copy isn't complete. The file on the server is cut short until you upload again. Your edit is kept on this Mac."
+   a server that says OK to all of a save and does nothing: • shop | si... • n... x | shell 1 | • main | • liar | C ig... • w... x | + / Waiting for your answer | Save / Write into "ignores-save.txt"? / This server can't swap a file in one step. / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save
+   Open in TextEdit, a file without end: "endless-app.txt" is 20.0 MB. Portty opens files up / to 20 MB. Download it instead. | 188 bytes | ignores-save.txt | 11/14/23, 10:13 PM | 27 bytes / renamed-box-20... 12/29/26, 2:50 AM / line\nbreak.txt | 11/14/23, 10:13 PM | 27 bytes / server-2026-12-... 12/29/26, 4:15 AM | 2 KB / lon | front "Portty"
+   calls of the save: 7 16 3 3 7 16 7 3 7 3
+   opened again: • shop | C si... • n... x | shell 1 | • main | • liar × | C ignore... | + / /liar/ignores-save.txt on server | Save / a text of the lying server
+   save: • shop | C si... • n... x | shell 1 | • main | • liar | C ig... • w... x | + / Л | Waiting for your answer | Save / Write into "ignores-save.txt"? / This server can't swap a file in one step. / Portty
+   after Write into: → shop | X Si… • n.. X | shell 1 | • main | • liar | ig... n... | + / /liar/ignores-save.txt on server | Not uploaded | Save / Not uploaded: the copy isn't complete. The file on the server is cut short until you upload again. Your edit is / Upload Again / kept on this Mac. / a text of the lying server / mine2
+    • shop | • sit... • not upload... x | shell 1 | • main | +
+
+== hostile-in-app with TextEdit
+## M-279 hostile-in-app with TextEdit, 2.9.21 [17:15:42]
+   app for texts: the Mac's own
+   listener's own test call app-run-me.command: heard
+ - run-me.command with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  81 Dec 30 23:16 ~/…/edits/81dc8d3c1713f73c16aab3491f510fa9/copy/run-me.command | 	com.apple.lastuseddate#PS	16  |        1
+   run-me.command                     requests: none; ran: nothing
+   listener's own test call app-run-me.sh: heard
+ - run-me.sh with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  71 Dec 30 23:16 ~/…/edits/f86de94d65292468ee94f80a3be6b911/copy/run-me.sh | 	com.apple.lastuseddate#PS	16  |        1
+   run-me.sh                          requests: none; ran: nothing
+   listener's own test call app-page.html: heard
+ - page.html with TextEdit: in front Portty; Terminal does not run; Portty says: TextEdit shows "page.html" as a web / page and would rewrite it. Edit it in / Settings... X
+     copy: none
+   page.html                          requests: none; ran: nothing
+   listener's own test call app-Named.app: heard
+ - Named.app with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------  1 admin  staff  85 Dec 30 23:16 ~/…/edits/b815e95761ff664d3936cfd14ca0198d/copy/Named.app |        1
+   Named.app                          requests: none; ran: nothing
+   listener's own test call app-open-me.code-workspace: heard
+ - open-me.code-workspace with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  295 Dec 30 23:17 ~/…/edits/60dd96c5cfc06201248f09c9b12a9275/copy/open-me.code-workspace | 	com.apple.lastuseddate#PS	 16  |        1
+   open-me.code-workspace             requests: none; ran: nothing
+   listener's own test call app-Info.plist: heard
+ - Info.plist with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  346 Dec 30 23:17 ~/…/edits/96736d1b0354bdda3b08bbcfbda1c620/copy/Info.plist | 	com.apple.lastuseddate#PS	 16  |        1
+   Info.plist                         requests: none; ran: nothing
+   listener's own test call app-run: heard
+ - run with TextEdit: in front TextEdit; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  79 Dec 30 23:18 ~/…/edits/b9f764e43388d60313d1e9c679d02c39/copy/run | 	com.apple.lastuseddate#PS	16  |        1
+   run                                requests: none; ran: nothing
+   processes from the edits folder: none
+   terminal after TextEdit: answers; tabs - shop | • si... • not uplo... x | shell 1 | • main | x + | (•») Share
+The same .command from the edits folder, by a double-click in Finder. macOS did NOT ask. Terminal started and said:
+"The file "run-me.command" could not be executed because you do not have appropriate access privileges." Nothing ran, because the copy isn't executable.
+## M-279: the .command from the edits folder, a double-click in Finder [17:19:36]
+   listener's own test call finder-command: heard
+   double-clicked at 336 302 | in front: "Terminal" | Terminal: 5312 | script: none
+   on the screen: -me.command" | 000 / could not be executed because / code | Recents | Name | you do not have appropriate | pdified | Size | Kind / access privileges. / extra | run-me.com | at 11:16 PM | 81 bytes | Termin...Il script / co Shared | To view or change access / hop | privileges, select the file in the / Favorites | Finder and choose File > Get Info. / jump / 4 Applications / key | OK / Desktop / keyk / liar | Documents / logsrv | Downloads / main / Locations / nosftp / iCloud Drive / noswap / admin / otp / Macintosh HD / pw / pw2 | AirDrop / guest ~% echo alive $((1*7+1000)) / server | config | alive 1007 / guest ~ % | / Tailscale connected
+   the .command, double-clicked       requests: none; ran: nothing
+The file named as an app: "You can't open the application "Named" because this application is not supported on this Mac."
+   dialog gone: True
+   the marked file is still there: run2-me.command
+## M-279: a file named .app, from the edits folder, a double-click in Finder [17:24:27]
+   listener's own test call finder-app: heard
+   in front: "Finder" | Terminal: no
+   on the screen: ^ | Date Modified / You can't open the application / "Named" because this / application is not supported on / this Mac. / OK
+   the file named .app, double-clicked requests: none; ran: nothing
+NOT checked: the same from Downloads after Get Server's Version. macOS refuses Portty the Downloads folder in this guest, so nothing gets there.
+The nearest thing: "Save a Copy..." of a kept .command, to another folder. It has mode 0600 and the mark of a download, as copies in Downloads have. By a double-click: ""run2-me.command" Not Opened. Apple could not verify
+"run2-me.command" is free of malware that may harm your Mac or compromise your privacy." (Move to Trash, Done). Nothing ran.
+    -rw-------@ 1 admin  staff  96 Dec 30 23:22 ~/p31/marked/run2-me.command | 	com.apple.quarantine	21
+   listener's own test call finder-marked: heard
+   double-clicked at 323 359 | in front: "Finder" | Terminal: 5625 | script: none
+   on the screen: Upload | server / ~/p30/G / Name ^ / gap.bin | Bundle.app / grow.bin | Named.app / "run2-me.command" / large.bin | Not Opened | open-me.code-... / Apple could not verify ¿run2- / marke | me.command is free of malware | = / that may harm your Mac or / Name | compromise your privacy. | fied / run2-me.comn | Move to Trash | 11:22 PM / Done
+   the marked .command, double-clicked requests: none; ran: nothing
+
+== the app chooser: a defect, fixed
+On 2.9.21 "Choose..." in Settings showed every app greyed out, so none could be chosen. Wails turns the filter "*.app" into a type that no app bundle has:
+  extension app -> com.apple.application-file; TextEdit.app is com.apple.application-bundle; conforms 0
+Fixed in f3ba2cb2 (no filter; what isn't a text editor is refused afterwards, as before). On 2.9.23:
+## M-279: VS Code as the chosen app [17:49:07]
+   Settings: App for server files / "Open in" in an SFTP tab uses this app. Each save / there uploads the file. Some apps save by | Visual Studio Code | Choose... | Use Default / themselves while you type, so unfinished changes / are uploaded too.
+   stored: {"path":"/Applications/Visual Studio Code.app","bundle":"com.microsoft.VSCode"}-rw-------  1 admin
+
+== hostile-in-app with VS Code, and hostile-in-vscode: PASS
+First with the settings that 31-01 had given VS Code in this guest: its question about trust was switched off there. Even so nothing ran; VS Code asked: "This workspace has tasks (x) defined ... that can launch processes automatically
+when you open this workspace. Do you want to allow automatic tasks to run in all trusted workspaces?" (Allow, Disallow, Open File).
+Then with VS Code's own default, which is what a user has: all three open in "Restricted Mode", without a question, and nothing runs. The setting stays at the default now.
+## M-279 hostile-in-app with VS Code, 2.9.23 [17:52:41]
+   listener's own test call app-run-me.command: heard
+ - run-me.command with VSCode: in front Code; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  81 Dec 30 23:50 ~/…/edits/eb3d0cf83d1ded1ad77d4576cbde519d/copy/run-me.command | 	com.apple.lastuseddate#PS	16  |        1
+   run-me.command                     requests: none; ran: nothing
+   listener's own test call app-run-me.sh: heard
+ - run-me.sh with VSCode: in front Code; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  71 Dec 30 23:51 ~/…/edits/546bbbaeb21adbf45d7c97a1c7cce7fd/copy/run-me.sh | 	com.apple.lastuseddate#PS	16  |        1
+   run-me.sh                          requests: none; ran: nothing
+   processes from the edits folder: none
+## M-279 hostile-in-vscode, 2.9.23 [17:53:31]
+   listener's own test call app-open-me.code-workspace: heard
+ - open-me.code-workspace with VSCode: in front Code; Terminal does not run
+     copy: -rw-------@ 1 admin  staff  295 Dec 30 23:51 ~/…/edits/5429eae4629a67568c9fbbd8d1253237/copy/open-me.code-workspace | 	com.apple.lastuseddate#PS	 16  |        1
+   open-me.code-workspace             requests: none; ran: nothing
+     on the screen: Code | File | Edit | Selection | View | Go Run | Terminal | Window | Help | Pa 8 | Wed Dec 30 11:53 PM / < > | open-me (Workspace) | 08 € / Restricted Mode is intended for safe code browsing. Trust this workspace to enable all features. | Manage | Learn More / Explorer | Œ X / v open-me (Workspace) / v copy / {} | open-me.code-workspace / Show All Commands | + | P / Toggle Terminal | ^ / Open Settings / > Outline / > Timeline / Restricted Mode | 0 4
+   chosen app now: {"path":"/Applications/Visual Studio Code.app","bundle":"com.microsoft.VSCode"}
+Not tried: vim's Mac app, which isn't in the guest. The app choice is back at the Mac's default.
+In the whole visit no script left its file behind, and Portty wrote no crash report.

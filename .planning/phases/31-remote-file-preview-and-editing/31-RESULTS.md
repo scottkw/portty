@@ -30,15 +30,15 @@ Portty on Developer ID signed builds (not notarized) in portty-test, macOS 27.3,
 - check=preview-cancel item=M-278 result=PASS evidence=evidence/vm-previews.log note=12.1 MB at 8 Mbit/s: progress moves, the button and Esc stop it without a tab or a message, then it opens after 13 s; eight refusals, each with its sentence
 - check=preview-refresh item=M-278 result=PASS evidence=evidence/vm-previews.log note=a changed picture shows only when it is opened again, in the same tab
 - check=preview-outlives item=M-278 result=PASS evidence=evidence/vm-previews.log note=not one pixel changes after a cut, the closed SFTP tab and the restarted background service; a picture that was loading says that the connection was lost, after 60 s
-- check=walls-in-build item=M-279 result=PASS evidence=evidence/vm-setup.log note=2.9.19 and 2.9.20: the policy is in the program file letter for letter; "navigation: guard installed" is what 2.9.19 writes at its start
-- check=page-policy item=M-279 result=PENDING evidence=- note=
-- check=nav-guard item=M-279 result=PENDING evidence=- note=
-- check=hostile-pdf item=M-279 result=PENDING evidence=- note=
-- check=hostile-text item=M-279 result=PENDING evidence=- note=
-- check=image-bomb item=M-279 result=PENDING evidence=- note=
-- check=lying-server item=M-279 result=PENDING evidence=- note=
-- check=hostile-in-app item=M-279 result=PENDING evidence=- note=
-- check=hostile-in-vscode item=M-279 result=PENDING evidence=- note=
+- check=walls-in-build item=M-279 result=PASS evidence=evidence/vm-setup.log note=2.9.19 to 2.9.24: the policy is in the program file letter for letter; "navigation: guard installed" is what 2.9.19, 2.9.21 and 2.9.23 write at their start
+- check=page-policy item=M-279 result=PASS evidence=evidence/vm-hostile.log note=terminal pictures, Markdown and PDF work; every link of the hostile Markdown file was clicked: no request, nothing ran
+- check=nav-guard item=M-279 result=PASS evidence=evidence/vm-hostile.log note=nine PDFs clicked and an .html dropped on ten parts of the window: no request, the window stays Portty, terminals answer. The rule had nothing to refuse, the walls before it held; it was seen refusing only in 31-01
+- check=hostile-pdf item=M-279 result=PASS evidence=evidence/vm-hostile.log note=as nav-guard; Send clicked, Calculator didn't start. Finding: WebKit's own button "open in Preview" leaves the PDF among the temporary files
+- check=hostile-text item=M-279 result=PASS evidence=evidence/vm-hostile.log note=SVG and HTML, whatever they are named, open as text; an SVG named .md as Markdown without its picture
+- check=image-bomb item=M-279 result=PASS evidence=evidence/vm-hostile.log note=up to 100 million pixels shown, 200 and more refused, four JPEGs with two sizes refused; page process at most 773 MB and always the same one
+- check=lying-server item=M-279 result=PASS evidence=evidence/vm-hostile.log note=each lie has its message, Esc ends what hangs, files stop at 20 MB, an ignored save says "Not uploaded". Finding: a folder without end fills the memory (9.7 GB) until its tab is closed
+- check=hostile-in-app item=M-279 result=PARTIAL evidence=evidence/vm-hostile.log note=TextEdit and VS Code: all open as text or are refused, nothing ran, copies -rw------- and alone. From the edits folder by double-click macOS doesn't ask; Terminal says that the file can't be executed. Not checked: the same from Downloads, which macOS refuses Portty in the guest; a marked copy elsewhere is "Not Opened"
+- check=hostile-in-vscode item=M-279 result=PASS evidence=evidence/vm-hostile.log note=with VS Code's default the workspace opens in Restricted Mode and its task doesn't run; with its question about trust switched off it asks before the task
 - check=big-text item=M-280 result=PENDING evidence=evidence/vm-editor.log note=measured on a Mac too busy with other work to decide: 500,000 bytes at the start 143 ms of CPU a key and a median of 158 ms (small file 10 and 58), in 31-01 22 ms. Measure again when this Mac is calm; if it stays, a finding. Pasting, select all and over 1 MB not done yet
 - check=undo-tabs item=M-280 result=PASS evidence=evidence/vm-editor.log note=the first file's copy has the same checksum before and after more undos in the second than it has steps, and its picture is the same to the pixel; dead key, accent menu, a Japanese input method and a dragged word are one step each. Dictation not tried. Once one undo took two compositions, not seen again in two tries
 - check=find item=M-280 result=PASS evidence=evidence/vm-editor.log note=the mark is on the letters with both kinds of scroll bars, light and dark, at 800 and 1024 points and at five widths of one drag; every key as in UI-SPEC; the terminal has its own Find
@@ -94,6 +94,13 @@ Go on with the first PENDING line. Versions 2.9.19 and 2.9.20 (81b12238) are use
 - Whether TextEdit asks for a page's pictures when the file has no mark of a download.
 
 ## Accepted limits, for the owner
+
+Not accepted yet: the owner decides. More in 31-SECURITY-REVIEW.md.
+
+- WebKit shows its own button "open in Preview" over a PDF preview. It leaves the server's PDF among this Mac's temporary files (F-1, medium).
+- A lying server can send the names of a folder without end; Portty reads them until its tab is closed, up to 9.7 GB in seven minutes. From phase 30 (F-2, medium).
+- The copies for Mac apps have no mark of a download, so macOS doesn't ask before a double-click on one. What stops a `.command` is that it isn't executable (F-3, medium; fact quarantine-open).
+- VoiceOver doesn't say that a file is read-only (F-7, low).
 
 ## For later phases
 
