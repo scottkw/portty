@@ -3,7 +3,17 @@ package sshconn
 // Phase 32 (SYNC-03, SYNC-05): what the notes say, and which copy counts.
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/testutil"
@@ -42,5 +52,483 @@ func TestNote_ThreeLines(t *testing.T) {
 		if err := keychain.Delete(account(connID, kind)); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// The table of 32-UI-SPEC.md section 4, "States of one switch", with what goes on around it. iCloud's
+// notes name the write W2.
+func TestSyncState_Table(t *testing.T) {
+	const at = "u@h"
+	c := Connection{ID: connID, Host: "h", User: "u", Auth: AuthAuto}
+	type notes map[string]string
+	for name, x := range map[string]struct {
+		own, synced notes
+		kind, state string
+		used        bool // the one in iCloud Keychain
+		pair        bool
+	}{
+		"own only":                       {notes{"password": at}, nil, "password", StateOff, false, false},
+		"turned on here":                 {notes{"password": at + "\n\nW2"}, notes{"password": at + "\n\nW2"}, "password", StateOn, true, false},
+		"a password follows":             {notes{"password": at + "\n\nW1"}, notes{"password": at + "\n\nW2"}, "password", StateOn, true, false},
+		"not turned on here":             {notes{"password": at}, notes{"password": at + "\n\nW2"}, "password", StateOwn, false, false},
+		"from another Mac":               {nil, notes{"password": at + "\n\nW2"}, "password", StateReceived, true, false},
+		"no longer there":                {notes{"password": at + "\n\nW1"}, nil, "password", StateGone, false, false},
+		"a key only":                     {notes{"key": at + "\n/k"}, nil, "key", StateOff, false, false},
+		"a key, turned on here":          {notes{"key": at + "\n/k\nW2"}, notes{"key": at + "\n/k\nW2"}, "key", StateOn, false, false}, // the own one is the same
+		"a key, replaced":                {notes{"key": at + "\n/k\nW1"}, notes{"key": at + "\n/k\nW2"}, "key", StateReplaced, false, false},
+		"a key, not turned on here":      {notes{"key": at + "\n/k"}, notes{"key": at + "\n/k\nW2"}, "key", StateOwn, false, false},
+		"a key from another Mac":         {nil, notes{"key": at + "\n/k\nW2\npassphrase"}, "key", StateReceived, true, true},
+		"a key, no longer there":         {notes{"key": at + "\n/k\nW1"}, nil, "key", StateGone, false, false},
+		"a pair":                         {notes{"key": at + "\n/k\nW2", "passphrase": at + "\n/k\nW2"}, notes{"key": at + "\n/k\nW2\npassphrase"}, "key", StateOn, false, true},
+		"a pair with a new passphrase":   {notes{"key": at + "\n/k\nW2", "passphrase": at + "\n/k"}, notes{"key": at + "\n/k\nW2\npassphrase"}, "key", StateOwn, false, true},
+		"a key beside another's phrase":  {notes{"key": at + "\n/k", "passphrase": at + "\n/other"}, nil, "key", StateOff, false, false},
+		"a passphrase beside its key":    {notes{"key": at + "\n/k", "passphrase": at + "\n/k"}, nil, "passphrase", "", false, false},
+		"a passphrase of a key file":     {notes{"passphrase": at + "\n/k\nW1"}, notes{"passphrase": at + "\n/k\nW2"}, "passphrase", StateOn, true, false},
+		"a passphrase beside an own key": {notes{"key": at + "\n/k"}, notes{"passphrase": at + "\n/k\nW2"}, "passphrase", "", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testutil.ScratchSSH(t, "")
+			t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+			for kind, note := range x.own {
+				if err := keychain.Write(account(connID, kind), note, []byte("never read")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for kind, note := range x.synced {
+				if err := keychain.WriteSynced(account(connID, kind), note, []byte("never read")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			all, err := SyncState(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range all {
+				if k.Kind != x.kind {
+					continue
+				}
+				_, own := x.own[x.kind]
+				_, synced := x.synced[x.kind]
+				if k.State != x.state || k.fromICloud() != x.used || k.Passphrase != x.pair || k.Own != own || k.Synced != synced || k.Differs {
+					t.Errorf("%+v, from iCloud %v; want %s, %v", k, k.fromICloud(), x.state, x.used)
+				}
+				return
+			}
+			t.Errorf("nothing about %s: %+v", x.kind, all)
+		})
+	}
+
+	// A side that doesn't answer is an error, never "nothing there"; a build without access has nothing.
+	dir, shared := testutil.ScratchSSH(t, ""), t.TempDir()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+	for _, side := range []string{dir, shared} {
+		marker := filepath.Join(side, "keychain-locked")
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := SyncState(c); !errors.Is(err, keychain.ErrLocked) {
+			t.Errorf("locked: %+v, %v", all, err)
+		}
+		if err := os.Remove(marker); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", "")
+	if all, err := SyncState(c); err != nil || len(all) != 0 {
+		t.Errorf("no access: %+v, %v", all, err)
+	}
+}
+
+// aMac makes this process one of the user's Macs: a home folder, a Keychain and a list of its own. srv is
+// "box" there. The home folder is short, because ssh names a key by 100 bytes of its path.
+func aMac(t *testing.T, srv *testutil.SSHD, home string) (path string) {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	if err := os.Mkdir(filepath.Join(dir, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	scratch := testutil.ScratchSSH(t, srv.Alias("box"))
+	if err := os.WriteFile(filepath.Join(scratch, "known_hosts"), []byte(srv.KnownHostsLine(srv.HostKey)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// own saves an own item as a sign-in to srv would have.
+func own(t *testing.T, srv *testutil.SSHD, kind, keyFile string, pub ssh.PublicKey, secret []byte) {
+	t.Helper()
+	b := binding{User: "tester", Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), KeyFile: keyFile}
+	if kind == SecretKey {
+		b.Fingerprint = ssh.FingerprintSHA256(pub)
+	} else {
+		b.KeyFile = keyName(keyFile)
+	}
+	data, err := json.Marshal(savedItem{Version: itemVersion, Binding: b, Secret: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keychain.Write(account(connID, kind), itemNote{target: "box", keyFile: b.KeyFile}.String(), data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// items is every item of this Mac and of iCloud Keychain.
+func items(t *testing.T) string {
+	t.Helper()
+	var all strings.Builder
+	for _, dir := range []string{os.Getenv(testDirEnv), os.Getenv("PORTTY_TEST_SYNCED_DIR")} {
+		files, err := filepath.Glob(filepath.Join(dir, "keychain-[in]*-*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			all.WriteString(filepath.Base(f) + "\n" + string(readFile(t, f)) + "\n")
+		}
+	}
+	return all.String()
+}
+
+func turnOn(t *testing.T, kind, action, seen, want string) (write string) {
+	t.Helper()
+	got, write, err := TurnSyncOn(connID, kind, action, seen)
+	if got != want {
+		t.Fatalf("%s %s: %s, %v; want %s", kind, action, got, err, want)
+	}
+	return write
+}
+
+func stateOf(t *testing.T, kind string) KindState {
+	t.Helper()
+	all, err := SyncState(connNow(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range all {
+		if k.Kind == kind {
+			return k
+		}
+	}
+	return KindState{}
+}
+
+func connNow(t *testing.T) Connection {
+	t.Helper()
+	dir, err := catalogDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := OpenCatalog(dir).List()
+	for _, e := range entries {
+		if e.ID == connID {
+			return e.Connection
+		}
+	}
+	t.Fatal("no connection")
+	return Connection{}
+}
+
+// syncedKey is what iCloud Keychain holds of the private key.
+func syncedKey(t *testing.T) (item savedItem) {
+	t.Helper()
+	data, err := keychain.ReadSynced(account(connID, SecretKey))
+	if errors.Is(err, keychain.ErrNotFound) {
+		return item
+	}
+	if err != nil || json.Unmarshal(data, &item) != nil {
+		t.Fatalf("iCloud's key: %v", err)
+	}
+	return item
+}
+
+// A key and its passphrase are one item in iCloud Keychain, so no Mac gets half of them. Every step of
+// turning the switch on fails once, and then the Keychain stops answering for good from there.
+func TestSyncKey_OneItem(t *testing.T) {
+	isolate(t)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	path, pub := keyFile(t, keyPassphrase)
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub})
+	aMac(t, srv, "a-")
+	keyRecord(t, OfferKey, path)
+	original := readFile(t, path)
+	reset := func() {
+		t.Helper()
+		if err := keychain.DeleteSynced(account(connID, SecretKey)); err != nil {
+			t.Fatal(err)
+		}
+		own(t, srv, SecretKey, path, pub, original)
+		own(t, srv, SecretPassphrase, path, nil, []byte(keyPassphrase))
+	}
+	reset()
+	before := items(t)
+	t.Cleanup(func() { keychain.OnTestChange = nil })
+
+	const steps = 3 // iCloud's item, the own key, the own passphrase
+	for step := range steps {
+		for name, fail := range map[string]func(n int, data []byte) ([]byte, error){
+			"fails once": func(n int, data []byte) ([]byte, error) {
+				if n == step {
+					return nil, keychain.ErrLocked
+				}
+				return data, nil
+			},
+			"is lost": func(n int, data []byte) ([]byte, error) {
+				if n == step {
+					return nil, nil
+				}
+				return data, nil
+			},
+			"stops for good": func(n int, data []byte) ([]byte, error) {
+				if n >= step {
+					return nil, keychain.ErrLocked
+				}
+				return data, nil
+			},
+		} {
+			n := 0
+			keychain.OnTestChange = func(_ bool, _ string, data []byte) ([]byte, error) {
+				n++
+				return fail(n-1, data)
+			}
+			outcome, _, _ := TurnSyncOn(connID, SecretKey, SyncOn, "")
+			keychain.OnTestChange = nil
+			if outcome == SyncOK || n <= step {
+				t.Errorf("step %d %s: %s after %d changes", step, name, outcome, n)
+			}
+			if name != "stops for good" {
+				if items(t) != before {
+					t.Errorf("step %d %s: the Keychains aren't as before", step, name)
+				}
+				continue
+			}
+			there := syncedKey(t)
+			if keySecret(t, SecretKey) != string(original) || keySecret(t, SecretPassphrase) != keyPassphrase ||
+				there.Secret != nil && string(there.Passphrase) != keyPassphrase || stateOf(t, SecretKey).State == StateOn {
+				t.Errorf("step %d %s: half a pair, state %s", step, name, stateOf(t, SecretKey).State)
+			}
+			reset()
+		}
+	}
+
+	turnOn(t, SecretKey, SyncOn, "", SyncOK)
+	there := syncedKey(t)
+	if string(there.Secret) != string(original) || string(there.Passphrase) != keyPassphrase {
+		t.Error("the item doesn't hold both")
+	}
+	if _, err := keychain.NoteSynced(account(connID, SecretPassphrase)); !errors.Is(err, keychain.ErrNotFound) {
+		t.Errorf("the passphrase has an item of its own: %v", err)
+	}
+	if k := stateOf(t, SecretKey); k.State != StateOn || !k.Passphrase || k.Write == "" {
+		t.Errorf("then: %+v", k)
+	}
+	if k := stateOf(t, SecretPassphrase); k.State != "" || !k.Own {
+		t.Errorf("the passphrase: %+v", k)
+	}
+	turnOn(t, SecretPassphrase, SyncOn, "", SyncFailed) // it has no switch of its own
+}
+
+// The other Mac never had the key's file, and its home folder has another name.
+func TestSyncKey_OtherMac(t *testing.T) {
+	for name, passphrase := range map[string]string{"open key": "", "locked key": keyPassphrase} {
+		t.Run(name, func(t *testing.T) {
+			tmp := isolate(t)
+			t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+			made, pub := keyFile(t, passphrase)
+			original := readFile(t, made)
+			srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub})
+			path := filepath.Join(aMac(t, srv, "first-"), ".ssh", "id")
+			if err := os.Rename(made, path); err != nil {
+				t.Fatal(err)
+			}
+			keyRecord(t, OfferKey, "~/.ssh/id")
+			own(t, srv, SecretKey, path, pub, original)
+			if passphrase != "" {
+				own(t, srv, SecretPassphrase, path, nil, []byte(passphrase))
+			}
+			turnOn(t, SecretKey, SyncOn, "", SyncOK)
+			note, err := keychain.NoteSynced(account(connID, SecretKey))
+			if err != nil || !strings.HasPrefix(note, "box\n~/.ssh/id\n") {
+				t.Errorf("iCloud's note: %q, %v", note, err)
+			}
+
+			home := aMac(t, srv, "second-mac-")
+			tabs := keyRecord(t, OfferKey, "~/.ssh/id")
+			if k := stateOf(t, SecretKey); k.State != StateReceived || k.Differs || k.Passphrase != (passphrase != "") {
+				t.Errorf("on the other Mac: %+v", k)
+			}
+			s := tabs.open()
+			tabs.up(s)
+			// The key is in memory only: nothing below the home folder and the tab's own folder holds it.
+			for _, root := range []string{home, tmp} {
+				err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+					if err == nil && d.Type().IsRegular() && !strings.HasPrefix(d.Name(), "keychain-item-") && bytes.Contains(readFile(t, file), []byte("PRIVATE KEY")) {
+						t.Errorf("%s holds a private key", file)
+					}
+					return err
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			tabs.finish(s, nil, nil)
+			s.shows(wantUsingKey, 1)
+			s.shows(passphrasePrompt, 0)
+			if keySecret(t, SecretKey)+keySecret(t, SecretPassphrase) != "" {
+				t.Error("it made itself an own copy")
+			}
+		})
+	}
+}
+
+// Another Mac's key never takes the place of this Mac's own one (T-32-33).
+func TestSyncKey_OwnKeyWins(t *testing.T) {
+	isolate(t)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	path, pub := keyFile(t, keyPassphrase)
+	otherPath, otherPub := keyFile(t, "another one")
+	srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub, otherPub})
+	aMac(t, srv, "other-")
+	keyRecord(t, OfferKey, path)
+	own(t, srv, SecretKey, path, otherPub, readFile(t, otherPath)) // the other Mac's, for the same path
+	own(t, srv, SecretPassphrase, path, nil, []byte("another one"))
+	turnOn(t, SecretKey, SyncOn, "", SyncOK)
+
+	aMac(t, srv, "mine-")
+	tabs := keyRecord(t, OfferKey, path)
+	original := readFile(t, path)
+	signsInWithOwn := func(state string) {
+		t.Helper()
+		if k := stateOf(t, SecretKey); k.State != state {
+			t.Errorf("%+v, want %s", k, state)
+		}
+		srv.Reset()
+		before := items(t)
+		s := tabs.open()
+		tabs.finish(s, nil, nil)
+		s.shows(wantUsingKey, 1)
+		for _, k := range srv.OfferedKeys() {
+			if ssh.FingerprintSHA256(k) == ssh.FingerprintSHA256(otherPub) {
+				t.Errorf("%s: the other Mac's key was offered", state)
+			}
+		}
+		if items(t) != before {
+			t.Errorf("%s: the sign-in changed a Keychain", state)
+		}
+	}
+	own(t, srv, SecretKey, path, pub, original)
+	own(t, srv, SecretPassphrase, path, nil, []byte(keyPassphrase))
+	signsInWithOwn(StateOwn)
+	// Turned on here once, and replaced by the other Mac since.
+	for _, kind := range []string{SecretKey, SecretPassphrase} {
+		data, err := keychain.Read(account(connID, kind))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := keychain.Write(account(connID, kind), itemNote{"box", path, "an older write", false}.String(), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signsInWithOwn(StateReplaced)
+
+	// A passphrase alone in iCloud Keychain is of no use to an own key that lost its own.
+	if err := keychain.Delete(account(connID, SecretPassphrase)); err != nil {
+		t.Fatal(err)
+	}
+	alone, err := json.Marshal(savedItem{Version: itemVersion, Write: "W", Secret: []byte(keyPassphrase),
+		Binding: binding{User: "tester", Host: "127.0.0.1", Port: strconv.Itoa(srv.Port), KeyFile: keyName(path)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := keychain.WriteSynced(account(connID, SecretPassphrase), "box\n"+path+"\nW", alone); err != nil {
+		t.Fatal(err)
+	}
+	if k := stateOf(t, SecretPassphrase); k.State != "" || !k.Synced {
+		t.Errorf("the passphrase alone: %+v", k)
+	}
+	s := tabs.open()
+	s.expect(wantUnusable)
+	s.expect(passphrasePrompt)
+	s.shows(wantUsingPassphrase, 0)
+	s.send(keyPassphrase + "\r")
+	s.signedIn()
+	if keySecret(t, SecretKey) != string(original) {
+		t.Error("the own key is another one")
+	}
+}
+
+// The passphrase of a key file that both Macs have, each below its own home folder.
+func TestSyncKey_KeyFilePassphrase(t *testing.T) {
+	for name, c := range map[string]struct {
+		file string
+		fits bool
+	}{
+		"short path": {".ssh/id", true},
+		// ssh names only the first 100 bytes, so two homes can't be compared any more.
+		"over 100 bytes": {".ssh/" + strings.Repeat("k", 120), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			isolate(t)
+			t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+			made, pub := keyFile(t, keyPassphrase)
+			original := readFile(t, made)
+			srv, _ := keyBox(t, testutil.SSHDOptions{}, []ssh.PublicKey{pub})
+			mac := func(home string) keyTab {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(aMac(t, srv, home), c.file), original, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return keyRecord(t, "", "~/"+c.file)
+			}
+			tabs := mac("first-")
+			own(t, srv, SecretPassphrase, filepath.Join(os.Getenv("HOME"), c.file), nil, []byte(keyPassphrase))
+			turnOn(t, SecretPassphrase, SyncOn, "", SyncOK)
+			usesIt := func() {
+				t.Helper()
+				s := tabs.open()
+				tabs.finish(s, nil, nil)
+				s.shows(wantUsingPassphrase, 1)
+				s.shows(passphrasePrompt, 0)
+			}
+			usesIt()
+			if err := keychain.Delete(account(connID, SecretPassphrase)); err != nil { // as on a Mac with a home folder of the same name
+				t.Fatal(err)
+			}
+			usesIt()
+
+			tabs = mac("second-mac-")
+			if k := stateOf(t, SecretPassphrase); k.State != StateReceived || k.Differs == c.fits {
+				t.Errorf("on the other Mac: %+v", k)
+			}
+			if !c.fits {
+				s := tabs.open()
+				s.expect(passphrasePrompt)
+				s.shows(wantUsingPassphrase, 0)
+				s.send(keyPassphrase + "\r")
+				s.signedIn()
+				return
+			}
+			usesIt()
+
+			// A key that is saved here takes the passphrase along: beside an own key iCloud's isn't used.
+			tabs = keyRecord(t, OfferKey, "~/"+c.file)
+			s := tabs.open()
+			tabs.up(s)
+			if got := tabs.save(); got != OutcomeSaved {
+				t.Fatalf("outcome %q", got)
+			}
+			s.send("exit 0\r")
+			s.exit()
+			if keySecret(t, SecretPassphrase) != keyPassphrase || keySecret(t, SecretKey) != string(original) {
+				t.Error("the own pair isn't whole")
+			}
+			s = tabs.open()
+			tabs.finish(s, nil, nil)
+			s.shows(wantUsingKey, 1)
+		})
 	}
 }

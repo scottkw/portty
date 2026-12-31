@@ -453,6 +453,39 @@ func TestSavedFor(t *testing.T) {
 	}
 }
 
+// What came through iCloud Keychain isn't this Mac's own: a deletion from another Mac neither marks the
+// connection for it (OwnKeys) nor takes it away (RemoveSaved).
+func TestOwnKeys_NotSynced(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", t.TempDir())
+	for _, kind := range savedKinds {
+		if err := keychain.WriteSynced(account(connID, kind), "u@h", []byte("s")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := OwnKeys([]string{connID}); got[connID] != KeyNone {
+		t.Errorf("OwnKeys = %v, want none", got)
+	}
+	marker := filepath.Join(os.Getenv("PORTTY_TEST_SYNCED_DIR"), "keychain-locked")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := OwnKeys([]string{connID}); got[connID] != KeyNone {
+		t.Errorf("iCloud's side locked: %v, want none", got)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveSaved(connID); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range savedKinds {
+		if _, err := keychain.NoteSynced(account(connID, kind)); err != nil {
+			t.Errorf("%s went from iCloud Keychain: %v", kind, err)
+		}
+	}
+}
+
 // Whether a private key is saved, asked without reading one. A locked Keychain is asked once.
 func TestOwnKeys(t *testing.T) {
 	dir := testutil.ScratchSSH(t, "")

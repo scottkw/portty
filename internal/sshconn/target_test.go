@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/testutil"
 )
 
@@ -78,6 +79,50 @@ func TestSavedTarget(t *testing.T) {
 	refused("invalid", "bad", ErrInvalidRecord)
 	write(`{`)
 	refused("unreadable", "bad", ErrCatalogUnreadable)
+}
+
+// Phase 32 (SYNC-03): a key that came through iCloud Keychain stands in for the file, where it fits.
+func TestSavedTarget_SyncedKey(t *testing.T) {
+	testutil.ScratchSSH(t, "")
+	shared := t.TempDir()
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", shared)
+	dir := t.TempDir()
+	c := Connection{ID: connID, Host: "h", User: "u", Auth: AuthKey, KeyFile: "~/.ssh/nowhere"}
+	if _, err := OpenCatalog(dir).Save(c, nil); err != nil {
+		t.Fatal(err)
+	}
+	check := func(step string, fits bool) {
+		t.Helper()
+		var missing KeyMissingError
+		target, _, err := SavedTarget(dir, connID)
+		if fits && (err != nil || target.KeyFile != filepath.Join(os.Getenv("HOME"), ".ssh", "nowhere")) || !fits && !errors.As(err, &missing) {
+			t.Errorf("%s: %+v, %v; want it to connect: %v", step, target, err, fits)
+		}
+	}
+	check("nothing saved", false)
+	for note, fits := range map[string]bool{
+		"u@h\n~/.ssh/nowhere\nW": true, "u@h via hop\n~/.ssh/nowhere\nW\npassphrase": true,
+		"u@other\n~/.ssh/nowhere\nW": false, "u@h\n~/.ssh/another\nW": false, "u@h:22\n~/.ssh/nowhere\nW": false,
+	} {
+		if err := keychain.WriteSynced(account(connID, SecretKey), note, []byte("never read")); err != nil {
+			t.Fatal(err)
+		}
+		check(note, fits)
+	}
+	if err := keychain.WriteSynced(account(connID, SecretKey), "u@h\n~/.ssh/nowhere\nW", []byte("never read")); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(shared, "keychain-locked")
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("locked", false)
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	check("unlocked", true)
+	t.Setenv("PORTTY_TEST_SYNCED_DIR", "")
+	check("no access", false)
 }
 
 // Phase 29 (SSHT-07): a reconnect reads the connection as it is saved now. The

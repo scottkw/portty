@@ -622,7 +622,9 @@ func TestSavedSignIn_OutdatedService(t *testing.T) {
 			t.Errorf("SavedSignIn = %+v, want %+v", got, want)
 		}
 	}
-	none := func(status string) SavedSignInResult { return SavedSignInResult{Status: status, Kinds: []string{}, States: []sshconn.KindState{}, SyncedKinds: []string{}} }
+	none := func(status string) SavedSignInResult {
+		return SavedSignInResult{Status: status, Kinds: []string{}, States: []sshconn.KindState{}, SyncedKinds: []string{}}
+	}
 	all := none("ok")
 	all.Kinds, all.Target = []string{"password", "passphrase", "key"}, "u@h"
 	all.States = []sshconn.KindState{

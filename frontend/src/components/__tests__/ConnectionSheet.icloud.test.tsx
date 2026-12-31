@@ -158,3 +158,67 @@ describe('ConnectionSheet: a password in iCloud Keychain', () => {
     expect([line(), switches().length, container.textContent!.includes('Remove…')]).toEqual([text, 0, false])
   })
 })
+
+describe('ConnectionSheet: a private key in iCloud Keychain', () => {
+  const key = (state: string, more: Partial<SignInState> = {}) => kind(state, { kind: 'key', ...more })
+  /** The passphrase that goes with an own key has no switch of its own. */
+  const phrase = kind('', { kind: 'passphrase', synced: false, write: '', target: '' })
+
+  it('has one switch for the key and its passphrase', async () => {
+    has(key('off'))
+    await render()
+    expect(labels()).toEqual(['Sync private key with iCloud'])
+    has(kind('off'), phrase, key('off', { passphrase: true }))
+    await render()
+    expect(labels()).toEqual(['Sync password with iCloud', 'Sync private key and its passphrase with iCloud'])
+    expect(switches().map((s) => described(s))).toEqual([[CAPTION], [CAPTION]])
+    expect(line()).toBe('Saved on this Mac: password, key passphrase and private key, for me@h.')
+    vi.mocked(SyncSignIn).mockResolvedValue({ status: 'failed' })
+    await click(switches()[1])
+    expect(vi.mocked(SyncSignIn).mock.calls).toEqual([['c1', 'key', 'on', '']])
+    expect(switches()[1].closest('.connection-sheet__sync')!.querySelector('[role="alert"]')!.textContent).toBe(LOCKED)
+    expect(alerts()).toHaveLength(1) // not under the password's
+    has(kind('off', { kind: 'passphrase' })) // of a key file
+    await render()
+    expect(labels()).toEqual(['Sync key passphrase with iCloud'])
+  })
+
+  it('names a passphrase that nobody can use here, without a switch', async () => {
+    const alone = { ...phrase, own: false, synced: true, write: 'W1', target: 'me@h' }
+    has(alone, key('off'))
+    await render()
+    expect(labels()).toEqual(['Sync private key with iCloud'])
+    expect(line()).toBe('Saved on this Mac: private key, for me@h. In iCloud Keychain: key passphrase, for me@h.')
+  })
+
+  it.each([
+    ['on', true, ''],
+    ['received', true, ''],
+    ['own', false, 'This Mac uses its own private key, not the one in iCloud Keychain.'],
+    ['replaced', false, 'Another Mac replaced the private key in iCloud Keychain. This Mac still uses its own.'],
+    ['gone', false, "The private key isn't in iCloud Keychain now. This Mac uses its own copy."],
+  ])('shows the state %s', async (state, checked, note) => {
+    has(key(state))
+    await render()
+    expect([on(), described()]).toEqual([[checked], [note, CAPTION].filter(Boolean)])
+  })
+
+  it('says that a key from another Mac stands in for the missing file, where it fits', async () => {
+    vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
+    const missing = () => document.getElementById('connection-key-missing')!.textContent
+    const initial = { ...record, auth: 'key', keyFile: '~/.ssh/id' }
+    const NONE = 'No file at this path on this Mac.'
+    const SHARED = `${NONE} Your Macs share this path, so changing it here changes it on all of them.`
+    has(key('received'))
+    await render({ initial })
+    expect(missing()).toBe(`${SHARED} The saved key is used.`)
+    await render({ initial, shared: false })
+    expect(missing()).toBe(`${NONE} The saved key is used.`)
+    has(key('received', { differs: true }))
+    await render({ initial })
+    expect(missing()).toBe(SHARED)
+    has(kind('received'))
+    await render({ initial })
+    expect(missing()).toBe(SHARED)
+  })
+})
