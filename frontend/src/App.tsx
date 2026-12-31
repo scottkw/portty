@@ -44,6 +44,8 @@ import {
   ListConnections,
   ICloudStatus,
   DismissICloudNotice,
+  KeepConnection,
+  DeletedNoticeSeen,
   ListSessions,
   ListSessionsChecked,
   KillSession,
@@ -87,7 +89,7 @@ import { adaptRemoteSession } from './lib/remoteAdapter'
 import { peerConnectVerdict } from './lib/closeReasons'
 import type { ReconnectVerdict } from './lib/relayClient'
 import { desktopConnectHost, peerView, shortHost } from './lib/sidebarPeers'
-import { SYNC_BANNER } from './lib/syncCopy'
+import { KEEP, keepFailed, markedBanner, SYNC_BANNER } from './lib/syncCopy'
 import type { AdaptedRemoteSessionInfo } from './lib/remoteAdapter'
 import { ExclamationTriangleIcon, InformationCircleIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { TailscaleBanner } from './components/TailscaleBanner'
@@ -143,6 +145,13 @@ const isSFTP = (t: Tab) => t.type === 'sftp' || ofServer(t)
 /** What p says, or otherwise when it fails or takes longer than ms: a lost answer holds no dialog up. */
 const within = <T,>(ms: number, p: Promise<T>, otherwise: T): Promise<T> =>
   Promise.race([p.catch(() => otherwise), new Promise<T>((r) => { setTimeout(() => r(otherwise), ms) })])
+
+/** Focuses a row of the Connections group; false when it isn't there. */
+function focusRow(key: string): boolean {
+  const row = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).find((el) => el.dataset.rowKey === key)
+  row?.focus()
+  return !!row
+}
 
 /** Gives the keyboard to a tab's terminal, to the active pane of an SFTP tab, or to an editor's text, unless a dialog is over that. */
 function focusTerminal(tabId: string): void {
@@ -1472,10 +1481,29 @@ function App(): React.ReactElement {
     return () => { window.removeEventListener('focus', read); off?.() }
   }, [readICloud, showSettings])
   useEffect(() => { if (!showSettings) setSettingsForICloud(false) }, [showSettings])
+  const inSheet = connections?.saved.find((c) => c.id === sheet?.initial.id) // as it is now
   const iCloudBanner = iCloud ? SYNC_BANNER[iCloud.banner] : ''
   const dismissICloud = () => {
     setICloud((s) => s && { ...s, banner: '' })
     void DismissICloudNotice().catch((err) => console.warn('[App] DismissICloudNotice failed:', err))
+  }
+
+  // Phase 32: connections that another Mac deleted and that wait for the user's choice, in a banner until it is closed.
+  const [closedMarks, setClosedMarks] = useState<ReadonlySet<string>>(new Set())
+  const [keepFailure, setKeepFailure] = useState<string | null>(null)
+  const marked = (connections?.saved ?? []).filter((c) => c.state === 'marked' && !c.seen && !closedMarks.has(c.id))
+  const closeMarks = () => {
+    if (keepFailure !== null) { setKeepFailure(null); return }
+    const ids = marked.map((c) => c.id)
+    setClosedMarks((prev) => new Set([...prev, ...ids]))
+    void DeletedNoticeSeen(ids).catch((err) => console.warn('[App] DeletedNoticeSeen failed:', err))
+  }
+  const keepConnection = async (c: SavedConnection) => {
+    const reason = await KeepConnection(c.id).catch(String)
+    setKeepFailure(reason ? keepFailed(reason) : null)
+    if (reason) return
+    await readConnections()
+    focusRow(`saved:${c.id}`)
   }
 
   const editConnection = useCallback((c: SavedConnection) => {
@@ -1669,8 +1697,7 @@ function App(): React.ReactElement {
     const key = focusAfterDeleteRef.current
     if (deleteTarget || key === null) return
     focusAfterDeleteRef.current = null
-    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-row-key]')).find((el) => el.dataset.rowKey === key)
-    ;(row ?? document.querySelector<HTMLElement>('.sidebar__group-add[aria-label="New Connection"]'))?.focus()
+    if (!focusRow(key)) document.querySelector<HTMLElement>('.sidebar__group-add[aria-label="New Connection"]')?.focus()
   }, [deleteTarget])
 
   // Phase 120-06 / 155-03 — web-mode bootstrap: when the SPA loads under /app/
@@ -1991,11 +2018,13 @@ function App(): React.ReactElement {
         activeTab={tabs.find((t) => t.id === sessionTabId) ?? null}
         onOpenLocal={handleOpenSessionTab}
         connections={connections}
+        syncOn={!!iCloud?.on}
         onOpenConnection={openConnection}
         onConnectNew={(row) => void connect(row)}
         onOpenSFTP={(row, fresh) => void openSFTP(row, fresh)}
         sftpRows={new Set(tabs.flatMap((t) => t.sftp?.rowKey ?? []))}
         onNewConnection={() => setSheet({ initial: NEW_CONNECTION })}
+        onKeepConnection={(c) => void keepConnection(c)}
         onEditConnection={editConnection}
         onDuplicateConnection={(c) => setSheet({ initial: { ...toConnection(c), id: '', name: `${c.displayName} copy` } })}
         onDeleteConnection={(c) => void askDelete(c)}
@@ -2059,6 +2088,8 @@ function App(): React.ReactElement {
           share.stoppedNotice ||
           found.length > 0 ||
           iCloudBanner !== '' ||
+          keepFailure !== null ||
+          marked.length > 0 ||
           pluginToggleBanners.length > 0) && (
           <div className="banner-stack">
             {tailscaleOff && <TailscaleBanner />}
@@ -2085,6 +2116,24 @@ function App(): React.ReactElement {
                 <span className="banner__message">{iCloudBanner}</span>
                 <button type="button" className="banner__action" onClick={() => { dismissICloud(); setSettingsForICloud(true); setShowSettings(true) }}>Settings…</button>
                 <button type="button" className="banner__dismiss" onClick={dismissICloud} aria-label="Dismiss">
+                  <XMarkIcon aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {/* Phase 32: deleted on another Mac, and still here for its private key. Closing it decides nothing. */}
+            {(keepFailure !== null || marked.length > 0) && (
+              <div className={keepFailure !== null ? 'banner banner--warning' : 'banner banner--info'} role="status">
+                {keepFailure !== null
+                  ? <ExclamationTriangleIcon className="banner__icon" aria-hidden="true" />
+                  : <InformationCircleIcon className="banner__icon" aria-hidden="true" />}
+                <span className="banner__message">{keepFailure ?? markedBanner(marked)}</span>
+                {keepFailure === null && marked.length === 1 && (
+                  <>
+                    <button type="button" className="banner__action" onClick={() => void keepConnection(marked[0])}>{KEEP}</button>
+                    <button type="button" className="banner__action" onClick={() => void askDelete(marked[0])}>Delete…</button>
+                  </>
+                )}
+                <button type="button" className="banner__dismiss" onClick={closeMarks} aria-label="Dismiss">
                   <XMarkIcon aria-hidden="true" />
                 </button>
               </div>
@@ -2582,8 +2631,9 @@ function App(): React.ReactElement {
         <ConnectionSheet
           initial={sheet.initial}
           initialErrors={sheet.errors}
-          deleted={!!connections && connections.savedStatus !== 'unreadable' && !connections.saved.some((c) => c.id === sheet.initial.id)}
-          shared={!!iCloud?.on}
+          deleted={!!connections && connections.savedStatus !== 'unreadable' && !inSheet}
+          apart={!!inSheet?.state}
+          shared={!!iCloud?.on && !inSheet?.state}
           onSaved={() => {
             setSheet(null)
             void readConnections()

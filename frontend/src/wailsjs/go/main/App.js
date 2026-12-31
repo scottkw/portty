@@ -72,6 +72,8 @@ export const DeleteConnection        = (id)  => Call('main.App.DeleteConnection'
 export const ICloudStatus            = ()    => Call('main.App.ICloudStatus', [])
 export const SetICloudSync           = (on)  => Call('main.App.SetICloudSync', [on])
 export const DismissICloudNotice     = ()    => Call('main.App.DismissICloudNotice', [])
+export const KeepConnection          = (id)  => Call('main.App.KeepConnection', [id])
+export const DeletedNoticeSeen       = (ids) => Call('main.App.DeletedNoticeSeen', [ids])
 export const ICloudOnlyCount         = ()    => Call('main.App.ICloudOnlyCount', [])
 export const RemoveICloudCopy        = ()    => Call('main.App.RemoveICloudCopy', [])
 export const SavedSignIn             = (id)  => Call('main.App.SavedSignIn', [id])

@@ -18,7 +18,7 @@ import (
 
 // restart is a new launch of Portty on a Mac.
 func (w *world) restart(mac int) {
-	w.engines[mac] = New(w.macs[mac], w.lists[mac], filepath.Dir(w.lists[mac].Path()))
+	w.engines[mac] = w.rings[mac].engine(w.macs[mac], w.lists[mac])
 }
 
 // kinds counts the keys that iCloud's server holds.

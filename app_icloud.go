@@ -124,7 +124,10 @@ func (a *App) syncPass() {
 	if o.Err != nil {
 		log.Printf("icloud sync: %v", withoutPath(o.Err))
 	}
-	if len(o.Changed)+len(o.Deleted) > 0 {
+	for _, id := range o.Deleted {
+		a.sftpTabs().Forget("id:" + id) // as after a delete here
+	}
+	if len(o.Changed)+len(o.Deleted)+len(o.Marked) > 0 {
 		a.emitEvent("connections:changed", nil)
 	}
 	if on {
@@ -188,6 +191,22 @@ func (a *App) SetICloudSync(on bool) string {
 	}
 	a.emitEvent("icloud:changed", nil)
 	return ""
+}
+
+// KeepConnection keeps a connection that another Mac deleted on this Mac, for good and without sync.
+// It returns "", or why that couldn't be stored.
+func (a *App) KeepConnection(id string) string {
+	if err := catalog().Keep(id); err != nil {
+		return withoutPath(err).Error()
+	}
+	return ""
+}
+
+// DeletedNoticeSeen stores that the user has closed the question about these marked connections.
+func (a *App) DeletedNoticeSeen(ids []string) {
+	if err := catalog().MarkSeen(ids); err != nil {
+		log.Printf("connections: %v", withoutPath(err))
+	}
 }
 
 // ICloudOnlyCount is for the question before a removal: the connections in iCloud that this Mac doesn't

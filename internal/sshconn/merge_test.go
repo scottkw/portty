@@ -30,9 +30,19 @@ func listOf(records map[string]string) string {
 // inCloud is a record as another Mac sends it.
 func inCloud(rec string) []byte { return []byte(strings.Replace(rec, "{", `{"format":1,`, 1)) }
 
+// merge is one on a Mac without a private key of its own.
 func merge(t *testing.T, c *Catalog, cloud map[string][]byte) Merged {
 	t.Helper()
-	m, err := c.Merge(cloud)
+	keys := map[string]OwnKey{}
+	for _, id := range c.Incoming(cloud) {
+		keys[id] = KeyNone
+	}
+	return mergeWith(t, c, cloud, keys)
+}
+
+func mergeWith(t *testing.T, c *Catalog, cloud map[string][]byte, keys map[string]OwnKey) Merged {
+	t.Helper()
+	m, err := c.Merge(cloud, keys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +296,7 @@ func TestMerge_NothingFromNothing(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m, err := cat.Merge(map[string][]byte{mid("c"): inCloud(`{"host":"c.example"}`)})
+			m, err := cat.Merge(map[string][]byte{mid("c"): inCloud(`{"host":"c.example"}`)}, nil)
 			if err == nil || len(m.Send)+len(m.Changed)+len(m.Deleted) != 0 {
 				t.Errorf("%+v, %v", m, err)
 			}
@@ -540,5 +550,107 @@ func TestMerge_TooLong(t *testing.T) {
 	want := `{"format":1,"deletedAt":"2026-05-01T12:00:00Z","updatedAt":"2026-05-01T12:00:00Z"}`
 	if got := m.Send[mid("b")]; got == nil || !same(t, got, []byte(want)) {
 		t.Errorf("the deletion is sent as %.200s", got)
+	}
+}
+
+// A deletion by another Mac, by what this Mac's Keychain said of its own private key.
+func TestMerge_DeletedElsewhere(t *testing.T) {
+	id := mid("a")
+	const rec = `{"updatedAt":"2026-01-01T00:00:00Z","name":"N","host":"h.example","x":1,"local":{"other":2}}`
+	const gone = `{"updatedAt":"2026-02-01T00:00:00Z","deletedAt":"2026-02-01T00:00:00Z","y":3}`
+	newer := inCloud(`{"updatedAt":"2030-01-01T00:00:00Z","host":"third.example"}`)
+	cloud := map[string][]byte{id: inCloud(gone)}
+
+	cat, path := catalogIn(t, listOf(map[string]string{id: rec}))
+	if got := cat.Incoming(cloud); !slices.Equal(got, []string{id}) {
+		t.Errorf("incoming %v", got)
+	}
+	// Not asked for yet: it waits.
+	before := string(read(t, path))
+	if m := mergeWith(t, cat, cloud, nil); len(m.Send)+len(m.Deleted)+len(m.Marked) != 0 || m.Arrived || m.Live[id] || string(read(t, path)) != before {
+		t.Errorf("without an answer: %+v", m)
+	}
+
+	for key, unsure := range map[OwnKey]bool{KeySaved: false, KeyMaybe: true} {
+		cat, path := catalogIn(t, listOf(map[string]string{id: rec}))
+		m := mergeWith(t, cat, cloud, map[string]OwnKey{id: key})
+		if !slices.Equal(m.Marked, []string{id}) || len(m.Send)+len(m.Deleted)+len(m.Changed) != 0 || !m.Arrived || m.Live[id] {
+			t.Errorf("%d: %+v", key, m)
+		}
+		is := func(when, state string, unsure, seen bool) {
+			t.Helper()
+			want := Entry{Connection: Connection{ID: id, Name: "N", Host: "h.example", Auth: AuthAuto}, FieldErrors: map[string]string{}, State: state, Unsure: unsure, Seen: seen}
+			if got := list(t, cat, CatalogOK)[id]; fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("%s: %+v, want %+v", when, got, want)
+			}
+		}
+		is("marked", Marked, unsure, false)
+		if got := recordOf(t, cat, id); !strings.Contains(got, `"other":2`) || !strings.Contains(got, `"x":1`) {
+			t.Errorf("fields lost: %s", got)
+		}
+		if err := cat.MarkSeen([]string{id, "nope"}); err != nil {
+			t.Fatal(err)
+		}
+		is("seen", Marked, unsure, true)
+
+		// iCloud gets the deletion as it came whenever it has none, and never anything else.
+		sends := func(when string) {
+			t.Helper()
+			if got := cat.Incoming(cloud); len(got) != 0 {
+				t.Errorf("%s: incoming %v", when, got)
+			}
+			before := string(read(t, path))
+			for what, c := range map[string]struct {
+				there map[string][]byte
+				sent  bool
+			}{
+				"nothing": {nil, true}, "a live one": {map[string][]byte{id: newer}, true}, "an invalid one": {map[string][]byte{id: inCloud(`{"host":""}`)}, true},
+				"the deletion": {cloud, false}, "another deletion": {map[string][]byte{id: inCloud(`{"deletedAt":"2029-01-01T00:00:00Z"}`)}, false},
+				"one of a newer Portty": {map[string][]byte{id: []byte(`{"format":2,"host":"x.example"}`)}, false},
+			} {
+				m := mergeWith(t, cat, c.there, nil)
+				if b, ok := m.Send[id]; ok != c.sent || ok && !same(t, b, inCloud(gone)) || m.Live[id] || m.Arrived || len(m.Changed)+len(m.Deleted)+len(m.Marked) != 0 {
+					t.Errorf("%s, iCloud with %s: %+v, sent %s", when, what, m, b)
+				}
+			}
+			if after := string(read(t, path)); after != before {
+				t.Errorf("%s: a merge changed the list to %s", when, after)
+			}
+		}
+		sends("marked")
+		if err := cat.Keep(id); err != nil {
+			t.Fatal(err)
+		}
+		is("kept", Kept, false, true)
+		if got := recordOf(t, cat, id); !strings.Contains(got, `"updatedAt":"2026-01-01T00:00:00Z"`) {
+			t.Errorf("Keep is an edit: %s", got)
+		}
+		sends("kept")
+		edited := save(t, cat, Connection{ID: id, Name: "N", Host: "h.example"})
+		is("kept and saved", Kept, false, true)
+		sends("kept and saved")
+
+		// Deleted here too: nothing new for iCloud.
+		if err := cat.Delete(edited); err != nil {
+			t.Fatal(err)
+		}
+		if m := mergeWith(t, cat, cloud, nil); len(m.Send) != 0 || strings.Contains(recordOf(t, cat, id), "local") {
+			t.Errorf("deleted here: %+v, %s", m, recordOf(t, cat, id))
+		}
+		if err := cat.Keep(id); err != nil || len(list(t, cat, CatalogOK)) != 0 {
+			t.Errorf("Keep of a deleted one: %v", err)
+		}
+	}
+
+	// Without an own key it goes, and what isn't deleted in iCloud asks for nothing.
+	if m := mergeWith(t, cat, cloud, map[string]OwnKey{id: KeyNone}); !slices.Equal(m.Deleted, []string{id}) || recordOf(t, cat, id) == "" {
+		t.Errorf("no key: %+v", m)
+	}
+	cat, _ = catalogIn(t, listOf(map[string]string{id: rec, mid("b"): gone}))
+	if got := cat.Incoming(map[string][]byte{id: newer, mid("b"): inCloud(gone), mid("c"): inCloud(gone)}); len(got) != 0 {
+		t.Errorf("incoming %v", got)
+	}
+	if err := cat.Keep(id); err != nil || list(t, cat, CatalogOK)[id].State != "" {
+		t.Errorf("Keep of one that isn't marked: %v", err)
 	}
 }

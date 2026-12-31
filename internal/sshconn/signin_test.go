@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -449,5 +450,36 @@ func TestSavedFor(t *testing.T) {
 	}
 	if got, err := SavedFor(now); !errors.Is(err, keychain.ErrLocked) {
 		t.Errorf("locked: %+v, %v; want the error, never an empty answer", got, err)
+	}
+}
+
+// Whether a private key is saved, asked without reading one. A locked Keychain is asked once.
+func TestOwnKeys(t *testing.T) {
+	dir := testutil.ScratchSSH(t, "")
+	if err := keychain.Write(account("key", SecretKey), "", []byte("k")); err != nil {
+		t.Fatal(err)
+	}
+	if err := keychain.Write(account("other", SecretPassword), "", []byte("p")); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"key", "other", "none"}
+	for marker, want := range map[string]map[string]OwnKey{
+		"":                  {"key": KeySaved, "other": KeyNone, "none": KeyNone},
+		"keychain-locked":   {"key": KeyMaybe, "other": KeyMaybe, "none": KeyMaybe},
+		"keychain-unusable": {"key": KeyMaybe, "other": KeyMaybe, "none": KeyMaybe},
+	} {
+		if marker != "" {
+			if err := os.WriteFile(filepath.Join(dir, marker), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := OwnKeys(ids); !maps.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", marker, got, want)
+		}
+		if marker != "" {
+			if err := os.Remove(filepath.Join(dir, marker)); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

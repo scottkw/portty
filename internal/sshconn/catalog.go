@@ -81,6 +81,9 @@ func FindKey(keyFile string) (path string, ok bool) {
 type Entry struct {
 	Connection
 	FieldErrors map[string]string `json:"fieldErrors,omitempty"`
+	State       string            `json:"state,omitempty"`  // Marked, Kept or "" (merge.go)
+	Unsure      bool              `json:"unsure,omitempty"` // whether this Mac has its own private key for it
+	Seen        bool              `json:"seen,omitempty"`   // the user has seen the question about it
 }
 
 // How List found the file.
@@ -224,9 +227,49 @@ func (c *Catalog) Delete(id string, first ...func() error) error {
 		}
 		at := c.stamp(r)
 		dropDetails(r)
+		delete(r, localField)
 		r["updatedAt"], r["deletedAt"] = at, at
 		return true
 	}, first...)
+}
+
+// Keep holds a marked connection on this Mac for good. It is not synced any more.
+func (c *Catalog) Keep(id string) error {
+	return c.note([]string{id}, func(n *elsewhere) { n.State, n.Unsure = Kept, false })
+}
+
+// MarkSeen notes that the user has seen the question about these marked connections.
+func (c *Catalog) MarkSeen(ids []string) error {
+	return c.note(ids, func(n *elsewhere) { n.Seen = true })
+}
+
+// note changes what this Mac notes about those of ids that are marked. Nothing of it is an edit, so
+// the time stays.
+func (c *Catalog) note(ids []string, edit func(*elsewhere)) error {
+	return c.change(func(records map[string]record) (write bool) {
+		for _, id := range ids {
+			if n, _ := elsewhereOf(records[id]); n.State == Marked {
+				edit(&n)
+				n.into(records[id])
+				write = true
+			}
+		}
+		return write
+	})
+}
+
+// Deleted returns those of ids that are deleted. A list that can't be used is an error.
+func (c *Catalog) Deleted(ids []string) (gone []string, err error) {
+	_, records, status := c.read()
+	if status != CatalogOK {
+		return nil, errUnreadable
+	}
+	for _, id := range ids {
+		if deleted(records[id]) {
+			gone = append(gone, id)
+		}
+	}
+	return gone, nil
 }
 
 var (
@@ -399,7 +442,8 @@ func entry(id string, r record) Entry {
 			errs[field] = fieldMessage[field]
 		}
 	}
-	return Entry{Connection: conn, FieldErrors: errs}
+	note, _ := elsewhereOf(r)
+	return Entry{Connection: conn, FieldErrors: errs, State: note.State, Unsure: note.Unsure, Seen: note.Seen}
 }
 
 // stamp is the time of this write: now, or just after the record's last one

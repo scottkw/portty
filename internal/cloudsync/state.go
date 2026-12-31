@@ -33,6 +33,8 @@ type state struct {
 	Banner  bool      `json:"banner,omitempty"` // the user hasn't seen yet that it turned itself off
 	// Arrived is when a record of another Mac last replaced or joined one here.
 	Arrived time.Time `json:"arrived,omitzero"`
+	// Forget are the connections that other Macs deleted and whose sign-ins here still have to go.
+	Forget []string `json:"forget,omitempty"`
 	// Markers are those of the removals asked for here, by key, until sync is turned on again.
 	Markers map[string]string `json:"markers,omitempty"`
 }

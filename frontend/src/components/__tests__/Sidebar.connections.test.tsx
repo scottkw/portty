@@ -298,6 +298,34 @@ describe('Sidebar: saved connections', () => {
     expect(labels()).toEqual(['Connect in New Tab', 'Open SFTP', 'Edit…', 'Duplicate…', 'Delete…'])
   })
 
+  // Phase 32: deleted on another Mac, and still here.
+  it('marks one that another Mac deleted, and offers to keep it right before Edit…', () => {
+    const conn = saved('1', 'mine', { state: 'marked' })
+    const bad = saved('2', 'bad', { state: 'marked', fieldErrors: { host: 'x' } })
+    const onKeepConnection = vi.fn()
+    const { c, props, rerender } = render({ connections: lists([conn, bad]), onKeepConnection })
+    const hint = () => savedRow(c, 'mine').querySelector('.sidebar__row-hint')
+    expect([hint()!.textContent, hint()!.getAttribute('title')]).toEqual(['deleted elsewhere', 'Deleted on another Mac. This Mac has its own private key for it.'])
+    expect(savedRow(c, 'mine').hasAttribute('aria-label')).toBe(false) // so the hint is read after the name
+    openMenu(savedRow(c, 'mine'))
+    expect(labels()).toEqual(['Connect', 'Open SFTP', 'Keep on This Mac', 'Edit…', 'Duplicate…', 'Delete…'])
+    expect(separators()).toBe(2)
+    click(menuItems()[2])
+    expect(onKeepConnection).toHaveBeenCalledWith(conn)
+    openMenu(savedRow(c, 'bad'))
+    expect(labels()).toEqual(['Keep on This Mac', 'Edit…', 'Delete…'])
+    expect(separators()).toBe(1)
+    escape()
+
+    rerender({ connections: lists([saved('1', 'mine', { state: 'kept' })]) })
+    expect(hint()).toBeNull()
+    rerender({ syncOn: true })
+    expect(hint()!.textContent).toBe('not synced')
+    openMenu(savedRow(c, 'mine'))
+    expect(labels()).toEqual(['Connect', 'Open SFTP', 'Edit…', 'Duplicate…', 'Delete…'])
+    expect(props.onEditConnection).not.toHaveBeenCalled()
+  })
+
   it('opens the menu from the keyboard', () => {
     const { c } = render({ connections: lists([saved('1', 'mine')]) })
     key(savedRow(c, 'mine'), { key: 'F10', shiftKey: true })

@@ -69,6 +69,10 @@ type Engine struct {
 	path    string     // of the state
 	mu      sync.Mutex // one pass at a time, and none while the switch is turned
 
+	// This Mac's own Keychain; a test with several Macs gives each its own.
+	ownKeys     func(ids []string) map[string]sshconn.OwnKey
+	removeSaved func(id string) error
+
 	switched atomic.Bool // macOS said that the storage is another account's, and no pass has judged that yet
 	fresh    bool        // sync was just turned on: what macOS said until the first pass is about the start
 	away     bool        // the account was gone or is new: macOS's next word of a switch is about its return
@@ -80,7 +84,8 @@ type Engine struct {
 
 // New is the sync of catalog, with its state in dir. It touches nothing.
 func New(store Store, catalog *sshconn.Catalog, dir string) *Engine {
-	return &Engine{store: store, catalog: catalog, path: filepath.Join(dir, stateFile)}
+	return &Engine{store: store, catalog: catalog, path: filepath.Join(dir, stateFile),
+		ownKeys: sshconn.OwnKeys, removeSaved: sshconn.RemoveSaved}
 }
 
 // On is the user's choice.
@@ -104,7 +109,7 @@ func (e *Engine) TurnOn() error {
 	if s.On {
 		return nil
 	}
-	on := state{On: true, Account: e.store.Account(), TurnOn: newID()}
+	on := state{On: true, Account: e.store.Account(), TurnOn: newID(), Forget: s.Forget}
 	if e.store.SameAccount(s.Account) {
 		on.Arrived = s.Arrived
 	}
@@ -237,6 +242,7 @@ func (e *Engine) Status() Status {
 type Outcome struct {
 	Changed []string // IDs of the connections that are new or different here
 	Deleted []string // IDs of those that are gone here
+	Marked  []string // IDs of those that another Mac deleted and that stay here, marked
 	Refused int      // records in iCloud that this Portty can't use
 	Err     error
 }
@@ -312,9 +318,44 @@ func (e *Engine) turnOffBy(s state, reason string) Outcome {
 // Pass reads iCloud, merges it with the list and writes what iCloud lacks. It does nothing without an
 // iCloud identity or before FirstAccount took one, and with sync off it only looks after own markers.
 // It turns sync off with another account than the one that sync is for, and when the copy was removed.
+// In any case it removes the sign-ins of connections that another Mac deleted, if some are still here.
 func (e *Engine) Pass() Outcome {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	o := e.pass()
+	o.Err = errors.Join(o.Err, e.forget())
+	return o
+}
+
+// forget removes the sign-ins of the connections noted in the state, and each note once that is done.
+// A private key that was saved since the merge asked stays, like one that can't be ruled out.
+func (e *Engine) forget() error {
+	s := loadState(e.path)
+	if len(s.Forget) == 0 {
+		return nil
+	}
+	gone, err := e.catalog.Deleted(s.Forget) // the others were noted and then not deleted
+	if err != nil {
+		return err
+	}
+	var left []string
+	keys := e.ownKeys(gone)
+	for _, id := range gone {
+		if keys[id] == sshconn.KeyNone && err == nil {
+			err = e.removeSaved(id)
+		}
+		if keys[id] != sshconn.KeyNone || err != nil {
+			left = append(left, id)
+		}
+	}
+	if len(left) == len(s.Forget) {
+		return err
+	}
+	s.Forget = left
+	return errors.Join(err, s.save(e.path))
+}
+
+func (e *Engine) pass() Outcome {
 	s := loadState(e.path)
 	if !s.On {
 		return e.restore(s)
@@ -345,7 +386,21 @@ func (e *Engine) Pass() Outcome {
 	if _, mine := named[s.TurnOn]; mine {
 		return e.leave(s, named, have, cloud)
 	}
-	m, err := e.catalog.Merge(cloud)
+	// The Keychain can take seconds, so it is asked before the merge. The note comes first: if Portty
+	// ends in between, a later pass goes on.
+	keys := e.ownKeys(e.catalog.Incoming(cloud))
+	noted := len(s.Forget)
+	for id, key := range keys {
+		if key == sshconn.KeyNone && !slices.Contains(s.Forget, id) {
+			s.Forget = append(s.Forget, id)
+		}
+	}
+	if len(s.Forget) > noted {
+		if err := s.save(e.path); err != nil {
+			return Outcome{Err: err}
+		}
+	}
+	m, err := e.catalog.Merge(cloud, keys)
 	if err != nil {
 		return Outcome{Err: err}
 	}
@@ -372,5 +427,5 @@ func (e *Engine) Pass() Outcome {
 			e.full.CompareAndSwap(false, full)
 		}
 	}
-	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Refused: m.Refused, Err: err}
+	return Outcome{Changed: m.Changed, Deleted: m.Deleted, Marked: m.Marked, Refused: m.Refused, Err: err}
 }

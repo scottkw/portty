@@ -49,6 +49,7 @@ type world struct {
 	macs    []*testutil.CloudMac
 	engines []*Engine
 	lists   []*sshconn.Catalog
+	rings   []*ring
 }
 
 func newWorld(t testing.TB, macs int) *world {
@@ -60,7 +61,8 @@ func newWorld(t testing.TB, macs int) *world {
 		list.Now = func() time.Time { return w.now.Add(w.clocks[i]) }
 		w.macs = append(w.macs, mac)
 		w.lists = append(w.lists, list)
-		w.engines = append(w.engines, New(mac, list, dir))
+		w.rings = append(w.rings, newRing(t))
+		w.engines = append(w.engines, w.rings[i].engine(mac, list))
 		w.must(w.engines[i].TurnOn())
 	}
 	return w
@@ -101,14 +103,15 @@ func (w *world) settle() (rounds int) {
 	return rounds
 }
 
-// agree fails unless every Mac has the same connections, field for field; it returns them.
+// agree fails unless every Mac has the same connections, field for field; it returns them. Those that
+// were deleted elsewhere and stay on one Mac aren't among them.
 func (w *world) agree() map[string]map[string]any {
 	w.t.Helper()
 	var first map[string]map[string]any
 	for i, list := range w.lists {
 		live := map[string]map[string]any{}
 		for id, r := range files(w.t, list) {
-			if r["deletedAt"] == nil {
+			if r["deletedAt"] == nil && r["local"] == nil {
 				live[id] = r
 			}
 		}
@@ -204,6 +207,17 @@ func randomRun(t *testing.T, seed uint64) string {
 	}
 
 	for step := range 40 {
+		if step == 13 || step == 26 { // now and then all are together, or a deletion rarely meets a saved key
+			note("all meet")
+			for i := range w.macs {
+				w.macs[i].Offline(false)
+			}
+			w.settle() // whoever is named in a marker turns off now
+			for i := range w.macs {
+				w.must(w.engines[i].TurnOn())
+			}
+			w.settle()
+		}
 		w.now = w.now.Add(time.Duration(rng.IntN(3)) * time.Millisecond) // often the same one
 		mac := rng.IntN(3)
 		m, list, engine := w.macs[mac], w.lists[mac], w.engines[mac]
@@ -214,8 +228,8 @@ func randomRun(t *testing.T, seed uint64) string {
 				live = append(live, id)
 			}
 		}
-		act := rng.IntN(14)
-		if len(live) == 0 && act < 6 {
+		act := rng.IntN(18)
+		if len(live) == 0 && (act < 6 || act > 14) {
 			act = 0
 		}
 		switch act {
@@ -240,6 +254,7 @@ func randomRun(t *testing.T, seed uint64) string {
 			id := live[rng.IntN(len(live))]
 			note("%d deletes %.4s", mac, id)
 			w.must(list.Delete(id))
+			w.rings[mac].removedHere(id)
 			deleted[id] = true
 		case 5:
 			id := live[rng.IntN(len(live))]
@@ -279,6 +294,24 @@ func randomRun(t *testing.T, seed uint64) string {
 		case 13:
 			note("%d starts Portty again", mac)
 			w.restart(mac)
+		case 14:
+			w.rings[mac].locked = !w.rings[mac].locked
+			note("%d has a locked Keychain: %v", mac, w.rings[mac].locked)
+		case 15:
+			id := live[rng.IntN(len(live))]
+			note("%d saves the password of %.4s", mac, id)
+			w.rings[mac].others[id] = true
+		case 16:
+			id := live[rng.IntN(len(live))]
+			note("%d saves the private key of %.4s", mac, id)
+			w.rings[mac].keys[id] = true
+		case 17:
+			for _, id := range live {
+				if here[id]["local"] != nil {
+					note("%d keeps %.4s", mac, id)
+					w.must(list.Keep(id))
+				}
+			}
 		}
 		if rng.IntN(2) == 0 {
 			note("%d does a pass", mac)
@@ -288,6 +321,7 @@ func randomRun(t *testing.T, seed uint64) string {
 
 	for i := range w.macs {
 		w.macs[i].Offline(false)
+		w.rings[i].locked = false
 	}
 	w.settle() // whoever is named in a marker turns off now
 	for i := range w.macs {
@@ -316,6 +350,25 @@ func randomRun(t *testing.T, seed uint64) string {
 	}
 	if len(all)+len(deleted) != len(ids) {
 		t.Errorf("%d connections and %d deleted ones of %d", len(all), len(deleted), len(ids))
+	}
+	server := texts(w.cloud.Server())
+	for id := range deleted {
+		if s := server[connectionKey+id]; !strings.Contains(s, "deletedAt") || strings.Contains(s, "example") {
+			t.Errorf("iCloud holds %s of the deleted %.4s", s, id)
+		}
+	}
+	for i, list := range w.lists {
+		here := hosts(t, list)
+		for id := range w.rings[i].keys {
+			if here[id] == "" {
+				t.Errorf("Mac %d has its own key for %.4s and lost the connection", i, id)
+			}
+		}
+		for id := range w.rings[i].others {
+			if here[id] == "" {
+				t.Errorf("Mac %d still has a password of %.4s, which is deleted", i, id)
+			}
+		}
 	}
 	return strings.Join(append(steps, fmt.Sprint(all)), "\n")
 }

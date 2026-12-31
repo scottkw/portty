@@ -50,6 +50,12 @@ export interface SavedConnection extends Connection {
   displayName: string
   /** Field name to message; set means the record never connects. */
   fieldErrors?: Record<string, string>
+  /** Portty 32: another Mac deleted it, and it stays here without sync: until the user chooses (marked), or for good (kept). */
+  state?: 'marked' | 'kept'
+  /** marked: whether this Mac has its own private key for it couldn't be found out. */
+  unsure?: boolean
+  /** marked: the banner that asks was closed. */
+  seen?: boolean
 }
 // status is saved, changed (it isn't as opened any more), deleted, or '' with fieldErrors or error. Nothing is
 // stored but with saved. opened is the connection as the sheet was opened with it; null writes over any change.
@@ -78,6 +84,10 @@ export interface ICloudState {
 export function ICloudStatus(): Promise<ICloudState>
 export function SetICloudSync(on: boolean): Promise<string>
 export function DismissICloudNotice(): Promise<void>
+// A marked connection stays on this Mac for good; '' or why that couldn't be stored. DeletedNoticeSeen: the banner
+// about these was closed.
+export function KeepConnection(id: string): Promise<string>
+export function DeletedNoticeSeen(ids: string[]): Promise<void>
 // The connections in iCloud that this Mac doesn't have, for the question before a removal; -1 when iCloud
 // can't be asked. RemoveICloudCopy resolves to '' or why it couldn't be removed; then nothing was changed.
 export function ICloudOnlyCount(): Promise<number>

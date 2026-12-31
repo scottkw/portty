@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/scottkw/portty/internal/cloudsync"
+	"github.com/scottkw/portty/internal/keychain"
 	"github.com/scottkw/portty/internal/sshconn"
 	"github.com/scottkw/portty/internal/testutil"
 	"github.com/scottkw/portty/internal/wakewatch"
@@ -453,4 +454,184 @@ func TestRemove_Bindings(t *testing.T) {
 	if again.ICloudStatus().On {
 		t.Error("sync is on again")
 	}
+}
+
+// arriving is an app with sync on and one connection, which another Mac has too. gone deletes it there
+// and waits until this Mac has dealt with that.
+func arriving(t *testing.T) (app *App, id, dir string, told *atomic.Int32, gone func()) {
+	t.Helper()
+	dir = testutil.ScratchSSH(t, "") // the stand-in Keychain
+	cloud := testutil.NewCloud()
+	there, theirs := otherMac(t, cloud.Mac())
+	app, told = syncApp(t, cloud.Mac())
+	id = saveOK(t, app, sshconn.Connection{Name: "Office", Host: "secret.example", Auth: sshconn.AuthAuto})
+	if got := app.SetICloudSync(true); got != "" {
+		t.Fatal(got)
+	}
+	meet := func(there *cloudsync.Engine) {
+		t.Helper()
+		idle(t, app)
+		cloud.Deliver()
+		pass(t, there)
+		cloud.Deliver()
+		app.syncPass()
+	}
+	meet(there)
+	if entries, _ := theirs.List(); len(entries) != 1 {
+		t.Fatalf("the other Mac has %v", entries)
+	}
+	t.Cleanup(func() { // whatever happened: no detail of a deleted one is in iCloud
+		app.syncPass()
+		cloud.Deliver()
+		if s, _ := cloud.Server()["c."+id].(string); !strings.Contains(s, "deletedAt") || strings.Contains(s, "secret") {
+			t.Errorf("iCloud holds %s", s)
+		}
+	})
+	return app, id, dir, told, func() {
+		t.Helper()
+		if err := theirs.Delete(id); err != nil {
+			t.Fatal(err)
+		}
+		meet(there)
+	}
+}
+
+func item(t *testing.T, id, kind, data string) {
+	t.Helper()
+	if err := keychain.Write(id+":"+kind, "u@h", []byte(data)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestArriving_NoKey(t *testing.T) {
+	app, id, _, told, gone := arriving(t)
+	keep := saveOK(t, app, sshconn.Connection{Host: "keep.example", Auth: sshconn.AuthAuto})
+	savedItems(t, keep)
+	item(t, id, "password", "p")
+	item(t, id, "passphrase", "pp")
+	folders := filepath.Join(configDir(), "sftp-folders.json")
+	entry := `{"local":"/tmp","server":"/srv"}`
+	if err := os.WriteFile(folders, []byte(`{"id:`+id+`":`+entry+`,"id:`+keep+`":`+entry+`}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := told.Load()
+	gone()
+	testutil.WaitFor(t, 5*time.Second, func() bool { return told.Load() == before+1 }, "the page wasn't told once")
+	if got := app.ListConnections().Saved; len(got) != 1 || got[0].ID != keep {
+		t.Errorf("the list is %+v", got)
+	}
+	if n, other := itemsOf(t, id), itemsOf(t, keep); n != 0 || other != 3 {
+		t.Errorf("%d items of the deleted one and %d of the other, want 0 and 3", n, other)
+	}
+	// What a delete here does for the SFTP tabs.
+	if b, err := os.ReadFile(folders); err != nil || strings.Contains(string(b), id) || !strings.Contains(string(b), keep) {
+		t.Errorf("the last folders: %s, %v", b, err)
+	}
+}
+
+func TestArriving_OwnKey(t *testing.T) {
+	app, id, _, told, gone := arriving(t)
+	savedItems(t, id)
+	before := told.Load()
+	gone()
+	want := sshconn.Entry{Connection: sshconn.Connection{ID: id, Name: "Office", Host: "secret.example", Auth: sshconn.AuthAuto}, State: sshconn.Marked}
+	is := func(when string) {
+		t.Helper()
+		got := app.ListConnections().Saved
+		if len(got) != 1 || len(got[0].FieldErrors) != 0 {
+			t.Fatalf("%s: %+v", when, got)
+		}
+		got[0].FieldErrors = nil
+		if !reflect.DeepEqual(got[0].Entry, want) {
+			t.Errorf("%s: %+v, want %+v", when, got[0].Entry, want)
+		}
+		if n := itemsOf(t, id); n != 3 {
+			t.Errorf("%s: %d items left", when, n)
+		}
+	}
+	is("marked")
+	testutil.WaitFor(t, 5*time.Second, func() bool { return told.Load() == before+1 }, "the page wasn't told once")
+	if target, _, err := sshconn.SavedTarget(configDir(), id); err != nil || target.Host != "secret.example" {
+		t.Errorf("it doesn't work any more: %+v, %v", target, err)
+	}
+	app.DeletedNoticeSeen([]string{id})
+	want.Seen = true
+	is("seen")
+	saveOK(t, app, sshconn.Connection{ID: id, Name: "Office 2", Host: "secret.example", Auth: sshconn.AuthAuto})
+	want.Name = "Office 2"
+	is("edited")
+	if got := app.SetICloudSync(false); got != "" {
+		t.Fatal(got)
+	}
+	is("sync off")
+}
+
+// A locked Keychain can't rule a key out.
+func TestArriving_CantTell(t *testing.T) {
+	for _, state := range []string{"locked", "unusable"} {
+		t.Run(state, func(t *testing.T) {
+			app, id, dir, _, gone := arriving(t)
+			item(t, id, "password", "p")
+			marker := filepath.Join(dir, "keychain-"+state)
+			if err := os.WriteFile(marker, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			gone()
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			app.syncPass() // it is the user's choice now, also once the Keychain answers
+			got := app.ListConnections().Saved
+			if len(got) != 1 || got[0].State != sshconn.Marked || !got[0].Unsure || itemsOf(t, id) != 1 {
+				t.Errorf("%+v, %d items", got, itemsOf(t, id))
+			}
+		})
+	}
+}
+
+// The only copy of a private key, its file long gone.
+func TestArriving_KeyWithoutFile(t *testing.T) {
+	app, _, _, _, gone := arriving(t)
+	id := app.ListConnections().Saved[0].ID
+	saveOK(t, app, sshconn.Connection{ID: id, Host: "secret.example", Auth: sshconn.AuthKey, KeyFile: "~/.ssh/gone"})
+	const key = "-----BEGIN OPENSSH PRIVATE KEY-----\nonly copy\n"
+	item(t, id, "key", key)
+	gone()
+	for range 10 {
+		app.syncPass()
+	}
+	if got, err := keychain.Read(id + ":key"); err != nil || string(got) != key {
+		t.Errorf("the key is %q, %v", got, err)
+	}
+	if target, _, err := sshconn.SavedTarget(configDir(), id); err != nil || target.KeyFile == "" {
+		t.Errorf("it can't be used: %+v, %v", target, err)
+	}
+}
+
+// The choice through the binding; what it means for the sync is internal/cloudsync's TestKeep.
+func TestKeep(t *testing.T) {
+	app, id, _, _, gone := arriving(t)
+	savedItems(t, id)
+	gone()
+	state := func(when, want string) {
+		t.Helper()
+		if got := app.ListConnections().Saved; len(got) != 1 || got[0].State != want || itemsOf(t, id) != 3 {
+			t.Errorf("%s: %+v, %d items; want %s", when, got, itemsOf(t, id), want)
+		}
+	}
+	idle(t, app)
+	readOnly(t)
+	if got := app.KeepConnection(id); got != "permission denied" {
+		t.Errorf("a folder that can't be written: %q", got)
+	}
+	state("couldn't be stored", sshconn.Marked)
+	if err := os.Chmod(configDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.KeepConnection(id); got != "" {
+		t.Fatal(got)
+	}
+	state("kept", sshconn.Kept)
+	app.syncPass()
+	state("after a pass", sshconn.Kept)
 }

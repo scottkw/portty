@@ -19,7 +19,7 @@ func syncedMac(t *testing.T, mac *testutil.CloudMac) (*Engine, *sshconn.Catalog)
 	t.Helper()
 	dir := t.TempDir()
 	list := sshconn.OpenCatalog(dir)
-	e := New(mac, list, dir)
+	e := newRing(t).engine(mac, list)
 	if err := e.TurnOn(); err != nil {
 		t.Fatal(err)
 	}

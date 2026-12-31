@@ -205,7 +205,7 @@ func TestCatalog_UnknownFieldsAndTombstone(t *testing.T) {
 
 	c, path = catalogIn(t, listOf(map[string]string{mid("a"): `{"updatedAt":"2026-01-01T00:00:00Z","deletedAt":"2026-01-01T00:00:00Z"}`}))
 	before = read(t, path)
-	_, err = c.Merge(map[string][]byte{mid("a"): inCloud(`{"updatedAt":"2027-01-01T00:00:00Z","host":"back.example"}`)})
+	_, err = c.Merge(map[string][]byte{mid("a"): inCloud(`{"updatedAt":"2027-01-01T00:00:00Z","host":"back.example"}`)}, nil)
 	stays("merge", err, nil)
 }
 

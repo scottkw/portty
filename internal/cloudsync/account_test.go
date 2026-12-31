@@ -37,7 +37,7 @@ func newMac(t *testing.T) *oneMac {
 
 // restart is a new launch of Portty.
 func (m *oneMac) restart() {
-	m.engine = New(m, m.list, filepath.Dir(m.list.Path()))
+	m.engine = newRing(m.t).engine(m, m.list)
 	m.Start(m.engine.Notice)
 }
 

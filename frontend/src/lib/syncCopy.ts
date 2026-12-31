@@ -1,7 +1,7 @@
 // Every text about iCloud sync (32-UI-SPEC sections 1 to 3, 5 and 6). Go says which case it is
 // (cloudsync.Status), the words are here. A text says what Portty has seen, never that something
 // reached iCloud or another Mac: Apple gives no way to know that.
-import type { ICloudState } from '../wailsjs/go/main/App'
+import type { ICloudState, SavedConnection } from '../wailsjs/go/main/App'
 
 export const SYNC_LABEL = 'Sync connections with iCloud'
 export const SYNC_DESCRIPTION =
@@ -34,6 +34,18 @@ export const removeCopyFailed = (reason: string): string => `Couldn't remove the
 export const onlyInICloud = (n: number): string => n === 1
   ? "1 connection in iCloud isn't on this Mac. It's lost unless another Mac has it."
   : `${n.toLocaleString()} connections in iCloud aren't on this Mac. They're lost unless another Mac has them.`
+
+// A connection that another Mac deleted while this one has, or may have, its own private key for it (section 5).
+const has = (unsure = false): string => (unsure ? 'may have' : 'has')
+export const MARKED_HINT = 'deleted elsewhere'
+export const KEPT_HINT = 'not synced'
+export const markedTip = (unsure?: boolean): string => `Deleted on another Mac. This Mac ${has(unsure)} its own private key for it.`
+export const markedBanner = (waiting: Pick<SavedConnection, 'displayName' | 'unsure'>[]): string => waiting.length === 1
+  ? `“${waiting[0].displayName}” was deleted on another Mac. It's still here because this Mac ${has(waiting[0].unsure)} its own private key for it.`
+  : `${waiting.length.toLocaleString()} connections were deleted on another Mac. They're still here because this Mac ${has(waiting.some((c) => c.unsure))} its own private keys for them. They're marked in the sidebar.`
+export const KEEP = 'Keep on This Mac'
+export const keepFailed = (reason: string): string => `Couldn't save the choice: ${reason}.`
+export const NOT_SYNCED = "This connection was deleted on another Mac, so it isn't synced any more. Duplicate it to share it again. A saved key stays with this one."
 
 // Something else changed or deleted a connection while its sheet was open (section 6).
 export const CHANGED = {

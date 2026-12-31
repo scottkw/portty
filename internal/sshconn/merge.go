@@ -25,8 +25,55 @@ type Merged struct {
 	TooLong int               // connections whose record is too long for iCloud
 	Changed []string          // IDs of the connections that are new or different here
 	Deleted []string          // IDs of those that are gone here
+	Marked  []string          // IDs of those that were deleted elsewhere and stay here, marked
 	Arrived bool              // something of iCloud's is in the list now, a deletion of an unknown ID too
 	Refused int               // records in iCloud that this Portty can't use
+}
+
+// What becomes of a connection here that another Mac deleted while this one has its own private key
+// for it (Entry.State): it stays and works, and iCloud gets only its deletion from this Mac.
+const (
+	Marked = "marked" // until the user chooses
+	Kept   = "kept"   // the user wants it on this Mac
+)
+
+// elsewhere is what this Mac notes about such a connection, in localField.
+type elsewhere struct {
+	State    string `json:"state"`
+	Unsure   bool   `json:"unsure,omitempty"`
+	Seen     bool   `json:"seen,omitempty"`
+	Deletion record `json:"deletion"` // as it came
+}
+
+const elsewhereField = "elsewhere"
+
+// elsewhereOf is the note in r; a zero one and false without a usable one.
+func elsewhereOf(r record) (elsewhere, bool) {
+	var local record
+	var n elsewhere
+	if json.Unmarshal(r[localField], &local) != nil || json.Unmarshal(local[elsewhereField], &n) != nil ||
+		n.State != Marked && n.State != Kept || !deleted(n.Deletion) {
+		return elsewhere{}, false
+	}
+	return n, true
+}
+
+// into puts the note into r and leaves the other local fields.
+func (n elsewhere) into(r record) {
+	var local record
+	if json.Unmarshal(r[localField], &local) != nil || local == nil {
+		local = record{}
+	}
+	local[elsewhereField] = raw(n)
+	r[localField] = raw(local)
+}
+
+// shared is what the other Macs may know of r: of a marked or kept connection its deletion.
+func shared(r record) record {
+	if n, ok := elsewhereOf(r); ok {
+		return n.Deletion
+	}
+	return r
 }
 
 // ValidID reports whether id has the form of the IDs that Save makes.
@@ -48,17 +95,20 @@ func ValidID(id string) bool {
 //  3. At equal times with different content every Mac picks the same record.
 //  4. iCloud gets only what it lacks, has older, or has as the loser of rule 3. A difference in
 //     content or format alone is never a reason: two Macs would answer each other for ever.
+//  5. A deletion by another Mac marks a connection instead, unless keys says that this Mac has no
+//     private key of its own for it. Without an answer it waits for the next merge. A connection that
+//     is marked or kept counts as deleted in all of this.
 //
 // So nothing goes from the list because iCloud is empty or lacks it. A record there that isn't valid
 // changes nothing here and stays, until this Mac has a later edit or a deletion for it; one of a newer
 // Portty stays in any case. A list that can't be used is an error, and nothing is sent.
-func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
+func (c *Catalog) Merge(cloud map[string][]byte, keys map[string]OwnKey) (Merged, error) {
 	m := Merged{Send: map[string][]byte{}, Live: map[string]bool{}}
 	err := c.change(func(records map[string]record) bool {
 		write := false
 		for id, r := range records {
 			if _, there := cloud[id]; !there {
-				m.send(id, judge(r))
+				m.send(id, judge(shared(r)))
 			}
 		}
 		for id, b := range cloud {
@@ -67,7 +117,7 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 				m.Refused++ // and never written over
 				continue
 			}
-			mine := judge(records[id])
+			mine := judge(shared(records[id]))
 			if !theirs.ok {
 				// A later edit or a deletion made here goes over it.
 				late := theirs.at.IsZero() || mine.dead || mine.at.After(theirs.at)
@@ -82,6 +132,14 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 			case 1:
 				m.send(id, mine)
 			case -1:
+				if theirs.dead && mine.record != nil && keys[id] != KeyNone {
+					if keys[id] != KeyNotAsked {
+						write, m.Arrived = true, true
+						elsewhere{State: Marked, Unsure: keys[id] == KeyMaybe, Deletion: theirs.record}.into(mine.record)
+						m.Marked = append(m.Marked, id)
+					}
+					continue
+				}
 				write, m.Arrived = true, true
 				if local, ok := mine.record[localField]; ok && !theirs.dead {
 					theirs.record[localField] = local
@@ -102,7 +160,24 @@ func (c *Catalog) Merge(cloud map[string][]byte) (Merged, error) {
 	}
 	slices.Sort(m.Changed)
 	slices.Sort(m.Deleted)
+	slices.Sort(m.Marked)
 	return m, nil
+}
+
+// Incoming are the connections here that a merge with cloud would delete or mark.
+func (c *Catalog) Incoming(cloud map[string][]byte) (ids []string) {
+	_, records, _ := c.read()
+	for id, b := range cloud {
+		mine := judge(shared(records[id]))
+		if mine.record == nil || mine.dead || !ValidID(id) {
+			continue
+		}
+		if theirs, _ := fromCloud(b); theirs.ok && theirs.dead {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // Held compares by ID alone what iCloud holds with the list, and changes nothing. here are the IDs of

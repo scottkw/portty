@@ -6,7 +6,7 @@ import {
   type Connection, type SavedSignInResult,
 } from '../wailsjs/go/main/App'
 import { removeBody, savedLine } from '../lib/signInCopy'
-import { CHANGED, DELETED, noKeyFile, SAVE_AS_NEW } from '../lib/syncCopy'
+import { CHANGED, DELETED, noKeyFile, NOT_SYNCED, SAVE_AS_NEW } from '../lib/syncCopy'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { RegenerateKeyModal } from './RegenerateKeyModal'
 
@@ -34,13 +34,15 @@ interface ConnectionSheetProps {
   initialErrors?: Record<string, string>
   /** It isn't in the list any more. */
   deleted?: boolean
+  /** Another Mac deleted it, and it stays here without sync. */
+  apart?: boolean
   /** The connection is shared with the user's other Macs, or will be once it is saved. */
   shared?: boolean
   onSaved: () => void
   onClose: () => void
 }
 
-export function ConnectionSheet({ initial, initialErrors, deleted = false, shared = false, onSaved, onClose }: ConnectionSheetProps): React.ReactElement {
+export function ConnectionSheet({ initial, initialErrors, deleted = false, apart = false, shared = false, onSaved, onClose }: ConnectionSheetProps): React.ReactElement {
   const [fields, setFields] = useState(initial)
   const [errors, setErrors] = useState(initialErrors ?? {})
   // Errors wait for the first Save; an invalid record shows them at once.
@@ -343,6 +345,7 @@ export function ConnectionSheet({ initial, initialErrors, deleted = false, share
               )}
             </div>
           )}
+          {apart && <p className="connection-sheet__caption connection-sheet__field">{NOT_SYNCED}</p>}
           <p className="connection-sheet__caption connection-sheet__field">
             Other options, such as ProxyJump, come from ~/.ssh/config.
           </p>

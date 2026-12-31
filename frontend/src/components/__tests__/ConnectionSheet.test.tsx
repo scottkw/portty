@@ -481,6 +481,18 @@ describe('ConnectionSheet: changed or deleted meanwhile', () => {
     expect(buttons()).toEqual(['Cancel', 'Save Connection'])
   })
 
+  it('says above its footnote that a marked or kept connection is not synced', async () => {
+    const line = "This connection was deleted on another Mac, so it isn't synced any more. Duplicate it to share it again. A saved key stays with this one."
+    const p = await render({ initial: record })
+    expect(captions()).not.toContain(line)
+    await change({ apart: true }) // the deletion arrives now
+    expect(captions().slice(-2)).toEqual([line, 'Other options, such as ProxyJump, come from ~/.ssh/config.'])
+    expect(alert()).toBeUndefined()
+    await submit()
+    expect(vi.mocked(SaveConnection).mock.calls).toEqual([[record, record]])
+    expect(p.onSaved).toHaveBeenCalled()
+  })
+
   it('says that the Macs share the path of a missing key file', async () => {
     vi.mocked(ValidateConnection).mockResolvedValue({ fieldErrors: {}, keyMissing: true })
     vi.mocked(SavedSignIn).mockResolvedValue(saved(['key']))
