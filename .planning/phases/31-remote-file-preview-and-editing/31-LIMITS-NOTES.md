@@ -48,6 +48,12 @@ Lines: `crash-part-upload`, `crash-part-discard`, `crash-part-into`, item=M-282.
 
 Part files that builds up to 2.9.29 left (`.swapkill.conf.….portty-part` in `~/p31/s10/apps`) aren't in any record. Portty leaves them there, and that is right.
 
+## Tests: what ran, and what is missing
+
+On 2026-12-31 the machine wasn't free for a full run within half an hour. **Missing:** all of Go with `-race -short` (without internal/desktop), and all of vitest. Run both before this branch is merged.
+
+Ran and passed: all of internal/sftptab without the race detector, and its new tests with it; `TestEditNotice` of the app; the page's tests of the editor, the editor tabs, the kept edits, the bottom list and opening; `go vet`, tsc, the page's build, the three gates.
+
 ## Afterwards
 
 When all lines are PASS: take "not yet seen on a signed build" out of 31-RESULTS.md (Accepted limits) and deferred-items.md, and change the "Last run" lines in TESTING.md.
