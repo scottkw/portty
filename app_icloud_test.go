@@ -376,10 +376,10 @@ func TestAccount_ChangedTellsThePage(t *testing.T) {
 	idle(t, app)
 	mac.SignIn([]byte("two"), cloudsync.NoticeAccount, cloudsync.NoticeIdentity)
 	until("the other account", func(s ICloudState) bool {
-		return s == ICloudState{Case: "account", Banner: "account"}
+		return s == ICloudState{Ever: true, Case: "account", Banner: "account"}
 	})
 	app.DismissICloudNotice()
-	until("the end of the banner", func(s ICloudState) bool { return s == ICloudState{Case: "account"} })
+	until("the end of the banner", func(s ICloudState) bool { return s == ICloudState{Ever: true, Case: "account"} })
 }
 
 func TestICloudStatus_Date(t *testing.T) {
