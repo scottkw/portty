@@ -122,6 +122,7 @@ export function ConnectionsGroup({ connections, sessions, syncOn, onOpen, onConn
                   title={row.saved ? address(row.saved) : 'From ~/.ssh/config'}
                   {...(stuck ? lockedProps : {})}
                   onClick={(e) => {
+                    if (e.detail > 1) return // the first click moved the list: this one is on another server
                     e.currentTarget.focus() // as in add: the click can open the sheet
                     onOpen(row, e.detail > 0)
                   }}

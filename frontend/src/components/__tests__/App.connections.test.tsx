@@ -101,9 +101,9 @@ async function click(el: HTMLElement) {
   await flush()
 }
 /** A mouse click as WebKit does it: the press takes the focus away, and the button doesn't get it. */
-async function mouse(el: HTMLElement) {
+async function mouse(el: HTMLElement, detail = 1) {
   (document.activeElement as HTMLElement | null)?.blur()
-  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail })) })
   await flush()
 }
 async function menu(row: HTMLElement, item: string) {
@@ -132,6 +132,15 @@ describe('App: connect from the sidebar', () => {
     expect(nested().map((b) => b.textContent)).toEqual(['box'])
     expect(nested()[0].getAttribute('aria-current')).toBe('page')
     expect(document.activeElement?.getAttribute('aria-label')).toBe('input n1')
+  })
+
+  it('opens nothing for the second click of a double-click: the list has moved under the pointer', async () => {
+    const d = fakeDaemon()
+    await mountApp(d.impl)
+    await mouse(connectionRow(), 2) // the first one was on the row above
+    expect(d.calls.create).toEqual([])
+    await mouse(connectionRow())
+    expect(d.calls.create.length).toBe(1)
   })
 
   it('makes one session from two clicks, and a failure frees the row', async () => {
