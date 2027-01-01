@@ -1,0 +1,138 @@
+Phase 32, plan 09, task 3: no way in, no secret out (M-295). 2026-12-31, guests portty-test ("home") and its clone ("office"), macOS 27.3, no Apple Account.
+2.9.35 is built as a release is; 2.9.36 has the stand-in for iCloud, and a Tailscale that is none, on loopback. Without Tailscale 2.9.35 can't share, so the
+share's part ran with 2.9.36, as in 31-10. All sign-ins are invented. Searched: a password, a passphrase (text, hex, base64) and a line of each private key.
+
+PART 1, no-way-in. First 2.9.35: its share stands at "tailscale_off", so what follows it there says nothing about a share and isn't used; its relay, its socket,
+its listeners and the command line count. Then 2.9.36 with sync on and a tab shared.
+"200 GET /app/..." is the page's own index for any address under /app/; "plugin-config" is the switch list of the terminal, older than this phase.
+
+## M-295 no-way-in, signed 2.9.35, as a release is built [18:07:17]
+   Settings: / Status / ICloud isn't available on this Mac. Check in System Settings that you're signed in and • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Your connections work as before.
+   sync: {'schemaVersion': 1, 'on': True, 'ever': True, 'account': 'yes', 'turnOn': 'yes', 'arrived': '2026-12-31T23:47:46.353089Z', 'later': 3}
+   answers by code: {'000': 210, '404': 11, '200': 1, 'page)': 1} | addresses asked: 223
+   of this phase's:
+     404 relay GET /ssh-signins; relay GET /icloud; relay GET /sync; relay GET /keychain; relay GET /connections
+   with a word found: none
+   words in all answers: iCloud: 0 cloudsync: 0 ssh-signins: 0 turnOn: 0 deleted_elsewhere: 0 Keychain: 0 cedar: 0 linden: 0 walnut: 0 updatedAt: 0 connections.json: 0 
+   the relay's POST /ssh-signins: 404
+   on the service's socket: GET 405 POST {} invalid request |  400 | srw-------
+   listening: Portty loopback
+   portty list: HOST     ID                                NAME     STATUS / (local)  ID  shareme  running
+   portty help: portty: unknown command "help" / Run 'portty --help' for usage.
+   its help, words of this phase: 0
+   portty icloud: portty: unknown command "icloud" / Run 'portty --help' for usage.
+   portty sync: portty: unknown command "sync" / Run 'portty --help' for usage.
+   portty ssh-signins: portty: unknown command "ssh-signins" / Run 'portty --help' for usage.
+   Safari 1100 wide, text: ''
+     buttons and names: 
+     switches: 0 | words in the page: none
+   Safari 390 wide, text: ''
+     buttons and names: 
+     switches: 0 | words in the page: none
+   Portty meanwhile: / Peers appear when Tailscale is / connected. / Connections / alder tree / cedar / keybox | not synced / keysolo | not synced / shareme / lime / linden / quartz / server / server / walnut | not synced
+
+## M-295 no-way-in, signed 2.9.36 (with the stand-ins, and a Tailscale that is not one), sync on, a tab shared [19:17:20]
+   Settings: / Status / On / The last change from another Mac arrived on January 1, 2027 at 1:17 AM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   sync: {'schemaVersion': 1, 'on': True, 'ever': True, 'account': 'yes', 'turnOn': 'yes', 'arrived': '2027-01-01T01:17:25.079624Z', 'later': 3}
+   answers by code: {'404': 167, '200': 26, '401': 9, '405': 20, '302': 1} | addresses asked: 223
+   of this phase's:
+     200 GET /app/icloud, no key; GET /app/icloud, key in the address; GET /app/icloud, as another Mac's Portty; GET /api/plugin-config, key in the address; GET /app/connections, no key; GET /app/connections, key in the address; GET /app/connections, as another Mac's Portty
+     401 GET /api/plugin-config, no key; GET /api/plugin-config, as another Mac's Portty
+     404 GET /ssh-signins, no key; GET /ssh-signins, key in the address; GET /ssh-signins, as another Mac's Portty; GET /api/ssh-signins, no key; GET /api/ssh-signins, key in the address; GET /api/ssh-signins, as another Mac's Portty; GET /api/peer/ssh-signins, no key; GET /api/peer/ssh-signins, key in the address; GET /api/peer/ssh-signins, as another Mac's Portty; GET /api/sessions/ID/ssh-signins, no key; GET /api/sessions/ID/ssh-signins, key in the address; GET /api/sessions/ID/ssh-signins, as another Mac's Portty; GET /sessions/ID/ssh-signins, no key; GET /sessions/ID/ssh-signins, key in the address; GET /sessions/ID/ssh-signins, as another Mac's Portty; GET /icloud, no key; GET /icloud,
+     405 POST /ssh-signins, as another Mac's Portty; POST /api/ssh-signins, as another Mac's Portty; POST /api/peer/ssh-signins, as another Mac's Portty; POST /api/sessions/ID/ssh-signins, as another Mac's Portty; POST /icloud, as another Mac's Portty; POST /api/icloud, as another Mac's Portty; POST /api/sync, as another Mac's Portty; POST /api/keychain, as another Mac's Portty; POST /api/peer/connections, as another Mac's Portty
+   with a word found: none
+   words in all answers: iCloud: 0 cloudsync: 0 ssh-signins: 0 turnOn: 0 deleted_elsewhere: 0 Keychain: 0 cedar: 0 linden: 0 walnut: 0 updatedAt: 0 connections.json: 0 
+   the password, the passphrase and a line of each key in all answers: 0 lines
+   the relay's POST /ssh-signins: 404
+   on the service's socket: GET 405 POST {} invalid request |  400 | srw-------
+   listening: Portty loopback ; Portty loopback
+   portty list: HOST     ID                                NAME     STATUS / (local)  ID  shareme  running
+   portty help: portty: unknown command "help" / Run 'portty --help' for usage.
+   its help, words of this phase: 0
+   portty icloud: portty: unknown command "icloud" / Run 'portty --help' for usage.
+   portty sync: portty: unknown command "sync" / Run 'portty --help' for usage.
+   portty ssh-signins: portty: unknown command "ssh-signins" / Run 'portty --help' for usage.
+   Safari 1100 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     switches: 0 | words in the page: none
+     a secret in the page: False
+   Safari 390 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     switches: 0 | words in the page: none
+     a secret in the page: False
+   Portty meanwhile: ed sessions on other Macs. / Connections / alder tree / cedar / keybox | not synced / keysolo | not synced / shareme | ((->)) / lime / linden / marble / quartzz / server / server / walnut | not synced
+   portty --help on 2.9.36, words of this phase: 0
+
+PART 2, no-secret, 2.9.35 on "office", sync on, both switches on, both sign in by the window and by the background service alone.
+The search with planted copies must find them in the temporary folder, in Portty's folder and in the home folder, and does. "pat" and "pat.f" are the search's own lists.
+The key files in ~/.ssh are the test's own.
+
+## M-295 no-secret, signed 2.9.35, as a release is built, sync on [18:13:24]
+   sync: {'schemaVersion': 1, 'on': True, 'ever': True, 'account': 'yes', 'turnOn': 'yes', 'arrived': '2026-12-31T23:47:46.353089Z', 'later': 3}
+   cedar typed once, then: Tailscale isn't connected. Remote access and sharing are off until it is. | Open
+   marble typed once, then: Tailscale isn't connected. Remote access and sharing are off until it is. | Open
+   the switch of cedar turned on: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / Uses iCloud Keychai
+## M-295 no-secret, signed 2.9.35, as a release is built, sync on [18:18:05]
+   sync: {'schemaVersion': 1, 'on': True, 'ever': True, 'account': 'yes', 'turnOn': 'yes', 'arrived': '2026-12-31T23:47:46.353089Z', 'later': 3}
+   cedar was saved a minute before; its switch is on
+   marble typed once, then: Tailscale isn't connected. Remote access and sharing are off until it is. | Open Tailscale / 1 Saved in the Keychain on this Mac.
+   the switch of marble turned on: Saved on this Mac: key passphrase and private key, for / server. In iCloud Keychain: key | Remove... / passphrase and private key, for server. / S
+   cedar: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved password. / Last login: Fri Jan | 1 00:18:19 2027 from loopback / user@office ~ %
+   marble: signed in, nothing typed | Connecting to server.. / Portty: signing in with the saved private key. / Last login: Fri Jan | 1 00:18:59 2027 from loopback / user@office ~ %
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved password. /  / ","Last login: Fri Jan  1 00:19:19 2027 from loopback /  / ","%                                                                                /   /  / user@office ~ % "]}
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved private key. /  / ","Last login: Fri Jan  1 00:19:33 2027 from loopback /  / ","%                                                                                /   /  / user@office ~ % "]}
+   looked for: ['PW', 'PW-hex', 'PW-b64', 'PP', 'PP-hex', 'PP-b64', 'KEY', 'KEY'] (text, hex, base64 of the password and the passphrase; a line of each key)
+
+## with planted copies 00:37:29
+   process lists, 1116 samples, 44 lines with the helper: 0
+   process list now, with environments: 0
+   support folder: 1 files of 34
+   service log: 0
+   temp folders: 1 files
+     TMP/p30-planted/a.txt
+   replay of shareme (300 bytes): 0
+   replay of cedar (441 bytes): 0
+   replay of marble (444 bytes): 0
+   home folder: files with a secret:
+   private key headers in the home folder:
+   unified log, 6712 lines: 0 with a secret, of them not from sudo: 0
+## without them 00:43:35
+   process lists, 1116 samples, 44 lines with the helper: 0
+   process list now, with environments: 0
+   support folder: 0 files of 33
+   service log: 0
+   temp folders: 0 files
+   replay of shareme (300 bytes): 0
+   replay of cedar (441 bytes): 0
+   replay of marble (444 bytes): 0
+   home folder: files with a secret:
+   private key headers in the home folder:
+   (The last line of the search without planted copies, the system log of 30 minutes, was not read before the clone was deleted. So the system log was searched
+   again on "home", further down.)
+
+macOS's stored copy of the key-value storage: without an account it holds nothing of Portty's list, not even a connection's name (the counter-check found none), so
+"0 hits" there proves little. What goes to iCloud is in the stand-in's records: searched too, with the names as the counter-check.
+
+   macOS's databases of the key-value storage: 27 files, 0 hits unless named here, lines with Portty's ID: 12
+   icloud-sync.json and connections.json: icloud-sync.json:0 connections.json:0 | fields of a connection: ['auth', 'deletedAt', 'host', 'keyFile', 'local', 'name', 'offerToSave', 'port', 'updatedAt', 'user']
+   counter-check, the name of a connection in the same databases: 
+   stand-in, fields of the records: ['auth', 'deletedAt', 'format', 'host', 'keyFile', 'name', 'offerToSave', 'port', 'updatedAt', 'user']
+   stand-in, records: 34 | secrets found: 0 | private key headers: 0 | counter-check, names: 2
+
+The system log, on "home", 2.9.36, sync on. The planted word is one that the driver wrote into the log itself. First the minutes after these sign-ins, with debug lines;
+then the whole afternoon with every sign-in of this plan's tasks 2 and 3 on this guest.
+
+## M-295 no-secret, the system log: guest A, signed 2.9.36, sync on, the password and the key's passphrase typed, both switches on [19:54:38]
+   sync on: True
+   aspen saved: 1 Saved in the Keychain on this Mac. / Connecting to server..
+   aspen: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / Uses iCloud Keychai
+   aspen saved: 1 Saved in the Keychain on this Mac. / Connecting to server..
+   aspen: Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / Sync private key and its passphrase with 
+   aspen: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Fri Jan 1 01:56:49 2027 from loopback / user@home ~ %
+   system log, --last 9m --info: 256857 lines, 8323 name Portty; the planted word: 1; with a secret: 0
+   Portty's own logs: 0 lines with a secret of 21
+   system log, --last 9m --info: 1818270 lines, 3834 name Portty; the planted word: 2; with a secret: 0
+   system log, --start 2026-12-31 22:20:00 --style=compact: 5362218 lines, 113418 name Portty; the planted word: 2; with a secret: 0
+   Portty's own logs: 0 lines with a secret of 0
