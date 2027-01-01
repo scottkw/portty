@@ -5,16 +5,16 @@ milestone_name: SSH & SFTP
 current_phase: 32
 current_phase_name: iCloud Sync and v3.0.0 Release
 status: executing
-stopped_at: "Completed 32-08-PLAN.md (32-04 to 32-08 are done and merged; still open: 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
+stopped_at: "Completed 32-09-PLAN.md (32-04 to 32-09 are done and merged; still open: 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)"
 last_updated: "2026-12-31T17:57:04.000Z"
 last_activity: 2026-12-31
-last_activity_desc: phase 31 has only its owner checks left; the independent review of 32-02 to 32-08 is settled; next 32-09
+last_activity_desc: phase 31 has only its owner checks left; the independent review of 32-02 to 32-08 is settled; next 32-10
 state_head: 85768d947f8a8e5e5b98eca603346d377b5b6a9d
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 49
-  completed_plans: 44
+  completed_plans: 45
   percent: 17
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-28)
 ## Current Position
 
 Phase: 32 (iCloud Sync and v3.0.0 Release) — EXECUTING
-Plan: 8 of 12 done, next 32-09 (still open from earlier phases: M-287, the owner's three checks of 31-10; 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Plan: 9 of 12 done, next 32-10 (still open from earlier phases: M-287, the owner's three checks of 31-10; 30-09 owner checks, M-277: own server, iPhone, trackpad; from earlier phases 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Status: Phase 27 complete; 28, 29, 30 and 31 wait for owner checks on the first v3.0 test build; all plans of 30 done and verified without a gap (30-VERIFICATION.md)
 Last activity: 2026-12-31 — 32-03 done: v3.0.0-rc.1 passes the strict launch gate, and updates from v2.1.0 (in the app, over Finder, by DMG) keep sessions, permissions and saved sign-ins; v2.1.0 often stops at the download, which the release notes have to say. Before that: 31-09 and 31-10 done: previews, editor, hostile files, saving on real servers, Mac editors and every ending are PASS on signed builds in the VM (voiceover PARTIAL, as allowed), and the security review has no open high finding; open for the owner: M-287, M-277, the accepted limits of 31 (F-1 and F-3 among them), text limit 500,000 bytes instead of 1 MB, no SVG preview
 
@@ -709,7 +709,7 @@ Phase 6: U-01..U-06 passed in the Tart VMs against a fake GitHub feed; verificat
 ## Session Continuity
 
 Last session: 2026-12-31T17:57:04.000Z
-Stopped at: Completed 32-08-PLAN.md (32-04 to 32-08 are done and merged; still open: 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
+Stopped at: Completed 32-09-PLAN.md (32-04 to 32-09 are done and merged; still open: 31-10 owner checks (M-287: own editor, own server, iPhone); 30-09 owner checks (M-277: own server, iPhone, trackpad); 29-06 owner checks on the iPhone, the other Mac and sleep, so SSHT-07; 28-06 owner checks on the iPhone and the other Mac)
 Resume file: None
 
 ## Operator Next Steps
