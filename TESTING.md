@@ -33,6 +33,8 @@ The entire CI suite IS the regression suite. No build tags, no relocated files â
 
 > **Toolchain:** Go commands in this repo run with `GOTOOLCHAIN=go1.26.11`, the `toolchain` line in go.mod. With a newer Go installed, `GOTOOLCHAIN=auto` never downgrades to the pin, so set it by hand (`build.sh` exports it from go.mod unless the caller already set one). The root package refuses to compile under Go 1.27 (`toolchain_guard.go`, build tag `go1.27`) because tailscale.com v1.98.3's JSON decoding breaks with Go 1.27's encoding/json (tailcfg's `format:nano` tag), a run-time failure the compiler would not catch. When tailscale.com is upgraded, run `TestTailscaleJSON_FormatTagCanary` under the new Go first, then remove the go.mod toolchain line and toolchain_guard.go together.
 
+> Note: Portty Phase 32 (iCloud sync and the v3.0.0 release), plan 32-11 (README and release notes): no test file added, renamed or removed: Go **348**, vitest **193**, Playwright **10**, build-script **4**, total **555** (recounted with `git ls-files`, leaving out .planning/, spike/ and .claire/: `*_test.go`; `*.test.ts` and `*.test.tsx`; `*.spec.ts`; `tests/*.test.sh`). New manual checks: M-297, M-298, both for the final release.
+
 > Note: Portty Phase 32 (iCloud sync and the v3.0.0 release), plan 32-09 (sync in signed builds in the VM): no test file added, renamed or removed: Go **348**, vitest **193**, Playwright **10**, build-script **4**, total **555**. Edited in place: release_guard_test.go (what plays iCloud for two guests, icloud_vmpreview.go and internal/keychain/synced_vmpreview.go, is in no release build).
 
 > Note: Portty Phase 32 (iCloud sync and the v3.0.0 release), plan 32-08 (taking a sign-in away from iCloud Keychain; licence notices; Accessibility's place on macOS 27.3): Go **348** (adds 1), vitest **193**, Playwright **10**, build-script **4**, total **555** (recounted from `git ls-files`, leaving out spike/ and .claire/). New Go: notices_test.go (each module of the release build and each runtime package of the page is named in THIRD_PARTY_NOTICES.txt; `bash scripts/notices.sh` writes that file, run it after a dependency changes). Edited in place: release_guard_test.go, DesktopSetupSheet.test.tsx, internal/daemon/ssh_signins_test.go, internal/sshconn/synced_test.go, internal/cloudsync/engine_test.go, arriving_test.go, room_test.go, app_ssh_test.go, app_ssh_secrets_test.go, app_icloud_test.go, app_edits_test.go, app_sftp_test.go; signInCopy.test.ts, ConnectionSheet.icloud.test.tsx, ConnectionSheet.test.tsx, App.icloud.test.tsx, App.connections.test.tsx. New manual check: M-293.
@@ -4025,6 +4027,25 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   PASS when: no tab, permission or setting is lost by the install, every line of these items is PASS, and after the night a change arrives within ten minutes and nothing deleted is back.
   - _Last run:_ not yet with the owner. 2026-12-31, rehearsed in two VMs on signed 2.9.38, the candidate's code with the stand-in for iCloud: every new or changed step PASS, the others by their earlier PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rehearsal.log`, which also names what no VM can show: a lid, a night, an iPhone, the real iCloud, a page of a draft release).
   - _Why not automatable:_ two real Macs with one Apple Account, an iPhone and a lid; no VM has any of them.
+
+- **M-297** The final release's own file while it is still a draft (SIGN-03, REL-03; Claude runs it in fresh clones of the kept guest `portty-v210`).
+  1. Compare the DMG with `checksums.txt`, and the tag with the last candidate: only documents differ. The release run has the line `OK: static checks passed`.
+  2. **final-strict:** M-245 on the app out of this DMG, strict, with the canary killed.
+  3. **final-update-app:** a rebuilt v2.1.0 with the test feed is offered this DMG as 3.0.0 and updates inside the app, as in M-247.
+  4. **final-dmg:** the DMG over the published v2.1.0, as in M-289.
+  5. **final-over-rc:** the DMG over the last candidate, with a session, a saved connection and a saved sign-in.
+  6. App, service and command say 3.0.0 for `--version`, and sync is off in **Settings**, **General**.
+  PASS when: all four lines are PASS, no session, number, permission, connection or sign-in is lost, and the log ends with `unexpected: none`. Only then may the release be published.
+  - _Last run:_ not run yet.
+  - _Why not automatable:_ the file exists only after the tag, and Gatekeeper, launchd and permissions need a Mac with full protection; GitHub's runners don't have it.
+
+- **M-298** The first update from the real release page (SIGN-03, REL-03; right after publishing; Claude runs the guest, the owner his two Macs, the office Mac last).
+  1. **real-update-guest:** a fresh clone of `portty-v210` with the published v2.1.0, two sessions that write a numbered line every second, both permissions. Choose **Update** in the banner, or **Check for Updatesâ€¦** first.
+  2. **real-update-home:** the owner's home Mac, back on v2.1.0 for this, with two tabs open. Choose **Update**.
+  3. **real-update-office:** the office Mac, with the owner in front of it: the DMG from the release page over the candidate.
+  PASS when: Portty restarts by itself (1 and 2), the sessions open right before are still there, both permissions are on, and macOS asks nothing but, at most once, about the Downloads folder (M-170). If Finder opened instead and nothing was lost, 1 or 2 is PARTIAL, and the owner decides.
+  - _Last run:_ not run yet.
+  - _Why not automatable:_ it needs the published release and real Macs.
 
 ---
 

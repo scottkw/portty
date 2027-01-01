@@ -48,7 +48,14 @@ One line per check: `- check=NAME item=M-NNN result=PASS|FAIL|PARTIAL|PENDING ev
 - check=owner-sync-sign-in item=M-292 result=PENDING evidence=- note=-
 - check=owner-sync-take-away item=M-293 result=PENDING evidence=- note=-
 - check=owner-sync-night item=M-296 result=PENDING evidence=- note=-
-- check=docs-true item=M-297 result=PENDING evidence=32-DOCS-CHECK.md note=README and docs/releases/v3.0.0.md are drafts from before the owner's visit; the rows that say "waits for the visit" need its answers, and F-3 needs the owner's yes
+- check=docs-true item=- result=PENDING evidence=32-DOCS-CHECK.md note=README and docs/releases/v3.0.0.md are drafts from before the owner's visit; the rows that say "waits for the visit" need its answers, and F-3 needs the owner's yes
+- check=final-strict item=M-297 result=PENDING evidence=- note=-
+- check=final-update-app item=M-297 result=PENDING evidence=- note=-
+- check=final-dmg item=M-297 result=PENDING evidence=- note=-
+- check=final-over-rc item=M-297 result=PENDING evidence=- note=-
+- check=real-update-guest item=M-298 result=PENDING evidence=- note=-
+- check=real-update-home item=M-298 result=PENDING evidence=- note=-
+- check=real-update-office item=M-298 result=PENDING evidence=- note=-
 
 ## Unproven
 
