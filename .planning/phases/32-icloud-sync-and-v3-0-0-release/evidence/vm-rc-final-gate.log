@@ -1,0 +1,31 @@
+Phase 32, plan 10, task 1. 2026-12-31. The candidate v3.0.0-rc.2 as GitHub built it from bf1cfd1b (release run 53077201968, every job green; the
+release is a draft and a pre-release, two DMGs and checksums.txt). Never started on this Mac. Guests: clones of portty-v210 (macOS 27.3, System
+Integrity Protection and Gatekeeper on, v2.1.0 with both permissions from its owner). No certificate, serial or profile content is in this log.
+
+== the candidate's DMGs on this Mac, compared with checksums.txt
+portty-v3.0.0-rc.2-darwin-arm64.dmg: OK      0398e05c8d8d577c42e8bbbdec34401327fb5ac67de3f23489e6e97ee4094501
+portty-v3.0.0-rc.2-darwin-universal.dmg: OK  75d5cbbf9d4557258a0cd4bba67ff1e4c39dfa3d496973b3bfa4d025bab148cc
+
+=== rcn-strict (M-245): the app out of the universal DMG. portty-base takes no login key, so the gate ran in a clone of portty-v210
+v2.1.0 was taken out of the clone first (app and /usr/local/bin/portty)
+sha256 75d5cbbf9d4557258a0cd4bba67ff1e4c39dfa3d496973b3bfa4d025bab148cc
+macOS 27.3
+System Integrity Protection status: enabled.
+assessments enabled
+Portty before: app 0, processes 0, jobs 0 (the count of jobs was made over ssh and missed one in the login session, see run 1)
+Portty.app: accepted
+source=Notarized Developer ID
+ 3:11  up 1 min, 0 users, load averages: 1.26 0.43 0.16
+== any copy started once, so that macOS has looked at it (M-245: the first look takes 10 to 35 s in a new guest)
+v3.0.0-rc.2 after 12 s
+== rcn-strict, run 1: the whole gate, CANARY_SURVIVOR not set
+(the job of the old app was still known to launchd: my clean-up had missed it; taken out with launchctl bootout before run 2)
+REFUSED: Portty's background service may be installed here: gui/501/app.portty.Portty.daemon = {
+gate=rcn-strict exit=2
+== rcn-strict, run 2: the whole gate, CANARY_SURVIVOR not set
+macOS 27.3
+System Integrity Protection status: enabled.
+verify-launch.sh: line 178:   918 Killed: 9               "$@" > "$T/out" 2> "$T/err"
+canary: exit=137
+OK: app, daemon, command and symlink launch; the canary was killed
+gate=rcn-strict exit=0
