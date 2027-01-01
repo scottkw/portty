@@ -1,0 +1,313 @@
+Phase 32, plan 09, task 2, the two Macs (M-291 to M-293). 2026-12-31, guests portty-test (A, "home") and its clone (B, "office"), macOS 27.3.
+2.9.36, signed, from 5a50c082 with the tag vmpreview: a shared folder plays iCloud's two halves. IT IS NOT iCLOUD: no Apple Account, no Apple server, and
+the folder answers within 2 seconds. What Apple's storage does, how fast, and iCloud Keychain itself are not shown here.
+Each guest has its own list, Keychain and SSH server (loopback, so the same details reach another server on each). All sign-ins are invented.
+"BOTH FILES SAY THE SAME": the two connections.json, compared without what a Mac notes only for itself; a kept connection counts as its deletion.
+What stood on the screen was read by OCR, so quotes, dots and single letters can differ, and text behind a dialog is read along with it.
+Steps in which the driver stopped by its own mistake (a missed click, a name it couldn't read) ran again; the parts it had done are here too.
+
+KNOWN TO BE NO PROOF, by the driver's mistake: "signed in, nothing typed" was read from an OLD session in these places, where no "signing in with the saved"
+line or an older time of the last login stands beside it: keybox after "Keep" (t7), and plum on A and "B then asks" in the first two take-away parts (t14).
+Each was done again in new sessions, further down.
+"DIFFERENT" stands twice, both times because the driver had left sync off on A; the "A off"/"A is on" lines beside it show it.
+"NOT THERE" stands three times: "onyx", a name the reader didn't read, though both files had it (the next line); and twice for a list while A was off.
+
+"[late sign-in]": Portty looks for a sign-in that comes after a deletion in the pass that sent the deletion, at each start and then hourly, as designed.
+So it was still in iCloud Keychain 100 s after A saw it, also with the window in front again, and went when Portty on A started again. The hourly look wasn't waited for.
+
+Mains power or battery at 80 %, Low Power Mode off, two guests at once and the owner working on this Mac. The seconds are the driver's, not measurements.
+
+## two-lists [16:34:20]
+   A's folder: ['account', 'keychain', 'kvs', 'late'] B's: ['account', 'keychain', 'kvs', 'late']
+   A: / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On / few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   cloud: 2 records, 1 turn-on IDs, 0 markers; keychain 0
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   both on: BOTH FILES SAY THE SAME after 12 s (9f8b2356a2/9f8b2356a2) | A ['basalt', 'cobalt', 'server', 'server'] + 0 deletions | B ['basalt', 'cobalt', 'server', 'server'] + 0
+   cloud: 4 records, 2 turn-on IDs, 0 markers; keychain 0
+   A: / Status / • On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B: / Status / • On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   whole: True | 'server' twice: 2 2
+   A's sidebar: This Mac | + / U Other Macs / No shared sessions on other Macs. / Connections / basalt / cobalt / server / server
+   B's sidebar: This Mac | + / Other Macs / No shared sessions on other Macs. / Connections / basalt / cobalt / server / server
+
+## two-edits: a new name and a new connection, each way [16:40:14]
+   on B after 12 s
+   new one on B after NOT THERE
+   A edited and added: BOTH FILES SAY THE SAME after 1 s (20ac829462/20ac829462) | A ['basalt', 'cobalt blue', 'onyx', 'server', 'server'] + 0 deletions | B ['basalt', 'cobalt blue', 'onyx', 'server', 'server'] + 0
+   on A after 3 s
+## two-edits, second part [16:42:36]
+   on B after 1 s
+   new one on A after 2 s
+   B edited and added: BOTH FILES SAY THE SAME after 1 s (d1de39ac5e/d1de39ac5e) | A ['basalt grey', 'cobalt blue', 'garnet', 'server', 'server', 'topaz'] + 0 deletions | B ['basalt grey', 'cobalt blue', 'garnet', 'server', 'server', 'topaz'] + 0
+## two-edits: the same one on both, B not running while A edits; B's edit is the newer one [16:43:12]
+   before they meet: A ['topaz by B'] B ['topaz by B']
+   after they met: BOTH FILES SAY THE SAME after 1 s (e7e16ea8ea/e7e16ea8ea) | A ['basalt grey', 'cobalt blue', 'garnet', 'server', 'server', 'topaz by B'] + 0 deletions | B ['basalt grey', 'cobalt blue', 'garnet', 'server', 'server', 'topaz by B'] + 0
+## two-edits: the other way round, A's edit is the newer one [16:44:02]
+   before they meet: A ['garnet by A'] B ['garnet by A']
+   after they met: BOTH FILES SAY THE SAME after 1 s (072f391878/072f391878) | A ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz by B'] + 0 deletions | B ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz by B'] + 0
+## two-edits: the sheet is open while the other Mac saves [16:44:55]
+   ready: BOTH FILES SAY THE SAME after 1 s (64fa407484/64fa407484) | A ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz'] + 0 deletions | B ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz'] + 0
+   B's file has it: True
+   B asks: "topaz" has changed / It was changed while this sheet was open. Overwriting replaces that / change with everything in this sheet. With iCloud sync on, that applies / to all your Macs. To see the change, cancel here, then close and / reopen the sheet. / Cancel | Overwrite / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab. Keys aren't tried. / Offer to save / the / Passwords | Passwords and Key | Never / After a sign-in that works, Portty asks whether to save the password or key / passphrase. / Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+   after Cancel, still typed: Edit Connection / Name / topaz three / Host | Port / loopback | 22 / User / ssh | names ['topaz two']
+   after Overwrite: BOTH FILES SAY THE SAME after 1 s (6b922b5a51/6b922b5a51) | A ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz three'] + 0 deletions | B ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz three'] + 0
+   names ['topaz three']
+   A asks: Delete "topaz three"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   deleted on A meanwhile, B's sheet: r the password in the tab. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / After a sign-in that works, Portty asks whether to save the password or key / passphrase. / Other options, such as ProxyJump, come from ~/.ssh/config. / This connection was deleted while the sheet was open. Saving makes a new / connection with these details, without saved sign-ins. / Cancel | Save as New Connection
+   saved as a new one: BOTH FILES SAY THE SAME after 2 s (fc6389aa90/fc6389aa90) | A ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz three'] + 1 deletions | B ['basalt grey', 'cobalt blue', 'garnet by A', 'server', 'server', 'topaz three'] + 1
+
+## two-deletes: each way, and with the other Portty not running [16:46:48]
+   A asks: Delete "cobalt blue"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   A deleted: BOTH FILES SAY THE SAME after 1 s (65a0ee5e9c/65a0ee5e9c) | A ['basalt grey', 'garnet by A', 'server', 'server', 'topaz three'] + 2 deletions | B ['basalt grey', 'garnet by A', 'server', 'server', 'topaz three'] + 2
+   B asks: + / Delete "basalt grey"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   B deleted: BOTH FILES SAY THE SAME after 2 s (eb9932eb20/eb9932eb20) | A ['garnet by A', 'server', 'server', 'topaz three'] + 3 deletions | B ['garnet by A', 'server', 'server', 'topaz three'] + 3
+   A asks: Delete "garnet by A"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   B, not running, still has it: True
+   B runs again: BOTH FILES SAY THE SAME after 1 s (ab09bac98e/ab09bac98e) | A ['keybox', 'keytwo', 'server', 'server', 'topaz three'] + 4 deletions | B ['keybox', 'keytwo', 'server', 'server', 'topaz three'] + 4
+## two-deletes: B saves its own private keys [16:48:58]
+   key files: ['9855a465acbd', 'a9f9131ce79d']
+   keybox asks: © Save the private key and its passphrase for "keybox" in the Keychain on this Mac? Save Key Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+## two-deletes: B saves its own private keys [16:51:51]
+   key files: ['9855a465acbd', 'a9f9131ce79d']
+   keytwo asks: © Save the private key for "keytwo" in the Keychain on this Mac? | Save Key Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   B's Keychain: ['keybox:passphrase  224908', 'keybox:key  224908', 'keytwo:key  225200']
+## two-deletes: A deletes both; B has its own private keys for them [16:52:11]
+   before: BOTH FILES SAY THE SAME after 0 s (ab09bac98e/ab09bac98e) | A ['keybox', 'keytwo', 'server', 'server', 'topaz three'] + 4 deletions | B ['keybox', 'keytwo', 'server', 'server', 'topaz three'] + 4
+   A asks: Delete "keybox"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   A asks: + / Delete "keytwo"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   B banner: 2 connections were deleted on another Mac. They're still here because this Mac has its own private keys for them. / They're marked in the sidebar.
+   B's sidebar: red sessions on other Macs. / Connections / keybox | deleted elsewhere / keytwo | deleted elsewhere / keytwo / server / server / topaz three
+   after: BOTH FILES SAY THE SAME after 1 s (129eb0e725/129eb0e725) | A ['server', 'server', 'topaz three'] + 6 deletions | B ['keybox', 'keytwo', 'server', 'server', 'topaz three'] + 6
+   raw notes on B: [('keybox', {'state': 'marked'}), ('keytwo', {'state': 'marked'})]
+   its sheet: Edit Connection / Name / keybox / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key file / ~/.ssh/p28_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: key passphrase and private key, for / Remove... / server. / This connection was deleted on another Mac, so it isn't svnced anv more. / Cancel | Save Connection
+   it still signs in:
+   keybox: signed in, nothing typed | They're marked in the sidebar. / Connecting to user.loopback… / Portty: signing in with the saved private key. / Last login: Thu Dec 31 22:51:56 2026 from loopback / user@office ~ %
+   cloud: 9 records, 2 turn-on IDs, 0 markers; keychain 0 | key files same: True
+## two-deletes: the user's choice on B: Keep for one, Delete for the other [16:53:30]
+   kept; sidebar: cs. / Connections / keybox | not synced / keybox / keytwo | deleted elsewhere / keytwo / server / server / _ topaz three
+   its sheet: sh/p28_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: key passphrase and private key, for / Remove... / server. / This connection was deleted on another Mac, so it isn't svnced anv more. / Cancel | Save Connection
+   B asks: + | private / Keep on This Mac Delete... X / Delete "keytwo"? / This removes the saved connection from Portty. Your ~/.ssh/config and / known hosts stay as they are. The saved private key in this Mac's / Keychain is also removed. If a key file is gone, this removes Portty's / only copy. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 98T
+   keytwo's items on B: [] | names ['keybox', 'server', 'server', 'topaz three'] | B's Keychain ['keybox:passphrase', 'keybox:key']
+   keybox: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Thu Dec 31 22:51:56 2026 from loopback / user@office ~ % echo ok$((40+2)) / ok42 / user@office ~ %
+## two-deletes: a saved password goes with a deletion from the other Mac [16:54:21]
+   B, topaz three, asks: © Save the password for "topaz three" in the Keychain on this Mac? | Save Password Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   B's Keychain: ['keybox:passphrase', 'keybox:key', 'topaz three:password']
+   A asks: + / Delete "topaz three"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   A deleted: BOTH FILES SAY THE SAME after 3 s (3e8b3a83df/3e8b3a83df) | A ['server', 'server'] + 7 deletions | B ['keybox', 'server', 'server'] + 7
+   its items on B: []
+   B banner: 
+## two-deletes: one waiting: the banner's own buttons, after a restart of B [16:55:53]
+   B's Keychain: ['keybox:passphrase', 'keybox:key', 'keysolo:key']
+   A asks: + / Delete "keysolo"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 26T
+   B banner: "keysolo" was deleted on another Mac. It's still here because this Mac has its own private / Keep on This Mac Delete... / key for it. / Connecting to server… / Last login: Thu Dec 31 22:55:13 2026 from loopback / user@office ~ %
+   B's sidebar: r Macs / No shared sessions on other Macs. / Connections / keybox | not synced / keysolo | deleted elsewhere / keysolo / - server / • server
+   after another restart, sidebar: r Macs / No shared sessions on other Macs. / Connections / keybox | not synced / keysolo | deleted elsewhere / keysolo / - server / • server
+   B banner: "keysolo" was deleted on another Mac. It's still here because this Mac has its own private / Keep on This Mac Delete... / key for it. / Connecting to server… / Last login: Thu Dec 31 22:55:13 2026 from loopback / user@office ~ %
+   Keep pressed; sidebar:  • Other Macs / No shared sessions on other Macs. / Connections / keybox | not synced / keysolo | not synced / keysolo / - server / • server
+   B banner: Connecting to server.. / Last login: Thu Dec 31 22:55:13 2026 from loopback / user@office ~ %
+   after: BOTH FILES SAY THE SAME after 1 s (546285c142/546285c142) | A ['server', 'server'] + 8 deletions | B ['keybox', 'keysolo', 'server', 'server'] + 8
+   cloud: 10 records, 2 turn-on IDs, 0 markers; keychain 0
+## two-deletes: deletions while sync is off on A, one on each Mac; then on again [17:00:34]
+   both on both: 0 s NOT THERE NOT THERE
+   both there: DIFFERENT after 60 s (e1d915d548/546285c142) | A ['dawn', 'dusk', 'server', 'server'] + 8 deletions | B ['keybox', 'keysolo', 'server', 'server'] + 8
+     only or other in A: ['6ac7', 'fd7b'] B: []
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 10:55 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A asks: + / Delete "dusk"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   B asks: + / Delete "dawn"? / S6T / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / not synced / not synced
+   A off: A ['server', 'server'] B ['keybox', 'keysolo', 'server', 'server']
+   A: / Status / Off / The copy in iCloud isn't removed. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   on again: BOTH FILES SAY THE SAME after 0 s (62086ecc33/62086ecc33) | A ['server', 'server'] + 10 deletions | B ['keybox', 'keysolo', 'server', 'server'] + 10
+
+## two-remove-copy, both Macs on: A removes the copy [17:05:16]
+   ready: DIFFERENT after 60 s (8c0fd4c8ba/62086ecc33) | A ['plum', 'server', 'server'] + 10 deletions | B ['keybox', 'keysolo', 'server', 'server'] + 10
+     only or other in A: ['4de6'] B: []
+   cloud: 12 records, 1 turn-on IDs, 0 markers; keychain 0
+   A asks: Remove your connections from iCloud? / This turns sync off on this Mac now, and on each other Mac when it / next hears from iCloud. Each Mac keeps the connections it has, but / Start hidden | changes that haven't reached your other Macs yet won't get there. A / Opens with nc | Mac that has just turned sync on may stay on and put its list back. / Sign-ins in iCloud Keychain aren't removed. / A note without names or addresses stays in iCloud, so a Mac that was / offline turns sync off too. / Sync connec / Names, servel | Cancel | Remove from iCloud / Macs that use / on in a conne‹ / Status / Off / The copy in iCloud isn't removed. / Copy in iCloud / Remove from iCloud... / Each Ma
+   buttons: ['Remove from iCloud']
+   A: / Status / Removal of the copy in iCloud was asked for on December 31, 2026 at 11:07 PM. This Mac kept its | Off / connections.
+   cloud: 0 records, 0 turn-on IDs, 1 markers; keychain 0 ['rm.']
+   B banner: © iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X / Connecting to server… / Last login: Thu Dec 31 22:55:13 2026 from loopback / user@office ~ %
+   B: / Status / Removal of the copy in iCloud was asked for on December 31, 2026 at 11:07 PM. This Mac kept its | Off / connections.
+   lists: A ['plum', 'server', 'server'] B ['keybox', 'keysolo', 'server', 'server']
+   B's sidebar:  + / + New Session | 98T / • Other Macs / No shared sessions on other Macs. / Connections / keybox / keysolo / keysolo / - server / • server
+## two-remove-copy: both on, A removes the copy [17:08:25]
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:04 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:10 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   both on: BOTH FILES SAY THE SAME after 0 s (8c0fd4c8ba/8c0fd4c8ba) | A ['plum', 'server', 'server'] + 10 deletions | B ['keybox', 'keysolo', 'plum', 'server', 'server'] + 10
+   A removed it: / Status / Removal of the copy in iCloud was asked for on December 31, 2026 at 11:10 PM. This Mac kept its | Off / connections.
+   cloud: 0 records, 0 turn-on IDs, 2 markers; keychain 0
+   B banner: © iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X
+   B on: False
+   its button opens: General / 503 | (<-)) / General | Sharing | Security / Appearance / Automatic follows your Mac's Light or Dark setting in | Automatic | Light | Dark / System Se
+   each saved one more: A ['lime', 'plum', 'server', 'server'] B ['fig', 'keybox', 'keysolo', 'plum', 'server', 'server'] | cloud: 0 records, 0 turn-on IDs, 2 markers; keychain 0
+## two-remove-copy: turned on again, one after the other [17:12:22]
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:10 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   cloud: 14 records, 1 turn-on IDs, 2 markers; keychain 0 | A on: False ['lime', 'plum', 'server', 'server']
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:13 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   both on again: BOTH FILES SAY THE SAME after 0 s (3dcaca148b/3dcaca148b) | A ['fig', 'lime', 'plum', 'server', 'server'] + 10 deletions | B ['fig', 'keybox', 'keysolo', 'lime', 'plum', 'server', 'server'] + 10
+## two-remove-copy: B isn't running, and has an edit iCloud never got, when A removes the copy [17:14:20]
+   A removed it: / Status / Removal of the copy in iCloud was asked for on December 31, 2026 at 11:14 PM. This Mac kept its | Off / connections.
+   cloud: 0 records, 0 turn-on IDs, 3 markers; keychain 0
+   B on: True
+   B banner: 1 "te3.txt" has an edit that isn't on the server. | Show... X / 1 iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X / connecting to user0loopback.. / Last login: Thu Dec 31 22:55:13 2026 from loopback
+   B on: False | cloud: 0 records, 0 turn-on IDs, 3 markers; keychain 0
+   lists: A ['fig', 'lime', 'plum', 'server', 'server'] B ['fig', 'keybox', 'keysolo', 'lime', 'plum', 'server', 'server']
+   the banner after a restart:
+   B banner: 1 "te3.txt" has an edit that isn't on the server. | Show... X / 1 iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X / connecting to user0loopback.. / Last login: Thu Dec 31 22:55:13 2026 from loopback
+   dismissed, restarted:
+   B banner: 1 "te3.txt" has an edit that isn't on the server. | Show... X / Connecting to server.. / Last login: Thu Dec 31 22:55:13 2026 from loopback / user@office ~ %
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:13 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:14 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   both on at the end: BOTH FILES SAY THE SAME after 0 s (3dcaca148b/3dcaca148b) | A ['fig', 'lime', 'plum', 'server', 'server'] + 10 deletions | B ['fig', 'keybox', 'keysolo', 'lime', 'plum', 'server', 'server'] + 10
+
+## two-sign-in: a password [17:17:48]
+   before: BOTH FILES SAY THE SAME after 0 s (3dcaca148b/3dcaca148b) | A ['fig', 'lime', 'plum', 'server', 'server'] + 10 deletions | B ['fig', 'keybox', 'keysolo', 'lime', 'plum', 'server', 'server'] + 10
+   A, plum, asks: 1 Save the password for "plum" in the Keychain on this Mac? | Save Password Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   A's sheet, plum: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   A turned it on: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   iCloud Keychain: ['plum:password'] | A's own: ['plum:password'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key']
+   B's sheet, plum: In iCloud Keychain: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved password. /  / ","Last login: Thu Dec 31 22:56:19 2026 from loopback /  / ","%                                                                                /   /  / user@office ~ % "]}
+   plum: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:18:45 2026 from loopback / user@office ~ %
+   B's own afterwards: ['keybox:passphrase', 'keybox:key', 'keysolo:key']
+## two-sign-in: a private key and its passphrase; B has no such key file now [17:24:53]
+   A's sheet, quartz: Saved on this Mac: key passphrase and private key, for / server. In iCloud Keychain: key passphrase | Remove... / and private key, for server. / Sync private key and its passphrase with iCloud / [the caption]
+   iCloud Keychain: ['plum:password', 'quartz:key'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key']
+   B's sheet, quartz: In iCloud Keychain: key passphrase and private key, for / Remove... / server. / Sync private key and its passphrase with iCloud / [the caption]
+   window programs running: none
+   the service alone: {"lines":["Connecting to server… / ","Portty: signing in with the saved private key. /  / ","Last login: Thu Dec 31 23:18:58 2026 from loopback /  / ","%                                                                                /   /  / user@office ~ % "]}
+   quartz: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Thu Dec 31 23:25:30 2026 from loopback / user@office ~ %
+   B's own afterwards: ['keybox:passphrase', 'keybox:key', 'keysolo:key'] | key file on B: 1 (1 = none)
+## two-sign-in: an SFTP tab on B with each [17:25:55]
+   plum, SFTP: This Mac | Upload | • | server | Download / T | ~ / Name ^ | Modified | Size | Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM | Desktop | 12/29/26, 2:24 AM / Desktop | 12/31/26, 7:46 PM | Documents | 12/29/26, 2:24 AM / Documents | 12/30/26, 9:03 AM | Downloads | 12/29/26, 2:24 AM / Downloads | 12/31/26, 9:17 PM | Library | 12/30/26, 2:22 AM / Library | 12/31/26, 10:26 PM | Movies | 12/2
+   quartz, SFTP: This Mac | Upload | • | server | Download / T | ~ / Name ^ | Modified | Size | Name ^ | Modified | Size / bin | 12/28/26, 6:26 PM | Desktop | 12/29/26, 2:24 AM / Desktop | 12/31/26, 7:46 PM | Documents | 12/29/26, 2:24 AM / Documents | 12/30/26, 9:03 AM | Downloads | 12/29/26, 2:24 AM / Downloads | 12/31/26, 9:17 PM | Library | 12/30/26, 2:22 AM / Library | 12/31/26, 10:26 PM | Movies | 12/2
+
+## two-take-away: B has its own password too; A turns its switch off here [17:26:44]
+   iCloud Keychain: ['plum:password', 'quartz:key']
+   pressed; iCloud Keychain before/after: ['plum:password', 'quartz:key'] ['plum:password', 'quartz:key']
+   A asks: Stop syncing the password for "plum" on this Mac? / This Mac keeps its own copy. Your other Macs can go on using the one / in iCloud Keychain. If you remove it there, Macs without their own copy / ask at the next sign-in. / Cancel | Remove for All Macs | Turn Off Here / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / the / After a sign-in that works, Portty asks whether to save the password or / key passphrase. / Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   A then: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   iCloud Keychain: ['plum:password', 'quartz:key']
+   plum: signed in, nothing typed | (server) Password: / Last login: Thu Dec 31 22:08:44 2026 from loopback / user@home ~ %
+   plum: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:25:44 2026 from loopback / user@office ~ %
+## two-take-away: A turns it on again, then off for all Macs [17:27:50]
+   pressed; iCloud Keychain before/after: ['plum:password', 'quartz:key'] ['plum:password', 'quartz:key']
+   on again: Saved on this Mac: password, for server. / In iCloud Keychain: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   pressed; iCloud Keychain before/after: ['plum:password', 'quartz:key'] ['plum:password', 'quartz:key']
+   A then: Saved on this Mac: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   iCloud Keychain: ['quartz:key'] | A's own: ['quartz:key', 'quartz:passphrase', 'plum:password'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key']
+   plum: signed in, nothing typed | (server) Password: / Last login: Thu Dec 31 22:08:44 2026 from loopback / user@home ~ % echo ok$((40+2)) / ok42 / user@home ~ %
+   B's sheet, plum: Nothing is saved for this connection. / 
+   B then asks: Connecting to server.. / Portty: signing in with the saved password. / Last login: Thu Dec 31 23:25:44 2026 from loopback / user@office ~ % echo ok$((40+2)) / ok42 / user@office
+## two-take-away: Remove on A, with one in iCloud Keychain; B has its own key [17:29:18]
+   iCloud Keychain: ['quartz:key']
+   A asks: Remove what's saved for "quartz"? / The saved key passphrase and private key are removed from the / Keychain on this Mac. Portty asks again at the next sign-in. Your key / files aren't touched. The key passphrase and private key in iCloud / Keychain are removed for all your Macs. A Mac without its own copy / asks at the next sign-in. If a key file is gone, this may remove the last / copy of the key. / Cancel | Remove Saved Sign-In / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. | the / Key file / ~/.ssh/p28_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to sav
+   A then: Nothing is saved for this connection. / 
+   iCloud Keychain: [] | A's own: ['plum:password']
+   B's sheet, quartz: Nothing is saved for this connection. / 
+## two-take-away: the sign-ins of the last part again, in new sessions (the driver had shown old ones) [17:29:58]
+   iCloud Keychain: []
+   A, own copy only:
+   plum: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:19:43 2026 from loopback / user@home ~ %
+   B, nothing left: Connecting to server... / (server) Password:
+## two-take-away: Turn Off Here again; A signs in with its own one, B with iCloud's [17:30:33]
+   pressed; iCloud Keychain before/after: [] ['plum:password']
+   pressed; iCloud Keychain before/after: ['plum:password'] ['plum:password']
+   A: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   iCloud Keychain: ['plum:password']
+   plum: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:30:06 2026 from loopback / user@home ~ %
+   plum: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:27:39 2026 from loopback / user@office ~ %
+## two-take-away: Delete Connection on A, with a synced password [17:31:54]
+   iCloud Keychain: ['plum:password']
+   pressed; iCloud Keychain before/after: ['plum:password'] ['plum:password']
+   iCloud Keychain: ['plum:password']
+   A asks: + / Delete "plum"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. The saved / password in this Mac's Keychain is also removed. The password in / iCloud Keychain is removed for all your Macs. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / Start a new shell, or open a session from the / sidebar. / New Session
+   A deleted it: BOTH FILES SAY THE SAME after 5 s (99c34e49cd/99c34e49cd) | A ['fig', 'lime', 'quartz', 'server', 'server'] + 11 deletions | B ['fig', 'keybox', 'keysolo', 'lime', 'quartz', 'server', 'server'] + 11
+   iCloud Keychain: [] | items of it: A [] B []
+## two-take-away: a sign-in that arrives on A only after A deleted the connection [17:32:55]
+   B, fig, asks: Save the password for "fig" in the Keychain on this Mac? | Save Password Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   pressed; iCloud Keychain before/after: [] ['fig:password']
+   A's sheet, fig: Nothing is saved for this connection. / 
+   A asks: + / Delete "fig"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / deleted / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   A deleted it: BOTH FILES SAY THE SAME after 3 s (a62a7de5f3/a62a7de5f3) | A ['lime', 'quartz', 'server', 'server'] + 12 deletions | B ['keybox', 'keysolo', 'lime', 'quartz', 'server', 'server'] + 12
+   iCloud Keychain (A can't see it yet): ['deleted:password']
+   A sees it now; gone from iCloud Keychain after 100 s: False
+   after Portty got the focus again: ['deleted:password']
+   items of it: A [] B []
+## two-take-away: the late sign-in: Portty on A starts again [17:52:19]
+   iCloud Keychain before: ['alder tree:password', 'deleted:password'] | held back from A: []
+   A quit: ['alder tree:password', 'deleted:password']
+   A started; 0 s after its window came: ['alder tree:password'] | the late one is gone: True
+## two-deletes: the kept ones sign in, in new sessions [17:52:43]
+   keybox: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Thu Dec 31 23:47:07 2026 from loopback / user@office ~ %
+   keysolo: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Thu Dec 31 23:52:54 2026 from loopback / user@office ~ %
+   key files on B: ['9855a465acbd', 'a9f9131ce79d'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key', 'walnut:key']
+   lists: BOTH FILES SAY THE SAME after 1 s (d0ff8f3235/d0ff8f3235) | A ['alder tree', 'cedar', 'lime', 'linden', 'quartz', 'server', 'server'] + 15 deletions | B ['alder tree', 'cedar', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server', 'walnut'] + 15
+
+## the owner's steps 16 to 23 of 32-10, in their order; home = A, office = B [17:39:55]
+ 16
+   A is off
+   B is off
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:13 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:43 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   16: BOTH FILES SAY THE SAME after 1 s (e622673465/e622673465) | A ['alder', 'birch', 'cedar', 'dogwood', 'lime', 'quartz', 'server', 'server'] + 12 deletions | B ['alder', 'birch', 'cedar', 'dogwood', 'keybox', 'keysolo', 'lime', 'quartz', 'server', 'server'] + 12
+ 17
+   after: 1 s 2 s
+   17: BOTH FILES SAY THE SAME after 1 s (e6b9876c6f/e6b9876c6f) | A ['alder tree', 'birch', 'cedar', 'dogwood', 'lime', 'linden', 'quartz', 'server', 'server'] + 12 deletions | B ['alder tree', 'birch', 'cedar', 'dogwood', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server'] + 12
+ 18
+   A asks: + / Delete "birch? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   18, B was away: BOTH FILES SAY THE SAME after 1 s (fdda300913/fdda300913) | A ['alder tree', 'cedar', 'dogwood', 'lime', 'linden', 'quartz', 'server', 'server'] + 13 deletions | B ['alder tree', 'cedar', 'dogwood', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server'] + 13
+   B asks: + / Delete "dogwood"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / not synced / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   18: BOTH FILES SAY THE SAME after 3 s (e947736b74/e947736b74) | A ['alder tree', 'cedar', 'lime', 'linden', 'quartz', 'server', 'server'] + 14 deletions | B ['alder tree', 'cedar', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server'] + 14
+## the owner's steps, 19 to 21 [17:45:10]
+ 19
+   A, alder tree, asks: 1 Save the password for "alder tree" in the Keychain on this Mac? | Save Password Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   pressed; iCloud Keychain before/after: ['deleted:password'] ['alder tree:password', 'deleted:password']
+   B's sheet, alder tree: In iCloud Keychain: password, for server. | Remove... / Sync password with iCloud / [the caption]
+   alder tree: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:33:07 2026 from loopback / user@office ~ %
+ 20
+   B, walnut, asks: © Save the private key for "walnut" in the Keychain on this Mac? | Save Key Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   at home: 1 s
+   A asks: + / Delete "walnut"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   B banner: "walnut" was deleted on another Mac. It's still here because this Mac has its own private / Keep on This Mac Delete….. X / key for it.
+   B's sidebar: cs. / Connections / alder tree / alder tree / cedar / keybox | not synced / keysolo | not synced / lime / linden / quartz / server / server / walnut | not synced / walnut
+   B's sheet, walnut: Saved on this Mac: private key, for server. | Remove... / This connection was deleted on another Mac, so it isn't synced any more. / Duplicate it to share it again. A saved key stays with this one. / 
+ 21
+   pressed; iCloud Keychain before/after: ['alder tree:password', 'deleted:password'] ['alder tree:password', 'deleted:password']
+   A asks: Stop syncing the password for "alder tree" on this Mac? / This Mac keeps its own copy. Your other Macs can go on using the one / in iCloud Keychain. If you remove it there, Macs without their own copy / ask at the next sign-in. / Cancel | Remove for All Macs | Turn Off Here / ssh asks for the passwo
+   A asks: Remove your connections from iCloud? / This turns sync off on this Mac now, and on each other Mac when it / next hears from iCloud. Each Mac keeps the connections it has, but / Start hidden | changes that haven't reached your other Macs yet won't get there. A / Opens with nc | Mac that has just turned sync on may stay on and put its list back. / Sign-ins in iCloud Keychain aren't removed. / A note without names or addresses stays in iCloud, so a Mac that was / offline turns sync off too. / Sync connec / Names, servel | Cancel | Remove from iCloud / Macs 
+   A: / Status / Removal of the copy in iCloud was asked for on December 31, 2026 at 11:49 PM. This Mac kept its | Off / connections.
+   B banner: © iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X
+   A: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:46 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 11:47 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   21: BOTH FILES SAY THE SAME after 1 s (d0ff8f3235/d0ff8f3235) | A ['alder tree', 'cedar', 'lime', 'linden', 'quartz', 'server', 'server'] + 15 deletions | B ['alder tree', 'cedar', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server', 'walnut'] + 15
+
+## two-take-away: Turn Off Here on the Mac that only received it: it makes its own copy first [18:04:31]
+   iCloud Keychain: ['alder tree:password'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key', 'walnut:key']
+   pressed; iCloud Keychain before/after: ['alder tree:password'] ['alder tree:password']
+   B: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   iCloud Keychain: ['alder tree:password'] | B's own: ['keybox:passphrase', 'keybox:key', 'keysolo:key', 'walnut:key', 'alder tree:password']
+   alder tree: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Thu Dec 31 23:53:14 2026 from loopback / user@office ~ %
+
+## ten quiet minutes: nothing is touched, both windows open, sync on [17:53:32]
+   on: A True B True
+   17:54:03 to 18:04:05 | A's files untouched: True | B's: True | the folder's: True
+   at the end: BOTH FILES SAY THE SAME after 1 s (d0ff8f3235/d0ff8f3235) | A ['alder tree', 'cedar', 'lime', 'linden', 'quartz', 'server', 'server'] + 15 deletions | B ['alder tree', 'cedar', 'keybox', 'keysolo', 'lime', 'linden', 'quartz', 'server', 'server', 'walnut'] + 15

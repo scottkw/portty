@@ -3980,7 +3980,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   6. On one Mac choose **Remove from iCloud…**. Sync is off on both, and both keep their lists. Turn it on again on both.
   7. Look at both sidebars again the next morning.
   PASS when: both sidebars are equal after each step within ten minutes, nothing of the first lists is lost, and nothing deleted is back the next morning.
-  - _Last run:_ not run yet.
+  - _Last run:_ waits for the owner. 2026-12-31, signed 2.9.36 in two VMs: steps 1 to 6 with two guests and a shared folder in iCloud's place, Portty not running instead of a Mac asleep, and ten quiet minutes instead of the night: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-two-macs.log`). Nothing of this shows Apple's half.
   - _Why not automatable:_ it takes two Macs with one Apple Account; the rules themselves run on Macs in memory in `internal/cloudsync`.
 - **M-292** A sign-in on both Macs through iCloud Keychain (SYNC-03, SYNC-05; the owner runs it in 32-10 on both Macs, with the same Apple Account, iCloud Keychain on, the same signed build and **iCloud** on in Portty's Settings). It needs one connection with a password and one with a private key and its passphrase, both saved on the first Mac only. Note how long each step took.
   1. On the first Mac open **Edit…** of each. The switches **Sync password with iCloud** and **Sync private key and its passphrase with iCloud** are off. Turn both on. The sheet also says **In iCloud Keychain: …**.
@@ -3989,7 +3989,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   4. Leave the tab with the password open on the other Mac and quit Portty's window there; its background service goes on. On the first Mac open that session under the other Mac's name. End its connection on the server, for example by ending its `sshd` process, and press Return in the first Mac's window: it signs in again, and nothing is asked. (Portty can't open a new SSH session on another Mac, so this is the way to a sign-in without the window.)
   5. On the first Mac turn **iCloud** off in Portty's Settings and open a new tab of each. Nothing is asked: its own copies are still there. Turn it on again.
   PASS when: both switches show on on the other Mac within ten minutes, no password, passphrase or private key was typed or copied there, and step 5 asks nothing.
-  - _Last run:_ not run yet.
+  - _Last run:_ waits for the owner. 2026-12-31, signed 2.9.36 in two VMs: steps 1 to 3 with the same stand-in, and an SFTP tab: PASS; the other Mac's service signed in with its window quit, in a new session and not after a lost connection as in step 4; step 5 wasn't run (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-two-macs.log`). Nothing of this shows Apple's half.
   - _Why not automatable:_ it takes two Macs with one Apple Account; `internal/daemon/ssh_signins_test.go` does it with two background services and a stand-in for iCloud Keychain.
 - **M-293** Taking a sign-in away (SYNC-04, SYNC-05; the owner runs it in 32-10 right after M-292, with its two connections, on the same two Macs and build). Use a private key that also exists as a file somewhere, so that nothing depends on this check. Read each question before you press anything, and write down what it says about your other Macs.
   1. On the other Mac open **Edit…** of the connection with the password and turn its switch off. A question comes first. Choose **Turn Off Here**. The sheet now says **Saved on this Mac: password**, a new tab there asks nothing, and on the first Mac the switch is still on.
@@ -3999,7 +3999,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   5. On the other Mac the connection stays, marked **deleted elsewhere**, and a banner asks. Open a tab: the key still signs in. Choose **Keep on This Mac**.
   6. The next morning the connection is still there on the other Mac and signs in with its key, and it isn't back on the first Mac.
   PASS when: each question came before anything was removed and named the other Macs, only what it named was gone, and no key was lost.
-  - _Last run:_ not run yet.
+  - _Last run:_ waits for the owner. 2026-12-31, signed 2.9.36 in two VMs: steps 1, 2 and 4 to 5 with the same stand-in, in parts and with other connections, and a sign-in that came after the deletion: PASS; not the night of step 6 (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-two-macs.log`). Nothing of this shows Apple's half.
   - _Why not automatable:_ it takes two Macs with one Apple Account, and a night; `internal/daemon/ssh_signins_test.go` and `app_icloud_test.go` do the parts on stand-ins.
 
 ---
