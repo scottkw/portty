@@ -1,0 +1,322 @@
+Phase 32, plan 09, task 2, the look and VoiceOver (M-294). 2026-12-31, guest portty-test, macOS 27.3, signed 2.9.36 with the stand-in for iCloud (from 5a50c082).
+Every state was made on the real window and photographed in light and dark; "small" is the smallest window (800 x 600 and the title bar), "full" the whole screen of
+the guest. The pictures were compared with 32-UI-SPEC.md by eye; here is the text that OCR read from them, so single letters, quotes and dots can differ, and text
+behind a dialog is read along with it. The pictures aren't in the repository.
+"another Mac": its record, marker or item was put into the shared folder by the driver, in the form another Portty writes. The real second Portty is in vm-two-macs.log.
+
+The states of the group (UI-SPEC section 2): s1 list, s3 another account, s4 removed by another Mac, s5 off with a copy, s5no off without, s6 waiting, s7 no room,
+s8 refused, s9 on and nothing arrived, s10 arrived. There are nine: "blocked" wasn't built (managed-read is PARTIAL).
+The last of s9, dark and full, is there only behind the question "r3". For s8, s6 and s10 dark the window named "small" was nearly full
+(the driver didn't make it small then). The sheet has a fixed width, so only its height differs.
+
+DIFFERS from what was asked, in a text that isn't about iCloud: "Accessibility" in Set Up Desktop Sharing takes SEVEN lines, and M-179 allows four (the last part but one).
+SEEN ON THE WAY: after "Settings..." in a banner the group can stand at the lower edge, its switch half hidden, when Settings is still loading.
+After a change between light and dark the sheet stands at its top again, because the focus is in Name.
+Steps in which the driver stopped by its own mistake ran again.
+
+## two-lists [16:34:20]
+   A's folder: ['account', 'keychain', 'kvs', 'late'] B's: ['account', 'keychain', 'kvs', 'late']
+   A: / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On / few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   cloud: 2 records, 1 turn-on IDs, 0 markers; keychain 0
+   B: / Status / On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   both on: BOTH FILES SAY THE SAME after 12 s (9f8b2356a2/9f8b2356a2) | A ['basalt', 'cobalt', 'server', 'server'] + 0 deletions | B ['basalt', 'cobalt', 'server', 'server'] + 0
+   cloud: 4 records, 2 turn-on IDs, 0 markers; keychain 0
+   A: / Status / • On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B: / Status / • On / The last change from another Mac arrived on December 31, 2026 at 10:36 PM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   whole: True | 'server' twice: 2 2
+   A's sidebar: This Mac | + / U Other Macs / No shared sessions on other Macs. / Connections / basalt / cobalt / server / server
+   B's sidebar: This Mac | + / Other Macs / No shared sessions on other Macs. / Connections / basalt / cobalt / server / server
+
+## 10: something has arrived [18:06:59]
+   switch: True
+   s10 light small: / Status / • On / The last change from another Mac arrived on December 31, 2026 at 11:46 PM. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s10 light full: Sync connections with iCloud / alder tree | Names, server addresses, user names, key file paths and sign-in choices are shared with your other / Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / cedar | on in a connection's settings. / lime / linden | Status | On / The last change from another Mac arrived on December 31, 2026 at 11:46 PM. / quartz / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / server
+   s10 dark small: / Status / linden | On / The last change from another Mac arrived on December 31, 2026 at 11:46 PM. / quartz / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / server
+   s10 dark full: / Status / linden | On / The last change from another Mac arrived on December 31, 2026 at 11:46 PM. / quartz / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / server
+## 8: one and two records refused [18:09:15]
+   s8 light small: Sync connections with iCloud / - alder tree | Names, server addresses, user names, key file paths and sign-in choices are shared with your other / Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / cedar | on in a connection's settings. / lime / linden | Status / Portty can't use 1 connection in iCloud. It isn't valid, or it comes from a newer Portty. | • Partly synced / quartz | Check for an update. / server / Copy in iCloud / Remove from iCloud... / server | Each Mac keeps its own list.
+   s8 light full: Sync connections with iCloud / - alder tree | Names, server addresses, user names, key file paths and sign-in choices are shared with your other / Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / cedar | on in a connection's settings. / lime / linden | Status / Portty can't use 1 connection in iCloud. It isn't valid, or it comes from a newer Portty. | • Partly synced / quartz | Check for an update. / server / Copy in iCloud / Remove from iCloud... / server | Each Mac keeps its own list.
+   s8 dark small: / Status / linden / Portty can't use 1 connection in iCloud. It isn't valid, or it comes from a newer Portty. | • Partly synced / quartz | Check for an update. / server / Copy in iCloud / Remove from iCloud... / server | Each Mac keeps its own list.
+   s8 dark full: / Status / linden / Portty can't use 1 connection in iCloud. It isn't valid, or it comes from a newer Portty. | • Partly synced / quartz | Check for an update. / server / Copy in iCloud / Remove from iCloud... / server | Each Mac keeps its own list.
+   two: / Status / Portty can't use 2 connections in iCloud. They aren't valid, or they come from a newer | • Partly synced / Portty. Check for an update. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+## 6: no account any more [18:12:14]
+   s6 light small: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Your connections work as before. / server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync o
+   s6 light full: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Your connections work as before. / server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync o
+   s6 dark small: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Your connections work as before. / server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync o
+   s6 dark full: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Your connections work as before. / server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync o
+## 6: turned on without an account [18:14:33]
+   switch: False
+   switch: True
+   / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and / • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   the account is there; on: True
+   / Status / iCloud isn't available on this Mac. Check in System Settings that you're signed in and / • Waiting for iCloud / iCloud Drive is on, or your organization may block it. Syncing starts once th
+## 3: another account, and the banner [18:16:43]
+   banner: "te3.txt" has an edit that isn't on the server. | Show...
+   s3 light small: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before. / server / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s3 light full: / Status / linden / iCloud isn't available on this Mac. Check in System Settings that you're signed in and | • Waiting for iCloud / quartz | iCloud Drive is on, or your organization may block it. Syncing starts once this Mac is / signed in, with the Apple Account it then uses. Your connections work as before. / server / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   switch: False
+   switch: True
+## 3: another account, and the banner [18:20:05]
+   light small: 1 "te3.txt" has an edit that isn't on the server. | Show... X / iCloud sync is off: this Mac now uses another Apple Account. This / ® Mac kept its connections. | Settings... / e Added
+   light full: 1 "te3.txt" has an edit that isn't on the server. | Show... X / 1 iCloud sync is off: this Mac now uses another Apple Account. This Mac kept its connections. | Settings... X
+   dark small: "te3.txt" has an edit that isn't on the server. | Show... X / iCloud sync is off: this Mac now uses another Apple Account. This / Settings... / Mac kept its connections. | e Added
+   dark full: • "te3.txt" has an edit that isn't on the server. | Show... X / • iCloud sync is off: this Mac now uses another Apple Account. This Mac kept its connections. | Settings... X
+   its button:
+   s3 light small: / Status / This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's | Off | trol | Music / connections in that account's iCloud.
+   s3 light full: / Status / linden / This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's | Off / quartz | connections in that account's iCloud. / - server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync on again later. Known hosts, ~/.ssh/config, key files and 
+   s3 dark small: / Status / This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's | Off | trol | Music / connections in that account's iCloud.
+   s3 dark full: / Status / linden / This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's | Off / quartz | connections in that account's iCloud. / server | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlier edit is / server | lost. A deletion always wins, also when you turn sync on again later. Known hosts, ~.ssh/config, key files and / P
+## 5: off, with a copy [18:23:08]
+   switch: True
+   switch: False
+   s5 light small: / Status / Off / The copy in iCloud isn't removed. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s5 light full: / Status / linden | Off / The copy in iCloud isn't removed. / quartz / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / server
+   s5 dark small: / Status / Off / The copy in iCloud isn't removed. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s5 dark full: / Status / linden | Off / The copy in iCloud isn't removed. / quartz / server | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / server
+## 5: off, no copy seen [18:26:39]
+   s5no light small: / Status / Off / No copy seen in iCloud. | trol | Music
+   s5no light full: / Status / linden | Off / No copy seen in iCloud. / quartz
+   s5no dark small: / Status / Off / No copy seen in iCloud. | trol | Music
+   s5no dark full: / Status / linden | Off / No copy seen in iCloud. / quartz
+## 4: removed by another Mac: the banner and the state [18:29:14]
+   switch: True
+   on: False | records in the folder: 22
+   light small: 1 "te3.txt" has an edit that isn't on the server. | Show... X / iCloud sync is off: another Mac asked to remove the copy in iCloud. / Settings... / 1 This Mac kept its connections. | e Added
+   light full: 1 "te3.txt" has an edit that isn't on the server. | Show... X / 1 iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X
+   dark small: 1 "te3.txt" has an edit that isn't on the server. | Show... X / iCloud sync is off: another Mac asked to remove the copy in iCloud. / Settings... / This Mac kept its connections. | e Added
+   dark full: • "te3.txt" has an edit that isn't on the server. | Show... X / O iCloud sync is off: another Mac asked to remove the copy in iCloud. This Mac kept its connections. | Settings... X
+   its Settings:
+
+## 4: removed by another Mac, its state in Settings [20:05:33]
+   on at first: False
+   on: True
+   on: False
+   s4 light small: / Status / Removal of the copy in iCloud was asked for on January 1, 2027 at 2:05 AM. This Mac kept its | Off | trol | Music / connections.
+   s4 light full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / code | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / extra / hop | Status / Removal of the copy in iCloud was asked for on January 1, 2027 at 2:05 AM. This Mac kept its | Off / jump / connections. / key
+   s4 dark small: / Status / Removal of the copy in iCloud was asked for on January 1, 2027 at 2:05 AM. This Mac kept its | Off | trol | Music / connections.
+   s4 dark full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / code | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / extra / hop | Status / Removal of the copy in iCloud was asked for on January 1, 2027 at 2:05 AM. This Mac kept its | Off / jump / connections. / key
+
+## 7: not everything fits [19:08:14]
+   in the file:      990
+   in the file after the start:      990
+   records in the folder: 951 bytes: 98455
+   s7 light small: / Status / • Partly synced / iCloud has no room for 63 connections, so they stay on this Mac. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s7 light full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / alder tree | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / alder tree / cedar | Status / • Partly synced / lime | ICloud has no room for 63 connections, so they stay on this Mac. / linden / Copy in iCloud / Remove from iCloud... / magnolia | Each Mac keeps its own list. / magnolia | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the e
+   s7 dark small: / Status / • Partly synced | trol | Music / iCloud has no room for 63 connections, so they stay on this Mac. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s7 dark full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / alder tree | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / alder tree / cedar | Status / • Partly synced / lime | iCloud has no room for 63 connections, so they stay on this Mac. / linden | Copy in iCloud / Remove from iCloud... / magnolia | Each Mac keeps its own list. / magnolia | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the e
+   put back; records: 32 | sync: True
+
+## 9: on, nothing has come from another Mac [19:17:54]
+   s9 light small: / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On | trol | Music / few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s9 light full: Sync connections with iCloud / alder tree | Names, server addresses, user names, key file paths and sign-in choices are shared with your other / Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / alder tree | on in a connection's settings. / cedar / lime | Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On / linden | few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / _ magnolia / Copy in iCloud | Remove from iCloud... / magnolia |
+   s9 dark small: / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On | trol | Music / few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+## M-295 no-way-in, signed 2.9.36 (with the stand-ins, and a Tailscale that is not one), sync on, a tab shared [19:17:20]
+   Settings: / Status / On / The last change from another Mac arrived on January 1, 2027 at 1:17 AM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   sync: {'schemaVersion': 1, 'on': True, 'ever': True, 'account': 'yes', 'turnOn': 'yes', 'arrived': '2027-01-01T01:17:25.079624Z', 'later': 3}
+   answers by code: {'404': 167, '200': 26, '401': 9, '405': 20, '302': 1} | addresses asked: 223
+   of this phase's:
+     200 GET /app/icloud, no key; GET /app/icloud, key in the address; GET /app/icloud, as another Mac's Portty; GET /api/plugin-config, key in the address; GET /app/connections, no key; GET /app/connections, key in the address; GET /app/connections, as another Mac's Portty
+     401 GET /api/plugin-config, no key; GET /api/plugin-config, as another Mac's Portty
+     404 GET /ssh-signins, no key; GET /ssh-signins, key in the address; GET /ssh-signins, as another Mac's Portty; GET /api/ssh-signins, no key; GET /api/ssh-signins, key in the address; GET /api/ssh-signins, as another Mac's Portty; GET /api/peer/ssh-signins, no key; GET /api/peer/ssh-signins, key in the address; GET /api/peer/ssh-signins, as another Mac's Portty; GET /api/sessions/ID/ssh-signins, no key; GET /api/sessions/ID/ssh-signins, key in the address; GET /api/sessions/ID/ssh-signins, a
+     405 POST /ssh-signins, as another Mac's Portty; POST /api/ssh-signins, as another Mac's Portty; POST /api/peer/ssh-signins, as another Mac's Portty; POST /api/sessions/ID/ssh-signins, as another Mac's Portty; POST /icloud, as another Mac's Portty; POST /api/icloud, as another Mac's Portty; POST /api/sync, as another Mac's Portty; POST /api/keychain, as another Mac's Portty; POST /api/peer/connections, as another Mac's Portty
+   with a word found: none
+   words in all answers: iCloud: 0 cloudsync: 0 ssh-signins: 0 turnOn: 0 deleted_elsewhere: 0 Keychain: 0 cedar: 0 linden: 0 walnut: 0 updatedAt: 0 connections.json: 0 
+   the password, the passphrase and a line of each key in all answers: 0 lines
+   the relay's POST /ssh-signins: 404
+   on the service's socket: GET 405 POST {} invalid request |  400 | srw-------
+   listening: Portty loopback ; Portty loopback
+   portty list: HOST     ID                                NAME     STATUS / (local)  ID  shareme  running
+   portty help: portty: unknown command "help" / Run 'portty --help' for usage.
+   its help, words of this phase: 0
+   portty icloud: portty: unknown command "icloud" / Run 'portty --help' for usage.
+   portty sync: portty: unknown command "sync" / Run 'portty --help' for usage.
+   portty ssh-signins: portty: unknown command "ssh-signins" / Run 'portty --help' for usage.
+   Safari 1100 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     switches: 0 | words in the page: none
+     a secret in the page: False
+   Safari 390 wide, text: 'Session'
+     buttons and names: Session | Session | Session | Terminal input
+     switches: 0 | words in the page: none
+     a secret in the page: False
+   Portty meanwhile: ed sessions on other Macs. / Connections / alder tree / cedar / keybox | not synced / keysolo | not synced / shareme | ((->)) / lime / linden / marble / quartzz / server / server / walnut | not synced
+## the text about Accessibility in the setup sheet [19:21:49]
+   Sharing:  / shared sessions in their sidebar, and each shared session gets a link that opens in a browser on any device signed / in to your account. Turning Share off disconnects everyone. / Always-available desktop / View and control this Mac's screen, and hear its sound, from your other devices any time, even when / Portty is quit. Only devices signed in to your Tailscale account can open it. / Permissions / • Needs permission | Set Up Permissions... / Screen Recording and Accessibility. / Share Desktop / Show your screen and sound to someone on your tailnet. They wait for you to let | Share Desktop... / them in, and can only watch until you allow more. / While it is plugged in, Portt
+   the sheet: Set Up Desktop Sharing
+
+## Remove from iCloud with connections that aren't on this Mac [18:56:39]
+   switch: False
+   Remove your connections from iCloud? / This turns sync off on this Mac now, and on each other Mac when it / next hears from iCloud. Each Mac keeps the connections it has, but / Start hidden | changes that haven't reached your other Macs yet won't get there. A / Opens with nd | Mac that has just turned sync on may stay on and put its list back. / Sign-ins in iCloud Keychain aren't removed. / 2 connections in iCloud aren't on this Mac. They're lost unless another Mac / has them. / Sync connec | A note without names or addresses stays in iCloud, so a Mac that was / Names, servel | offline turns sync off too. / Macs that use / on in a conne / Cancel | Remove from iCloud / Off / The copy in iC
+   switch: True
+## 7: not everything fits [18:58:31]
+   records in the folder: 24 bytes: 3190
+   s7 light small: / Status / On / The last change from another Mac arrived on January 1, 2027 at 12:54 AM. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s7 light full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / alder tree | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / alder tree / cedar | Status / On / lime | The last change from another Mac arrived on January 1, 2027 at 12:54 AM. / linden / Copy in iCloud / Remove from iCloud... / magnolia | Each Mac keeps its own list. / magnolia | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlie
+   s7 dark small: / Status / • On / The last change from another Mac arrived on January 1, 2027 at 12:54 AM. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s7 dark full: Sync connections with iCloud / Names, server addresses, user names, key file paths and sign-in choices are shared with your other / alder tree | Macs that use the same Apple Account. Passwords and keys stay on this Mac, unless you turn them / on in a connection's settings. / alder tree / cedar | Status / On / lime | The last change from another Mac arrived on January 1, 2027 at 12:54 AM. / linden / Copy in iCloud / Remove from iCloud... / magnolia | Each Mac keeps its own list. / magnolia | If you edit a connection on two Macs before they sync, the newest edit wins and everything in the earlie
+   put back; records: 32 | sync: True
+## 1: the list is from a newer Portty [19:01:36]
+   s1 light small: / Status / • Paused / This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s1 light full: / Status / lime | • Paused / This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar. / linden / _ magnolia | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / magnolia
+   s1 dark small: / Status / • | Paused / This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar. | trol | Music / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   s1 dark full: / Status / lime | • Paused / This Mac's connection list can't be used, so nothing is synced. See Connections in the sidebar. / linden / magnolia | Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list. / magnolia
+   sidebar: This Mac | + / New Session / ( Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartz / server / server / server in the cella... not synced / server in the cellar behin...
+   records: 32
+
+   switch: True
+## the sheet with two switches: a connection with a password and a private key with its passphrase [18:32:22]
+   magnolia saved: 1 "te3.txt" has an edit that isn't on the server. | Show... X / © Saved in the Keychain on this Mac.
+   magnolia saved: 1 Saved in the Keychain on this Mac. / Connecting to server..
+   q1: Edit Connection / Name / magnolia / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key fille / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / Kemove... / private key, for server. / Sune nacewnrd with ifloud / Cancel | Save Connection
+   q2: Edit Connection / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / Sync private key and its passphrase with iCloud / [the caption]
+## each extra line, and each question of a switch [18:41:50]
+   (pressed again)
+   the key anew: Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / Sync private ke
+   q4: Edit Connection / Name / magnolia / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key fille / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / far server / Cancel | Save Connection
+   q5: iCloud Keychain has another private key for "magnolia" / Use This Mac's replaces the one in iCloud Keychain, for the Macs that / use it. Use iCloud's replaces this Mac's copy. A Mac with its own key / keeps it. If a key file is gone, the one replaced may be the last copy. / Cancel | Use iCloud's | Use This Mac's / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / This Mac uses its own password, not th
+   q6: Edit Connection / it's saved. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / Sync private key and its passphrase with iCloud / Another Mac replaced the private key in iCloud Keychain. This Mac still / uses its own. / [the caption]
+   q7: iCloud Keychain has another password for "magnolia" / Use This Mac's replaces the one in iCloud Keychain, for the Macs that / use it. Use iCloud's replaces this Mac's copy. / Cancel | Use iCloud's | Use This Mac's / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / Sync private key and its passphrase with iCloud / Another Mac replaced the private key in iCloud Keychain. This Mac still / uses its own. / [the caption]
+   after Use This Mac's: Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: password, key passphrase and private key, / for server. / Sync password with iCloud / Sync private key and its passphrase with iCloud / Another Mac replaced the private key in iCloud Keychain. This Mac still / uses its own. / Uses iCloud Keychain, which must be on on
+   q8: Edit Connection / Name / magnolia / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key fille / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Keychain: key passphrase and private key, for | Remove... / server / Cancel | Save Connection
+   the sheet: Saved on this Mac: password, key passphrase and private / Remove... / key, for server. / Sync password with iCloud / The password isn't in ICloud Keychain now. This Mac uses its own copy. / Sync private key and its passphrase with iCloud / The private key isn't in iCloud Keychain now. This Mac uses its own copy. / [the caption]
+   q9: Edit Connection / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / Remove... / private key, for server. / Sync password with iCloud / The password isn't in iCloud Keychain now. This Mac uses its own copy. / Couldn't turn this on: this copy of Portty can't use iCloud Keychain. / Sync private key and its passphrase with iCloud / The private key isn't in iCloud Keychain now. This Mac uses its own copy. / [
+## the other questions [18:45:11]
+   r1: Remove what's saved for "magnolia"? / The saved password, key passphrase and private key are removed / from the Keychain on this Mac. Portty asks again at the next sign-in. / Your key files aren't touched. The key passphrase and private key in / iCloud Keychain are removed for all your Macs. A Mac without its own / copy asks at the next sign-in. If a key file is gone, this may remove the / last copy of the key. / Cancel | Remove Saved Sign-In / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: key passphrase and private key, for / server. | the / Sync password with iCloud / The password isn't in iCloud Keychain now. This Mac u
+   r2: Delete "magnolia"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. The saved / password, key passphrase and private key in this Mac's Keychain are / also removed. The key passphrase and private key in iCloud Keychain / are removed for all your Macs. If a key file is gone, this may remove the / last copy of the key. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / the / N
+   r3: Remove your connections from iCloud? / This turns sync off on this Mac now, and on each other Mac when it / next hears from iCloud. Each Mac keeps the connections it has, but / Start hidden | changes that haven't reached your other Macs yet won't get there. A / Opens with nd | Mac that has just turned sync on may stay on and put its list back. / Sign-ins in iCloud Keychain aren't removed. / A note without names or addresses stays in iCloud, so a Mac that was / offline turns sync off too. / Sync connec| / Names, serve | Cancel | Remove from iCloud / Macs that use / on in a conner / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can ta
+## Delete with sync off [18:47:01]
+   switch: False
+   r4: Delete "magnolia"? / This removes the saved connection from Portty. If you turn sync on / again, it's also deleted on your other Macs that sync, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. The saved / password, key passphrase and private key in this Mac's Keychain are / also removed. The key passphrase and private key in iCloud Keychain / stay for your other Macs until then. If a key file is gone, this may / remove the last copy of the key. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / the
+   switch: True
+## the small window [18:48:29]
+   the sheet fits:  and private key, for server. / server | Sync password with iCloud / The password isn't in iCloud Keychain now. This Mac uses its own copy. / Sync private key and its passphrase with iCloud / Cancel | Save Connection / • Tailscale connected
+## a path with no file on this Mac [18:49:38]
+   r10: Edit Connection / Name / magnolial / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key file / ~/.ssh/key_pass | Choose... / No file at this path on this Mac. Your Macs share this path, so changing it / here changes it on all of them. The saved key is used. / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / Cancel | Save Connection
+
+   letters in the long name: 63
+## marked: deleted elsewhere, with its own key here [18:52:37]
+   light small: "magnolia" was deleted on another Mac. It's still / Keep on This Mac Delete... / here because this Mac has its own private key for it. / e Added
+   light full: "magnolia" was deleted on another Mac. It's still here because this Mac has its own / Keep on This Mac Delete... X / private key for it.
+   dark small: "magnolia" was deleted on another Mac. It's still / Keep on This Mac Delete... / here because this Mac has its own private key for it. / e Added
+   dark full: "magnolia" was deleted on another Mac. It's still here because this Mac has its own / Keep on This Mac Delete... X / private key for it.
+   sidebar: This Mac / Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | deleted elsewhere / magnolia / quartz / server / server
+## kept: not synced [18:52:59]
+   kept: This Mac / Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartz / server / server
+   k1: Edit Connection / Name / magnolial / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab, unless / it's saved. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Saved on this Mac: password, key passphrase and / private key, for server. In iCloud / Remove... / Keychain: key passphrase and private key, for / server / Cancel | Save Connection
+## the same with a long name [18:53:24]
+   saved: This Mac / Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartz / server / server / server in the cellar behind the...
+   server in th saved: 1 Saved in the Keychain on this Mac. / Connecting to server...
+   id: True
+   light small: 'server in the cellar behind the old mill at the river, / 1 number 7" was deleted on another Mac. It's still | Keep on This Mac Delete... X / here because this Mac has its own private key for it. / e Added
+   light full: "server in the cellar behind the old mill at the river, number 7" was deleted on another Keep on This Mac Delete... X / Mac. It's still here because this Mac has its own private key for it.
+   dark small: "server in the cellar behind the old mill at the river, / number 7" was deleted on another Mac. It's still | Keep on This Mac Delete... / here because this Mac has its own private key for it. / e Added
+   dark full: "server in the cellar behind the old mill at the river, number 7" was deleted on another / Keep on This Mac Delete... X / Mac. It's still here because this Mac has its own private key for it.
+   sidebar: This Mac / Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartz / server / server / server in th... deleted elsewhere / server in the cellar behin...
+   kept: This Mac / Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartz / server / server / server in the cella... not synced / server in the cellar behin...
+## a kept connection: no switch to turn on [19:11:39]
+   Saved on this Mac: password, key passphrase and private / key, for server. In iCloud Keychain: key | Remove... / passphrase and private key, for server. / This connection was deleted on another Mac, so it isn't synced any more. / Duplicate it to share it again. A saved key stays with this one. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+## delete of a kept one, long name [19:12:03]
+   Delete 'server in the cellar behind the old mill at the river, number / 7"? / This removes the saved connection from Portty. Your ~/.ssh/config and / known hosts stay as they are. The saved key passphrase and private / key in this Mac's Keychain are also removed. If a key file is gone, this / removes Portty's only copy. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / No Open Sessions / not synced / Start a new shell, or open a session from the / sidebar. / New Session | 96T
+## edited on another Mac while the sheet is open [19:12:17]
+   "quartz" has changed / It was changed while this sheet was open. Overwriting replaces that / change with everything in this sheet. With iCloud sync on, that applies / to all your Macs. To see the change, cancel here, then close and / reopen the sheet. / Cancel | Overwrite / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+   after Cancel the sheet holds: "quartz" has changed / It was changed while this sheet was open. Overwriting replaces that / change with everything in this sheet. With iCloud sync on, that applies / to all your Macs. To see the chan
+## deleted on another Mac while the sheet is open [19:12:50]
+   Edit Connection / Name / quartzz / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / Tries this key first. If it has a passphrase, ssh asks for it in the tab. / Key file / ~/.ssh/key_pass | Choose... / Offer to save / Passwords | Passwords and Key | Never / Also offers to save the private key you signed in with. / Other options, such as ProxyJump, come from ~/.ssh/config. / This connection was deleted while the sheet was open. Saving makes a new / connection with these details, without saved sign-ins. / Cancel | Save as New Connection
+   after the first press: No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   sidebar: This Mac | + / • Other Macs / No shared sessions on other Macs. / Connections / alder tree / alder tree / cedar / lime / linden / magnolia | not synced / magnolia / quartzz / server / server / server in the cella... not synced / server in the cellar behin...
+
+   switch: True
+## a sign-in that came from another Mac; nothing of its own here [19:39:37]
+   d1: Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+## the connection's details changed after its sign-in was saved [19:40:02]
+   d2: Saved on this Mac: password, for server. / Those details have changed, so Portty asks again. In | Remove... / iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+## the question for a password [19:41:00]
+   d3: Saved on this Mac: password, for server. | Remove... / In ICloud Keychain: password, tor server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   Stop syncing the password for "cedar" on this Mac? / This Mac keeps its own copy. Your other Macs can go on using the one / in iCloud Keychain. If you remove it there, Macs without their own copy / ask at the next sign-in. / Cancel | Remove for All Macs | Turn Off Here / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / the / After a 
+## the small window, light [19:41:49]
+
+VoiceOver by its caption panel, without sound. In brackets what the panel said, in order; it shows about 150 letters of a longer text. "x" is its close button.
+The first try of "Space: turn it off" after "another Mac replaced it" still says Stop syncing: an own password follows iCloud's while its switch is on, by design.
+"the banner": the banner came, but the caption said nothing of it, twice; the second time Portty was the app in front. It has role=status and is new in the page at that moment.
+
+## VoiceOver, by its caption panel, signed 2.9.36; no sound [19:22:21]
+   ran before: no
+## VoiceOver, by its caption panel, signed 2.9.36; no sound [19:23:50]
+   ran before: 8406
+   Settings open                              ['General, web dialog, with 4 items, Done, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   General                                    ['General, selected, tab, 1 of 3, Settings sections, tab group']
+   Settings at the group                      ['Sync', 'You are currently on a selectable text.']
+   Tab                                        ['General, selected, tab, 1 of 3, Settings sections, tab group']
+   Tab                                        ['Automatic, selected, radio button, 1 of 3, Appearance, radio group']
+   Tab                                        ['x Font name SF Mono, edit text, General, tab panel']
+   Tab                                        ['13, contents selected, Font size, incrementable number field']
+   Tab                                        ['x Choose..., button', 'You are currently on a button. To click this button, press Control-Option-Space.']
+   Tab                                        ['Start hidden in the menu bar, off, switch', 'You are currently on a switch. To toggle this switch, press Control-Option-Space.']
+   Tab                                        ['Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple']
+   the switch, from its start                 ['Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple']
+   Space: sync off                            ['Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the same Apple', 'off, Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the']
+   Space: sync on                             ['off, Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the', 'on, Sync connections with iCloud Names, server addresses, user names, key file paths and sign-in choices are shared with your other Macs that use the']
+   Tab                                        ['Remove from iCloud... Each Mac keeps its own list., button', 'You are currently on a button. To click this button, press Control-Option-Space. Press Control-Option- Command-Slash to bring up the more content menu.']
+   Space: Remove from iCloud...               ['Remove your connections from iCloud?, web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['Remove from iCloud, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ['General, web dialog, with 4 items, Remove from iCloud... Each Mac keeps its own list., button, General, tab panel']
+   Esc: Settings closed                       ['Portty, web content', 'You are currently on web content. To enter the web area, press Control-Option-Shift-Down Arrow.']
+    CAP=(104,598,696,698)
+   the status when it changes by itself, the focus on Done:
+   nothing happens                            ['You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   no Apple Account any more                  ["Waiting for iCloud. iCloud isn't available on this Mac. Check in System Settings that you're signed in and iCloud Drive is on, or your organization may block it. Your"]
+   the account is back                        ['On. Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a few minutes. If nothing comes, check that iCloud is allowed']
+   another account: turned off                ["Off. This Mac now uses another Apple Account, so sync was turned off. Turning it on puts this Mac's connections in that account's iCloud."]
+   status row now:  False
+   magnolia's sheet has no switches; marble's:
+   magnolia's sheet has no switches; cedar's:
+   switch: True
+   the sheet: Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection / x Edit Connection server, web dialog, with / 18 items cedar, Insertion at end of text., Name, edit text
+   Tab                                        ['x loopback, contents selected, Host, required, edit text']
+   Tab                                        ['Port 22, edit text', 'You are currently on a text field, inside of a web dialog. To enter text in this field, type. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['You are currently on a text field, inside of a web dialog. To enter text in this field, type. To exit this group, press Control-Option-Shift-Up Arrow.', 'user, contents selected, User, edit text']
+   Tab                                        ["Password, selected, radio button, 3 of 3, Authentication ssh asks for the password in the tab. Keys aren't tried., radio group"]
+   Tab                                        ['Passwords, selected, radio button, 1 of 3, Offer to save After a sign-in that works, Portty asks whether to save the password or key passphrase., radio group']
+   Tab                                        ['Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['x Save Connection, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['cedar', 'You are currently on a text field, inside of a web dialog. To enter text in this field, type. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['x loopback, contents selected, Host, required, edit text']
+   Tab                                        ['Port 22, edit text', 'You are currently on a text field, inside of a web dialog. To enter text in this field, type. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['user, contents selected, User, edit text']
+   Tab                                        ["Password, selected, radio button, 3 of 3, Authentication ssh asks for the password in the tab. Keys aren't tried., radio group"]
+   cedar saved: Saved in the Keychain on this Mac. / Connecting to server...
+   the sheet:   the sheet of cedar, Tab to the switch      ["Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If"]
+   Space                                      ["Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If", "on, Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If"]
+   the sheet of cedar, Tab to the switch      ["Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If"]
+   Space: turn it off                         ['Stop syncing the password for "cedar" on this Mac?, web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['Remove for All Macs, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Tab                                        ['Turn Off Here, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ["Edit Connection, web dialog, with 23 items, Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch"]
+   another Mac replaced it:
+   the sheet of cedar, Tab to the switch      ["Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If"]
+   Space: it asks                             ['Stop syncing the password for "cedar" on this Mac?, web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ["Edit Connection, web dialog, with 23 items, Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch"]
+   Delete... of cedar                         ['x Delete "cedar"?, web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ['cedar, button, list 10 items', 'server, You are currently on a button. To click this button, press Control-Option-Space.']
+   nothing happens                            ['server, You are currently on a button. To click this button, press Control-Option-Space.']
+   the banner: another account                ['x server, You are currently on a button. To click this button, press Control-Option-Space.']
+   VoiceOver runs: no
+   switch: True
+   written before: ABCD
+   the sheet of cedar, Tab to the switch      ["Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch works at once, even if you cancel this sheet. If"]
+   the sheet: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / [the caption]
+   Space                                      ['Stop syncing the password for "cedar" on this Mac?, web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ["Edit Connection, web dialog, with 23 items, Sync password with iCloud Uses iCloud Keychain, which must be on on each Mac. Portty can't check that. A switch"]
+   in front: "Portty" ASN:0x0-0xcc0cc: (in front) 
+    bundleID=[ NULL ] 
+    bundle path=[ NULL ] 
+    executable path=[ NULL ] 
+   nothing happens                            ['server, You are currently on a button. To click this button, press Control-Option-Space.']
+   the banner: another account                ['server, You are currently on a button. To click this button, press Control-Option-Space.']
+   VoiceOver runs: no
+   switch: True
+   the sheet of cedar, Tab to the switch      ["Sync password with iCloud This Mac uses its own password, not the one in iCloud Keychain. Uses iCloud Keychain, which must be on on each Mac. Portty can't"]
+   the sheet: Saved on this Mac: password, for server. / Remove... / In iCloud Keychain: password, for server. / Sync password with iCloud / This Mac uses its own password, not the one in iCloud Keychain. / [the caption]
+   Space: it asks                             ['iCloud Keychain has another password for "cedar", web dialog, with 5 items, Cancel, button', 'You are currently on a button, inside of a web dialog. To click this button, press Control-Option-Space. To exit this group, press Control-Option-Shift-Up Arrow.']
+   Esc                                        ['Edit Connection, web dialog, with 24 items, Sync password with iCloud This Mac uses its own password, not the one in iCloud Keychain. Uses iCloud Keychain,']
+   VoiceOver runs: no

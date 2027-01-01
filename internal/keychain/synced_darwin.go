@@ -1,3 +1,5 @@
+//go:build !vmpreview
+
 package keychain
 
 // iCloud Keychain. Every query comes from ps_query, which names the group, the synced items and the
