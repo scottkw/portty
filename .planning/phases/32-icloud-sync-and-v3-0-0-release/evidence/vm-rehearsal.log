@@ -10,7 +10,7 @@ THE RULE: a step is done again only if its words are new or the code behind it c
 
 step 1: passed before: evidence/vm-rc1-dmg.log (update-dmg: two sessions over v2.1.0, same shells, no number missing). No change in the installer since rc.1. Comes again with the candidate in task 1 (rcn-update-dmg).
 step 2: passed before: evidence/vm-rc1-dmg.log (DMG, Open, Replace, 31 s). The page of a draft release can't be done here: it needs the owner's GitHub sign-in.
-step 3: passed before: evidence/vm-rc1-dmg.log for the tab, macOS's questions and both permissions. The desktop's status in Settings has other words than the step had ("Ready. Nobody is watching."): words corrected from the source (SettingsSheet.tsx), last seen on the screen in phase 19 (F1-turnon.txt), not seen again here; the candidate shows it in task 1.
+step 3: passed before: evidence/vm-rc1-dmg.log for the tab, macOS's questions and both permissions. The desktop's status in Settings has other words than the step had ("Ready. Nobody is watching."): words corrected from the source (SettingsSheet.tsx), last seen on the screen in phase 19 (F1-turnon.txt), not seen again: no guest has Tailscale, which the desktop needs, so the candidate couldn't show it either.
 step 4: passed before: as steps 1 to 3; a second Mac does the same. Nothing new to try.
 step 5: done in the guest, below. The sheet and the code that saves a sign-in changed in 32-04 to 32-08.
 step 6: done with the stand-in, below: the answer as the other Mac's service sends it, on the real share server. That the office MacBook's window names the home MacBook can't be done here; the sentence is in signInCopy.test.ts.
@@ -158,7 +158,7 @@ after 2 Mac: mac-file.txt server-file.txt| server: mac-file.txt server-file.txt
    window in full screen: 0 -66 1024 0; 0 0 1024 768 | server before: ./mac-file.txt ./server-file.txt
    on the list: says ['Upload to "ow"'] | server after: ./drop1.txt ./mac-file.txt ./server-file.txt
 ## step 13, a file from Finder onto a terminal tab [21:11:31]
-   terminal tab: • main | shareme | + | (•)) Share / Connecting to user@loopback... / Portty: signing in with the saved private key. / Last login: Fri Jan 1 03:06:59 2027 from loopback / user@Manageds-Virtua
+   terminal tab: • main | shareme | + | (•)) Share / Connecting to user@loopback... / Portty: signing in with the saved private key. / Last login: Fri Jan 1 03:06:59 2027 from loopback / user@home
    after the drop the same text and tabs: the picture shows the same text and tabs; only the driver's comparison of two readings differed
    typing works: ll-here / still-here / user@home ~ %
    window after full screen: 0 -66 1024 0; 0 0 1024 768

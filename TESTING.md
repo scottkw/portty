@@ -3959,7 +3959,7 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   2. When Finder opens instead: v2.1.0 waits only 3 seconds for its installer. Rebuild v2.1.0 with the test feed, have it notarized, choose **Update** in a clone that has just started and write down what is on the screen. In a new guest it came by itself in 3 of 4 tries; one that had been on for 18 minutes updated in the app. macOS may say that "Portty.app" is damaged: **OK**. Then open the DMG that Finder shows and go on as in step 1.
   3. Compare session IDs, shell process ids, the numbers and both permissions before and after.
   PASS when: as in M-247, and macOS asks nothing but the question about a downloaded app and, at most once, the one about the Downloads folder (M-170). In step 2 its message about a damaged "Portty.app" may come once.
-  - _Last run:_ 2026-12-31, v3.0.0-rc.1 over the published v2.1.0, and three times over Finder: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-dmg.log`). Not yet run with the final file.
+  - _Last run:_ 2026-12-31, v3.0.0-rc.1 over the published v2.1.0, and three times over Finder: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc1-dmg.log`). 2026-12-31, v3.0.0-rc.2 from the DMG over v2.1.0, and the way back to v2.1.0 and forward again: PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rc-final-gate.log`). Not yet run with the final file.
   - _Why not automatable:_ Finder, Gatekeeper and a published app.
 
 - **M-290** iCloud isn't available, or is blocked (SYNC-05; Claude runs it in the portty-test VM, which has no Apple Account, on signed builds). Before each step save a connection and its password.
