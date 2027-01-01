@@ -1,0 +1,241 @@
+Phase 32, plan 10, task 2: the owner's visit, rehearsed (M-296). 2026-12-31, guests portty-test ("home") and its clone ("office"), macOS 27.3.
+The release candidate was still being built on GitHub, so the steps ran on 2.9.38: signed with Developer ID, not notarized, from commit bf1cfd1b, which is
+the candidate's code, with the tag vmpreview. That tag brings a shared folder that plays iCloud and a share server on the guest's loopback; neither is in a
+release. So nothing here shows Apple's iCloud, a real tailnet, an iPhone or a lid. The candidate's own file is checked in task 1.
+What stood on the screen was read by OCR: quotes, dots and single letters can differ. All sign-ins are invented, all servers are on the guest's loopback.
+The guests were slow (two at once on an external drive): the first start of Portty showed an empty window for minutes, Safari beside it stood still too,
+and after a new start the page was there after 45 s. That is the known item in deferred-items.md; clicks and typing by the driver sometimes came too early.
+
+THE RULE: a step is done again only if its words are new or the code behind it changed since its last PASS.
+
+step 1: passed before: evidence/vm-rc1-dmg.log (update-dmg: two sessions over v2.1.0, same shells, no number missing). No change in the installer since rc.1. Comes again with the candidate in task 1 (rcn-update-dmg).
+step 2: passed before: evidence/vm-rc1-dmg.log (DMG, Open, Replace, 31 s). The page of a draft release can't be done here: it needs the owner's GitHub sign-in.
+step 3: passed before: evidence/vm-rc1-dmg.log for the tab, macOS's questions and both permissions. The desktop's status in Settings has other words than the step had ("Ready. Nobody is watching."): words corrected from the source (SettingsSheet.tsx), last seen on the screen in phase 19 (F1-turnon.txt), not seen again: no guest has Tailscale, which the desktop needs, so the candidate couldn't show it either.
+step 4: passed before: as steps 1 to 3; a second Mac does the same. Nothing new to try.
+step 5: done in the guest, below. The sheet and the code that saves a sign-in changed in 32-04 to 32-08.
+step 6: done with the stand-in, below: the answer as the other Mac's service sends it, on the real share server. That the office MacBook's window names the home MacBook can't be done here; the sentence is in signInCopy.test.ts.
+step 7: done with the stand-in, below: Safari at 390 points for the iPhone. New words: the menu says "Open SFTP", not "Browse Files".
+step 8: done in the guest, below, with the new line; Safari at 390 points for the iPhone.
+step 9: done in the guest, below, with the new line; Safari at 390 points for the iPhone. The phone's keyboard can't be done here.
+step 10: done with the stand-in, below: Safari 1100 points wide for the office MacBook.
+step 11: done with the stand-in of phase 29, below. A lid can't be done here: no guest sleeps.
+step 12: done in the guest, below: transfer.go and the file panes changed in phase 31 since its PASS (30, vm-no-way-in.log, M-277).
+step 13: done in the guest, below, for the same reason. A trackpad can't be done here.
+step 14: done in the guest, below: the watching of an app's copy changed since its PASS (31, vm-no-way-in.log, M-287). TextEdit, not the owner's editor.
+step 15: done in the guest, below: the question's dialog changed in 32-08 since its PASS (31, vm-no-way-in.log, M-287). Another user's file, no real service.
+step 16: passed before: evidence/vm-two-macs.log, "the owner's steps 16 to 23", word for word with the stand-in on 2.9.36. Since then only 4e864968 changed product code (below).
+step 17: passed before: the same log.
+step 18: passed before: the same log, with Portty not running in place of the closed lid.
+step 19: passed before: the same log.
+step 20: passed before: the same log.
+step 21: passed before: the same log.
+step 22: done with the stand-in, below, as far as the guests go: Portty quit on both for two minutes, a new name, nothing deleted back. The night, two sleeping Macs and a wake can't be done here.
+step 23: done with the stand-in, below.
+
+CORRECTIONS of the words in 32-10-PLAN.md, task 3
+  all     open with one click; Edit... and Delete... are in the right-click menu
+  3       "says it is ready" -> the status "Ready. Nobody is watching.", and only for who shares the desktop
+  5       where New Connection is: the + beside Connections shows only under the pointer; Authentication, Password; where Share is
+  6       under Other Macs; the question goes away at home too
+  7       "Browse Files" doesn't exist in Portty: right-click, Open SFTP; it signs in with what step 6 saved
+  8       the address is drawn as a link when the pointer is on it and Command is held, and a click on it gives Portty's sentence; only the path must be plain
+  9       the sentence on the three screens
+  12, 13  the buttons' names; how to get from Finder into a full-screen window (from 30)
+  14, 15  the row's sentence; where the editor is chosen; the question Write into File
+  16      General has to be clicked; a connection both Macs had shows twice
+  19, 20  look with a newly opened Edit...; Key File; Save Key; "not synced"
+  21      where Remove from iCloud... is; the office MacBook's sentence
+TIMES: no person was timed. A and C stay as planned. B stays at 25 minutes: the driver's part took 9 minutes without the lid. D goes from 30 to 40 minutes: it has nine waits, and phase 27 saw
+about three minutes for each with the real iCloud. The morning goes from 15 to 20: two waits of up to ten minutes. Part C can be done inside D's waits.
+
+=== THE TWO LINES TO PASTE, tried on an own sshd on the loopback of the development Mac (an own key, no password, nothing of ~/.ssh used)
+First:  printf '%s\n' /etc/hosts http://localhost:8765/; printf '\033]52;c;?\007'
+Second: case $(ps -o comm= -p $PPID) in *sshd*|*dropbear*) kill $PPID;; *) echo 'This shell can not end its connection. Nothing was done.';; esac
+In dash, sh, bash and zsh: the first prints the path, the address and the clipboard query and nothing else; the second ends with "Connection to loopback closed by
+remote host." and ssh's exit 255, which is what makes a tab lost. In a second shell inside the first it says "This shell can not end its connection. Nothing was
+done." and the connection goes on. It sends TERM to the one server process of this connection. Nothing is written on the server. An sshd on Linux wasn't tried.
+
+=== 4e864968, a double-click on a connection, guest "office", signed 2.9.38
+## a double-click on the upper of two connections [20:32:02]
+   sessions before: []
+   double-click on keyk, liar is below it; sessions now: ['keyk']
+   double-click on pw, pw2 is below it; sessions now: ['pw']
+## the same with a slow double-click: 0.3 s between the clicks, time for the list to move [20:33:32]
+   key, keyk below; sessions now: ['key']
+   pw, pw2 below; sessions now: ['pw']
+Each time the tab and the session row of the upper one alone.
+
+=== STEPS 5 to 11, guest "home", signed 2.9.38
+## step 5: the new connection, the password typed, the question left open, the tab shared [20:35:09]
+   (the driver typed before the sheet was ready the first time, so the sheet's fields were filled by Edit... of the same connection)
+   sheet: Edit Connection / Name / mybox / Host | Port / loopback | 22 / User / user / Authentication / Automatic | Key File | Password / ssh asks for the password in the tab. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / [the caption] / Nothing is saved for this connection.
+   home asks: Save the password for "mybox" in the Keychain on this Mac? | Save Password | Never for This Connection | X
+   share popover: Share this session / Viewers get a shell on user@loopback. / Macs signed in to your Tailscale account see it in their sidebar, and you get a link that opens in a browser on any device signed in to your account.
+   shared: link=up shareStopped=no shared=true; the question was still there
+## step 6, with the stand-in for the office Mac: its service's own request [20:36:29]
+    asked: {"question":{"id":"[id]","kinds":["password"]}} 200
+    save: {"outcome":"saved"} 200
+    asked again: {"question":null} 200
+   home's banner now: none, it went by itself
+   home's Keychain: mybox:password is new
+## step 7: the link at 390 points, then SFTP and a small text file at home [20:36:36]
+   Safari 390 wide: 'Session', the terminal alone
+   the row's menu: Connect in New Tab / Open SFTP / [...] / Duplicate... / Delete...
+   Open SFTP: no question, the server's folder is there (signed in with what step 6 saved)
+   after1.txt by double-click: editor tab "after1.txt" with its text
+   the iPhone's stand-in, 390 wide: 'Session' | the same page | tabs: 1 | words of SFTP, the file, Save or Keychain in the page: none
+## step 8: the first line, pasted into the shared tab at home [20:38:29]
+   home: printf '%s\n' /etc/hosts http://localhost:8765/; printf '\033]52;c;?\007' / /etc/hosts / http://localhost:8765/ / user@home ~ %
+   (the clipboard held the line itself; nothing came behind the prompt)
+   home, Command-click on the path: nothing, no new tab, Portty in front
+   home, Command-click on the address: "Links to localhost don't open from an SSH tab." | Portty in front
+## step 8, the iPhone's stand-in: Safari at 390 points, clicks by WebDriver [20:41:11]
+   path, plain and with Command: nothing | same page | tabs 1
+   address, plain: nothing | same page | tabs 1
+   address, with Command: "Links to localhost don't open from an SSH tab." | same page | tabs 1
+## counter-check: the same line in a shell tab of this Mac [20:42:55]
+   Command-click on the path: "Can't preview this file type. Portty previews images, PDFs and Markdown files." So there the path is a link, and /etc/hosts is a fair test.
+## step 9: the second line, pasted at home [20:43:19]
+   home: Read from remote host loopback: Connection reset by peer / Connection to loopback closed. / client_loop: send disconnect: Broken pipe / Portty: connection lost. Press Return to reconnect.
+   link=lost shareStopped=no shared=true
+   390 wide: 'Session / SSH connection lost. / Reconnect'
+   Reconnect on the iPhone's stand-in: pressed
+   link=up shareStopped=no shared=true
+   home: Connecting to user@loopback... / Portty: signing in with the saved password. / Last login: [...] / user@home ~ %
+   390 wide: 'Session', the same page, no banner
+   (the first try of step 10 went into the folder tab, by the driver's mistake; done again here, with a connection that signs in with a saved key)
+
+## step 10: the second line, Reconnect in a wide browser window in place of the office MacBook's Portty [20:56:12]
+   home: Connecting to user@loopback... / Portty: signing in with the saved private key. / Last login: Fri Jan 1 02:43:37 2027 from loopback / user@home ~ %
+   link=lost server=user@loopback shareStopped=no shared=true
+   home: f SSH connection lost. | Reconnect / Portty: sıgning in with the saved private key.
+   wide: 1100 'Session\nSSH connection lost.\nReconnect'
+   Reconnect: pressed
+   link=up server=user@loopback shareStopped=no shared=true
+   home: st. Press Return to reconnect. / Connecting to user@loopback... / Portty: signing in with the saved private key. / Last login: Fri Jan 1 02:56:17 2027 from loopback / user@home ~ %
+   wide: 'Session'
+
+## step 11, in place of the lid as in 29: the packets of the connection dropped, ssh and its supervisor stopped for 150 s, then let go on [20:56:56]
+   link=up server=user@loopback shareStopped=no shared=false
+   programs of the tab: /Applications/Portty.app/Contents/MacOS/Portty /usr/bin/ssh
+    started
+   home: 1 SSH connection lost. | Reconnect / Portty: sıgning in with the saved private key. / Last login: Fri Jan | 1 02:56:46 2027 from loopback / user@home ~ % Read from remote host loopback: Operation timed out / Connection to loopback closed. / client_loop: send disconnect: Broken pipe / Portty: connection lost. Press Return to reconnect.
+   stopped, went on, lost, packets free: drop 22 since 02:57:06 | 02:57:06 | 02:59:36 | 02:59:54 | rules removed 02:59:54
+   link=up server=user@loopback shareStopped=no shared=false
+   after Reconnect: Portty: connection lost. Press Return to reconnect. / Connecting to user@loopback.. / Portty: signing in with the saved private key. / Last login: Fri Jan 1 02:57:01 2027 from loopback / user@home ~ %
+
+## step 12, signed 2.9.38, a server reached with a key [21:00:15]
+   net: rules removed 03:00:15
+   main opened: user@loopback | Download
+   processes:  3210  2519 /usr/bin/ssh -F TMP/config -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PermitLocalCommand=no -o RemoteCommand=none -o RequestTTY=no -l user -p 22 -i ~/.
+ 3215  3214 /usr/libexec/sftp-server
+   upload ['*photos']
+   row: I photos | Done, 5 files, 31.5 MB
+   list cleared: True
+   download ['*• photos']
+   row: - photos | Done, 5 files, 31.5 MB
+   list cleared: True
+   compare the two: equal
+       5
+and equal on the server
+   question: ['Delete "photos"?', "With everything inside, that's 8 items, hidden ones included.", 'Cancel | Delete Folder']
+   row: photos | Deleted, 8 items | on the server: nothing | here still: ~/p30/OW: photos  ~/p30/OW2: photos
+   list cleared: True
+
+## step 13, signed 2.9.38 [21:01:14]
+   net: rules removed 03:01:14
+      13
+
+server: server-file.txt
+before Mac: mac-file.txt| server: server-file.txt
+   says: ['Upload to "ow"']
+after 1 Mac: mac-file.txt| server: mac-file.txt server-file.txt
+   says: ['Download to "OW3"']
+after 2 Mac: mac-file.txt server-file.txt| server: mac-file.txt server-file.txt
+
+## step 13, from Finder into the full-screen window, signed 2.9.38 (earlier tries took nothing or ended on an open question, by the driver's mistakes) [21:10:45]
+   window before full screen: 0 30 1024 711
+   window in full screen: 0 -66 1024 0; 0 0 1024 768 | server before: ./mac-file.txt ./server-file.txt
+   on the list: says ['Upload to "ow"'] | server after: ./drop1.txt ./mac-file.txt ./server-file.txt
+## step 13, a file from Finder onto a terminal tab [21:11:31]
+   terminal tab: • main | shareme | + | (•)) Share / Connecting to user@loopback... / Portty: signing in with the saved private key. / Last login: Fri Jan 1 03:06:59 2027 from loopback / user@home
+   after the drop the same text and tabs: the picture shows the same text and tabs; only the driver's comparison of two readings differed
+   typing works: ll-here / still-here / user@home ~ %
+   window after full screen: 0 -66 1024 0; 0 0 1024 768
+   (Ctrl+Cmd+F doesn't leave full screen: an old item in deferred-items.md, from Wails' menu, not new.)
+
+## step 14, signed 2.9.38, in TextEdit [21:05:16]
+   own1.txt with cmd+E: in front "TextEdit" after 3 s
+   row after the first save: @ own1.txt | Saved on the server at 3:05 AM | Stop Uploading
+   in a terminal: # own editor~First save
+   row after the second: @ own1.txt | Saved on the server at 3:05 AM | Stop Uploading
+   in a terminal: # own editor~First save second save | -rw-r--r-- user:staff inode 954254, 36 bytes
+## step 15, a file of another user, writable for the group [21:06:05]
+   before: -rw-rw-r-- other:staff inode 731894, 11 bytes
+   asks: Waiting for your answer | Save / Write into "site.conf"? / 1 | The file belongs to another user or group, and a new file would belong / # / to you. / Portty can write into the existing file instead. If the connection drops / while it writes, the file on the server stays cut short until you save / again. Your edit stays on this Mac. / Portty asks this once, until you close the file. / Cancel | Write into File
+   after: -rw-rw-r-- other:staff inode 731894, 11 bytes | listen 80;~
+   the service's user reads it: listen 80;~
+   the driver pressed beside the button the first time; then Write into File in a second go:
+   after Write into File: -rw-rw-r-- other:staff inode 731894, 33 bytes | listen 80;~# changed by the group | the service's user reads it: the same
+   the same file, the same owner and rights, not replaced. The editor shows it, no question is left.
+
+## before step 22: the state after step 21, made in the words of steps 16 to 20; home = A, office = B [20:44:26]
+   A: / Status / Nothing has arrived from another Mac yet. Turn sync on there too and keep Portty open; it can take a | On / few minutes. If nothing comes, check that iCloud is allowed for Portty in System Settings on both Macs. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   A is on
+   B: / Status / On / The last change from another Mac arrived on January 1, 2027 at 2:46 AM. / Copy in iCloud / Remove from iCloud... / Each Mac keeps its own list.
+   B is on
+   both on: BOTH FILES SAY THE SAME after 1 s (01daccb03f/01daccb03f) | A ['jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5 deletions | B ['jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5
+
+   (the driver had looked for a row outside the sidebar's view; on from there)
+   16: BOTH FILES SAY THE SAME after 1 s (ade6efcfd4/ade6efcfd4) | A ['alder', 'birch', 'cedar', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5 deletions | B ['alder', 'birch', 'cedar', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5
+   elder there: BOTH FILES SAY THE SAME after 1 s (71802202fc/71802202fc) | A ['alder', 'birch', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5 deletions | B ['alder', 'birch', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 5
+
+## still before step 22: as in steps 18 to 20 [20:48:11]
+   A asks: Delete "birch"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   birch deleted on A: BOTH FILES SAY THE SAME after 1 s (7d11766977/7d11766977) | A ['alder', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 6 deletions | B ['alder', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 6
+   pressed; iCloud Keychain before/after: [] ['mybox:password']
+   B's sheet, mybox: In iCloud Keychain: password, for user@loopback. | Remove... / Sync password with iCloud / Uses iCloud Keychain, which must be on on each Mac. Portty can't check / that. A switch works at once, even if you cancel this sheet. If you turned the / same one on on another Mac, wait until it shows here: turning it on too early / can replace the other Mac's. / 
+   mybox: signed in, nothing typed | Portty: signing in with the saved password. / Last login: Fri Jan 1 02:33:52 2027 from loopback / user@office ~ %
+   macOS Keychain dialog, mybox: none
+   B, elder, asks: 1 Save the private key for "elder" in the Keychain on this Mac? | Save Key Never for This Connection X
+   then: 1 Saved in the Keychain on this Mac.
+   at home: 1 s
+   A asks: Delete "elder"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   B banner: "elder" was deleted on another Mac. It's still here because this Mac has its own private key Keep on This Mac Delete... X / for it.
+   B's sidebar: r / Macs. / Connections / alder / behind | config / cedar / code | config / elder | deleted elsewhere / elder / extra | config / hop | config / jump / key / keyk / liar / logsrv / main / mybox / mybox
+   20: BOTH FILES SAY THE SAME after 1 s (4a6d7d572c/4a6d7d572c) | A ['alder', 'cedar', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 7 deletions | B ['alder', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 7
+
+## step 22, as far as the guests can: no guest sleeps, so Portty is quit on both and nothing runs for two minutes [20:50:07]
+   A: window programs none
+   B: window programs none
+   both open again: True True
+   renamed on A, on B after 2 s
+   22: BOTH FILES SAY THE SAME after 1 s (275b90faa7/275b90faa7) | A ['alder tree', 'cedar', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 7 deletions | B ['alder tree', 'cedar', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 7
+   nothing deleted is back: birch [False, False] elder on A False | the kept one is on B: True | deletions before/now [7, 7] [7, 7]
+   elder: signed in, nothing typed | Connecting to user@loopback… / Portty: signing in with the saved private key. / Last login: Fri Jan | 1 02:49:26 2027 from loopback / user@office ~ %
+   macOS Keychain dialog, elder: none
+
+## the banner's Keep on This Mac hadn't been hit in step 20 (two lines, the driver clicked beside it); pressed now, then Portty quit on both once more [20:53:41]
+   B's banner: none
+   B's sidebar: hared sessions on other / Macs. / Connections / alder tree / behind | config / code | config / elder | not synced / elder / extra | config / hop | config / jump / key / keyk / liar / logsrv / main / mybox / mybox / nosftp / noswap
+   renamed on A again, on B after 1 s
+   22 again: BOTH FILES SAY THE SAME after 1 s (88e034e764/88e034e764) | A ['alder oak', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 8 deletions | B ['alder oak', 'elder', 'jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 8
+   B's sidebar: • Other Macs / No shared sessions on other / Macs. / Connections / alder oak / behind | config / code | config / elder | not synced / elder / extra | config / hop | config / jump / key / keyk / liar / logsrv / main / mybox / mybox
+   deleted ones back: birch [False, False] elder on A False | the kept one on B True
+   elder: signed in, nothing typed | Portty: signing in with the saved private key. / Last login: Fri Jan | 1 02:52:57 2027 from loopback / user@office ~ %
+   macOS Keychain dialog, elder: none
+
+## step 23, home: delete the test connections, then Remove... for the server's [20:54:58]
+   iCloud Keychain: ['mybox:password']
+   A asks: Delete "alder oak"? / This removes the saved connection from Portty on this Mac, and on / each other Mac that syncs when it next hears from iCloud, with the / passwords saved there. A Mac with its own private key for it asks first. / Your ~/.ssh/config and known hosts stay as they are. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session
+   the sheet: Saved on this Mac: password, for user@loopback. In / Remove... / iCloud Keychain: password, for user@loopback. / Sync password with iCloud / Uses iCloud Keychain, which must be on on each Mac. Portty can't check / that. A switch works at once, even if you cancel this sheet. If you turned the / same one on on another Mac, wait until it shows here: turning it on too early / can replace the other Mac's. / Othe
+   A asks: Remove what's saved for "mybox"? / The saved password is removed from the Keychain on this Mac. Portty / asks again at the next sign-in. The password in iCloud Keychain is / removed for all your Macs. A Mac without its own copy asks at the next / sign-in. / Cancel | Remove Saved Sign-In / ssh asks for the password in the tab, unless it's saved. Keys aren't tried. / Offer to save / Passwords | Passwords and Key | Never / the / After a sign-in that works, Portty asks whether to save the password or / key passphrase. / Saved on this Mac: password, for sshch
+   the sheet then: Nothing is saved for this connection. / Other options, such as ProxyJump, come from ~/.ssh/config. / Cancel | Save Connection
+   iCloud Keychain: []
+## step 23, office: delete the kept one [20:55:39]
+   B asks: Delete "elder"? / This removes the saved connection from Portty. Your ~/.ssh/config and / known hosts stay as they are. The saved private key in this Mac's / Keychain is also removed. If a key file is gone, this removes Portty's / only copy. / 1 session to this server is running. It stays open until it ends. If one loses its / connection, it can't reconnect. / Cancel | Delete Connection / No Open Sessions / Start a new shell, or open a session from the / sidebar. / New Session | 98T
+   23: BOTH FILES SAY THE SAME after 1 s (86d6d6e8a0/86d6d6e8a0) | A ['jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 9 deletions | B ['jump', 'key', 'keyk', 'liar', 'logsrv', 'main', 'mybox', 'nosftp', 'noswap', 'otp', 'pw', 'pw2', 'shop', 'shr', 'typed'] + 9
+   B's sidebar:  on other / Macs. / Connections / behind | config / code | config / elder | deleted / elder / extra | config / hop | config / jump / key / keyk / liar / logsrv / main / mybox / mybox / nosftp / noswap
+   key files on B: 1 | own sign-ins of elder/mybox: A [] B [] | 57 s with the driver
+   B's sheet, mybox: Nothing is saved for this connection. / 
+

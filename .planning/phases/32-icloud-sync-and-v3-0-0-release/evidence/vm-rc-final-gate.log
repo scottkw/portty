@@ -1,0 +1,169 @@
+Phase 32, plan 10, task 1. 2026-12-31. The candidate v3.0.0-rc.2 as GitHub built it from bf1cfd1b (release run 53077201968, every job green; the
+release is a draft and a pre-release, two DMGs and checksums.txt). Never started on this Mac. Guests: clones of portty-v210 (macOS 27.3, System
+Integrity Protection and Gatekeeper on, v2.1.0 with both permissions from its owner). No certificate, serial or profile content is in this log.
+
+== the candidate's DMGs on this Mac, compared with checksums.txt
+portty-v3.0.0-rc.2-darwin-arm64.dmg: OK      0398e05c8d8d577c42e8bbbdec34401327fb5ac67de3f23489e6e97ee4094501
+portty-v3.0.0-rc.2-darwin-universal.dmg: OK  75d5cbbf9d4557258a0cd4bba67ff1e4c39dfa3d496973b3bfa4d025bab148cc
+
+=== rcn-strict (M-245): the app out of the universal DMG. portty-base takes no login key, so the gate ran in a clone of portty-v210
+v2.1.0 was taken out of the clone first (app and /usr/local/bin/portty)
+sha256 75d5cbbf9d4557258a0cd4bba67ff1e4c39dfa3d496973b3bfa4d025bab148cc
+macOS 27.3
+System Integrity Protection status: enabled.
+assessments enabled
+Portty before: app 0, processes 0, jobs 0 (the count of jobs was made over ssh and missed one in the login session, see run 1)
+Portty.app: accepted
+source=Notarized Developer ID
+ 3:11  up 1 min, 0 users, load averages: 1.26 0.43 0.16
+== any copy started once, so that macOS has looked at it (M-245: the first look takes 10 to 35 s in a new guest)
+v3.0.0-rc.2 after 12 s
+== rcn-strict, run 1: the whole gate, CANARY_SURVIVOR not set
+(the job of the old app was still known to launchd: my clean-up had missed it; taken out with launchctl bootout before run 2)
+REFUSED: Portty's background service may be installed here: gui/501/app.portty.Portty.daemon = {
+gate=rcn-strict exit=2
+== rcn-strict, run 2: the whole gate, CANARY_SURVIVOR not set
+macOS 27.3
+System Integrity Protection status: enabled.
+verify-launch.sh: line 178:   918 Killed: 9               "$@" > "$T/out" 2> "$T/err"
+canary: exit=137
+OK: app, daemon, command and symlink launch; the canary was killed
+gate=rcn-strict exit=0
+
+=== rcn-update-dmg (M-289): the published v2.1.0 with two counting sessions; the candidate's universal DMG from Downloads, with the mark of a download
+Two sessions write "shell process, number, time" once a second. Times in brackets are seconds since the driver began.
+[    3 s] ssh: after 2 s
+[   36 s] Dock and Finder: after 32 s
+[   37 s] the menu bar's programs: after 0 s
+[   86 s] the clock with seconds in the menu bar: after 43 s
+[   87 s] load under 4: after 0 s
+[  113 s] Finder shows Applications: after 23 s
+[  114 s] Portty's icon: after 1 s
+[  118 s] service v2.1.0: after 3 s
+[  176 s] Portty's page: after 58 s
+[  185 s] the service answers about permissions: after 3 s
+[  185 s] permissions: {"sr":true,"ax":true}
+[  198 s] two sessions count
+[  217 s] 20 numbers in both: after 19 s
+0083;6b371bba;Safari;ID
+75d5cbbf9d4557258a0cd4bba67ff1e4c39dfa3d496973b3bfa4d025bab148cc  portty-v3.0.0-rc.2-darwin-universal.dmg
+== state before
+guest_utc=2027-01-01T03:21:31Z
+installed_version=2.1.0
+app_version=v2.1.0
+cli_version=v2.1.0 (/usr/local/bin/portty)
+profile_embedded=no
+gui_pids=970 
+daemon_pids=877 
+health={"status":"ok","version":"v2.1.0","api":5,"handoff":1,"launchd":true,"pid":877}
+launchd_job=pid=877 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=9632642c641964bc7f4b8a1a9e00ca3c shell_pid=1078 first_tick=1 last_tick=32 lines=32 gaps=0 other_pids=0 longest_step=2s
+alive=9632642c641964bc7f4b8a1a9e00ca3c shell_alive=yes listed=1
+session=5332431b7d3e28b617c69a4c6854ab7c shell_pid=1106 first_tick=1 last_tick=26 lines=26 gaps=0 other_pids=0 longest_step=2s
+alive=5332431b7d3e28b617c69a4c6854ab7c shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 29244
+[  227 s] Finder shows the DMG: after 2 s
+[  229 s] volume: after 1 s
+[  233 s] Portty in the volume's window: after 4 s
+[  236 s] ON THE SCREEN (install): [the name] from the Internet. Are you sure
+[  237 s]    pressed ^Open$
+[  242 s]    pressed ^Replace$
+[  260 s] install: after 26 s
+[  265 s] Downloads question or DMG gone: after 4 s
+[  265 s] DMG in Downloads: 0 | asked about Downloads: False
+== questions seen in that time: none
+UserNotificationCenter: 0 lines, about a window: 0
+SecurityAgent: 0 lines, about a window: 0
+universalAccessAuthWarn: 0 lines, about a window: 0
+coreautha: 0 lines, about a window: 0
+CoreServicesUIAgent: 157 lines, about a window: 0
+== state after
+guest_utc=2027-01-01T03:24:30Z
+installed_version=3.0.0
+app_version=v3.0.0-rc.2
+cli_version=v3.0.0-rc.2 (/usr/local/bin/portty)
+profile_embedded=yes
+gui_pids=2080 
+daemon_pids=2176 
+health={"status":"ok","version":"v3.0.0-rc.2","api":8,"handoff":1,"launchd":true,"pid":2176}
+launchd_job=pid=2176 last_exit=0
+permissions={"sr":true,"ax":true}
+signature=accepted source=Notarized Developer ID valid gatekeeper=assessments enabled
+session=9632642c641964bc7f4b8a1a9e00ca3c shell_pid=1078 first_tick=1 last_tick=186 lines=186 gaps=0 other_pids=0 longest_step=2s
+alive=9632642c641964bc7f4b8a1a9e00ca3c shell_alive=yes listed=1
+session=5332431b7d3e28b617c69a4c6854ab7c shell_pid=1106 first_tick=1 last_tick=183 lines=183 gaps=0 other_pids=0 longest_step=2s
+alive=5332431b7d3e28b617c69a4c6854ab7c shell_alive=yes listed=1
+Test Capture: 200 image/jpeg 33733
+== one line a second, around the switch
+03:22:02Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=49,55,
+03:22:03Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=50,56,
+03:22:04Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=51,57,
+03:22:05Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=52,58,
+03:22:06Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=53,59,
+03:22:08Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=54,60,
+03:22:09Z installed=2.1.0 gui=970, daemon=877, dv=v2.1.0 ticks=55,61,
+03:22:10Z installed=2.1.0 gui= daemon=877, dv=v2.1.0 ticks=56,62,
+03:22:11Z installed=3.0.0 gui=2080, daemon=877, dv=v2.1.0 ticks=57,63,
+03:22:12Z installed=3.0.0 gui=2080, daemon=877,2115, dv=v2.1.0 ticks=58,64,
+03:22:13Z installed=3.0.0 gui=2080, daemon=877,2115, dv=v2.1.0 ticks=59,65,
+03:22:14Z installed=3.0.0 gui=2080, daemon=2115,2176, dv=v3.0.0-rc.2 ticks=60,66,
+03:22:15Z installed=3.0.0 gui=2080, daemon=2115,2176, dv=v3.0.0-rc.2 ticks=61,67,
+03:22:17Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=62,68,
+03:22:18Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=63,69,
+03:22:19Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=64,70,
+03:22:20Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=65,71,
+03:22:21Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=66,72,
+03:22:22Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=67,73,
+03:22:23Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=68,74,
+03:22:25Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=70,75,
+03:22:27Z installed=3.0.0 gui=2080, daemon=2176, dv=v3.0.0-rc.2 ticks=71,76,
+== update.log
+update: installer started (copy 2290ms, start 750ms)
+2026/12/30 14:11:26 installer: open attempt 1 failed
+2026/12/30 14:11:54 installer: updated 
+update: result updated  to 2.1.0 
+update: installer started (copy 429ms, start 223ms)
+2027/01/01 03:22:17 installer: updated 
+quarantine marks: 0
+== compared
+  PASS two sessions, same IDs
+  PASS same shell process ids
+  PASS no number missing | first_tick=1 last_tick=186 lines=186 gaps=0 other_pids=0 longest_step=2s; first_tick=1 last_tick=183 lines=183 gaps=0 other_pids=0 longest_step=2s
+  PASS still counting
+  PASS shells alive and listed
+  PASS Screen Recording on before and after
+  PASS Accessibility on before and after
+  PASS app, service and command have the version
+  PASS one window program, one service, under launchd
+  PASS signature accepted, profile inside
+PASS update-dmg | questions, in order: ['[the name] from the Internet. Are you sure']
+
+=== way-back: from the candidate to the published v2.1.0 and back, in the same guest. Only Finder and Portty's own buttons.
+== on v3.0.0-rc.2: what was set first
+  a connection "wayback" (Password) to an invented user on the guest's own ssh server, its password typed once and saved with Save Password
+  Settings, General: Appearance Light (was Automatic), Terminal Font size 15 (was 13), App for server files: TextEdit chosen in macOS's panel
+  Sync connections with iCloud: on. Status: "Waiting for iCloud", with the sentence that syncing starts once this Mac is signed in
+  Settings, Security: I Understand pressed (Certificate Transparency). Permissions: Granted
+== the way back to v2.1.0, the clicks
+  1. Cmd+Q: "Quit Portty? You have 3 active sessions running." Keep Running | Quit GUI Only | Quit Everything. Quit Everything: the three shells end, no process is left
+  2. connections.json and icloud-sync.json were copied aside, with the other settings files
+  3. Finder, Applications: Portty to the Trash (Cmd+Delete). No password, no question
+  4. v2.1.0's DMG in Downloads (checksum as published, with the mark of a download): double-click, double-click Portty, macOS's question about a downloaded app: Open. No Replace, because no Portty is there. v2.1.0's service answers after 7 s, its window is there 3 s later, from /Applications
+== on v2.1.0
+  permissions: {"sr":true,"ax":true}, Test Capture 200 image/jpeg. macOS asked nothing
+  New Session, Create Session: a new shell, typing works
+  Settings show Light and 15; Appearance set to Dark: saved
+  It has no Connections, as before 3.0; the saved ones stay in their file
+  Sharing wasn't tried: this guest has no Tailscale, and v2.1.0 can't share without it. The share code of v2.1.0 is the published one
+  Cmd+Q, Quit Everything: no process is left
+way-back: both files the same
+  (cmp, byte for byte, connections.json and icloud-sync.json against the copies; the file with the app for server files too. settings.json differs only in the
+  Appearance that was changed on v2.1.0)
+== the candidate again, over v2.1.0: DMG, Open, Replace; its service answers after 8 s, the window 3 s later. macOS asked only about the downloaded app
+  permissions: {"sr":true,"ax":true}; connection "wayback" in the sidebar; both files still the same, byte for byte
+  a click on it: "Portty: signing in with the saved password.", a shell, nothing typed, no window of macOS
+  Settings: Dark (the change made on v2.1.0), 15, TextEdit with Use Default beside it, sync on, "Waiting for iCloud", the Certificate Transparency answer still there
+way-back: settings lost: none
+  Not compared: what the page itself remembers, such as the last folder of New Session, and the last folders of SFTP tabs (none was opened).
