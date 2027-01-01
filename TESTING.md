@@ -4002,6 +4002,13 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   - _Last run:_ waits for the owner. 2026-12-31, signed 2.9.36 in two VMs: steps 1, 2 and 4 to 5 with the same stand-in, in parts and with other connections, and a sign-in that came after the deletion: PASS; not the night of step 6 (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-two-macs.log`). Nothing of this shows Apple's half.
   - _Why not automatable:_ it takes two Macs with one Apple Account, and a night; `internal/daemon/ssh_signins_test.go` and `app_icloud_test.go` do the parts on stand-ins.
 
+- **M-294** The look of everything iCloud sync added, and VoiceOver (SYNC-01, SYNC-03, SYNC-04, SYNC-05; Claude runs it in the portty-test VM on a signed build with the tag `vmpreview`, whose stand-in for iCloud is a shared folder).
+  1. **sync-look:** in light and in dark, in the smallest window and at full width, bring Settings, **iCloud** into each state of 32-UI-SPEC section 2: list from a newer Portty, another account, removed by another Mac, off with and without a copy, waiting, no room, one and two refused, nothing arrived, arrived. Then **Copy in iCloud** with its question, also with connections that aren't on this Mac; a connection's sheet with two switches and with each extra line of section 4; each question of section 4 to 6; the two banners about sync, the banner and the hints of a connection deleted elsewhere, with a name of more than 60 letters; a key file that isn't on this Mac.
+  2. **sync-voiceover:** with VoiceOver's caption panel, and no sound: Tab to the switch and press Space; let the status change by itself; Tab to a sign-in's switch with and without a line; open each question.
+  PASS when: every text, dot, button and colour is as 32-UI-SPEC has it, nothing is cut off or overlaps in the smallest window, and VoiceOver says the switch with its text and state, the new status, and each question with **Cancel** first.
+  - _Last run:_ 2026-12-31 (32-09), signed 2.9.36 in portty-test: PASS, in nine states (Blocked wasn't built). VoiceOver says nothing of a banner that comes while the user is elsewhere. `.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-sync-look.log`.
+  - _Why not automatable:_ colours, wrapping and VoiceOver of a real WKWebView; `SettingsSheet.icloud.test.tsx`, `ConnectionSheet.icloud.test.tsx` and `syncCopy.test.ts` check the texts in jsdom only.
+
 ---
 
 ## 6. Standing Convention
