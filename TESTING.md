@@ -4016,6 +4016,16 @@ What each VM row left open, and where it is covered: A-02 and Q-01 (Chrome could
   - _Last run:_ 2026-12-31 (32-09), signed 2.9.35 and 2.9.36 in portty-test and its clone: PASS. macOS's stored copy held nothing of Portty's list without an account, so that part shows little. `.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-sync-no-way-in.log`.
   - _Why not automatable:_ an installed app under launchd with its own processes, logs and macOS's own databases; `internal/daemon/ssh_signins_test.go` and `app_ssh_secrets_test.go` ask the handlers and search their own folders.
 
+- **M-296** The first v3.0 test build on the owner's two Macs, in one visit and one night (SIGN-03, SSHT-03, SSHT-07, SYNC-01 to SYNC-05; Claude does each new or changed step in the portty-test VM first, then the owner does all of them). The words are in Task 3 of `.planning/phases/32-icloud-sync-and-v3-0-0-release/32-10-PLAN.md`, the home MacBook first.
+  1. **Install** (steps 1 to 4): the DMG over v2.1.0 with a tab open. Answers owner-install.
+  2. **One SSH tab on three screens** (steps 5 to 11): home MacBook, office MacBook and iPhone; the question to save answered on the other Mac, a path and a localhost address printed by the server, the connection ended twice, the lid closed. Answers the owner's lines of M-254, M-257 to M-259 and M-261, and the iPhone's of M-277 and M-287.
+  3. **Files** (steps 12 to 15): a folder there and back, drags in full screen and from Finder, a text file in the owner's editor, a config file of a group. Answers the rest of M-277 and M-287.
+  4. **Sync** (steps 16 to 21): two lists become one, edits, deletions with a lid closed, a password on both, a kept private key, taking it back. Answers M-291 to M-293.
+  5. **The night** (steps 22 and 23): both lids closed until the morning, then a change, a look for what was deleted, and the cleaning up. Answers owner-sync-night and the rest of M-293.
+  PASS when: no tab, permission or setting is lost by the install, every line of these items is PASS, and after the night a change arrives within ten minutes and nothing deleted is back.
+  - _Last run:_ not yet with the owner. 2026-12-31, rehearsed in two VMs on signed 2.9.38, the candidate's code with the stand-in for iCloud: every new or changed step PASS, the others by their earlier PASS (`.planning/phases/32-icloud-sync-and-v3-0-0-release/evidence/vm-rehearsal.log`, which also names what no VM can show: a lid, a night, an iPhone, the real iCloud, a page of a draft release).
+  - _Why not automatable:_ two real Macs with one Apple Account, an iPhone and a lid; no VM has any of them.
+
 ---
 
 ## 6. Standing Convention
